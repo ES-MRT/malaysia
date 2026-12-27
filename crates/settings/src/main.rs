@@ -16,6 +16,7 @@ mod displays;
 mod energy;
 mod enterprise;
 mod firewall;
+mod fluid_ink;
 mod focus;
 mod freedesktop;
 mod game_controllers;

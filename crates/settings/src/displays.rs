@@ -317,7 +317,7 @@ pub fn display_name(offered: &BTreeMap<String, Offer>, connector: &str) -> Strin
     }
 }
 
-fn screens(
+pub fn screens(
     stored: &Displays,
     offered: &BTreeMap<String, Offer>,
     mirror: &BTreeMap<String, String>,

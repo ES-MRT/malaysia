@@ -14,7 +14,7 @@ use design::SOLAR_SYSTEM_ORBITS;
 use serde::Serialize;
 use shaders::SolarStage;
 
-use crate::controls::{previewed_sheet, saved, trailing, use_synced};
+use crate::controls::{choice_popup, previewed_sheet, saved, trailing, use_synced};
 use crate::live::{Live, Stage};
 use crate::localize::tr;
 use crate::wallpaper::{
@@ -127,16 +127,7 @@ fn popup<T: Copy + PartialEq + Serialize + 'static>(
     choices: impl Into<Vec<(T, &'static str)>>,
     current: T,
 ) -> PopUpButton {
-    let choices = choices.into();
-    let names: Vec<&'static str> = choices.iter().map(|(_, name)| *name).collect();
-    let chosen = choices
-        .iter()
-        .position(|(choice, _)| *choice == current)
-        .unwrap_or_default();
-    let chosen = use_synced(chosen, move |index: usize| store(key, choices[index].0));
-    names
-        .into_iter()
-        .fold(PopUpButton::new(title, chosen), PopUpButton::item)
+    choice_popup(title, choices, current, move |choice| store(key, choice))
 }
 
 fn switch(title: &'static str, key: &'static str, on: bool) -> Row {

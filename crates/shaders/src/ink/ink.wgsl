@@ -1,15 +1,31 @@
 struct Frame {
-    ground: vec4<f32>,
-    ground_edge: vec4<f32>,
     stage: vec2<f32>,
+    near: f32,
+    blend_width: f32,
+    place: vec4<f32>,
+    whole: vec4<f32>,
+    crop: vec4<f32>,
+    places: array<vec4<f32>, MOST_NEAR>,
+    grounds: array<vec4<f32>, MOST_NEAR>,
+    ground_edges: array<vec4<f32>, MOST_NEAR>,
+    inks: array<vec4<f32>, MOST_NEAR_INKS>,
+    size: vec2<f32>,
     travel: vec2<f32>,
-    aspect: f32,
     push: f32,
     kept_flow: f32,
     kept_ink: f32,
-    strokes: array<vec4<f32>, 7>,
-    drags: array<vec4<f32>, 7>,
-    pigments: array<vec4<f32>, 7>,
+    splats: f32,
+    strokes: array<vec4<f32>, MOST_SPLATS>,
+    drags: array<vec4<f32>, MOST_SPLATS>,
+    pigments: array<vec4<f32>, MOST_SPLATS>,
+    more_pigments: array<vec4<f32>, MOST_SPLATS>,
+}
+
+struct Look {
+    ground: vec3<f32>,
+    ground_edge: vec3<f32>,
+    inks: mat3x3<f32>,
+    more_inks: mat3x3<f32>,
 }
 
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -17,6 +33,9 @@ struct Frame {
 @group(0) @binding(2) var first: texture_2d<f32>;
 @group(0) @binding(3) var second: texture_2d<f32>;
 @group(0) @binding(4) var third: texture_2d<f32>;
+@group(0) @binding(5) var more_first: texture_2d<f32>;
+@group(0) @binding(6) var more_second: texture_2d<f32>;
+@group(0) @binding(7) var more_third: texture_2d<f32>;
 @group(1) @binding(0) var relaxed: texture_storage_2d<rgba16float, write>;
 
 const ACROSS = vec2<f32>(1.0, 0.0);
@@ -41,8 +60,8 @@ fn blend(field: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
     return textureSampleLevel(field, filtering, uv, 0.0);
 }
 
-fn stage_point(uv: vec2<f32>) -> vec2<f32> {
-    return uv * vec2<f32>(frame.aspect, 1.0);
+fn cells_per_height(field: texture_2d<f32>) -> f32 {
+    return size_of(field).y / frame.size.y;
 }
 
 fn mark(here: vec2<f32>, index: i32) -> f32 {
@@ -55,9 +74,9 @@ fn mark(here: vec2<f32>, index: i32) -> f32 {
 
 @fragment
 fn splat_flow(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-    let here = stage_point(position.xy / size_of(first));
+    let here = position.xy / size_of(first) * frame.size;
     var flow = cell(first, position.xy);
-    for (var index = 0; index < 7; index++) {
+    for (var index = 0; index < i32(frame.splats); index++) {
         let drag = frame.drags[index];
         flow = vec4<f32>(mix(flow.xy, drag.xy, mark(here, index) * drag.w), flow.zw);
     }
@@ -69,7 +88,7 @@ fn find_curl(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let at = position.xy;
     let turn = cell(first, at + ACROSS).y - cell(first, at - ACROSS).y
         - cell(first, at + DOWN).x + cell(first, at - DOWN).x;
-    return vec4<f32>(turn * 0.5 * size_of(first).y, 0.0, 0.0, 1.0);
+    return vec4<f32>(turn * 0.5 * cells_per_height(first), 0.0, 0.0, 1.0);
 }
 
 @fragment
@@ -80,7 +99,7 @@ fn confine(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
         abs(cell(second, at + DOWN).x) - abs(cell(second, at - DOWN).x),
     );
     uphill /= length(uphill) + 1e-3;
-    let force = vec2<f32>(uphill.y, -uphill.x) * cell(second, at).x * frame.push / size_of(first).y;
+    let force = vec2<f32>(uphill.y, -uphill.x) * cell(second, at).x * frame.push / cells_per_height(first);
     let pushed = clamp(cell(first, at).xy + force, vec2<f32>(-6.0), vec2<f32>(6.0));
     return vec4<f32>(pushed, 0.0, 1.0);
 }
@@ -126,17 +145,33 @@ fn advect_flow(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32>
     return blend(first, origin(position.xy / size_of(first))) * frame.kept_flow;
 }
 
-@fragment
-fn advect_ink(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-    let back = origin(position.xy / size_of(second));
-    let here = stage_point(back);
+fn carried(uv: vec2<f32>, more: bool) -> vec4<f32> {
+    let back = origin(uv);
+    let here = back * frame.size;
     var ink = blend(second, back);
-    for (var index = 0; index < 7; index++) {
-        if frame.pigments[index].a > 0.0 {
-            ink += frame.pigments[index] * mark(here, index);
+    for (var index = 0; index < i32(frame.splats); index++) {
+        let pigment = select(frame.pigments[index], frame.more_pigments[index], more);
+        if any(pigment > vec4<f32>(0.0)) {
+            ink += pigment * mark(here, index);
         }
     }
     return ink * frame.kept_ink;
+}
+
+@fragment
+fn advect_ink(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+    return carried(position.xy / size_of(second), false);
+}
+
+@fragment
+fn advect_more(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+    return carried(position.xy / size_of(second), true);
+}
+
+@fragment
+fn renew(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+    let old = frame.crop.xy + position.xy / size_of(second) * frame.crop.zw;
+    return select(vec4<f32>(0.0), blend(first, old), all(old == saturate(old)));
 }
 
 @fragment
@@ -187,15 +222,38 @@ fn film(at: vec2<f32>) -> f32 {
     return (grain(at) - 0.5) / 200.0;
 }
 
-fn edge(uv: vec2<f32>) -> f32 {
-    let centred = (uv - 0.5) * 2.0;
+fn edge(place: vec2<f32>) -> f32 {
+    let centred = ((place - frame.whole.xy) / frame.whole.zw - 0.5) * 2.0;
     return dot(centred, centred);
 }
 
-fn inked_uv(uv: vec2<f32>) -> vec2<f32> {
-    let size = size_of(first);
-    let shape = frame.stage.x * size.y / (frame.stage.y * size.x);
-    return 0.5 + (uv - 0.5) * vec2<f32>(min(shape, 1.0), min(1.0 / shape, 1.0));
+fn look_at(place: vec2<f32>) -> Look {
+    var look: Look;
+    var weights = 0.0;
+    for (var index = 0; index < i32(frame.near); index++) {
+        var weight = 1.0;
+        if index > 0 {
+            let near = frame.places[index];
+            let away = max(max(near.xy - place, place - near.xy - near.zw), vec2<f32>(0.0));
+            weight -= smoothstep(0.0, frame.blend_width, length(away));
+        }
+        look.ground += frame.grounds[index].rgb * weight;
+        look.ground_edge += frame.ground_edges[index].rgb * weight;
+        for (var slot = 0; slot < 3; slot++) {
+            look.inks[slot] += frame.inks[index * 6 + slot].rgb * weight;
+            look.more_inks[slot] += frame.inks[index * 6 + slot + 3].rgb * weight;
+        }
+        weights += weight;
+    }
+    look.ground /= weights;
+    look.ground_edge /= weights;
+    look.inks *= 1.0 / weights;
+    look.more_inks *= 1.0 / weights;
+    return look;
+}
+
+fn stained(look: Look, slots: vec4<f32>, more_slots: vec4<f32>) -> vec3<f32> {
+    return look.inks * slots.rgb + look.more_inks * more_slots.rgb;
 }
 
 fn find_slope(uv: vec2<f32>) -> vec2<f32> {
@@ -220,12 +278,15 @@ fn cloud(at: vec2<f32>) -> f32 {
 @fragment
 fn paper(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let uv = position.xy / frame.stage;
-    let inked = inked_uv(uv);
+    let inked = frame.crop.xy + uv * frame.crop.zw;
+    let place = frame.place.xy + uv * frame.place.zw;
+    let look = look_at(place);
     let here = blend(first, inked);
-    let place = position.xy / frame.stage.y;
-    let fibre = cloud(place * 210.0) * 0.6 + cloud(place * vec2<f32>(60.0, 420.0)) * 0.4;
-    let sheet = frame.ground.rgb - 0.022 * edge(uv) - 0.022 * fibre;
-    let taken = max(here.a - here.rgb, vec3<f32>(0.0));
+    let ink = stained(look, here, blend(more_first, inked));
+    let grained = place / frame.place.w;
+    let fibre = cloud(grained * 210.0) * 0.6 + cloud(grained * vec2<f32>(60.0, 420.0)) * 0.4;
+    let sheet = look.ground - 0.022 * edge(place) - 0.022 * fibre;
+    let taken = max(here.a - ink, vec3<f32>(0.0));
     let rim = 1.0 + min(length(find_slope(inked)) * 3.0, 0.4);
     let color = sheet * exp(-taken * 1.15 * rim * (0.92 + 0.16 * fibre));
     return vec4<f32>(color + film(position.xy), 1.0);
@@ -234,12 +295,16 @@ fn paper(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
 @fragment
 fn glow(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let uv = position.xy / frame.stage;
-    let inked = inked_uv(uv);
+    let inked = frame.crop.xy + uv * frame.crop.zw;
+    let place = frame.place.xy + uv * frame.place.zw;
+    let look = look_at(place);
     let here = blend(first, inked);
-    var dye = here.rgb * here.rgb / max(here.a, 1e-3) * (0.5 + min(here.a, 2.0));
+    let ink = stained(look, here, blend(more_first, inked));
+    var dye = ink * ink / max(here.a, 1e-3) * (0.5 + min(here.a, 2.0));
     dye *= 1.0 + clamp(dot(find_slope(inked), vec2<f32>(-0.6, -1.0)), -0.25, 0.4);
-    let spill = blend(second, inked).rgb * 0.18 + blend(third, inked).rgb * 0.28;
-    let base = mix(frame.ground.rgb, frame.ground_edge.rgb, saturate(edge(uv) * 0.6));
+    let spill = stained(look, blend(second, inked), blend(more_second, inked)) * 0.18
+        + stained(look, blend(third, inked), blend(more_third, inked)) * 0.28;
+    let base = mix(look.ground, look.ground_edge, saturate(edge(place) * 0.6));
     var light = base + dye * 1.15 + spill * spill * 2.2;
     let peak = max(light.r, max(light.g, light.b));
     light = mix(light, vec3<f32>(peak), smoothstep(1.5, 7.0, peak) * 0.6);

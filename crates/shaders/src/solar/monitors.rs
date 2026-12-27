@@ -1,21 +1,18 @@
 use config::{SOLAR_VIEW, SolarCamera, SolarScenes, SolarSystem};
 
 use super::camera::{
-    Column, EARTH_PLACE, FOCAL, Fit, MOST_COLUMNS, ON_THE_MOON, Shot, Strip, Trip, Viewer,
-    owner_of, straight_up,
+    EARTH_PLACE, FOCAL, Fit, ON_THE_MOON, Shot, Strip, Trip, Viewer, owner_of, straight_up,
 };
 use super::events::Act;
-use super::math::{
-    Vector, axes, blended, dot, length, minus, mixed, plus, smoothest, times, toward, way,
-};
+use super::math::{Vector, blended, length, minus, mixed, smoothest, toward, way};
 use super::signals::{Channel, Living, Signals};
 use super::system::{EARTH, System};
 use super::universe::{Universe, whole};
 
 const MOVE_SECONDS: f64 = 3.2;
-const SHARED_WIDTH: f64 = 0.5;
+const LIVING_MARGIN: f64 = 0.12;
 
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct SolarDisplay {
     pub id: u32,
     pub identity: String,
@@ -59,7 +56,6 @@ pub struct Monitor {
     from: Shot,
     moved: f64,
     dimmed: f64,
-    angle: f64,
     shift: [f64; 2],
     pub shot: Shot,
 }
@@ -76,13 +72,6 @@ pub struct View {
     pub craft: bool,
 }
 
-struct Pillar {
-    start: f64,
-    end: f64,
-    eye: f64,
-    angle: f64,
-}
-
 impl Monitor {
     fn new(display: SolarDisplay, shot: Shot) -> Monitor {
         Monitor {
@@ -95,7 +84,6 @@ impl Monitor {
             from: shot,
             moved: 1.0,
             dimmed: 0.0,
-            angle: 0.0,
             shift: [0.0; 2],
             shot,
         }
@@ -107,10 +95,6 @@ impl Monitor {
 
     fn center(&self) -> [f64; 2] {
         std::array::from_fn(|side| self.display.at[side] + self.display.size[side] / 2.0)
-    }
-
-    fn right(&self) -> f64 {
-        self.display.at[0] + self.display.size[0]
     }
 }
 
@@ -215,66 +199,8 @@ impl Universe {
         };
         let [middle_x, middle_y] = self.monitors[main].center();
         let half = self.monitors[main].display.size[1] / 2.0;
-        let focal = FOCAL * half;
-        let mut pillars: Vec<Pillar> = Vec::with_capacity(self.monitors.len());
-        let (mut bottom, mut top) = (0.0_f64, 0.0_f64);
-        for monitor in self
-            .monitors
-            .iter()
-            .filter(|monitor| self.in_strip(monitor))
-        {
-            let ([left, up], [width, height]) = (monitor.display.at, monitor.display.size);
-            bottom = bottom.min((middle_y - up - height) / half);
-            top = top.max((middle_y - up) / half);
-            let shared = pillars.iter_mut().find(|pillar| {
-                let common = pillar.end.min(left + width) - pillar.start.max(left);
-                common > SHARED_WIDTH * width.min(pillar.end - pillar.start)
-            });
-            match shared {
-                Some(pillar) => {
-                    pillar.start = pillar.start.min(left);
-                    pillar.end = pillar.end.max(left + width);
-                }
-                None => pillars.push(Pillar {
-                    start: left,
-                    end: left + width,
-                    eye: left + width / 2.0,
-                    angle: 0.0,
-                }),
-            }
-        }
-        pillars.sort_by(|one, other| one.start.total_cmp(&other.start));
-        let holds = |pillar: &Pillar, x: f64| (pillar.start..=pillar.end).contains(&x);
-        let center = pillars
-            .iter()
-            .position(|pillar| holds(pillar, middle_x))
-            .unwrap_or_default();
-        pillars[center].eye = middle_x;
-        for index in center + 1..pillars.len() {
-            let near = (pillars[index - 1].end - pillars[index - 1].eye) / focal;
-            let half_width = (pillars[index].end - pillars[index].start) / 2.0 / focal;
-            pillars[index].angle = pillars[index - 1].angle + near.atan() + half_width.atan();
-        }
-        for index in (0..center).rev() {
-            let near = (pillars[index + 1].eye - pillars[index + 1].start) / focal;
-            let half_width = (pillars[index].end - pillars[index].start) / 2.0 / focal;
-            pillars[index].angle = pillars[index + 1].angle - near.atan() - half_width.atan();
-        }
-        let mut strip = Strip {
-            columns: [Column::default(); MOST_COLUMNS],
-            count: pillars.len().min(MOST_COLUMNS),
-            bottom,
-            top,
-        };
-        for (column, pillar) in strip.columns.iter_mut().zip(&pillars) {
-            *column = Column {
-                start: (pillar.start - middle_x) / half,
-                end: (pillar.end - middle_x) / half,
-                middle: (pillar.eye - middle_x) / half,
-                angle: pillar.angle,
-            };
-        }
-        let mut widest: f64 = 0.0;
+        let mut strip = Strip::single(0.0);
+        let mut farthest = 0.0_f64;
         let mut spread = 0;
         for index in 0..self.monitors.len() {
             if !self.in_strip(&self.monitors[index]) {
@@ -283,31 +209,21 @@ impl Universe {
             spread += 1;
             let monitor = &mut self.monitors[index];
             let [x, y] = monitor.center();
-            let Some(pillar) = pillars.iter().find(|pillar| holds(pillar, x)) else {
-                continue;
-            };
-            let height = monitor.display.size[1];
-            monitor.angle = pillar.angle;
-            monitor.shift = [
-                (x - pillar.eye) / (height / 2.0),
-                (middle_y - y) / (height / 2.0),
-            ];
-            let (along, across) = pillar.angle.sin_cos();
-            for x in [
-                monitor.display.at[0] - pillar.eye,
-                monitor.right() - pillar.eye,
-            ] {
-                for y in [middle_y - y - height / 2.0, middle_y - y + height / 2.0] {
-                    let far = (x * x + y * y + focal * focal).sqrt();
-                    let ahead = (across * focal - along * x) / far;
-                    widest = widest.max(ahead.clamp(-1.0, 1.0).acos());
-                }
-            }
+            let [width, height] = monitor.display.size;
+            let (aside, raised) = (x - middle_x, middle_y - y);
+            monitor.shift = [aside / (height / 2.0), raised / (height / 2.0)];
+            strip.left = strip.left.min((aside - width / 2.0) / half);
+            strip.right = strip.right.max((aside + width / 2.0) / half);
+            strip.bottom = strip.bottom.min((raised - height / 2.0) / half);
+            strip.top = strip.top.max((raised + height / 2.0) / half);
+            let corner = (aside.abs() + width / 2.0).hypot(raised.abs() + height / 2.0);
+            farthest = farthest.max(corner / half);
         }
         self.viewer.strip = strip;
+        self.viewer.shot.arc = f64::from(u8::from(self.monitors.len() > 1));
         self.glow_width = match spread {
             0 | 1 => 1.0,
-            _ => (FOCAL * widest / 2.0).max(1.001),
+            _ => (FOCAL * (farthest / 2.0 / FOCAL).atan()).max(1.001),
         };
     }
 
@@ -327,6 +243,7 @@ impl Universe {
                     ON_THE_MOON => (FOCAL * monitor.zoom.exp2()).max(1.0),
                     _ => FOCAL,
                 },
+                arc: 0.0,
                 shift: [0.0; 2],
                 owner: owner_of(place),
                 grown: whole(place),
@@ -375,11 +292,7 @@ impl Universe {
             return viewer.shot;
         }
         let shot = self.viewer.shot;
-        let [right, upward] = self.viewer.axes();
-        let (along, across) = monitor.angle.sin_cos();
         Shot {
-            forward: way(plus(times(shot.forward, across), times(right, along))),
-            above: upward,
             focal: shot.focal * self.main_height() / monitor.display.size[1],
             shift: monitor.shift,
             ..shot
@@ -478,14 +391,17 @@ impl Universe {
     pub(super) fn living_on(&self, index: usize, shot: &Shot) -> impl Iterator<Item = &Living> {
         let monitor = &self.monitors[index];
         let [width, height] = monitor.display.size;
-        let across = width / height + shot.shift[0].abs();
-        let half = (across.hypot(1.0 + shot.shift[1].abs()) / shot.focal).atan();
-        let edge = (half + 0.12).min(3.1).cos();
-        let forward = shot.forward;
+        let shot = *shot;
         let shown = self.in_strip(monitor);
         self.living.iter().filter(move |living| {
             let [x, y, z, _] = living.drawn.place;
-            shown && dot([x, y, z], forward) > edge
+            shown
+                && shot.on_screen([x, y, z]).is_some_and(|at| {
+                    let margin =
+                        LIVING_MARGIN * (shot.focal + at[0].hypot(at[1]).powi(2) / shot.focal);
+                    (at[0] - shot.shift[0]).abs() < width / height + margin
+                        && (at[1] - shot.shift[1]).abs() < 1.0 + margin
+                })
         })
     }
 
@@ -498,13 +414,9 @@ impl Universe {
         }
         let [width, height] = pointed.display.size;
         let shot = pointed.shot;
-        let [right, upward] = axes(shot.forward, shot.above);
         let across = (2.0 * x - width) / height + shot.shift[0];
         let up = 1.0 - 2.0 * y / height + shot.shift[1];
-        Some(way(plus(
-            times(shot.forward, shot.focal),
-            plus(times(right, across), times(upward, up)),
-        )))
+        Some(shot.way_through([across, up]))
     }
 }
 
@@ -520,6 +432,7 @@ fn between(from: &Shot, to: &Shot, part: f64) -> Shot {
             to.above
         },
         focal: mix(from.focal, to.focal),
+        arc: mix(from.arc, to.arc),
         shift: std::array::from_fn(|side| mix(from.shift[side], to.shift[side])),
         owner: if part > 0.5 { to.owner } else { from.owner },
         grown: mix(from.grown, to.grown),

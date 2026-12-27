@@ -153,7 +153,7 @@ void main() {
     vec2 screen = vec2(gl_FragCoord.x - 0.5 * size.x, 0.5 * size.y - gl_FragCoord.y) / (0.5 * size.y) + shift;
     right = normalize(cross(forward, above));
     up = cross(right, forward);
-    ray = normalize(forward * focal + right * screen.x + up * screen.y);
+    ray = normalize(way_through(screen));
     pixels = 0.5 * size.y * focal;
     sky_cells = cells_for(pixels);
     bend_through_lens();

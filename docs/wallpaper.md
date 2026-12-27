@@ -87,17 +87,48 @@ wallpaper; its own is forgotten.
 
 A display keeps its wallpaper when you unplug it and plug it in again.
 
+### Options of an animated wallpaper
+
+![The options of Fluid Ink](images/settings-fluid-ink.webp)
+
+1. Choose the wallpaper in Animated and press Customize….
+2. Look at the drawing on top: it is the wallpaper, live, on your displays as
+   [Displays](displays.md) places them.
+3. Change what you want in the tabs. The desktop changes as you choose.
+
+| Tab | What it holds |
+|---|---|
+| Colors | Light or dark, the palette, and whether each display has its own. |
+| Motion | How fast, how much, the pointer, the detail, and what to do right now. |
+| Displays | How the wallpaper goes from a display to the next. |
+
+To give a display its own colors, turn off Same colors on every display, press
+that display in the drawing, and choose. A blue ring marks the one you are
+changing. It starts with the colors all of them had. Turn the switch on again to
+share one palette; each display remembers its own.
+
+Restore Defaults puts every option back, in the three tabs. Fluid Ink is the
+first with these tabs; the [others still have a list](../ROADMAP.md).
+
 ### Fluid Ink
 
 Colored ink flows in water, on paper in light and glowing in dark. Four brushes
-draw by themselves.
+draw by themselves on each display.
 
-- **Palette:** Lagoon, Ember, Orchard, Dusk or Custom….
-- **Swirl:** how much its small whirls spin.
-
-Custom… starts from the palette shown before. Its sheet has a Background color
-and one to six Colors, with + to add one and − to take the last away. The
-desktop changes as you choose.
+| Tab | Option | What it does |
+|---|---|---|
+| Colors | Appearance | Paper, glow, or whichever the desktop has. |
+| Colors | Same colors on every display | Off, each display has its own palette. |
+| Colors | Palette | Lagoon, Ember, Orchard, Dusk or Custom…, which starts from the one shown before. |
+| Colors | Background, Colors | Of a custom palette: one background and one to six inks, with + to add one and − to take the last away. |
+| Motion | Speed, Swirl | How fast it moves and how much its small whirls spin. |
+| Motion | Amount of ink, How long the ink lasts | How much the brushes leave and how long it takes to fade. |
+| Motion | React to the pointer | The pointer stirs the ink. |
+| Motion | Detail | Low, Medium, High, or Automatic, which chooses for the computer. |
+| Motion | Right now | Drops ink or clears it all, once. |
+| Displays | Ink | One that goes on from a display to the next, one in each, or the same in all. |
+| Displays | When the color changes | The colors blend near the edge, the ink carries the color it was born with, or they change right at the edge. |
+| Displays | Pass behind the gap | The ink takes a while to come out on the other side, as if it went behind the wall between them. |
 
 ### Solar System
 
@@ -128,10 +159,11 @@ before, and Accept brings it at once; with them off, it starts by itself.
 **MiH** speeds time up until the universe begins again.
 
 With more than one display, all of them show one space that goes on from one to
-the next. Customize… then has Display, to choose which one you set up. The main
-display holds the options of the table, and Big events: across all the
-displays, from each place, or only on the main one. Each of the others has two
-switches:
+the next, seen through one wide lens: the horizon of the Moon is a single arc
+across the desk, and a world cut by an edge stays round. Customize… then has
+Display, to choose which one you set up. The main display holds the options of
+the table, and Big events: across all the displays, from each place, or only on
+the main one. Each of the others has two switches:
 
 - **Continue the same space:** off, it has its own place, zoom, camera and
   angle.
@@ -292,13 +324,44 @@ place of the shared ones, also in its thumbnail and while Desktops slide. It
 writes the number of the Desktop shown to `$XDG_RUNTIME_DIR/malaysia/desktop`,
 which Settings reads.
 
+### The options sheet
+
+`InkSheet` in `crates/settings/src/fluid_ink.rs` is the model for every animated
+wallpaper. [Extend Malaysia](extend.md#give-an-animated-wallpaper-its-options)
+has the steps to make another.
+
+- **The drawing** is the same code as the desktop, at 96 rows. `Live` runs it on
+  its own thread and hands Settings a picture for each frame. With Reduce motion
+  it stands still.
+- **The displays** come from the arrangement in use, through `displays::screens`.
+  `BareScreens` in `monitor.rs` paints their frames and the blue ring together.
+  The frame has one thickness and one corner for every size of display.
+- **The tabs** are BarrierKit's `TabView` with `tab_bar_only()`, which gives them
+  Liquid Glass. Each tab is a form.
+- **A choice** goes to `wallpaper.domain` at once. The desktop and the drawing
+  read it from there, so nothing is applied on closing.
+- **An own option of a display** goes to `fluid-ink.displays."ID"`.
+  `FluidInk::on` puts it over the shared ones.
+- **Right now** writes `fluid-ink.now`. The wallpaper does it and removes the key.
+
 ### Fluid Ink inside
 
 It is the fluid simulation of BarrierKit's demo, in WGSL
-(`crates/shaders/src/ink.rs`). The water has 192 rows and the pigment five times
-more, which keeps the edges sharp at a low cost. It is sized once to the first
-display and cut to fill the others. It runs sixty steps a second, two for each
-frame.
+(`crates/shaders/src/ink`). The water has 192, 144 or 96 rows by its detail, and
+the pigment five times more, which keeps the edges sharp at a low cost. It runs
+sixty steps a second, two for each frame.
+
+`layout.rs` turns the arrangement of the displays into one sheet of water for
+all of them, measured in heights of the main one, or into one sheet for each.
+Each display draws its part. The gap between two displays is water that no one
+sees. However many there are, a sheet has at most the cells of one display ten
+wide by three tall, so more displays make it coarser and not slower.
+
+The pigment keeps how much there is of each ink, not its color. Each display
+paints with its own palette, mixed near an edge with the one of its neighbor.
+Ink that carries its color keeps the color itself instead. More than three inks
+need a second field. A change of detail, size or arrangement stretches the ink
+there was, so nothing starts over.
 
 Its paper or glow follows the desktop's light or dark, or the brightness of a
 custom background. Its stills always start from the same flow, so they differ in

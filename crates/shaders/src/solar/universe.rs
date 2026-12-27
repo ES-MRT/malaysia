@@ -613,7 +613,7 @@ mod tests {
     use std::time::Duration;
 
     use super::super::camera::PLACE_COUNT;
-    use super::super::math::{dot, length, minus};
+    use super::super::math::{length, minus};
     use super::super::monitors::SolarDisplay;
     use super::super::system::EARTH;
     use super::*;
@@ -740,30 +740,48 @@ mod tests {
         let (_, shared, _) = shown("");
         assert!(length(minus(main.at, colored.at)) < 1e-6);
         assert!(length(minus(shared.forward, colored.forward)) < 1e-6);
-        assert!(length(minus(main.forward, colored.forward)) > 0.1);
+        assert!(length(minus(main.forward, colored.forward)) < 1e-6);
+        assert!(colored.shift[0] - main.shift[0] > 1.0);
+    }
+
+    const DESK: [[f64; 4]; 3] = [
+        [0.0, 0.0, 1600.0, 1000.0],
+        [1600.0, 0.0, 1600.0, 1000.0],
+        [-900.0, -250.0, 900.0, 1500.0],
+    ];
+
+    #[test]
+    fn the_sky_and_the_moon_go_on_from_one_display_to_the_next_without_a_jump() {
+        for place in [SolarPlace::Saturn, SolarPlace::FromTheMoon] {
+            let mut universe = universe(place, &DESK);
+            universe.advance(STEP);
+            let seen = |monitor: usize, x: f64, y: f64| {
+                let shown = &universe.monitors[monitor];
+                let [left, up] = shown.display.at;
+                let [width, height] = shown.display.size;
+                let [aside, raised] = shown.shot.shift;
+                let across = (2.0 * (x - left) - width) / height + aside;
+                let upward = 1.0 - 2.0 * (y - up) / height + raised;
+                shown.shot.way_through([across, upward])
+            };
+            for y in [10.0, 500.0, 990.0] {
+                assert!(length(minus(seen(0, 1600.0, y), seen(1, 1600.0, y))) < 1e-9);
+                assert!(length(minus(seen(0, 0.0, y), seen(2, 0.0, y))) < 1e-9);
+            }
+        }
     }
 
     #[test]
-    fn the_sky_goes_on_from_one_display_to_the_next_without_a_jump() {
-        let universe = universe(
-            SolarPlace::Saturn,
-            &[
-                [0.0, 0.0, 1600.0, 1000.0],
-                [1600.0, 0.0, 1600.0, 1000.0],
-                [-900.0, -250.0, 900.0, 1500.0],
-            ],
-        );
-        let edge = |monitor: usize, side: f64| {
-            let shown = &universe.monitors[monitor];
-            let [width, height] = shown.display.size;
-            let shot = shown.shot;
-            let [right, up] = super::super::math::axes(shot.forward, shot.above);
-            let x = side * width / height + shot.shift[0];
-            super::super::math::way(std::array::from_fn(|part| {
-                shot.forward[part] * shot.focal + right[part] * x + up[part] * shot.shift[1]
-            }))
-        };
-        assert!(dot(edge(0, 1.0), edge(1, -1.0)) > 0.99999);
-        assert!(dot(edge(0, -1.0), edge(2, 1.0)) > 0.99999);
+    fn what_the_lens_shows_at_a_point_is_found_again_at_that_point() {
+        for arc in [0.0, 0.4, 1.0] {
+            let shot = Shot {
+                arc,
+                ..universe(SolarPlace::Saturn, &DESK).viewer.shot
+            };
+            for at in [[0.0, 0.0], [1.6, 1.0], [-2.4, 0.7]] {
+                let [x, y] = shot.on_screen(shot.way_through(at)).unwrap();
+                assert!((x - at[0]).hypot(y - at[1]) < 1e-9);
+            }
+        }
     }
 }

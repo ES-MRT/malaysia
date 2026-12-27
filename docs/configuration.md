@@ -337,7 +337,19 @@ Both:
 | `fluid-ink.shown` | `true`, `false`: Fluid Ink shows instead of both | `false` |
 | `fluid-ink.palette` | `lagoon`, `ember`, `orchard`, `dusk`, `custom` | `lagoon` |
 | `fluid-ink.inks`, `fluid-ink.background` | the `custom` palette: one to six `[red, green, blue]` colors (more are dropped, none shows Lagoon), and one color that takes the place of the paper when it is light and of the night when it is dark | none |
-| `fluid-ink.swirl` | 0 to 1 | `0.5` |
+| `fluid-ink.appearance` | `automatic`, `light`, `dark`: paper or glow; a custom background decides on its own | `automatic` |
+| `fluid-ink.same-colors` | `true`, `false`: every display has the same palette | `true` |
+| `fluid-ink.displays."ID"` | with `same-colors` off, the `palette`, `inks` and `background` of one display, by its identity | none |
+| `fluid-ink.speed` | 0.25 to 2 | `1` |
+| `fluid-ink.swirl`, `fluid-ink.amount`, `fluid-ink.lasting` | 0 to 1 | `0.5` |
+| `fluid-ink.follows-pointer` | `true`, `false` | `false` |
+| `fluid-ink.detail` | `automatic`, `low`, `medium`, `high` | `automatic` |
+| `fluid-ink.flow` | `continuous`, `separate`, `same` | `continuous` |
+| `fluid-ink.crossing` | `blend`, `carry`, `cut` | `blend` |
+| `fluid-ink.blend-width` | 0 to 1 | `0.5` |
+| `fluid-ink.behind-gap` | `true`, `false` | `false` |
+| `fluid-ink.gap` | 0 to 1 | `0.3` |
+| `fluid-ink.now` | `drop`, `clear`; the wallpaper removes it | unset |
 | `solar-system.shown` | `true`, `false`: the Solar System shows instead of all of them | `false` |
 | `solar-system.place` | `whole-system`, `sun`, `mercury`, `venus`, `earth`, `mars`, `jupiter`, `saturn`, `uranus`, `neptune`, `moon`, `from-the-moon`, `asteroid-belt` | `whole-system` |
 | `solar-system.displays."ID"` | what one display has of its own, by its identity: `place`, `camera`, `turn`, `tilt` and `zoom`, or `palette`, `orbits`, `orbit-colors`, `names` and `craft` | none |

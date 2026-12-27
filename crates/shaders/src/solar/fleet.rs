@@ -195,18 +195,19 @@ impl Universe {
         let axes = axes(view.shot.forward, view.shot.above);
         self.each_mark(&view, |mark| {
             let offset = minus(mark.at, view.shot.at);
-            let depth = dot(offset, view.shot.forward);
-            if depth <= 0.0 || hidden_behind(&view, offset, mark.host) {
+            let Some(scale) = view.shot.scale_at(offset) else {
+                return;
+            };
+            if hidden_behind(&view, offset, mark.host) {
                 return;
             }
-            let [x, y] = std::array::from_fn(|side| {
-                view.shot.focal * dot(offset, axes[side]) / depth - view.shot.shift[side]
-            });
+            let [x, y] =
+                std::array::from_fn(|side| scale * dot(offset, axes[side]) - view.shot.shift[side]);
             if x.abs() >= width / height || y.abs() >= 1.0 {
                 return;
             }
             let at = [(width + x * height) / 2.0, (1.0 - y) * height / 2.0];
-            let disc = mark.disc * view.shot.focal / depth * height / 2.0;
+            let disc = mark.disc * scale * height / 2.0;
             let pointed = pointer.is_some_and(|[pointed_x, pointed_y]| {
                 (pointed_x - at[0]).hypot(pointed_y - at[1] - disc) < mark.reach.max(disc)
             });

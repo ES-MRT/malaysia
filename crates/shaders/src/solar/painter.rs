@@ -27,7 +27,7 @@ const COMPANION_SPIN: f64 = 0.12;
 const MOST_LINES: usize = 14;
 const BELT_STARS: [usize; 3] = [3, 4, 5];
 const FAR_BELOW: [f64; 4] = [0.0, -999.0, 0.0, 0.01];
-const FRAME_VALUES: usize = 4 * 158;
+const FRAME_VALUES: usize = 4 * 159;
 
 struct Values {
     written: [f32; FRAME_VALUES],
@@ -411,6 +411,7 @@ fn frame_values(
         signals.nova,
         signals.bolt,
         signals.flare,
+        [shot.arc, 0.0, 0.0, 0.0],
     ]);
     values.written
 }

@@ -22,7 +22,7 @@ pub enum Drawn {
 impl Drawn {
     fn thumbnail(&self, dark: bool) -> Result<PathBuf, &'static str> {
         match self {
-            Drawn::Ink(ink) => config::fluid_ink_thumbnail(ink, dark),
+            Drawn::Ink(ink) => config::fluid_ink_thumbnail(ink, ink.dark(dark)),
             Drawn::Solar(solar) => solar_system_thumbnail(solar, dark),
         }
         .ok_or("no cache folder")
@@ -31,7 +31,8 @@ impl Drawn {
     pub fn keeps_still(&self, other: &Drawn) -> bool {
         match (self, other) {
             (Drawn::Ink(ink), Drawn::Ink(other)) => {
-                (ink.palette, ink.background) == (other.palette, other.background)
+                (ink.palette, ink.background, ink.appearance)
+                    == (other.palette, other.background, other.appearance)
             }
             (Drawn::Solar(_), Drawn::Solar(_)) => true,
             _ => false,
@@ -66,17 +67,25 @@ impl Drawn {
             Drawn::Ink(ink) => gpu.ink_snapshots(ink, THUMBNAIL)?,
             Drawn::Solar(solar) => gpu.solar_snapshots(solar, THUMBNAIL)?,
         };
+        let shown = |dark| match self {
+            Drawn::Ink(ink) => config::fluid_ink_thumbnail(ink, dark),
+            Drawn::Solar(solar) => solar_system_thumbnail(solar, dark),
+        };
         let mut stills = Vec::new();
         for (dark, pixels) in shots.into_iter().enumerate() {
             let still =
                 RgbaImage::from_raw(width, height, pixels).ok_or("the snapshot is short")?;
-            store_png(&self.thumbnail(dark == 1)?, &still)?;
+            store_png(&shown(dark == 1).ok_or("no cache folder")?, &still)?;
             stills.push(still);
         }
         self.forget_older()?;
         if let Some(made) = config::thumbnails_made_path() {
             ctappearance::replace_file(&made, b"", 0o644)?;
         }
+        let dark = match self {
+            Drawn::Ink(ink) => ink.dark(dark),
+            Drawn::Solar(_) => dark,
+        };
         Ok(stills.swap_remove(usize::from(dark)))
     }
 
@@ -108,9 +117,9 @@ impl Drawn {
 
 impl App {
     pub fn show_drawn(&mut self, mut drawn: Drawn, dark: bool, qh: &QueueHandle<App>) {
-        let event = match &mut drawn {
-            Drawn::Solar(solar) => solar.now.take(),
-            Drawn::Ink(_) => None,
+        let (event, ink_event) = match &mut drawn {
+            Drawn::Solar(solar) => (solar.now.take(), None),
+            Drawn::Ink(ink) => (None, ink.now.take()),
         };
         if self.shown_drawn.as_ref() != Some(&(drawn.clone(), dark)) {
             let set = match &drawn {
@@ -149,6 +158,12 @@ impl App {
                 tracing::warn!(%error, "the event chosen in Settings happens again");
             }
         }
+        if let (Some(event), Some(ink)) = (ink_event, &mut self.gpu.ink) {
+            ink.launch(event);
+            if let Err(error) = config::Wallpaper::forget_ink_event(&self.spot) {
+                tracing::warn!(%error, "what the ink was asked in Settings happens again");
+            }
+        }
     }
 
     pub fn follow_backdrops(&mut self, qh: &QueueHandle<App>) {
@@ -158,10 +173,15 @@ impl App {
         }
     }
 
+    pub fn ink_awaits_displays(&self) -> bool {
+        let awaited = |shown: &crate::Wallpaper| !shown.configured() && shown.buffer == (0, 0);
+        self.gpu.ink.is_some() && self.wallpapers.iter().any(awaited)
+    }
+
     pub fn tell_displays(&mut self) {
-        let Some(scene) = &mut self.gpu.solar else {
+        if self.gpu.solar.is_none() && self.gpu.ink.is_none() || self.ink_awaits_displays() {
             return;
-        };
+        }
         let mut offers = config::offers();
         let displays = self
             .wallpapers
@@ -173,7 +193,11 @@ impl App {
                 solar::display(id, info.as_ref(), wallpaper.size, &mut offers)
             })
             .collect();
-        scene.solar.universe.set_displays(displays);
+        match (&mut self.gpu.solar, &mut self.gpu.ink) {
+            (Some(scene), _) => scene.solar.universe.set_displays(displays),
+            (None, Some(ink)) => ink.set_displays(displays),
+            (None, None) => {}
+        }
     }
 }
 

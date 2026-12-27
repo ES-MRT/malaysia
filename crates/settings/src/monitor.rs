@@ -31,6 +31,8 @@ const LEAST_BEZEL: f32 = 2.4;
 const TELEVISION_BEZEL: f32 = 0.6;
 const CORNER_SHARE: f32 = 0.03;
 const LEAST_CORNER: f32 = 4.0;
+const BARE_BEZEL: f32 = 4.0;
+const BARE_CORNER: f32 = 6.0;
 const CHIN_SHARE: f32 = 0.075;
 const BASE_SHARE: f32 = 0.05;
 const BASE_REACH: f32 = 1.16;
@@ -41,6 +43,8 @@ const STAND_ROOM: f32 = 0.15;
 const LIFTED: f32 = 0.04;
 const SHADOW: f32 = 9.0;
 const SHADOW_OPACITY: f32 = 0.35;
+const RING_GAP: f32 = 2.0;
+const RING_WIDTH: f32 = 3.0;
 const LETTER_SHARE: f32 = 0.6;
 const ABOVE_PANEL: i16 = 1;
 const LABEL_WEIGHT: u16 = 500;
@@ -53,6 +57,7 @@ pub enum Kind {
     AllInOne,
     Television,
     Virtual,
+    Bare,
 }
 
 fn stature((width, height): (f32, f32)) -> f32 {
@@ -72,7 +77,7 @@ pub fn stands(kind: Kind, turn: i32) -> bool {
     match kind {
         Kind::Monitor | Kind::AllInOne => true,
         Kind::Television => turn % 180 == 0,
-        Kind::Laptop | Kind::Virtual => false,
+        Kind::Laptop | Kind::Virtual | Kind::Bare => false,
     }
 }
 
@@ -141,12 +146,17 @@ fn glass(kind: Kind, size: (f32, f32)) -> Glass {
         Kind::Television => TELEVISION_BEZEL,
         _ => 1.0,
     };
-    let inset = (stature * BEZEL_SHARE).max(LEAST_BEZEL) * thick + RIM;
+    let (inset, corner) = match kind {
+        Kind::Bare => (BARE_BEZEL, BARE_CORNER),
+        _ => (
+            (stature * BEZEL_SHARE).max(LEAST_BEZEL) * thick + RIM,
+            (stature * CORNER_SHARE).max(LEAST_CORNER),
+        ),
+    };
     let chin = match kind {
         Kind::AllInOne => height * CHIN_SHARE,
         _ => 0.0,
     };
-    let corner = (stature * CORNER_SHARE).max(LEAST_CORNER);
     Glass {
         panel,
         corner,
@@ -158,6 +168,16 @@ fn glass(kind: Kind, size: (f32, f32)) -> Glass {
         ),
         screen_corner: (corner - inset).max(1.5),
     }
+}
+
+pub fn bare_screen(size: (f32, f32)) -> ([f32; 4], f32) {
+    let glass = glass(Kind::Bare, size);
+    let screen = glass.screen;
+    let (left, top) = (screen.left + size.0 / 2.0, screen.top + size.1 / 2.0);
+    (
+        [left, top, screen.width(), screen.height()],
+        glass.screen_corner,
+    )
 }
 
 fn paint(color: Rgba) -> Paint {
@@ -332,7 +352,7 @@ fn paint_stand(canvas: &Skia, kind: Kind, pose: Pose) {
                 );
             }
         }
-        Kind::Laptop | Kind::Virtual => {}
+        Kind::Laptop | Kind::Virtual | Kind::Bare => {}
     }
 }
 
@@ -389,6 +409,55 @@ fn at(center: (f32, f32), size: (f32, f32)) -> Rect {
         )
         .width(Size::px(size.0))
         .height(Size::px(size.1))
+}
+
+fn paint_ring(canvas: &Skia, size: (f32, f32), accent: Rgba) {
+    let glass = glass(Kind::Bare, size);
+    let away = RING_GAP + RING_WIDTH / 2.0;
+    let mut ring = paint(accent);
+    ring.set_style(PaintStyle::Stroke);
+    ring.set_stroke_width(RING_WIDTH);
+    let edge = glass.panel.with_outset((away, away));
+    canvas.draw_rrect(round(edge, glass.corner + away), &ring);
+}
+
+#[derive(PartialEq)]
+pub struct BareScreens {
+    pub areas: Vec<[f32; 4]>,
+    pub chosen: Option<usize>,
+}
+
+impl Component for BareScreens {
+    fn render(&self) -> impl IntoElement {
+        let palette = Palette::current();
+        let accent = palette.accent;
+        let look = Look {
+            ground: palette.content_background,
+            fill: palette.system_fill,
+            picture: None,
+        };
+        let (areas, chosen) = (self.areas.clone(), self.chosen);
+        let mut numbers = areas.concat();
+        numbers.extend([accent.r, accent.g, accent.b]);
+        numbers.extend(chosen.map(|index| index as f32));
+        Element::from(Canvas::new(
+            revision(Kind::Bare, &numbers, Some(&look)),
+            move |context: &mut CanvasContext| {
+                let canvas = context.canvas;
+                for (index, &[x, y, width, height]) in areas.iter().enumerate() {
+                    let size = (width, height);
+                    canvas.save();
+                    canvas.translate((x + width / 2.0, y + height / 2.0));
+                    if chosen == Some(index) {
+                        paint_ring(canvas, size, accent);
+                    }
+                    let pose = Pose::new(size, 0.0, 0.0);
+                    paint_panel(canvas, Kind::Bare, pose, 0.0, 0.0, &look);
+                    canvas.restore();
+                }
+            },
+        ))
+    }
 }
 
 #[derive(PartialEq)]

@@ -313,7 +313,7 @@ void draw_orbits(vec2 screen) {
     if (orbit_light <= 0.0 || abs(eye.y) <= 0.001) {
         return;
     }
-    vec3 way = forward * focal + right * screen.x + up * screen.y;
+    vec3 way = way_through(screen);
     float along = -eye.y / way.y;
     if (along <= 0.0 || along * length(way) >= reach) {
         return;
@@ -321,7 +321,7 @@ void draw_orbits(vec2 screen) {
     vec2 at = eye.xz + way.xz * along;
     float away = length(at);
     float pixel = 2.0 / size.y;
-    float thick = length(vec2(orbit_radius(way + right * pixel) - away, orbit_radius(way + up * pixel) - away));
+    float thick = length(vec2(orbit_radius(way_through(screen + vec2(pixel, 0.0))) - away, orbit_radius(way_through(screen + vec2(0.0, pixel))) - away));
     for (int index = 1; index < 9; index++) {
         float orbit = length(bodies[index].xz);
         bool on_line = thick < orbit * 0.12 && abs(away - orbit) < thick * (1.05 + 1.3 * orbit_crisp);

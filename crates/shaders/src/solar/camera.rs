@@ -18,7 +18,6 @@ pub const BELT: usize = 12;
 #[cfg(test)]
 pub const PLACE_COUNT: usize = BELT + 1;
 pub const FOCAL: f64 = 1.7;
-pub const MOST_COLUMNS: usize = 8;
 const WHOLE_DISTANCE: f64 = 208.0;
 const SETTLING_SECONDS: f64 = 6.0;
 const ORBIT_SECONDS: f64 = 150.0;
@@ -63,23 +62,16 @@ pub struct Shot {
     pub forward: Vector,
     pub above: Vector,
     pub focal: f64,
+    pub arc: f64,
     pub shift: [f64; 2],
     pub owner: Owner,
     pub grown: f64,
 }
 
-#[derive(Clone, Copy, Default)]
-pub struct Column {
-    pub start: f64,
-    pub end: f64,
-    pub middle: f64,
-    pub angle: f64,
-}
-
 #[derive(Clone, Copy)]
 pub struct Strip {
-    pub columns: [Column; MOST_COLUMNS],
-    pub count: usize,
+    pub left: f64,
+    pub right: f64,
     pub bottom: f64,
     pub top: f64,
 }
@@ -121,6 +113,29 @@ pub struct Near {
     pub ringed: bool,
 }
 
+impl Shot {
+    pub fn way_through(&self, [x, y]: [f64; 2]) -> Vector {
+        let [right, upward] = axes(self.forward, self.above);
+        let ahead = self.focal - self.arc * (x * x + y * y) / (4.0 * self.focal);
+        way(plus(
+            times(self.forward, ahead),
+            plus(times(right, x), times(upward, y)),
+        ))
+    }
+
+    pub fn scale_at(&self, offset: Vector) -> Option<f64> {
+        let ahead = dot(offset, self.forward);
+        let aside = (dot(offset, offset) - ahead * ahead).max(0.0);
+        let depth = ahead + (ahead * ahead + self.arc * aside).sqrt();
+        (depth > 1e-3 * length(offset)).then(|| 2.0 * self.focal / depth)
+    }
+
+    pub fn on_screen(&self, offset: Vector) -> Option<[f64; 2]> {
+        let scale = self.scale_at(offset)?;
+        Some(axes(self.forward, self.above).map(|side| scale * dot(offset, side)))
+    }
+}
+
 impl Fit {
     pub fn of(width: f64, height: f64) -> Fit {
         let aspect = width / height;
@@ -134,34 +149,16 @@ impl Fit {
 
 impl Strip {
     pub fn single(aspect: f64) -> Strip {
-        let mut columns = [Column::default(); MOST_COLUMNS];
-        columns[0] = Column {
-            start: -aspect,
-            end: aspect,
-            ..Column::default()
-        };
         Strip {
-            columns,
-            count: 1,
+            left: -aspect,
+            right: aspect,
             bottom: -1.0,
             top: 1.0,
         }
     }
 
-    fn column(&self, x: f64) -> Column {
-        let columns = &self.columns[..self.count];
-        *columns
-            .iter()
-            .find(|column| x <= column.end)
-            .unwrap_or(&columns[self.count - 1])
-    }
-
     pub fn spread(&self, x: f64, y: f64) -> [f64; 2] {
-        let across = if x < 0.0 {
-            self.columns[0].start
-        } else {
-            self.columns[self.count - 1].end
-        };
+        let across = if x < 0.0 { self.left } else { self.right };
         let upward = if y < 0.0 { self.bottom } else { self.top };
         [x * across.abs() / 1.6, y * upward.abs()]
     }
@@ -230,6 +227,7 @@ impl Viewer {
                 forward: [0.0, 0.0, -1.0],
                 above: UP,
                 focal: FOCAL,
+                arc: 0.0,
                 shift: [0.0; 2],
                 owner: Owner::Nobody,
                 grown: 1.0,
@@ -308,22 +306,16 @@ impl Viewer {
     }
 
     pub fn way_to(&self, x: f64, y: f64, sky: Option<Vector>) -> Vector {
-        let (mut x, mut forward) = (x, sky.unwrap_or(self.shot.forward));
-        let above = if sky.is_some() { UP } else { self.shot.above };
-        let [mut right, upward] = axes(forward, above);
-        if sky.is_none() {
-            let column = self.strip.column(x);
-            let (along, across) = column.angle.sin_cos();
-            (forward, right) = (
-                plus(times(forward, across), times(right, along)),
-                minus(times(right, across), times(forward, along)),
-            );
-            x -= column.middle;
+        match sky {
+            Some(forward) => Shot {
+                forward,
+                above: UP,
+                arc: 0.0,
+                ..self.shot
+            }
+            .way_through([x, y]),
+            None => self.shot.way_through([x, y]),
         }
-        way(plus(
-            times(forward, self.shot.focal),
-            plus(times(right, x), times(upward, y)),
-        ))
     }
 
     pub fn spread_way(&self, x: f64, y: f64) -> Vector {
@@ -332,10 +324,7 @@ impl Viewer {
     }
 
     pub fn on_screen(&self, direction: Vector) -> Option<[f64; 2]> {
-        let depth = dot(direction, self.shot.forward);
-        let [right, upward] = self.axes();
-        (depth > 0.0)
-            .then(|| [right, upward].map(|side| self.shot.focal * dot(direction, side) / depth))
+        self.shot.on_screen(direction)
     }
 
     pub fn near(&self, system: &System) -> impl Iterator<Item = Near> {

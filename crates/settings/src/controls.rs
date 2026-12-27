@@ -287,6 +287,24 @@ impl Component for StoredSwitch {
     }
 }
 
+pub fn choice_popup<T: Copy + PartialEq + 'static>(
+    title: &'static str,
+    choices: impl Into<Vec<(T, &'static str)>>,
+    current: T,
+    store: impl Fn(T) -> std::io::Result<()> + 'static,
+) -> PopUpButton {
+    let choices = choices.into();
+    let names: Vec<&'static str> = choices.iter().map(|(_, name)| *name).collect();
+    let chosen = choices
+        .iter()
+        .position(|(choice, _)| *choice == current)
+        .unwrap_or_default();
+    let chosen = use_synced(chosen, move |index: usize| store(choices[index].0));
+    names
+        .into_iter()
+        .fold(PopUpButton::new(title, chosen), PopUpButton::item)
+}
+
 pub fn slider_pair(first: (&'static str, Slider), second: (&'static str, Slider)) -> HStack {
     let column = |(title, slider): (&'static str, Slider)| {
         VStack::new()

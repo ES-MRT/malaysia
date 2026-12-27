@@ -11,6 +11,10 @@ float star_chance = 0.0;
 vec2 torn = vec2(0.0);
 float passing = 1.0;
 
+vec3 way_through(vec2 screen) {
+    return forward * (focal - arc.x * dot(screen, screen) / (4.0 * focal)) + right * screen.x + up * screen.y;
+}
+
 vec3 star_tone(float chance, float warm, float cold) {
     if (chance < warm) {
         return vec3(1.0, 0.78, 0.60);

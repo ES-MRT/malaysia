@@ -63,6 +63,7 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 nova;
     vec4 bolt;
     vec4 flare;
+    vec4 arc;
 };
 layout(set = 0, binding = 1) uniform sampler filtering;
 layout(set = 0, binding = 2) uniform texture2D blue_noise;

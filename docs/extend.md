@@ -9,6 +9,7 @@ it](development.md).
 | A wallpaper that moves, or an effect | [Write a shader](shaders.md); it needs no change to Malaysia |
 | Tools of your own app for AI apps | [Tools protocol](ai-tools.md#tools-protocol); it needs no change either |
 | A setting | [Add a setting](#add-a-setting) |
+| The options of a wallpaper that is part of Malaysia | [Give it its three tabs](#give-an-animated-wallpaper-its-options) |
 | A size or a color | [Add a design value](#add-a-design-value) |
 | A page in Settings | [Add a pane](#add-a-pane-to-settings) |
 | A panel or a window of the desktop | [Add a shell component](#add-a-shell-component) |
@@ -92,6 +93,57 @@ malaysia-prefsd write accessibility slow-keys true
 
 The whole change of Sticky Keys and Slow Keys is `git show 121dc0e8`. The folders
 in `crates/` had longer names then.
+
+## Give an animated wallpaper its options
+
+Every animated wallpaper has the tabs **Colors**, **Motion** and **Displays**, in
+that order. Fluid Ink is the example: open `crates/config/src/fluid_ink.rs` and
+`crates/settings/src/fluid_ink.rs`, and copy the pattern.
+
+First place each option:
+
+| It changes | Tab |
+|---|---|
+| a color, light or dark, what is drawn or hidden | Colors |
+| speed, amount, time, the pointer, the detail, something done once | Motion |
+| what one display shows and another does not, or how it crosses between them | Displays |
+
+A display's own colors stay in Colors, beside the switch that shares them. An
+option that fits in none still goes in the nearest tab, never in a fourth.
+
+1. **Declare the options** in a file of their own in `crates/config/src`: a struct
+   with its `Default`. `deserialize_with` keeps each number in range, as in [Add a
+   setting](#add-a-setting).
+2. **Let a display have its own.** Add `displays`, a table by identity, the list of
+   keys a display may own, as `INK_LOOK`, and `on(display)`, which puts them over
+   the shared ones.
+3. **Describe each key** in `crates/config/src/wallpaper_settings.rs`, as in [Add a
+   setting](#add-a-setting).
+4. **Save them** in `crates/config/src/wallpaper.rs`. A function takes the place
+   being edited, `spot`, so a Desktop or display with a wallpaper of its own keeps
+   its own options. `restore_…` removes all but `shown`.
+5. **Draw the preview.** Implement `Stage` from `crates/settings/src/live.rs`:
+   `open` makes the drawing, `follow` takes the new options and `picture` returns
+   a frame. Use the drawing of the desktop, never a copy.
+6. **Build the sheet.** One function for each tab returns a `Form`, and a `TabView`
+   with `tab_bar_only()` holds them. `choice_popup` in `controls.rs` makes a menu
+   that saves itself. `BareScreens` paints the displays, and `bare_screen` says
+   where the picture goes in each.
+7. **Say what each option of Displays does** with `Row::detail`, in one sentence.
+   Its text changes with the choice.
+8. **Name them** in `crates/settings/i18n/en/settings.ftl` and `es/`, and document
+   them in [Wallpaper](wallpaper.md) and [Configuration](configuration.md#wallpaper).
+
+Before you finish, check:
+
+- With one display, Colors has no switch to share and Displays says that its
+  options need more than one.
+- The sheet opens with Reduce motion on, and in light and dark.
+- A change shows on the desktop without closing the sheet.
+- Restore Defaults leaves the wallpaper as a new account has it.
+
+A wallpaper in a `.frag` file needs none of this: its [options
+menu](shaders.md#make-its-options-menu) comes from its comments.
 
 ## Add a design value
 

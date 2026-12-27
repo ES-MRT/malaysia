@@ -10,11 +10,12 @@ use sctk::reexports::client::{Connection, Proxy};
 use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle};
 
 use config::{
-    FluidInk, ShaderOptions, SnowDetail, SolarSystem, WallpaperScale, WallpaperShader, uv_window,
+    FluidInk, ShaderOptions, SnowDetail, SolarSystem, WallpaperAppearance, WallpaperScale,
+    WallpaperShader, uv_window,
 };
 use shaders::{
-    Above, Choices, Custom, Frame, Glsl, Ink, Overlay, Rain, SNAPSHOT, THUMBNAIL_ROWS, clearing,
-    connect, encode, render_pipeline, snapshot,
+    Above, Choices, Custom, Frame, Glsl, Ink, InkStage, Overlay, Rain, SNAPSHOT, SolarDisplay,
+    clearing, connect, encode, render_pipeline, snapshot,
 };
 
 use crate::solar::{self, Scene};
@@ -29,6 +30,7 @@ pub enum Picture<'a> {
     },
 }
 
+const INK_THUMBNAIL_ROWS: u32 = 48;
 const SNAPSHOT_REDUCTION: f32 = 4.0;
 const SNAPSHOT_WINDOW: Frame = Frame {
     id: 1,
@@ -60,7 +62,7 @@ pub struct Gpu {
     pipeline: Option<wgpu::RenderPipeline>,
     bind_group: Option<wgpu::BindGroup>,
     shader: Option<Glsl>,
-    ink: Option<Ink>,
+    pub ink: Option<Ink>,
     pub solar: Option<Box<Scene>>,
     overlay: Option<Overlay>,
     pub overlay_shown: WallpaperShader,
@@ -147,10 +149,10 @@ impl Gpu {
         Ok(())
     }
 
-    pub fn set_ink(&mut self, ink: &FluidInk, dark: bool) {
+    pub fn set_ink(&mut self, ink: &FluidInk, scheme_dark: bool) {
         self.ink
-            .get_or_insert_with(|| Ink::new(&self.device, &self.queue, &self.sampler, false))
-            .show(ink, dark);
+            .get_or_insert_with(|| Ink::new(&self.device, &self.queue, &self.sampler, None))
+            .show(ink, scheme_dark);
         self.shader = None;
         self.solar = None;
         self.drop_picture();
@@ -186,6 +188,7 @@ impl Gpu {
             .solar
             .as_ref()
             .is_some_and(|scene| scene.follows_pointer())
+            || self.ink.as_ref().is_some_and(|ink| ink.follows_pointer())
     }
 
     pub fn snow_with_windows(&self) -> bool {
@@ -200,7 +203,7 @@ impl Gpu {
         match &self.overlay {
             Some(Overlay::Snow(snow)) => Some(snow.options.detail),
             Some(Overlay::Rain(glass)) => Some(glass.options.detail),
-            _ => self.solar.as_ref().map(|_| SnowDetail::Automatic),
+            _ => (self.solar.is_some() || self.ink.is_some()).then_some(SnowDetail::Automatic),
         }
     }
 
@@ -296,15 +299,22 @@ impl Gpu {
         shown: &FluidInk,
         size: (u32, u32),
     ) -> Result<[Vec<u8>; 2], Box<dyn Error>> {
-        let mut ink = Ink::new(&self.device, &self.queue, &self.sampler, true);
-        ink.show(shown, false);
-        ink.set_format(SNAPSHOT);
-        ink.fit(size.0 as f32 / size.1 as f32, THUMBNAIL_ROWS);
+        let gpu = (&self.device, &self.queue);
+        let shown = FluidInk {
+            appearance: WallpaperAppearance::Automatic,
+            ..shown.clone()
+        };
+        let display = SolarDisplay {
+            id: 0,
+            identity: String::new(),
+            main: true,
+            at: [0.0; 2],
+            size: [size.0.into(), size.1.into()],
+        };
+        let mut stage = InkStage::new(gpu, &shown, vec![display], false, INK_THUMBNAIL_ROWS);
         let mut shot = |dark| {
-            ink.show(shown, dark);
-            snapshot(&self.device, &self.queue, size, |encoder, view| {
-                ink.picture(encoder, view, size);
-            })
+            stage.ink.show(&shown, dark);
+            stage.picture(0, size)
         };
         Ok([shot(false)?, shot(true)?])
     }
@@ -452,7 +462,7 @@ impl Gpu {
         };
         let mut encoder = self.device.create_command_encoder(&Default::default());
         let pass = match (&mut self.ink, &mut self.solar, &self.shader, self.color) {
-            (Some(ink), ..) => ink.draw(&mut encoder, &view, size, self.still),
+            (Some(ink), ..) => ink.draw(&mut encoder, &view, size, above, (output, self.still)),
             (None, Some(scene), ..) => {
                 scene.draw(&mut encoder, &view, size, above, (output, self.still))
             }

@@ -6,6 +6,7 @@ mod control_center;
 mod displays;
 mod dock;
 mod energy;
+mod fluid_ink;
 mod focus;
 mod game_mode;
 mod haibara;
@@ -55,6 +56,10 @@ pub use dock::{
     StackDisplay, StackSort, StackView,
 };
 pub use energy::{AppliesOn, Energy, EnergyMode, has_battery};
+pub use fluid_ink::{
+    CUSTOM_INK_THUMBNAILS, FluidInk, INK_SPEEDS, InkCrossing, InkEvent, InkFlow, InkPalette,
+    MOST_INKS, fluid_ink_thumbnail,
+};
 pub use focus::{Focus, Focuses, Schedule};
 pub use game_mode::{
     Game, GameMode, GameModeChoice, GameOverlay, GameScaling, Sharpness, VerticalSync, store_game,
@@ -94,13 +99,12 @@ pub use time_limits::{TimeLimits, minutes_left, spend};
 pub use toml::Value as StoredValue;
 pub use trackpad::{SecondaryClick, SwipeFingers, Trackpad};
 pub use wallpaper::{
-    BLACK_HOLE, Behind, BlackHole, COLLECTION_POOL, CUSTOM_INK_THUMBNAILS, FOLDER_POOL, FluidInk,
-    InkPalette, MOST_INKS, RAIN, Rain, RainWeather, SNOW, ShaderOptions, ShuffleEvery, Snow,
-    SnowChanges, SnowDetail, SnowKind, SnowMelting, SnowWeather, WALLPAPER_COLORS, Wallpaper,
-    WallpaperAppearance, WallpaperChoice, WallpaperCollection, WallpaperScale, WallpaperShader,
-    WallpaperSpot, crop_window, fluid_ink_thumbnail, frame_path, is_shader, is_video, pick,
-    shaders, shaders_folder, system_wallpapers, thumbnail_path, thumbnails_made_path, uv_window,
-    wallpapers_in,
+    BLACK_HOLE, Behind, BlackHole, COLLECTION_POOL, FOLDER_POOL, RAIN, Rain, RainWeather, SNOW,
+    ShaderOptions, ShuffleEvery, Snow, SnowChanges, SnowDetail, SnowKind, SnowMelting, SnowWeather,
+    WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperChoice, WallpaperCollection,
+    WallpaperScale, WallpaperShader, WallpaperSpot, crop_window, frame_path, is_shader, is_video,
+    pick, shaders, shaders_folder, system_wallpapers, thumbnail_path, thumbnails_made_path,
+    uv_window, wallpapers_in,
 };
 pub use widgets::{Cities, City, DimWidgets, Source, Widget, WidgetKind, WidgetSize, Widgets};
 pub use wifi::{AskToJoinNetworks, Wifi};

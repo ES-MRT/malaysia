@@ -40,6 +40,76 @@ impl Wallpaper {
             "How much Fluid Ink spins its small whirls up, from 0 (calm) to 1.",
         ),
         Setting::new(
+            "fluid-ink.appearance",
+            ValueKind::Choice(&["automatic", "light", "dark"]),
+            "Fluid Ink on paper (light) or glowing (dark); automatic follows the system. A custom background decides on its own.",
+        ),
+        Setting::new(
+            "fluid-ink.same-colors",
+            ValueKind::Switch,
+            "Every display shows the same ink colors; off, each one its own from fluid-ink.displays.",
+        ),
+        Setting::new(
+            "fluid-ink.displays",
+            ValueKind::Table,
+            "The palette, inks and background of the displays with colors of their own, by display.",
+        ),
+        Setting::new(
+            "fluid-ink.speed",
+            ValueKind::Number(0.25, 2.0),
+            "How fast the ink moves: 1 is its own pace.",
+        ),
+        Setting::new(
+            "fluid-ink.amount",
+            ValueKind::Number(0.0, 1.0),
+            "How much ink the brushes leave.",
+        ),
+        Setting::new(
+            "fluid-ink.lasting",
+            ValueKind::Number(0.0, 1.0),
+            "How long the ink takes to fade.",
+        ),
+        Setting::new(
+            "fluid-ink.follows-pointer",
+            ValueKind::Switch,
+            "The pointer stirs the ink.",
+        ),
+        Setting::new(
+            "fluid-ink.detail",
+            ValueKind::Choice(&["automatic", "low", "medium", "high"]),
+            "How fine the ink is; automatic chooses for the computer.",
+        ),
+        Setting::new(
+            "fluid-ink.flow",
+            ValueKind::Choice(&["continuous", "separate", "same"]),
+            "With several displays: one ink that goes on from one to the next, one in each, or the same in all.",
+        ),
+        Setting::new(
+            "fluid-ink.crossing",
+            ValueKind::Choice(&["blend", "carry", "cut"]),
+            "Where two displays with other colors meet: the colors blend, the ink carries its own, or they change at the edge.",
+        ),
+        Setting::new(
+            "fluid-ink.blend-width",
+            ValueKind::Number(0.0, 1.0),
+            "How wide the blend between two displays is.",
+        ),
+        Setting::new(
+            "fluid-ink.behind-gap",
+            ValueKind::Switch,
+            "The ink takes as long to reach the next display as if it passed behind the gap between them.",
+        ),
+        Setting::new(
+            "fluid-ink.gap",
+            ValueKind::Number(0.0, 1.0),
+            "The size of that gap.",
+        ),
+        Setting::new(
+            "fluid-ink.now",
+            ValueKind::Choice(&["drop", "clear"]),
+            "Something the ink does once; the wallpaper removes it.",
+        ),
+        Setting::new(
             "solar-system.shown",
             ValueKind::Switch,
             "The Solar System wallpaper, planets and their sky drawn in dots, shows instead of picture and color.",

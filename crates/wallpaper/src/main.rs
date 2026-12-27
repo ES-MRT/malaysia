@@ -851,9 +851,9 @@ fn chosen(fallback: Option<&Path>, spot: &WallpaperSpot) -> Chosen {
         .filter(|picture| picture.is_file())
         .or_else(|| fallback.map(Path::to_owned));
     let scheme_dark = config::appearance().scheme.is_dark();
-    let dark = match selection.solar() {
-        Some(_) => scheme_dark,
-        None => selection.dark(scheme_dark),
+    let dark = match selection.solar().is_some() || selection.ink().is_some() {
+        true => scheme_dark,
+        false => selection.dark(scheme_dark),
     };
     let hidden = selection.shader == WallpaperShader::BlackHole
         && selection.black_hole.behind != Behind::Wallpaper;
@@ -1503,10 +1503,17 @@ impl LayerShellHandler for App {
         let Some(wallpaper) = wallpaper_of(&mut self.wallpapers, layer.wl_surface()) else {
             return;
         };
+        let is_new = !wallpaper.configured();
         wallpaper.size = configure.new_size;
+        if self.ink_awaits_displays() {
+            return;
+        }
         self.tell_displays();
-        if let Some(wallpaper) = wallpaper_of(&mut self.wallpapers, layer.wl_surface()) {
-            wallpaper.draw(&mut self.gpu, qh);
+        let whole_ink = is_new && self.gpu.ink.is_some();
+        for wallpaper in &mut self.wallpapers {
+            if whole_ink || wallpaper.layer.wl_surface() == layer.wl_surface() {
+                wallpaper.draw(&mut self.gpu, qh);
+            }
         }
         self.sharpen(qh);
     }

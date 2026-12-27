@@ -36,7 +36,7 @@ pub use glass::RainStage;
 #[cfg(feature = "gpu")]
 pub use glsl::Glsl;
 #[cfg(feature = "gpu")]
-pub use ink::{Ink, THUMBNAIL_ROWS};
+pub use ink::{Ink, InkStage};
 pub use options::{Control, ShaderOption, read_options, shown_options};
 #[cfg(feature = "gpu")]
 pub use overlay::{Above, Choices, Frame, Overlay};

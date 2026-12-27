@@ -8,6 +8,7 @@ use ctappearance::xdg;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::displays::{display_identity, offers};
+use crate::fluid_ink::{FLUID_INK, FluidInk, INK_LOOK, fluid_ink_thumbnail};
 use crate::solar_system::{
     SOLAR_LOOK, SOLAR_SYSTEM, SOLAR_VIEW, SolarSystem, solar_system_thumbnail,
 };
@@ -35,14 +36,11 @@ const OWN: [&str; 16] = [
     "shuffled-at",
 ];
 const SHUFFLE: &str = "shuffle";
-const SOLAR_DISPLAYS: &str = "displays";
-const FLUID_INK: &str = "fluid-ink";
+const OWN_ON_DISPLAYS: &str = "displays";
 pub const SNOW: &str = "snow";
 pub const RAIN: &str = "rain";
 pub const BLACK_HOLE: &str = "black-hole";
 const SHADER_OPTIONS: &str = "shader-options";
-pub const MOST_INKS: usize = 6;
-pub const CUSTOM_INK_THUMBNAILS: &str = "fluid-ink-custom-";
 pub const FOLDER_POOL: &str = "folder:";
 pub const COLLECTION_POOL: &str = "collection:";
 const PICTURES: [&str; 5] = ["heic", "heif", "png", "jpg", "jpeg"];
@@ -179,41 +177,6 @@ pub struct Wallpaper {
     pub shuffle_every: ShuffleEvery,
     pub shuffled_at: Option<u64>,
     pub collections: Vec<WallpaperCollection>,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
-#[serde(default, rename_all = "kebab-case")]
-pub struct FluidInk {
-    pub shown: bool,
-    pub palette: InkPalette,
-    #[serde(deserialize_with = "part")]
-    pub swirl: f32,
-    #[serde(deserialize_with = "inks")]
-    pub inks: Vec<[u8; 3]>,
-    pub background: Option<[u8; 3]>,
-}
-
-impl Default for FluidInk {
-    fn default() -> FluidInk {
-        FluidInk {
-            shown: false,
-            palette: InkPalette::default(),
-            swirl: 0.5,
-            inks: Vec::new(),
-            background: None,
-        }
-    }
-}
-
-impl FluidInk {
-    pub fn dark(&self, scheme_dark: bool) -> bool {
-        match (self.palette, self.background) {
-            (InkPalette::Custom, Some([red, green, blue])) => {
-                2126 * u32::from(red) + 7152 * u32::from(green) + 722 * u32::from(blue) < 5000 * 255
-            }
-            _ => scheme_dark,
-        }
-    }
 }
 
 #[derive(Debug, Default, Deserialize, Serialize, Clone, PartialEq)]
@@ -441,14 +404,8 @@ fn place<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[f32; 2], D::Erro
     }
 }
 
-fn part<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+pub(crate) fn part<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
     crate::clamped(deserializer, 0.0..=1.0)
-}
-
-fn inks<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<[u8; 3]>, D::Error> {
-    let mut inks = Vec::<[u8; 3]>::deserialize(deserializer)?;
-    inks.truncate(MOST_INKS);
-    Ok(inks)
 }
 
 fn shown_part<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<[f32; 4]>, D::Error> {
@@ -458,17 +415,6 @@ fn shown_part<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<[f32;
         true => Ok(Some(crop)),
         false => Err(serde::de::Error::custom("shows no part of the picture")),
     }
-}
-
-#[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq)]
-#[serde(rename_all = "kebab-case")]
-pub enum InkPalette {
-    #[default]
-    Lagoon,
-    Ember,
-    Orchard,
-    Dusk,
-    Custom,
 }
 
 #[derive(Debug, Default, Clone, Deserialize, Serialize, PartialEq)]
@@ -627,28 +573,66 @@ impl Wallpaper {
         })
     }
 
-    pub fn store_ink_palette(spot: &WallpaperSpot, palette: &str) -> io::Result<()> {
-        edit_on(spot, |table| {
-            crate::set(table, &[FLUID_INK, "palette"], palette.into());
-        })
+    pub fn store_ink_option(
+        spot: &WallpaperSpot,
+        display: Option<&str>,
+        key: &str,
+        value: impl Serialize,
+    ) -> io::Result<()> {
+        let value = toml::Value::try_from(value).map_err(io::Error::other)?;
+        edit_on(spot, |table| set_ink_option(table, display, key, value))
     }
 
     pub fn store_custom_inks(
         spot: &WallpaperSpot,
+        display: Option<&str>,
         inks: &[[u8; 3]],
         background: [u8; 3],
     ) -> io::Result<()> {
         let inks: Vec<toml::Value> = inks.iter().copied().map(channels).collect();
         edit_on(spot, |table| {
-            crate::set(table, &[FLUID_INK, "palette"], "custom".into());
-            crate::set(table, &[FLUID_INK, "inks"], inks.into());
-            crate::set(table, &[FLUID_INK, "background"], channels(background));
+            set_ink_option(table, display, "palette", "custom".into());
+            set_ink_option(table, display, "inks", inks.into());
+            set_ink_option(table, display, "background", channels(background));
         })
     }
 
-    pub fn store_ink_swirl(spot: &WallpaperSpot, swirl: f32) -> io::Result<()> {
+    pub fn store_same_inks(
+        spot: &WallpaperSpot,
+        displays: &[String],
+        same: bool,
+    ) -> io::Result<()> {
         edit_on(spot, |table| {
-            crate::set(table, &[FLUID_INK, "swirl"], f64::from(swirl).into());
+            set_ink_option(table, None, "same-colors", same.into());
+            let ink = table_of(table, FLUID_INK).cloned().unwrap_or_default();
+            let owned = ink.get(OWN_ON_DISPLAYS).and_then(toml::Value::as_table);
+            let without =
+                |display: &&String| !owned.is_some_and(|owned| owned.contains_key(*display));
+            for display in displays.iter().filter(without).filter(|_| !same) {
+                for key in INK_LOOK {
+                    let value = ink.get(key).cloned();
+                    let value = value.or_else(|| (key == "palette").then(|| "lagoon".into()));
+                    if let Some(value) = value {
+                        set_ink_option(table, Some(display), key, value);
+                    }
+                }
+            }
+        })
+    }
+
+    pub fn restore_fluid_ink(spot: &WallpaperSpot) -> io::Result<()> {
+        edit_on(spot, |table| {
+            if let Some(ink) = table_of(table, FLUID_INK) {
+                ink.retain(|key, _| key == "shown");
+            }
+        })
+    }
+
+    pub fn forget_ink_event(spot: &WallpaperSpot) -> io::Result<()> {
+        edit_on(spot, |table| {
+            if let Some(ink) = table_of(table, FLUID_INK) {
+                ink.remove("now");
+            }
         })
     }
 
@@ -1046,12 +1030,18 @@ fn own_spots_in(table: &toml::Table) -> Vec<WallpaperSpot> {
 fn make_own_in(table: &mut toml::Table, spot: &WallpaperSpot) {
     let mut own = seen_on(table.clone(), spot);
     own.retain(|key, _| OWN.contains(&key));
-    if let Some(display) = &spot.display
-        && let Some(solar) = table_of(&mut own, SOLAR_SYSTEM)
-        && let Some(toml::Value::Table(mut displays)) = solar.remove(SOLAR_DISPLAYS)
-        && let Some(toml::Value::Table(options)) = displays.remove(display)
-    {
-        solar.extend(options);
+    let same_ink = table_of(&mut own, FLUID_INK)
+        .and_then(|ink| ink.get("same-colors")?.as_bool())
+        .unwrap_or(true);
+    for (animated, follows) in [(SOLAR_SYSTEM, true), (FLUID_INK, !same_ink)] {
+        if let Some(display) = &spot.display
+            && let Some(wallpaper) = table_of(&mut own, animated)
+            && let Some(toml::Value::Table(mut displays)) = wallpaper.remove(OWN_ON_DISPLAYS)
+            && let Some(toml::Value::Table(options)) = displays.remove(display)
+            && follows
+        {
+            wallpaper.extend(options);
+        }
     }
     let path = spot.path();
     let path: Vec<&str> = path.iter().map(String::as_str).collect();
@@ -1124,16 +1114,23 @@ fn set_solar_option(table: &mut toml::Table, display: Option<&str>, key: &str, v
     };
     match display.filter(owns) {
         Some(display) => {
-            crate::set(table, &[SOLAR_SYSTEM, SOLAR_DISPLAYS, display, key], value);
+            crate::set(table, &[SOLAR_SYSTEM, OWN_ON_DISPLAYS, display, key], value);
         }
         None => crate::set(table, &[SOLAR_SYSTEM, key], value),
+    }
+}
+
+fn set_ink_option(table: &mut toml::Table, display: Option<&str>, key: &str, value: toml::Value) {
+    match display.filter(|_| INK_LOOK.contains(&key)) {
+        Some(display) => crate::set(table, &[FLUID_INK, OWN_ON_DISPLAYS, display, key], value),
+        None => crate::set(table, &[FLUID_INK, key], value),
     }
 }
 
 fn make_solar_own(table: &mut toml::Table, display: &str, options: &[&str], own: bool) {
     let shown = toml::Table::try_from(solar_in(table).on(display)).unwrap_or_default();
     for key in options {
-        let path = [SOLAR_SYSTEM, SOLAR_DISPLAYS, display, key];
+        let path = [SOLAR_SYSTEM, OWN_ON_DISPLAYS, display, key];
         match shown.get(*key).filter(|_| own) {
             Some(value) => crate::set(table, &path, value.clone()),
             None => {
@@ -1272,26 +1269,6 @@ pub fn thumbnails_made_path() -> Option<PathBuf> {
     Some(thumbnails_dir()?.join("made.domain"))
 }
 
-pub fn fluid_ink_thumbnail(ink: &FluidInk, dark: bool) -> Option<PathBuf> {
-    let look = if dark { "-dark" } else { "" };
-    let colors = |colors: &[[u8; 3]]| -> String {
-        colors
-            .as_flattened()
-            .iter()
-            .map(|part| format!("{part:02x}"))
-            .collect()
-    };
-    let name = match ink.palette {
-        InkPalette::Custom => format!(
-            "{CUSTOM_INK_THUMBNAILS}{}-{}",
-            colors(ink.background.as_slice()),
-            colors(&ink.inks)
-        ),
-        palette => format!("fluid-ink-{}", palette as u8),
-    };
-    Some(thumbnails_dir()?.join(format!("{name}{look}.png")))
-}
-
 pub(crate) fn thumbnails_dir() -> Option<PathBuf> {
     Some(xdg::cache_home()?.join("malaysia/wallpaper-thumbnails"))
 }
@@ -1299,6 +1276,7 @@ pub(crate) fn thumbnails_dir() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fluid_ink::{InkPalette, MOST_INKS};
 
     #[test]
     fn a_shuffle_pick_is_kept_only_while_the_users_choice_is_the_one_loaded() {
@@ -1534,6 +1512,27 @@ mod tests {
         make_solar_own(&mut table, "Dell 2.7", &SOLAR_VIEW, false);
         assert!(!solar_in(&table).owns("Dell 2.7", &SOLAR_VIEW));
         assert_eq!(on(&table).zoom, 2.0);
+    }
+
+    #[test]
+    fn a_display_with_its_own_wallpaper_keeps_the_ink_colors_it_had() {
+        let mut table: toml::Table = r#"
+            [fluid-ink]
+            shown = true
+            palette = "dusk"
+            same-colors = false
+        "#
+        .parse()
+        .unwrap();
+        set_ink_option(&mut table, Some("LG"), "palette", "ember".into());
+        set_ink_option(&mut table, Some("LG"), "swirl", 1.0.into());
+        assert_eq!(table[FLUID_INK]["swirl"].as_float(), Some(1.0));
+        assert_eq!(table[FLUID_INK]["palette"].as_str(), Some("dusk"));
+        let here = spot(None, Some("LG"));
+        make_own_in(&mut table, &here);
+        let own = seen_on(table.clone(), &here);
+        assert_eq!(own[FLUID_INK]["palette"].as_str(), Some("ember"));
+        assert_eq!(own[FLUID_INK].get("displays"), None);
     }
 
     #[test]
