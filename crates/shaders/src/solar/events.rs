@@ -1,18 +1,16 @@
-use std::f64::consts::TAU;
+use std::f64::consts::{PI, TAU};
 
-use config::{SolarCamera, SolarEvent};
+use config::SolarEvent;
 
-use super::camera::{FOCAL, ON_THE_MOON, Owner, WHOLE_SYSTEM, owner_of, point_of};
+use super::camera::{ON_THE_MOON, Owner, WHOLE_SYSTEM, owner_of, point_of};
 use super::capsule::Capsule;
 use super::gaze::Gaze;
 use super::heaven::Heaven;
 use super::horror::Horror;
 use super::incursion::Clash;
-use super::math::{
-    UP, Vector, cross, dot, eased, length, minus, mixed, plus, times, toward, way, wrapped,
-};
+use super::math::{UP, Vector, cross, dot, eased, length, minus, mixed, plus, times, toward, way};
 use super::signals::{Channel, Drifter, with};
-use super::stars::{CONSTELLATIONS, ORION};
+use super::stars::{CONSTELLATIONS, ORION, on_sky};
 use super::system::SUN;
 use super::universe::{Universe, channel_of, faded};
 
@@ -28,10 +26,10 @@ pub enum Act {
     },
     Eye(Box<Gaze>),
     Horror(Horror),
-    Bethlehem {
-        at: Vector,
+    Bethlehem,
+    Figure {
+        magi: bool,
     },
-    Figure(Figure),
     Lady(Lady),
     Nova {
         at: Vector,
@@ -44,6 +42,9 @@ pub enum Act {
     },
     Drifting(Drifting),
     Capsule(Capsule),
+    Eclipse {
+        phase: f64,
+    },
     Incursion(Clash),
     Heaven(Heaven),
 }
@@ -54,14 +55,6 @@ pub struct Happening {
     pub seconds: f64,
     pub place: usize,
     pub angle: f64,
-    pub monitor: Option<usize>,
-}
-
-pub struct Figure {
-    yaw: f64,
-    pitch: f64,
-    turns: bool,
-    magi: bool,
 }
 
 pub struct Lady {
@@ -82,6 +75,8 @@ pub struct Drifting {
 
 const MANHOLE_COVER: f64 = 1.0;
 const MUG: f64 = 2.0;
+const BETHLEHEM: [f64; 2] = [20.08, -2.5];
+const ECLIPSE_REACH: f64 = 0.8;
 
 #[rustfmt::skip]
 const PROBES: [&[(f64, &str)]; 13] = [
@@ -105,44 +100,12 @@ impl Happening {
         channel_of(self.event)
     }
 
-    fn lasts(&self) -> f64 {
-        match self.event {
-            SolarEvent::Lightning => 14.0,
-            SolarEvent::Nova => 18.0,
-            SolarEvent::Flare => 22.0,
-            SolarEvent::Constellation => 24.0,
-            SolarEvent::Eye => 25.0,
-            SolarEvent::Comet => 26.0,
-            SolarEvent::ManholeCover | SolarEvent::Mug | SolarEvent::Probe => 28.0,
-            SolarEvent::Wormhole => 30.0,
-            SolarEvent::KryptonianShip | SolarEvent::SaiyanPod => 31.0,
-            SolarEvent::CosmicHorror | SolarEvent::Magi => 36.0,
-            SolarEvent::StarOfBethlehem => 38.0,
-            SolarEvent::Incursion => 40.0,
-            SolarEvent::LadyOfTheSun => 42.0,
-            SolarEvent::MadeInHeaven => 134.0,
-        }
-    }
-
     pub fn ended(&self) -> bool {
-        self.seconds >= self.lasts()
+        self.seconds >= self.event.seconds()
     }
 }
 
 impl Universe {
-    pub(super) fn can_show(&self, event: SolarEvent) -> bool {
-        match event {
-            SolarEvent::Magi => {
-                self.viewer.camera != SolarCamera::Still
-                    || self.sees_from_here(CONSTELLATIONS[ORION].middle())
-            }
-            SolarEvent::Constellation => CONSTELLATIONS
-                .iter()
-                .any(|figure| self.sees_from_here(figure.middle())),
-            _ => true,
-        }
-    }
-
     fn sky_depth(&mut self) -> f64 {
         match self.viewer.place {
             WHOLE_SYSTEM => 55.0 + self.chance.part() * 50.0,
@@ -213,17 +176,14 @@ impl Universe {
             }
             SolarEvent::Eye => Act::Eye(Box::new(self.open_eye())),
             SolarEvent::CosmicHorror => Act::Horror(self.wake_horror()),
-            SolarEvent::StarOfBethlehem => {
-                let x = (self.chance.part() - 0.3) * 1.2;
-                let y = 0.62 + 0.12 * self.chance.part();
-                Act::Bethlehem {
-                    at: self.viewer.way_to(x, y, None),
-                }
+            SolarEvent::StarOfBethlehem => Act::Bethlehem,
+            SolarEvent::Magi => {
+                self.signals.figure = Some(ORION);
+                Act::Figure { magi: true }
             }
-            SolarEvent::Magi => Act::Figure(self.draw_figure(ORION, true)),
             SolarEvent::Constellation => {
-                let figure = self.pick_figure();
-                Act::Figure(self.draw_figure(figure, false))
+                self.signals.figure = Some(self.pick_figure());
+                Act::Figure { magi: false }
             }
             SolarEvent::LadyOfTheSun => Act::Lady(Lady {
                 outward: way(self.viewer.shot.at),
@@ -256,15 +216,21 @@ impl Universe {
                 let (model, name) = probes[self.chance.below(probes.len())];
                 Act::Drifting(self.drift(model, Some(name), 0.08, 0.42, sky))
             }
-            SolarEvent::KryptonianShip => Act::Capsule(self.launch_capsule(false)),
-            SolarEvent::SaiyanPod => Act::Capsule(self.launch_capsule(true)),
+            SolarEvent::KryptonianShip | SolarEvent::SaiyanPod => {
+                Act::Capsule(self.launch_capsule(event))
+            }
+            SolarEvent::SolarEclipse => Act::Eclipse { phase: 0.0 },
+            SolarEvent::LunarEclipse => Act::Eclipse { phase: PI },
             SolarEvent::Incursion => Act::Incursion(self.open_clash()),
             SolarEvent::MadeInHeaven => {
-                self.viewer.yaw = -1.0;
+                self.viewer.yaw = match self.viewer.place {
+                    ON_THE_MOON => 0.0,
+                    _ => -1.0,
+                };
                 self.viewer.pitch = 0.0;
                 self.goal_zoom = 0.0;
                 self.travel(false);
-                Act::Heaven(Heaven::default())
+                Act::Heaven(Heaven::seen_from(self.viewer.place))
             }
         }
     }
@@ -301,47 +267,18 @@ impl Universe {
     }
 
     fn pick_figure(&mut self) -> usize {
-        let seen = |universe: &Universe, index: usize| {
-            universe.sees_from_here(CONSTELLATIONS[index].middle())
-        };
-        let lowest = if self.viewer.place == ON_THE_MOON {
-            0.35
-        } else {
-            -1.1
-        };
-        let reachable = |universe: &Universe, index: usize| {
-            let middle = CONSTELLATIONS[index].middle();
-            let height = universe.viewer.sky_angles(&universe.system, middle)[1];
-            height > lowest && height < 1.1
-        };
-        let any_seen = (0..CONSTELLATIONS.len()).any(|index| seen(self, index));
-        let fits = |universe: &Universe, index: usize| match any_seen {
-            true => seen(universe, index),
-            false => reachable(universe, index),
-        };
-        let count = (0..CONSTELLATIONS.len())
-            .filter(|index| fits(self, *index))
-            .count();
-        let chosen = self.chance.below(count.max(1));
-        (0..CONSTELLATIONS.len())
-            .filter(|index| fits(self, *index))
-            .nth(chosen)
-            .unwrap_or(ORION)
-    }
-
-    fn draw_figure(&mut self, figure: usize, magi: bool) -> Figure {
-        self.signals.figure = Some(figure);
-        Figure {
-            yaw: self.viewer.yaw,
-            pitch: self.viewer.pitch,
-            turns: !self.sees_from_here(CONSTELLATIONS[figure].middle()),
-            magi,
+        let seen: Vec<usize> = (0..CONSTELLATIONS.len())
+            .filter(|index| self.sees_from_here(CONSTELLATIONS[*index].middle()))
+            .collect();
+        match seen.is_empty() {
+            true => self.chance.below(CONSTELLATIONS.len()),
+            false => seen[self.chance.below(seen.len())],
         }
     }
 
     pub(super) fn run(&mut self, happening: &mut Happening, delta: f64) {
         let seconds = happening.seconds;
-        let lasts = happening.lasts();
+        let lasts = happening.event.seconds();
         let mut act = std::mem::replace(&mut happening.act, Act::Lightning { next: 0.0 });
         match &mut act {
             Act::Comet { from, to } => {
@@ -360,16 +297,16 @@ impl Universe {
             }
             Act::Eye(gaze) => self.run_eye(gaze, happening, delta),
             Act::Horror(horror) => self.run_horror(horror, happening),
-            Act::Bethlehem { at } => {
+            Act::Bethlehem => {
                 let light = faded(seconds, [0.0, 5.0], [31.0, 38.0]);
-                self.signals.bethlehem = with(self.carried(happening, *at), light);
+                self.signals.bethlehem = with(on_sky(BETHLEHEM[0], BETHLEHEM[1]), light);
             }
-            Act::Figure(figure) => self.run_figure(figure, happening, delta),
+            Act::Figure { magi } => self.run_figure(*magi, seconds, lasts),
             Act::Lady(lady) => self.run_lady(lady, seconds),
             Act::Nova { at } => {
                 let burst = (-(seconds - 2.0).max(0.0) * 0.22).exp();
                 let light = faded(seconds, [0.0, 0.8], [lasts - 3.0, lasts]) * burst;
-                self.signals.nova = with(self.carried(happening, *at), light);
+                self.signals.nova = with(*at, light);
             }
             Act::Lightning { next } => self.run_lightning(next, seconds, delta),
             Act::Flare { angle } => {
@@ -379,6 +316,7 @@ impl Universe {
             }
             Act::Drifting(drifting) => self.run_drifting(drifting, happening, lasts),
             Act::Capsule(capsule) => self.run_capsule(capsule, happening, delta),
+            Act::Eclipse { phase } => self.run_eclipse(*phase, seconds, delta),
             Act::Incursion(clash) => self.run_clash(clash, happening, delta),
             Act::Heaven(heaven) => {
                 happening.seconds = self.run_heaven(heaven, seconds, delta);
@@ -387,45 +325,30 @@ impl Universe {
         happening.act = act;
     }
 
-    fn run_figure(&mut self, figure: &Figure, happening: &Happening, delta: f64) {
-        let Some(drawn) = self.signals.figure.map(|index| &CONSTELLATIONS[index]) else {
-            return;
-        };
-        let (seconds, lasts) = (happening.seconds, happening.lasts());
-        let count = drawn.lines.len() as f64;
-        self.signals.strokes = eased(seconds, 3.0, 3.0 + count * 0.7) * count + 0.001;
-        self.signals.figure_light = faded(seconds, [0.0, 3.0], [lasts - 4.0, lasts]);
-        if figure.turns && seconds > lasts - 3.0 {
-            let back = toward(2.0, delta);
-            self.viewer.yaw += (figure.yaw - self.viewer.yaw) * back;
-            self.viewer.pitch += (figure.pitch - self.viewer.pitch) * back;
-        }
-        if figure.turns && seconds < 6.0 && self.trip.is_none() {
-            let [heading, height] = self.viewer.sky_angles(&self.system, drawn.middle());
-            let [heading_now, height_now] = self
-                .viewer
-                .sky_angles(&self.system, self.viewer.shot.forward);
-            let side: f64 = if self.framed_right() { -0.68 } else { 0.62 };
-            let turn = toward(1.4, delta);
-            self.viewer.yaw += wrapped(heading - (side / FOCAL).atan() - heading_now) * turn;
-            self.viewer.pitch += (height - 0.12 - height_now) * turn;
-        }
-        if figure.magi {
+    fn run_figure(&mut self, magi: bool, seconds: f64, lasts: f64) {
+        if magi {
             self.signals.strokes = 14.0;
             self.signals.figure_light = 0.30 * faded(seconds, [1.0, 4.0], [30.0, 35.0]);
             self.signals.magi_light = std::array::from_fn(|index| {
                 let start = 3.0 + index as f64 * 1.6;
                 faded(seconds, [start, start + 2.0], [28.0, 33.0])
             });
+            return;
         }
+        let Some(drawn) = self.signals.figure.map(|index| &CONSTELLATIONS[index]) else {
+            return;
+        };
+        let count = drawn.lines.len() as f64;
+        self.signals.strokes = eased(seconds, 3.0, 3.0 + count * 0.7) * count + 0.001;
+        self.signals.figure_light = faded(seconds, [0.0, 3.0], [lasts - 4.0, lasts]);
     }
 
-    fn framed_right(&self) -> bool {
-        let target = minus(
-            point_of(&self.system, self.viewer.place),
-            self.viewer.shot.at,
-        );
-        dot(target, self.viewer.axes()[0]) > 1e-6
+    fn run_eclipse(&mut self, phase: f64, seconds: f64, delta: f64) {
+        let across = ECLIPSE_REACH * (2.0 * eased(seconds, 6.0, 28.0) - 1.0);
+        let rate = if seconds < 6.0 { 1.1 } else { 9.0 };
+        let held = 1.0 - eased(seconds, 30.0, 34.0);
+        self.steering = Some((phase + across, toward(rate, delta) * held));
+        self.signals.eclipse = faded(seconds, [4.0, 8.0], [27.0, 33.0]);
     }
 
     fn run_lady(&mut self, lady: &mut Lady, seconds: f64) {

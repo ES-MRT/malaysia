@@ -25,7 +25,7 @@ use crate::displays::display_name;
 use crate::fluid_ink::{InkButton, custom_palette};
 use crate::localize::tr;
 use crate::shaders::ShaderRow;
-use crate::solar_system::{CustomizeButton, PlacePopup};
+use crate::solar_system::SolarButton;
 
 const ROW_TILES: usize = 5;
 pub const GAP: f32 = 10.0;
@@ -719,6 +719,11 @@ impl Component for Header {
                 options: self.ink.clone(),
                 display: self.display,
             })],
+            _ if solar => vec![name_row.control(SolarButton {
+                options: self.solar.clone(),
+                display: self.display,
+                dark: self.dark,
+            })],
             _ if self.shuffle.is_some() => vec![
                 name_row.control(
                     PopUpButton::new(tr!("wallpaper-change"), every)
@@ -739,20 +744,6 @@ impl Component for Header {
             Some(_) => vec![name_row.control(scale_popup())],
             None => vec![name_row],
         };
-        if solar {
-            let place = match following_display() {
-                Some(display) => self.solar.on(&display).place,
-                None => self.solar.place,
-            };
-            rows.extend([
-                Row::new(tr!("solar-place")).control(PlacePopup(place)),
-                Row::new(tr!("solar-options")).control(CustomizeButton {
-                    options: self.solar.clone(),
-                    display: self.display,
-                    dark: self.dark,
-                }),
-            ]);
-        }
         let moves = matches!(file, Some((Look::Video | Look::Animated, _)));
         if inked || solar || moves || self.overlaid {
             rows.push(

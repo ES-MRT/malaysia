@@ -150,7 +150,7 @@ impl Universe {
                 let squint = 1.0 - 0.45 * up(12.6, 13.0) * (1.0 - up(14.6, 14.8));
                 (open * (squint + 0.14 * up(14.7, 14.9)), [x, y], 16.0)
             }
-            FOLLOWING => match self.pointed_way(happening.monitor) {
+            FOLLOWING => match self.pointed_way(happening.place) {
                 Some(pointed) => {
                     let [right, upward] = beside(self.carried(happening, gaze.at));
                     let x = 1.7 * dot(pointed, right);

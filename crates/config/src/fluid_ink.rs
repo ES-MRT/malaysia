@@ -107,9 +107,7 @@ impl Default for FluidInk {
 impl FluidInk {
     pub fn dark(&self, scheme_dark: bool) -> bool {
         match (self.palette, self.background, self.appearance) {
-            (InkPalette::Custom, Some([red, green, blue]), _) => {
-                2126 * u32::from(red) + 7152 * u32::from(green) + 722 * u32::from(blue) < 5000 * 255
-            }
+            (InkPalette::Custom, Some(background), _) => crate::luminance(background) < 5000 * 255,
             (_, _, WallpaperAppearance::Automatic) => scheme_dark,
             (_, _, appearance) => appearance == WallpaperAppearance::Dark,
         }

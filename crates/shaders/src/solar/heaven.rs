@@ -1,6 +1,6 @@
 use std::f64::consts::TAU;
 
-use super::camera::{EARTH_PLACE, Owner, WHOLE_SYSTEM};
+use super::camera::{EARTH_PLACE, ON_THE_MOON, Owner, WHOLE_SYSTEM};
 use super::creatures::Rebirth;
 use super::math::{dot, eased, minus, mixed, plus, tilted, times, toward, way, wrapped};
 use super::signals::with;
@@ -12,8 +12,8 @@ const DARK_SECONDS: f64 = 12.0;
 const HELD_AT: f64 = 11.5;
 const LONGEST_HOLD: f64 = 12.0;
 
-#[derive(Default)]
 pub struct Heaven {
+    from: usize,
     left_earth: bool,
     pub rebirth: Option<Box<Rebirth>>,
     noticed: usize,
@@ -28,6 +28,16 @@ const NOTICES: [(f64, SolarNotice); 4] = [
 ];
 
 impl Heaven {
+    pub fn seen_from(place: usize) -> Heaven {
+        Heaven {
+            from: place,
+            left_earth: false,
+            rebirth: None,
+            noticed: 0,
+            held: 0.0,
+        }
+    }
+
     pub fn counter(&self, whole: f64, rush: f64) -> Option<f64> {
         let seconds = whole - DARK_SECONDS;
         match &self.rebirth {
@@ -58,15 +68,20 @@ impl Universe {
         }
         let seconds = whole - DARK_SECONDS;
         let up = |from: f64, to: f64| eased(seconds, from, to);
-        let at_earth = self.viewer.place == EARTH_PLACE;
+        let place = self.viewer.place;
         if seconds < 9.0 {
             self.turn_florida_to_the_night(seconds, delta);
         }
-        if at_earth && !heaven.left_earth && (9.0..27.0).contains(&seconds) {
-            self.viewer.yaw += up(9.0, 26.0) - eased(seconds - delta, 9.0, 26.0);
-            self.goal_zoom = -0.95 * up(9.0, 26.0);
+        if !heaven.left_earth && (9.0..27.0).contains(&seconds) {
+            if place == ON_THE_MOON {
+                self.viewer.pitch = 0.16 * up(9.0, 26.0);
+                self.goal_zoom = -0.35 * up(9.0, 26.0);
+            } else {
+                self.viewer.yaw += up(9.0, 26.0) - eased(seconds - delta, 9.0, 26.0);
+                self.goal_zoom = -0.95 * up(9.0, 26.0);
+            }
         }
-        self.light_the_cross(seconds, at_earth);
+        self.light_the_cross(seconds, matches!(place, EARTH_PLACE | ON_THE_MOON));
         if heaven.rebirth.is_none() {
             self.rush = match seconds < 9.0 {
                 true => 1.0,
@@ -102,7 +117,7 @@ impl Universe {
         self.signals.reset[2] = whiteness;
         self.signals.birth_star = 1.3 * faded(seconds, [71.0, 80.0], [100.0, 108.0]);
         if seconds > 81.8 && heaven.rebirth.is_none() {
-            heaven.rebirth = Some(Box::new(self.start_over()));
+            heaven.rebirth = Some(Box::new(self.start_over(heaven.from)));
         }
         if let Some(rebirth) = &heaven.rebirth {
             self.rush = match seconds < 99.0 {
@@ -128,13 +143,15 @@ impl Universe {
         let left =
             -CAPE_CANAVERAL[1].to_radians() - level[2].atan2(level[0]) - self.system.spun(EARTH);
         self.system.offsets[EARTH] += turn(left);
-        if self.viewer.place == EARTH_PLACE {
-            let new_moon = earth[2].atan2(-earth[0]);
-            self.system.month += turn(new_moon - self.system.month);
-        }
+        let phase = match self.viewer.place {
+            ON_THE_MOON => 1.75,
+            _ => 0.0,
+        };
+        let part = toward(1.1, delta) * (1.0 - eased(seconds, 7.0, 9.0));
+        self.steering = self.trip.is_none().then_some((phase, part));
     }
 
-    fn light_the_cross(&mut self, seconds: f64, at_earth: bool) {
+    fn light_the_cross(&mut self, seconds: f64, near: bool) {
         let [latitude, longitude] = CAPE_CANAVERAL;
         let florida = self.system.on_world(EARTH, latitude, longitude);
         let place = plus(
@@ -143,13 +160,13 @@ impl Universe {
         );
         let offset = minus(place, self.viewer.shot.at);
         let light = match dot(florida, offset) < 0.0 {
-            true => faded(seconds, [0.0, 1.6], [8.5, 12.0]) * if at_earth { 1.0 } else { 0.35 },
+            true => faded(seconds, [0.0, 1.6], [8.5, 12.0]) * if near { 1.0 } else { 0.35 },
             false => 0.0,
         };
         self.signals.cross_light = with(way(offset), light);
     }
 
-    fn start_over(&mut self) -> Rebirth {
+    fn start_over(&mut self, place: usize) -> Rebirth {
         let rebirth = self.deal_rebirth();
         self.most_rush = 1.0;
         self.rush = 1.0;
@@ -163,7 +180,7 @@ impl Universe {
             *start = self.chance.part() * TAU;
         }
         self.trip = None;
-        self.viewer.place = EARTH_PLACE;
+        self.viewer.place = place;
         self.viewer.shot.owner = Owner::World(EARTH);
         self.viewer.shot.grown = 0.0;
         self.system.grown = 0.0;
@@ -172,7 +189,11 @@ impl Universe {
         self.viewer.zoom = 0.0;
         self.goal_zoom = 0.0;
         self.viewer.since = self.system.seconds;
+        self.system.moon_away = f64::from(u8::from(place == ON_THE_MOON));
         self.system.settle();
+        if place == ON_THE_MOON {
+            self.system.land(true);
+        }
         self.viewer.shot = self.pose();
         rebirth
     }

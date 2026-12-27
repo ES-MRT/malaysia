@@ -52,6 +52,7 @@ pub struct Signals {
     pub devourer: [f64; 4],
     pub devoured: [f64; 4],
     pub bethlehem: [f64; 4],
+    pub eclipse: f64,
     pub lady: [f64; 4],
     pub lady_light: [f64; 4],
     pub figure: Option<usize>,
@@ -73,6 +74,7 @@ pub enum Channel {
     Bolt,
     Flare,
     Drifter,
+    Eclipse,
     Incursion,
     Heaven,
 }
@@ -115,6 +117,7 @@ impl Signals {
         devourer: [0.0; 4],
         devoured: [0.0, 0.0, 0.0, 1.0],
         bethlehem: NOWHERE,
+        eclipse: 0.0,
         lady: NOWHERE,
         lady_light: [0.0, 0.0, 0.0, 1.0],
         figure: None,
@@ -153,6 +156,7 @@ impl Signals {
                 self.trail_from[3] = 0.0;
                 self.landing[3] = 0.0;
             }
+            Channel::Eclipse => self.eclipse = 0.0,
             Channel::Incursion => {
                 self.crack[3] = 0.0;
                 self.clash[3] = 0.0;

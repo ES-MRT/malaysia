@@ -1,5 +1,7 @@
 use std::f64::consts::TAU;
 
+use config::SolarEvent;
+
 use super::camera::{BELT, EARTH_PLACE, MOON_PLACE, ON_THE_MOON, Owner, WHOLE_SYSTEM, point_of};
 use super::events::Happening;
 use super::math::{
@@ -129,7 +131,7 @@ impl Universe {
         around(earth, pace * (own_year - 1.0))
     }
 
-    pub(super) fn launch_capsule(&mut self, saiyan: bool) -> Capsule {
+    pub(super) fn launch_capsule(&mut self, event: SolarEvent) -> Capsule {
         let place = self.viewer.place;
         let base = point_of(&self.system, place);
         let eye = self.viewer.shot.at;
@@ -140,7 +142,7 @@ impl Universe {
             base
         };
         let depth = length(minus(subject, eye)) * 0.45;
-        let target = self.future_earth(place, FLIGHT);
+        let target = self.future_earth(place, FLIGHT * self.options.times_longer(event));
         let right = self.viewer.axes()[0];
         let side = match dot(minus(self.system.places[EARTH], eye), right) > 0.0 {
             true => -1.0,
@@ -148,7 +150,7 @@ impl Universe {
         };
         let size = if place == WHOLE_SYSTEM { 0.075 } else { 0.10 };
         let mut capsule = Capsule {
-            saiyan,
+            saiyan: event == SolarEvent::SaiyanPod,
             radius: size * depth,
             watched_from: minus(eye, base),
             through: [0.0; 3],
@@ -257,7 +259,8 @@ impl Universe {
         let seconds = happening.seconds;
         let eye = self.viewer.shot.at;
         let base = point_of(&self.system, happening.place);
-        let earth = self.future_earth(happening.place, (FLIGHT - seconds).max(0.0));
+        let left = (FLIGHT - seconds).max(0.0) * self.options.times_longer(happening.event);
+        let earth = self.future_earth(happening.place, left);
         let toward_eye = way(minus(eye, earth));
         let facing = way(minus(times(toward_eye, 0.75), times(way(earth), 0.6)));
         let flying = seconds < FLIGHT;

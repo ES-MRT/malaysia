@@ -4,38 +4,35 @@ use config::SolarSystem;
 
 use super::monitors::SolarDisplay;
 use super::painter::Solar;
-use crate::draw::{SNAPSHOT, preview_gpu, snapshot};
+use crate::draw::{SNAPSHOT, desk, preview_gpu, snapshot};
 
 pub struct SolarStage {
     pub solar: Solar,
-    size: (u32, u32),
 }
 
 impl SolarStage {
     pub fn new(
         (device, queue): (&wgpu::Device, &wgpu::Queue),
         options: &SolarSystem,
+        displays: Vec<SolarDisplay>,
         dark: bool,
-        size: (u32, u32),
     ) -> Result<SolarStage, String> {
         let mut solar = Solar::new(device, queue, true)?;
         solar.set_format(SNAPSHOT);
-        solar.universe.set_displays(vec![SolarDisplay {
-            id: 0,
-            identity: String::new(),
-            main: true,
-            at: [0.0; 2],
-            size: [size.0.into(), size.1.into()],
-        }]);
-        let mut stage = SolarStage { solar, size };
+        solar.universe.set_displays(displays);
+        let mut stage = SolarStage { solar };
         stage.show(options, dark);
         stage.solar.universe.jump();
         Ok(stage)
     }
 
-    pub fn preview(options: &SolarSystem, dark: bool, size: (u32, u32)) -> Option<SolarStage> {
+    pub fn preview(
+        options: &SolarSystem,
+        displays: Vec<SolarDisplay>,
+        dark: bool,
+    ) -> Option<SolarStage> {
         let (device, queue) = preview_gpu()?;
-        SolarStage::new((device, queue), options, dark, size)
+        SolarStage::new((device, queue), options, displays, dark)
             .inspect_err(|error| tracing::warn!(%error, "the Solar System has no preview"))
             .ok()
     }
@@ -49,11 +46,21 @@ impl SolarStage {
         self.solar.show(&quiet, dark);
     }
 
-    pub fn picture(&mut self, delta: f64) -> Result<Vec<u8>, Box<dyn Error>> {
-        self.solar.universe.advance(delta);
+    pub fn picture(&mut self, display: usize, size: (u32, u32)) -> Result<Vec<u8>, Box<dyn Error>> {
         let (device, queue) = (self.solar.device.clone(), self.solar.queue.clone());
-        snapshot(&device, &queue, self.size, |encoder, view| {
-            self.solar.draw(encoder, view, 0, self.size);
+        snapshot(&device, &queue, size, |encoder, view| {
+            self.solar.draw(encoder, view, display, size);
         })
+    }
+
+    pub fn desk(
+        &mut self,
+        delta: f64,
+        size: (u32, u32),
+        areas: &[([u32; 4], f32)],
+    ) -> Result<Vec<u8>, Box<dyn Error>> {
+        self.solar.universe.set_still(delta == 0.0);
+        self.solar.universe.advance(delta);
+        desk(size, areas, |display, size| self.picture(display, size))
     }
 }

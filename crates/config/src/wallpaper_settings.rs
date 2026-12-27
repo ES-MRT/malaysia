@@ -140,8 +140,18 @@ impl Wallpaper {
         ),
         Setting::new(
             "solar-system.palette",
-            ValueKind::Choice(&["space", "bone", "ember", "harbor", "phosphor"]),
+            ValueKind::Choice(&["space", "bone", "ember", "harbor", "phosphor", "custom"]),
             "The colors of space, or two inks: dark on light by day and light on dark by night.",
+        ),
+        Setting::new(
+            "solar-system.sky",
+            ValueKind::List,
+            "The sky of the custom palette, as [red, green, blue].",
+        ),
+        Setting::new(
+            "solar-system.dots",
+            ValueKind::List,
+            "The dots of the custom palette, as [red, green, blue].",
         ),
         Setting::new(
             "solar-system.camera",
@@ -165,8 +175,13 @@ impl Wallpaper {
         ),
         Setting::new(
             "solar-system.orbits",
-            ValueKind::Choice(&["multicolor", "white", "custom", "hidden"]),
-            "The lines of the orbits: one color for each planet, white, orbit-colors or none.",
+            ValueKind::Choice(&["multicolor", "white", "single", "custom", "hidden"]),
+            "The lines of the orbits: one color for each planet, white, orbit-color for all, orbit-colors or none.",
+        ),
+        Setting::new(
+            "solar-system.orbit-color",
+            ValueKind::List,
+            "The color of single orbits, as [red, green, blue].",
         ),
         Setting::new(
             "solar-system.orbit-colors",
@@ -191,7 +206,27 @@ impl Wallpaper {
         Setting::new(
             "solar-system.events",
             ValueKind::Switch,
-            "Comets, eyes, spacecraft and rarer things happen at random.",
+            "Comets, eclipses, flares and rarer things happen at random.",
+        ),
+        Setting::new(
+            "solar-system.natural",
+            ValueKind::Switch,
+            "Only what really happens in space, without the events of fantasy.",
+        ),
+        Setting::new(
+            "solar-system.often",
+            ValueKind::Choice(&["few", "normal", "many"]),
+            "How often the events happen.",
+        ),
+        Setting::new(
+            "solar-system.lasting",
+            ValueKind::Choice(&["half", "normal", "double", "quadruple"]),
+            "How long the events last.",
+        ),
+        Setting::new(
+            "solar-system.event-options",
+            ValueKind::Table,
+            "What one event has of its own, by its name: on, often and lasting.",
         ),
         Setting::new(
             "solar-system.notices",
@@ -224,6 +259,8 @@ impl Wallpaper {
                 "incursion",
                 "constellation",
                 "made-in-heaven",
+                "solar-eclipse",
+                "lunar-eclipse",
             ]),
             "Something that happens now; the wallpaper removes the key once it starts.",
         ),

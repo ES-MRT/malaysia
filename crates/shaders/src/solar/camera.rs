@@ -15,7 +15,6 @@ pub const EARTH_PLACE: usize = 4;
 pub const MOON_PLACE: usize = 10;
 pub const ON_THE_MOON: usize = 11;
 pub const BELT: usize = 12;
-#[cfg(test)]
 pub const PLACE_COUNT: usize = BELT + 1;
 pub const FOCAL: f64 = 1.7;
 const WHOLE_DISTANCE: f64 = 208.0;
@@ -54,6 +53,10 @@ pub fn angle_of(system: &System, place: usize) -> f64 {
         BELT => system.ceres_angle,
         world => system.angles[world - 1],
     }
+}
+
+pub fn is_near_earth(place: usize) -> bool {
+    matches!(place, EARTH_PLACE | MOON_PLACE | ON_THE_MOON)
 }
 
 #[derive(Clone, Copy)]
@@ -404,16 +407,18 @@ pub fn companion(system: &System, owner: Owner) -> (Vector, f64, [f32; 3]) {
 
 pub struct Trip {
     from: Shot,
+    left: Vector,
     length: f64,
     seconds: f64,
     part: f64,
 }
 
 impl Trip {
-    pub fn new(from: Shot, to: &Shot, long: bool) -> Trip {
+    pub fn new(from: Shot, to: &Shot, target: Vector, long: bool) -> Trip {
         let length = length(minus(to.at, from.at));
         Trip {
             from,
+            left: target,
             length: if long { length } else { 0.0 },
             seconds: if long {
                 2.6 + (length / 70.0).min(1.4)
@@ -444,7 +449,11 @@ impl Trip {
     pub fn shot(&self, to: &Shot, target: Vector) -> Shot {
         let part = smoothest(self.part);
         let rise = (PI * part).sin() * self.length * 0.16;
-        let at = plus(mixed(self.from.at, to.at, part), [0.0, rise, 0.0]);
+        let from = match self.length > 0.0 {
+            true => self.from.at,
+            false => plus(self.from.at, minus(target, self.left)),
+        };
+        let at = plus(mixed(from, to.at, part), [0.0, rise, 0.0]);
         let forward = blended(self.from.forward, to.forward, part);
         let watched = if self.length > 1.0 {
             (PI * self.part).sin().powi(2)

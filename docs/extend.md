@@ -9,7 +9,7 @@ it](development.md).
 | A wallpaper that moves, or an effect | [Write a shader](shaders.md); it needs no change to Malaysia |
 | Tools of your own app for AI apps | [Tools protocol](ai-tools.md#tools-protocol); it needs no change either |
 | A setting | [Add a setting](#add-a-setting) |
-| The options of a wallpaper that is part of Malaysia | [Give it its three tabs](#give-an-animated-wallpaper-its-options) |
+| The options of a wallpaper that is part of Malaysia | [Give it its tabs](#give-an-animated-wallpaper-its-options) |
 | A size or a color | [Add a design value](#add-a-design-value) |
 | A page in Settings | [Add a pane](#add-a-pane-to-settings) |
 | A panel or a window of the desktop | [Add a shell component](#add-a-shell-component) |
@@ -98,7 +98,8 @@ in `crates/` had longer names then.
 
 Every animated wallpaper has the tabs **Colors**, **Motion** and **Displays**, in
 that order. Fluid Ink is the example: open `crates/config/src/fluid_ink.rs` and
-`crates/settings/src/fluid_ink.rs`, and copy the pattern.
+`crates/settings/src/fluid_ink.rs`, and copy the pattern. What they all share is
+in `crates/settings/src/animated.rs`.
 
 First place each option:
 
@@ -109,7 +110,9 @@ First place each option:
 | what one display shows and another does not, or how it crosses between them | Displays |
 
 A display's own colors stay in Colors, beside the switch that shares them. An
-option that fits in none still goes in the nearest tab, never in a fourth.
+option that fits in none goes in the nearest tab. Only a group of options that no
+other wallpaper has makes one more tab, always the last: Events in the Solar
+System.
 
 1. **Declare the options** in a file of their own in `crates/config/src`: a struct
    with its `Default`. `deserialize_with` keeps each number in range, as in [Add a
@@ -121,14 +124,15 @@ option that fits in none still goes in the nearest tab, never in a fourth.
    setting](#add-a-setting).
 4. **Save them** in `crates/config/src/wallpaper.rs`. A function takes the place
    being edited, `spot`, so a Desktop or display with a wallpaper of its own keeps
-   its own options. `restore_…` removes all but `shown`.
+   its own options. `restore_animated` removes all but `shown`.
 5. **Draw the preview.** Implement `Stage` from `crates/settings/src/live.rs`:
    `open` makes the drawing, `follow` takes the new options and `picture` returns
    a frame. Use the drawing of the desktop, never a copy.
 6. **Build the sheet.** One function for each tab returns a `Form`, and a `TabView`
    with `tab_bar_only()` holds them. `choice_popup` in `controls.rs` makes a menu
-   that saves itself. `BareScreens` paints the displays, and `bare_screen` says
-   where the picture goes in each.
+   that saves itself. `Desk` paints the displays and lets one be chosen,
+   `pixel_areas` says where the picture goes in each, and `animated_sheet` puts
+   it all together.
 7. **Say what each option of Displays does** with `Row::detail`, in one sentence.
    Its text changes with the choice.
 8. **Name them** in `crates/settings/i18n/en/settings.ftl` and `es/`, and document

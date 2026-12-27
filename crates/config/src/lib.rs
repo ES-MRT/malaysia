@@ -57,8 +57,8 @@ pub use dock::{
 };
 pub use energy::{AppliesOn, Energy, EnergyMode, has_battery};
 pub use fluid_ink::{
-    CUSTOM_INK_THUMBNAILS, FluidInk, INK_SPEEDS, InkCrossing, InkEvent, InkFlow, InkPalette,
-    MOST_INKS, fluid_ink_thumbnail,
+    CUSTOM_INK_THUMBNAILS, FLUID_INK, FluidInk, INK_SPEEDS, InkCrossing, InkEvent, InkFlow,
+    InkPalette, MOST_INKS, fluid_ink_thumbnail,
 };
 pub use focus::{Focus, Focuses, Schedule};
 pub use game_mode::{
@@ -88,8 +88,8 @@ pub use shortcuts::{Action, Chord, Held, SHORTCUTS, Shortcut, ShortcutGroup, pre
 pub use software_update::SoftwareUpdate;
 pub use solar_system::{
     SOLAR_LOOK, SOLAR_SPEEDS, SOLAR_SYSTEM, SOLAR_VIEW, SOLAR_ZOOM, SolarCamera, SolarEvent,
-    SolarNames, SolarOrbits, SolarPalette, SolarPlace, SolarScenes, SolarSystem,
-    solar_system_thumbnail,
+    SolarEventOptions, SolarLasting, SolarNames, SolarOften, SolarOrbits, SolarPalette, SolarPlace,
+    SolarScenes, SolarSystem, solar_system_thumbnail,
 };
 pub use sound::{
     BOOST, EFFECT_AMOUNT, EQUALIZER_BANDS, EQUALIZER_GAIN, Enhancements, EqualizerPreset, Filter,
@@ -225,6 +225,10 @@ fn tolerant<T: Default + DeserializeOwned>(table: toml::Table) -> T {
             }
             toml::Value::Table(kept).try_into().unwrap_or_default()
         })
+}
+
+fn luminance([red, green, blue]: [u8; 3]) -> u32 {
+    2126 * u32::from(red) + 7152 * u32::from(green) + 722 * u32::from(blue)
 }
 
 fn clamped<'de, D: Deserializer<'de>>(

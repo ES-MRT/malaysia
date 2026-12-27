@@ -3,31 +3,25 @@ use bk::color_picker::ColorPicker;
 use bk::prelude::*;
 use bk::styles::Shape;
 use config::{
-    Displays, FluidInk, INK_SPEEDS, InkCrossing, InkEvent, InkFlow, InkPalette, MOST_INKS,
-    SnowDetail, Wallpaper, WallpaperAppearance, offers,
+    FLUID_INK, FluidInk, INK_SPEEDS, InkCrossing, InkEvent, InkFlow, InkPalette, MOST_INKS,
+    SnowDetail, Wallpaper, WallpaperAppearance,
 };
-use ctdesign::{LIST_GROUP, Rgba, SETTINGS, SPACE_2};
+use ctdesign::{Rgba, SETTINGS};
 use design::{
     FLUID_INK_DUSK, FLUID_INK_EMBER, FLUID_INK_LAGOON, FLUID_INK_NIGHT, FLUID_INK_ORCHARD,
     FLUID_INK_PAPER,
 };
 use serde::Serialize;
 use shaders::{InkStage, SolarDisplay};
-use torin::prelude::{Content, Position};
 
-use crate::black_hole::ABOVE_THE_PICTURE;
-use crate::controls::{choice_popup, embedded, saved, trailing, use_synced};
-use crate::displays::screens;
+use crate::animated::{
+    DESK, Desk, animated_sheet, desk_displays, display_row, page, pixel_areas, section,
+};
+use crate::controls::{choice_popup, saved, trailing, use_synced};
 use crate::live::{Live, Stage};
 use crate::localize::tr;
-use crate::monitor::{BareScreens, bare_screen};
-use crate::wallpaper::{
-    DisplayPopup, choose_display, edited_spot, following_display, rgba, sharing_displays,
-};
+use crate::wallpaper::{edited_spot, following_display, rgba, sharing_displays};
 
-const DESK: (f32, f32) = (500.0, 170.0);
-const DESK_GAP: f32 = 4.0;
-const TABS_HEIGHT: f32 = 316.0;
 const PREVIEW_ROWS: u32 = 96;
 
 #[derive(Clone, PartialEq)]
@@ -39,49 +33,20 @@ struct InkView {
     moving: bool,
 }
 
-impl InkView {
-    fn areas(&self) -> Vec<[f32; 4]> {
-        let first = |axis: usize| {
-            let starts = self.displays.iter().map(|display| display.at[axis]);
-            starts.fold(f64::INFINITY, f64::min)
-        };
-        let last = |axis: usize| {
-            let ends = self.displays.iter();
-            let ends = ends.map(|display| display.at[axis] + display.size[axis]);
-            ends.fold(f64::NEG_INFINITY, f64::max)
-        };
-        let (left, top) = (first(0), first(1));
-        let (width, height) = ((last(0) - left) as f32, (last(1) - top) as f32);
-        let factor = (DESK.0 / width).min(DESK.1 / height);
-        let (inset_x, inset_y) = (
-            (DESK.0 - width * factor) / 2.0,
-            (DESK.1 - height * factor) / 2.0,
-        );
-        let area = |display: &SolarDisplay| {
-            [
-                (inset_x + (display.at[0] - left) as f32 * factor + DESK_GAP).round(),
-                (inset_y + (display.at[1] - top) as f32 * factor + DESK_GAP).round(),
-                (display.size[0] as f32 * factor - 2.0 * DESK_GAP).round(),
-                (display.size[1] as f32 * factor - 2.0 * DESK_GAP).round(),
-            ]
-        };
-        self.displays.iter().map(area).collect()
-    }
-}
-
 impl Stage for InkView {
     type Drawing = (InkStage, u32, Vec<([u32; 4], f32)>, (u32, u32));
 
     fn open(&self) -> Option<Self::Drawing> {
+        let areas = pixel_areas(&self.displays, self.pixels());
         let displays = self.displays.clone();
         let stage = InkStage::preview(&self.options, displays, self.dark, PREVIEW_ROWS)?;
-        Some((stage, self.launched.0, self.pixel_areas(), self.pixels()))
+        Some((stage, self.launched.0, areas, self.pixels()))
     }
 
     fn follow(&self, (stage, launches, areas, _): &mut Self::Drawing) {
         stage.ink.set_displays(self.displays.clone());
         stage.ink.show(&self.options, self.dark);
-        *areas = self.pixel_areas();
+        *areas = pixel_areas(&self.displays, self.pixels());
         let (count, event) = self.launched;
         if let Some(event) = event.filter(|_| *launches != count) {
             *launches = count;
@@ -103,22 +68,6 @@ impl Stage for InkView {
 
     fn key(&self) -> DiffKey {
         DiffKey::None
-    }
-}
-
-impl InkView {
-    fn pixel_areas(&self) -> Vec<([u32; 4], f32)> {
-        let scale = self.pixels().0 as f32 / DESK.0;
-        let screen = |[x, y, width, height]: [f32; 4]| {
-            let ([left, top, across, down], corner) = bare_screen((width, height));
-            let first = |at: f32| (at * scale).floor() as u32;
-            let last = |at: f32| (at * scale).ceil() as u32;
-            let (left, top) = (x + left, y + top);
-            let (from_x, from_y) = (first(left), first(top));
-            let size = [last(left + across) - from_x, last(top + down) - from_y];
-            ([from_x, from_y, size[0], size[1]], corner * scale)
-        };
-        self.areas().into_iter().map(screen).collect()
     }
 }
 
@@ -227,14 +176,6 @@ fn wells(ink: &FluidInk, dark: bool) -> (Element, Element) {
     )
 }
 
-fn section(rows: Vec<Row>) -> Section {
-    rows.into_iter().fold(Section::new(), Section::row)
-}
-
-fn page(form: Form) -> impl IntoElement {
-    ScrollView::new().expanded().child(embedded(form))
-}
-
 fn slider(title: &'static str, key: &'static str, value: f32) -> Row {
     let value = use_synced(value, move |value: f32| store(key, value));
     Row::new(title).control(Slider::new(title, value))
@@ -265,84 +206,6 @@ impl Component for InkButton {
                 }
                 .into_element()
             })
-    }
-}
-
-#[derive(PartialEq)]
-struct InkDesk {
-    options: FluidInk,
-    display: State<Option<String>>,
-    launched: State<(u32, Option<InkEvent>)>,
-    dark: bool,
-}
-
-impl Component for InkDesk {
-    fn render(&self) -> impl IntoElement {
-        let named = sharing_displays();
-        let chosen = self.display.read().clone();
-        let chosen = chosen.or_else(|| named.first().map(|(it, _)| it.clone()));
-        let (stored, offered) = (Displays::load(), offers());
-        let identities: Vec<String> = offered.values().map(|it| it.identity.clone()).collect();
-        let layout = stored.clone().layout_for(&identities);
-        let displays: Vec<SolarDisplay> = screens(&stored, &offered, &layout.mirror)
-            .into_iter()
-            .filter(|screen| named.iter().any(|(it, _)| *it == screen.identity))
-            .zip(0..)
-            .map(|(screen, id)| SolarDisplay {
-                id,
-                identity: screen.identity,
-                main: screen.main,
-                at: [screen.at.0.into(), screen.at.1.into()],
-                size: [screen.size.0.into(), screen.size.1.into()],
-            })
-            .collect();
-        let view = InkView {
-            options: self.options.clone(),
-            displays,
-            launched: *self.launched.read(),
-            dark: self.dark,
-            moving: !*use_reduced_motion().read(),
-        };
-        let (picks, display) = (!self.options.same_colors, self.display);
-        let areas = view.areas();
-        let mut shown = view.displays.iter().map(|shown| Some(&shown.identity));
-        let ringed = shown.position(|it| picks && it == chosen.as_ref());
-        let choices = areas.iter().zip(&view.displays).filter(|_| picks);
-        let choices: Vec<Element> = choices
-            .map(|(&[x, y, width, height], shown)| {
-                let identity = shown.identity.clone();
-                let name = named.iter().find(|(it, _)| *it == identity);
-                let name = name.map(|(_, name)| name.clone()).unwrap_or_default();
-                rect()
-                    .layer(2 * ABOVE_THE_PICTURE)
-                    .position(Position::new_absolute().left(x).top(y))
-                    .width(Size::px(width))
-                    .height(Size::px(height))
-                    .a11y_alt(name)
-                    .a11y_role(AccessibilityRole::Button)
-                    .on_press(move |_| choose_display(display, Some(identity.clone())))
-                    .into_element()
-            })
-            .collect();
-        let screens = BareScreens {
-            areas,
-            chosen: ringed,
-        };
-        rect()
-            .width(Size::px(DESK.0))
-            .height(Size::px(DESK.1))
-            .child(
-                rect()
-                    .position(Position::new_absolute().left(0.0).top(0.0))
-                    .width(Size::fill())
-                    .height(Size::fill())
-                    .child(screens),
-            )
-            .children(choices)
-            .maybe_child(
-                (!view.displays.is_empty())
-                    .then(|| rect().layer(ABOVE_THE_PICTURE).child(Live(view))),
-            )
     }
 }
 
@@ -409,11 +272,7 @@ impl InkSheet {
         }
         let mut own_rows = Vec::new();
         if several && !shared.same_colors {
-            own_rows.push(Row::new(tr!("wallpaper-display")).control(DisplayPopup {
-                shown: own.or(displays.first().map(|(it, _)| it.clone())),
-                displays,
-                display: self.display,
-            }));
+            own_rows.push(display_row(self.display, own));
         }
         own_rows.push(Row::new(tr!("wallpaper-ink-palette")).control(palette));
         if custom {
@@ -554,7 +413,6 @@ impl InkSheet {
 impl Component for InkSheet {
     fn render(&self) -> impl IntoElement {
         self.display.read();
-        let mut presented = self.presented;
         let launched = use_state(|| (0, None::<InkEvent>));
         let scheme_dark = config::appearance().scheme.is_dark();
         let tabs = TabView::new(tr!("ink-options"))
@@ -570,32 +428,20 @@ impl Component for InkSheet {
                 page(self.motion(launched)),
             )
             .tab(Symbol::Display, tr!("ink-displays"), page(self.displays()));
-        let restore = Button::new(tr!("ink-restore")).on_press(|_| {
-            let _ = saved("the ink", Wallpaper::restore_fluid_ink(&edited_spot()));
-        });
-        VStack::new()
-            .spacing(LIST_GROUP.radius)
-            .width(Size::px(DESK.0))
-            .content(Content::flex())
-            .child(rect().width(Size::fill()).center().child(InkDesk {
+        let displays = desk_displays();
+        let desk = Desk {
+            live: Live(InkView {
                 options: self.options.clone(),
-                display: self.display,
-                launched,
+                displays: displays.clone(),
+                launched: *launched.read(),
                 dark: scheme_dark,
-            }))
-            .child(
-                rect()
-                    .width(Size::fill())
-                    .height(Size::px(TABS_HEIGHT))
-                    .child(tabs),
-            )
-            .child(
-                HStack::new()
-                    .width(Size::fill())
-                    .padding(SPACE_2)
-                    .child(restore)
-                    .child(Spacer::new())
-                    .child(Button::new(tr!("done")).on_press(move |_| presented.set(false))),
-            )
+                moving: !*use_reduced_motion().read(),
+            })
+            .into_element(),
+            displays,
+            display: self.display,
+            picks: !self.options.same_colors,
+        };
+        animated_sheet(desk, tabs, FLUID_INK, self.presented)
     }
 }

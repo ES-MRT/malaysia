@@ -352,18 +352,24 @@ Both:
 | `fluid-ink.now` | `drop`, `clear`; the wallpaper removes it | unset |
 | `solar-system.shown` | `true`, `false`: the Solar System shows instead of all of them | `false` |
 | `solar-system.place` | `whole-system`, `sun`, `mercury`, `venus`, `earth`, `mars`, `jupiter`, `saturn`, `uranus`, `neptune`, `moon`, `from-the-moon`, `asteroid-belt` | `whole-system` |
-| `solar-system.displays."ID"` | what one display has of its own, by its identity: `place`, `camera`, `turn`, `tilt` and `zoom`, or `palette`, `orbits`, `orbit-colors`, `names` and `craft` | none |
-| `solar-system.palette` | `space`, `bone`, `ember`, `harbor`, `phosphor` | `space` |
+| `solar-system.displays."ID"` | what one display has of its own, by its identity: `place`, `camera`, `turn`, `tilt` and `zoom`, or `palette`, `sky`, `dots`, `orbits`, `orbit-color`, `orbit-colors`, `names` and `craft` | none |
+| `solar-system.palette` | `space`, `bone`, `ember`, `harbor`, `phosphor`, `custom` | `space` |
+| `solar-system.sky`, `solar-system.dots` | the two inks of the `custom` palette, each `[red, green, blue]` | those of `bone` |
 | `solar-system.camera` | `still`, `drift`, `orbit` | `drift` |
 | `solar-system.turn`, `solar-system.tilt` | −3.2 to 3.2 and −1 to 1, in radians | `0` |
 | `solar-system.zoom` | −2 to 3; each step is twice as close | `0` |
-| `solar-system.orbits` | `multicolor`, `white`, `custom`, `hidden` | `multicolor` |
+| `solar-system.orbits` | `multicolor`, `white`, `single`, `custom`, `hidden` | `hidden` |
+| `solar-system.orbit-color` | the color of the `single` orbits, `[red, green, blue]` | white |
 | `solar-system.orbit-colors` | the `custom` orbits from Mercury to Neptune, each `[red, green, blue]` | `[]` |
 | `solar-system.names` | `always`, `hover`, `hidden` | `hover` |
 | `solar-system.speed` | `0`, `0.25`, `0.5`, `1`, `2`, `5`, `10`, `20` | `1` |
 | `solar-system.craft`, `solar-system.events`, `solar-system.notices` | `true`, `false` | `true` |
+| `solar-system.natural` | `true`, `false`: only comets, novas, lightning, flares, probes, constellations and eclipses | `true` |
+| `solar-system.often` | `few`, `normal`, `many` | `normal` |
+| `solar-system.lasting` | `half`, `normal`, `double`, `quadruple` | `normal` |
+| `solar-system.event-options.EVENT` | what one event has of its own, such as `comet`: `on` (`true`, `false`), `often` and `lasting` | none |
 | `solar-system.scenes` | `everywhere`, `from-each-place`, `main-display` | `everywhere` |
-| `solar-system.now` | an event to play, such as `comet` or `made-in-heaven`; the wallpaper removes it | unset |
+| `solar-system.now` | an event to play, such as `comet` or `solar-eclipse`; the wallpaper removes it | unset |
 | `appearance` | `automatic`, `light`, `dark`: which picture of a light and dark wallpaper shows | `automatic` |
 | `scale` | `fill`, `fit`, `stretch`, `center`, `custom` | `fill` |
 | `crop` | with `custom`, the part of the picture shown, as `[x, y, width, height]` fractions | unset |

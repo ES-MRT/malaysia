@@ -3,8 +3,8 @@ use std::hash::{BuildHasher, Hasher, RandomState};
 use config::{SolarEvent, SolarNames, SolarPlace, SolarSystem};
 
 use super::camera::{
-    EARTH_PLACE, FOCAL, MOON_PLACE, ON_THE_MOON, Owner, SUN_PLACE, Shot, Trip, Viewer,
-    WHOLE_SYSTEM, angle_of, owner_of, point_of,
+    EARTH_PLACE, FOCAL, MOON_PLACE, ON_THE_MOON, Owner, PLACE_COUNT, SUN_PLACE, Shot, Trip, Viewer,
+    WHOLE_SYSTEM, angle_of, is_near_earth, owner_of, point_of,
 };
 use super::creatures::Decks;
 use super::events::{Act, Happening};
@@ -13,7 +13,7 @@ use super::incursion::Countdown;
 use super::math::{Chance, Vector, around, eased, toward};
 use super::monitors::{Monitor, View};
 use super::signals::{Channel, Living, Signals};
-use super::system::{MOON_MONTH, System};
+use super::system::{LANDING_PHASE, MOON_MONTH, System};
 
 const REPEATED_CHANCE: u64 = 0x9E37_79B9_7F4A_7C15;
 const LONGEST_STEP: f64 = 0.05;
@@ -57,6 +57,8 @@ pub struct Universe {
     pub(super) countdown: Option<Countdown>,
     pub(super) held_by_notice: bool,
     pub(super) monitors: Vec<Monitor>,
+    pub(super) main_place: usize,
+    pub(super) steering: Option<(f64, f64)>,
     pub(super) glow_width: f64,
     pub(super) pointer: Option<(usize, [f64; 2])>,
     pub(super) goal_zoom: f64,
@@ -98,6 +100,8 @@ impl Universe {
             countdown: None,
             held_by_notice: false,
             monitors: Vec::new(),
+            main_place: WHOLE_SYSTEM,
+            steering: None,
             glow_width: 1.0,
             pointer: None,
             goal_zoom: 0.0,
@@ -124,7 +128,7 @@ impl Universe {
             self.travel(false);
         }
         self.options = options.clone();
-        if !options.notices {
+        if !options.notices || !options.offers(SolarEvent::Incursion) {
             self.countdown = None;
         }
         self.place_monitors();
@@ -194,7 +198,8 @@ impl Universe {
     pub(super) fn travel(&mut self, long: bool) {
         let from = self.viewer.shot;
         self.viewer.since = self.system.seconds;
-        self.trip = Some(Trip::new(from, &self.pose(), long));
+        let target = point_of(&self.system, self.viewer.place);
+        self.trip = Some(Trip::new(from, &self.pose(), target, long));
         if self.still {
             self.arrive();
         }
@@ -202,6 +207,7 @@ impl Universe {
 
     pub(super) fn arrive(&mut self) {
         self.trip = None;
+        self.main_place = self.viewer.place;
         self.viewer.shot.owner = owner_of(self.viewer.place);
         self.viewer.shot.grown = whole(self.viewer.place);
         self.system.grown = self.viewer.shot.grown;
@@ -221,12 +227,11 @@ impl Universe {
             self.aim_as_chosen();
         }
         self.viewer.zoom = self.goal_zoom;
-        if matches!(place, MOON_PLACE | ON_THE_MOON) {
-            if self.viewer.shot.owner != Owner::World(super::system::EARTH) {
-                self.system.turn_moon_for(place == ON_THE_MOON);
-            } else if place == ON_THE_MOON {
-                self.system.face_the_sun();
-            }
+        let far = self.viewer.shot.owner != Owner::World(super::system::EARTH);
+        match place {
+            MOON_PLACE if far => self.system.light_the_moon(),
+            ON_THE_MOON => self.system.land(far || self.still),
+            _ => {}
         }
         self.travel(true);
     }
@@ -258,6 +263,12 @@ impl Universe {
         if let Some(trip) = &mut self.trip {
             trip.advance(delta);
             self.system.grown = trip.grown(self.viewer.place);
+        }
+        if self.trip.as_ref().is_none_or(Trip::halfway) {
+            self.main_place = self.viewer.place;
+        }
+        if self.trip.is_some() && self.viewer.place == ON_THE_MOON && !self.taken_over() {
+            self.system.steer_moon(LANDING_PHASE, toward(2.5, delta));
         }
         self.viewer.shot.grown = self.system.grown;
         self.system.settle();
@@ -302,6 +313,9 @@ impl Universe {
         let step = self.moon_step(delta * days * TURN / MOON_MONTH * month_pace, delta);
         let system = &mut self.system;
         system.month += step;
+        if let Some((phase, part)) = self.steering.take() {
+            system.steer_moon(phase, part);
+        }
         let away = f64::from(u8::from(place == ON_THE_MOON));
         system.moon_away += (away - system.moon_away) * toward(1.6, delta);
         let pace = if place <= SUN_PLACE { 20.0 } else { 1.0 };
@@ -332,18 +346,21 @@ impl Universe {
     fn advance_events(&mut self, delta: f64) {
         if self.trip.is_none()
             && let Some(event) = self.queued.take()
-            && self.fits(event)
-            && (!self.taken_over() || channel_of(event).takes_over())
+            && happens_at(event, self.viewer.place)
         {
-            self.start(event, None, false);
+            self.start(event, self.viewer.place, false);
         }
         let mut index = 0;
         while index < self.happenings.len() {
             let mut happening = self.happenings.remove(index);
+            let delta = delta / self.options.times_longer(happening.event);
             happening.seconds += delta;
-            self.on_monitor(happening.monitor, |universe| {
-                universe.run(&mut happening, delta);
-            });
+            match happening.channel().takes_over() {
+                true => self.run(&mut happening, delta),
+                false => self.watched_at(happening.place, |universe| {
+                    universe.run(&mut happening, delta);
+                }),
+            }
             if happening.ended() {
                 self.clear(happening.channel());
                 if happening.channel().takes_over() {
@@ -383,65 +400,74 @@ impl Universe {
     fn roll(&mut self) {
         for event in SolarEvent::ALL {
             let channel = channel_of(event);
-            let unlucky = self.chance.part() >= 1.0 / (60.0 * mean_minutes(event));
-            if unlucky || self.is_happening(channel) {
+            let unlucky = self.chance.part() >= 1.0 / (60.0 * self.options.minutes_between(event));
+            if unlucky || self.is_happening(channel) || !self.options.happens_at_random(event) {
                 continue;
             }
-            if event == SolarEvent::Incursion && self.options.notices {
+            if !channel.takes_over() {
+                let place = self.somewhere(event);
+                self.start(event, place, true);
+            } else if !is_near_earth(self.viewer.place) {
+                continue;
+            } else if event == SolarEvent::Incursion && self.options.notices {
                 self.announce_incursion();
-            } else if channel.takes_over() {
-                if event == SolarEvent::MadeInHeaven || self.fits(event) {
-                    self.awaiting = Some(event);
-                    return;
-                }
             } else {
-                self.start_somewhere(event);
+                self.awaiting = Some(event);
+                return;
             }
         }
     }
 
-    fn start_somewhere(&mut self, event: SolarEvent) {
-        let mut chosen = None;
-        let mut found = 0;
-        for index in 0..=self.monitors.len() {
-            let monitor = index.checked_sub(1);
-            if monitor.is_some_and(|monitor| !self.monitors[monitor].stands_alone()) {
-                continue;
-            }
-            let possible = self.on_monitor(monitor, |universe| {
-                universe.fits(event) && universe.can_show(event)
-            });
-            if possible {
-                found += 1;
-                if self.chance.below(found) == 0 {
-                    chosen = Some(monitor);
-                }
-            }
+    fn watched_places(&self) -> impl Iterator<Item = usize> {
+        let own = self.monitors.iter().filter_map(Monitor::own_place);
+        std::iter::once(self.viewer.place).chain(own)
+    }
+
+    fn somewhere(&mut self, event: SolarEvent) -> usize {
+        let fits = |place: &usize| happens_at(event, *place);
+        let watched: Vec<usize> = self.watched_places().filter(fits).collect();
+        if seen_everywhere(channel_of(event))
+            && let Some(place) = watched.first()
+        {
+            return *place;
         }
-        if let Some(monitor) = chosen {
-            self.on_monitor(monitor, |universe| universe.start(event, monitor, true));
-        }
+        let places = match watched.is_empty() || self.chance.part() < 0.5 {
+            true => (0..PLACE_COUNT).filter(fits).collect(),
+            false => watched,
+        };
+        places[self.chance.below(places.len())]
     }
 
     pub fn launch(&mut self, event: SolarEvent) {
-        let takes_over = channel_of(event).takes_over();
-        if self.still || (self.taken_over() && !takes_over) {
+        if self.still {
             return;
         }
-        if takes_over {
-            self.awaiting = None;
-        }
-        if self.fits(event) && self.trip.is_none() {
-            self.start(event, None, false);
+        let watched = self
+            .watched_places()
+            .find(|place| happens_at(event, *place));
+        if !channel_of(event).takes_over() {
+            if !self.taken_over() {
+                let place = watched.unwrap_or(first_place(event));
+                self.start(event, place, false);
+            }
             return;
         }
-        if !self.fits(event) {
-            self.go(first_place(event));
+        self.awaiting = None;
+        let fits = happens_at(event, self.viewer.place);
+        if fits && self.trip.is_none() {
+            self.start(event, self.viewer.place, false);
+            return;
+        }
+        if !fits {
+            self.go(match self.viewer.place {
+                MOON_PLACE => ON_THE_MOON,
+                _ => EARTH_PLACE,
+            });
         }
         self.queued = Some(event);
     }
 
-    fn start(&mut self, event: SolarEvent, monitor: Option<usize>, scattered: bool) {
+    fn start(&mut self, event: SolarEvent, place: usize, scattered: bool) {
         let channel = channel_of(event);
         if channel.takes_over() {
             self.awaiting = None;
@@ -460,14 +486,13 @@ impl Universe {
             let level = (1.0 - height * height).sqrt();
             around([level, height, 0.0], self.chance.part() * TURN)
         });
-        let act = self.begin(event, sky);
+        let act = self.watched_at(place, |universe| universe.begin(event, sky));
         self.happenings.push(Happening {
             event,
             act,
             seconds: 0.0,
-            place: self.viewer.place,
-            angle: angle_of(&self.system, self.viewer.place),
-            monitor,
+            place,
+            angle: angle_of(&self.system, place),
         });
     }
 
@@ -492,10 +517,6 @@ impl Universe {
         self.happenings
             .iter()
             .any(|happening| happening.channel() == channel)
-    }
-
-    fn fits(&self, event: SolarEvent) -> bool {
-        happens_at(event, self.viewer.place)
     }
 
     pub(super) fn turned_since(&self, happening: &Happening) -> f64 {
@@ -554,49 +575,44 @@ pub(super) fn channel_of(event: SolarEvent) -> Channel {
         | SolarEvent::Probe
         | SolarEvent::KryptonianShip
         | SolarEvent::SaiyanPod => Channel::Drifter,
+        SolarEvent::SolarEclipse | SolarEvent::LunarEclipse => Channel::Eclipse,
         SolarEvent::Incursion => Channel::Incursion,
         SolarEvent::MadeInHeaven => Channel::Heaven,
     }
 }
 
-fn mean_minutes(event: SolarEvent) -> f64 {
-    match event {
-        SolarEvent::Eye => 5.0,
-        SolarEvent::Lightning => 6.0,
-        SolarEvent::Flare => 8.0,
-        SolarEvent::Comet => 10.0,
-        SolarEvent::Constellation => 12.0,
-        SolarEvent::Probe | SolarEvent::Nova => 15.0,
-        SolarEvent::CosmicHorror => 18.0,
-        SolarEvent::StarOfBethlehem => 20.0,
-        SolarEvent::LadyOfTheSun => 25.0,
-        SolarEvent::Magi => 30.0,
-        SolarEvent::Wormhole => 40.0,
-        SolarEvent::ManholeCover => 60.0,
-        SolarEvent::KryptonianShip | SolarEvent::SaiyanPod => 70.0,
-        SolarEvent::Mug => 90.0,
-        SolarEvent::Incursion => 180.0,
-        SolarEvent::MadeInHeaven => 360.0,
-    }
+pub(super) fn seen_everywhere(channel: Channel) -> bool {
+    channel.takes_over()
+        || matches!(
+            channel,
+            Channel::Bethlehem
+                | Channel::Figure
+                | Channel::Nova
+                | Channel::Bolt
+                | Channel::Flare
+                | Channel::Eclipse
+        )
 }
 
 fn first_place(event: SolarEvent) -> usize {
-    let place = match event {
-        SolarEvent::Mug | SolarEvent::Incursion | SolarEvent::MadeInHeaven => SolarPlace::Earth,
-        SolarEvent::LadyOfTheSun | SolarEvent::Flare => SolarPlace::Sun,
-        SolarEvent::Lightning => SolarPlace::Jupiter,
-        _ => SolarPlace::WholeSystem,
-    };
-    place as usize
+    match event {
+        SolarEvent::Mug | SolarEvent::SolarEclipse | SolarEvent::LunarEclipse => EARTH_PLACE,
+        SolarEvent::LadyOfTheSun | SolarEvent::Flare => SUN_PLACE,
+        SolarEvent::Lightning => SolarPlace::Jupiter as usize,
+        _ => WHOLE_SYSTEM,
+    }
 }
 
 fn happens_at(event: SolarEvent, place: usize) -> bool {
     match event {
         SolarEvent::Mug
-        | SolarEvent::Incursion
-        | SolarEvent::MadeInHeaven
-        | SolarEvent::LadyOfTheSun => place == first_place(event),
-        SolarEvent::Flare => matches!(place, WHOLE_SYSTEM | SUN_PLACE),
+        | SolarEvent::SolarEclipse
+        | SolarEvent::LunarEclipse
+        | SolarEvent::LadyOfTheSun
+        | SolarEvent::Flare => place == first_place(event),
+        SolarEvent::Incursion | SolarEvent::MadeInHeaven => {
+            matches!(place, EARTH_PLACE | ON_THE_MOON)
+        }
         SolarEvent::Lightning => matches!(place, 0 | 3 | 4 | 6 | 7 | 8 | 9 | ON_THE_MOON),
         _ => true,
     }
@@ -612,8 +628,7 @@ pub(super) fn faded(seconds: f64, start: [f64; 2], end: [f64; 2]) -> f64 {
 mod tests {
     use std::time::Duration;
 
-    use super::super::camera::PLACE_COUNT;
-    use super::super::math::{length, minus};
+    use super::super::math::{dot, length, minus, way};
     use super::super::monitors::SolarDisplay;
     use super::super::system::EARTH;
     use super::*;
@@ -651,14 +666,27 @@ mod tests {
     }
 
     #[test]
-    fn every_event_ends_from_any_place_and_the_camera_comes_back_to_the_chosen_one() {
+    fn every_event_ends_from_any_place_and_only_the_two_great_ones_move_the_camera() {
         for (index, place) in SolarPlace::ALL.into_iter().enumerate() {
             for event in SolarEvent::ALL {
                 let mut universe = universe(place, &[[0.0, 0.0, 1600.0, 1000.0]]);
                 universe.launch(event);
                 let mut happened = false;
+                let aimed = |universe: &Universe| {
+                    let viewer = &universe.viewer;
+                    let zoom = universe.goal_zoom;
+                    (
+                        viewer.place,
+                        viewer.yaw,
+                        viewer.pitch,
+                        zoom,
+                        universe.telephoto,
+                    )
+                };
+                let chosen = aimed(&universe);
                 run(&mut universe, 160.0, |universe| {
                     happened |= universe.is_happening(channel_of(event));
+                    assert!(channel_of(event).takes_over() || aimed(universe) == chosen);
                     let shot = universe.monitors[0].shot;
                     assert!(length(shot.at).is_finite() && length(shot.forward) > 0.99);
                     let notices: Vec<_> = universe.take_notices().collect();
@@ -675,10 +703,87 @@ mod tests {
     }
 
     #[test]
-    fn the_moon_never_goes_through_the_other_earth() {
-        for start in 0..12 {
+    fn an_event_somewhere_else_is_not_seen_until_you_go_there() {
+        let mut universe = universe(SolarPlace::Saturn, &[[0.0, 0.0, 1600.0, 1000.0]]);
+        universe.start(SolarEvent::Comet, SolarPlace::Mars as usize, false);
+        run(&mut universe, 6.0, |universe| {
+            assert_eq!(universe.view(0).signals.comet[3], 0.0);
+        });
+        universe.options.place = SolarPlace::Mars;
+        run(&mut universe, 6.0, |_| {});
+        assert!(universe.view(0).signals.comet[3] > 0.5);
+    }
+
+    #[test]
+    fn at_random_only_natural_events_happen_unless_fantasy_is_let_in() {
+        for natural in [true, false] {
             let mut universe = universe(SolarPlace::Earth, &[[0.0, 0.0, 1600.0, 1000.0]]);
-            universe.system.month = f64::from(start) * TURN / 12.0;
+            universe.show(&SolarSystem {
+                place: SolarPlace::Earth,
+                natural,
+                notices: false,
+                ..SolarSystem::default()
+            });
+            let mut fantastic = false;
+            for _ in 0..200_000 {
+                universe.roll();
+                let started = universe.happenings.iter().map(|it| it.event);
+                let mut started = started.chain(universe.awaiting);
+                fantastic |= started.any(|event| !event.is_natural());
+                universe.happenings.clear();
+                universe.awaiting = None;
+            }
+            assert_eq!(fantastic, !natural);
+        }
+    }
+
+    #[test]
+    fn an_eclipse_puts_the_moon_between_the_sun_and_the_earth_or_behind_it() {
+        for (event, side) in [
+            (SolarEvent::SolarEclipse, -1.0),
+            (SolarEvent::LunarEclipse, 1.0),
+        ] {
+            let mut universe = universe(SolarPlace::Earth, &[[0.0, 0.0, 1600.0, 1000.0]]);
+            universe.launch(event);
+            let mut lined_up = false;
+            run(&mut universe, 34.0, |universe| {
+                let earth = universe.system.places[EARTH];
+                let moon = minus(universe.system.moon, earth);
+                let along = dot(way(moon), way(earth)) * side;
+                lined_up |= along > 0.99 && universe.signals.eclipse > 0.9;
+            });
+            assert!(lined_up, "{event:?}");
+            assert_eq!(universe.signals.eclipse, 0.0);
+        }
+    }
+
+    #[test]
+    fn whoever_stands_on_the_moon_stays_on_its_ground_while_an_event_moves_it() {
+        for event in [
+            SolarEvent::SolarEclipse,
+            SolarEvent::LunarEclipse,
+            SolarEvent::Incursion,
+            SolarEvent::MadeInHeaven,
+        ] {
+            let mut universe = universe(SolarPlace::FromTheMoon, &[[0.0, 0.0, 1600.0, 1000.0]]);
+            universe.launch(event);
+            run(&mut universe, 40.0, |universe| {
+                let View { system, shot, .. } = universe.view(0);
+                let height = length(minus(shot.at, system.moon)) / system.moon_radius();
+                assert!((height - 1.015).abs() < 1e-3, "{event:?} at {height}");
+            });
+        }
+    }
+
+    #[test]
+    fn the_moon_never_goes_through_the_other_earth() {
+        for start in 0..24 {
+            let place = match start % 2 {
+                0 => SolarPlace::Earth,
+                _ => SolarPlace::FromTheMoon,
+            };
+            let mut universe = universe(place, &[[0.0, 0.0, 1600.0, 1000.0]]);
+            universe.system.month = f64::from(start) * TURN / 24.0;
             universe.launch(SolarEvent::Incursion);
             run(&mut universe, 40.0, |universe| {
                 let Some(twin) = universe.signals.twin else {
@@ -687,7 +792,7 @@ mod tests {
                 let system = &universe.system;
                 let apart = length(minus(system.moon, twin));
                 let touching = system.radii[EARTH] + system.moon_radius();
-                assert!(apart > touching, "the month started at {start} of 12");
+                assert!(apart > touching, "the month started at {start} of 24");
             });
         }
     }

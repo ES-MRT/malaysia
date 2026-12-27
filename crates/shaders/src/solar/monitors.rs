@@ -7,7 +7,7 @@ use super::events::Act;
 use super::math::{Vector, blended, length, minus, mixed, smoothest, toward, way};
 use super::signals::{Channel, Living, Signals};
 use super::system::{EARTH, System};
-use super::universe::{Universe, whole};
+use super::universe::{Universe, seen_everywhere, whole};
 
 const MOVE_SECONDS: f64 = 3.2;
 const LIVING_MARGIN: f64 = 0.12;
@@ -19,6 +19,18 @@ pub struct SolarDisplay {
     pub main: bool,
     pub at: [f64; 2],
     pub size: [f64; 2],
+}
+
+impl SolarDisplay {
+    pub fn alone((width, height): (u32, u32)) -> SolarDisplay {
+        SolarDisplay {
+            id: 0,
+            identity: String::new(),
+            main: true,
+            at: [0.0; 2],
+            size: [width.into(), height.into()],
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -44,6 +56,13 @@ impl OwnView {
     fn seen_from(self) -> (usize, SolarCamera) {
         (self.place, self.camera)
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Watcher {
+    Main,
+    Display(usize),
+    Nobody,
 }
 
 pub struct Monitor {
@@ -89,8 +108,9 @@ impl Monitor {
         }
     }
 
-    pub fn stands_alone(&self) -> bool {
-        !self.display.main && self.own.is_some()
+    pub fn own_place(&self) -> Option<usize> {
+        let own = self.own.filter(|_| !self.display.main);
+        own.map(|own| own.place)
     }
 
     fn center(&self) -> [f64; 2] {
@@ -113,8 +133,6 @@ impl Universe {
         {
             return;
         }
-        self.happenings
-            .retain(|happening| happening.monitor.is_none());
         self.pointer = None;
         self.monitors = displays
             .into_iter()
@@ -258,19 +276,56 @@ impl Universe {
             zoom: monitor.zoom,
             since: monitor.since,
         };
-        let mut system = self.system;
-        system.grown = viewer.shot.grown;
-        system.settle();
-        viewer.shot = viewer.pose(&system, self.still);
+        viewer.shot = self.posed(&viewer);
         Some(viewer)
     }
 
-    pub(super) fn on_monitor<T>(
+    fn posed(&self, viewer: &Viewer) -> Shot {
+        let mut system = self.system;
+        system.grown = viewer.shot.grown;
+        system.settle();
+        viewer.pose(&system, self.still)
+    }
+
+    fn viewer_at(&self, place: usize) -> Viewer {
+        let mut viewer = Viewer {
+            shot: Shot {
+                focal: FOCAL,
+                owner: owner_of(place),
+                grown: whole(place),
+                ..self.viewer.shot
+            },
+            place,
+            since: self.system.seconds,
+            ..self.viewer
+        };
+        if place != self.viewer.place {
+            (viewer.yaw, viewer.pitch, viewer.zoom) = (0.0, 0.0, 0.0);
+        }
+        viewer.shot = self.posed(&viewer);
+        viewer
+    }
+
+    pub(super) fn watcher_at(&self, place: usize) -> Watcher {
+        if place == self.main_place {
+            return Watcher::Main;
+        }
+        let alone = |monitor: &Monitor| monitor.own_place() == Some(place);
+        let display = self.monitors.iter().position(alone);
+        display.map_or(Watcher::Nobody, Watcher::Display)
+    }
+
+    pub(super) fn watched_at<T>(
         &mut self,
-        monitor: Option<usize>,
+        place: usize,
         act: impl FnOnce(&mut Universe) -> T,
     ) -> T {
-        let Some(viewer) = monitor.and_then(|index| self.own_viewer(index)) else {
+        let viewer = match self.watcher_at(place) {
+            Watcher::Main => None,
+            Watcher::Display(index) => self.own_viewer(index),
+            Watcher::Nobody => Some(self.viewer_at(place)),
+        };
+        let Some(viewer) = viewer else {
             return act(self);
         };
         let trip: Option<Trip> = self.trip.take();
@@ -342,11 +397,12 @@ impl Universe {
         let mut system = self.system;
         for happening in &self.happenings {
             let channel = happening.channel();
-            let elsewhere = match happening.monitor {
-                None => !strip,
-                Some(shown) => shown != index,
+            let elsewhere = match self.watcher_at(happening.place) {
+                Watcher::Main => !strip,
+                Watcher::Display(shown) => shown != index,
+                Watcher::Nobody => true,
             };
-            if elsewhere && !channel.takes_over() {
+            if elsewhere && !seen_everywhere(channel) {
                 signals.clear(channel);
             }
         }
@@ -405,11 +461,14 @@ impl Universe {
         })
     }
 
-    pub(super) fn pointed_way(&self, monitor: Option<usize>) -> Option<Vector> {
+    pub(super) fn pointed_way(&self, place: usize) -> Option<Vector> {
         let (index, [x, y]) = self.pointer?;
         let pointed = self.monitors.get(index)?;
-        let place = (!self.in_strip(pointed)).then_some(index);
-        if place != monitor {
+        let watcher = match self.in_strip(pointed) {
+            true => Watcher::Main,
+            false => Watcher::Display(index),
+        };
+        if watcher != self.watcher_at(place) {
             return None;
         }
         let [width, height] = pointed.display.size;

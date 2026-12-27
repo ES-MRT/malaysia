@@ -304,14 +304,8 @@ impl Gpu {
             appearance: WallpaperAppearance::Automatic,
             ..shown.clone()
         };
-        let display = SolarDisplay {
-            id: 0,
-            identity: String::new(),
-            main: true,
-            at: [0.0; 2],
-            size: [size.0.into(), size.1.into()],
-        };
-        let mut stage = InkStage::new(gpu, &shown, vec![display], false, INK_THUMBNAIL_ROWS);
+        let displays = vec![SolarDisplay::alone(size)];
+        let mut stage = InkStage::new(gpu, &shown, displays, false, INK_THUMBNAIL_ROWS);
         let mut shot = |dark| {
             stage.ink.show(&shown, dark);
             stage.picture(0, size)

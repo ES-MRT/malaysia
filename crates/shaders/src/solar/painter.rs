@@ -96,6 +96,17 @@ fn pair(colors: [f32; 6]) -> [[f64; 3]; 2] {
     [0, 3].map(|from| std::array::from_fn(|part| f64::from(colors[from + part])))
 }
 
+fn own_pair(options: &SolarSystem) -> [[f64; 3]; 2] {
+    let Some((sky, dots)) = options.sky.zip(options.dots) else {
+        return pair(SOLAR_SYSTEM_BONE);
+    };
+    let shown = |color: [u8; 3]| color.map(|part| f64::from(part) / 255.0);
+    match options.dark(true) {
+        true => [shown(sky), shown(dots)],
+        false => [shown(dots), shown(sky)],
+    }
+}
+
 fn look(options: &SolarSystem, dark: bool) -> Look {
     let own = |world: usize| -> [f64; 3] {
         std::array::from_fn(|part| f64::from(SOLAR_SYSTEM_ORBITS[world * 3 + part]))
@@ -107,14 +118,17 @@ fn look(options: &SolarSystem, dark: bool) -> Look {
             SolarPalette::Ember => Some(pair(SOLAR_SYSTEM_EMBER)),
             SolarPalette::Harbor => Some(pair(SOLAR_SYSTEM_HARBOR)),
             SolarPalette::Phosphor => Some(pair(SOLAR_SYSTEM_PHOSPHOR)),
+            SolarPalette::Custom => Some(own_pair(options)),
         },
         paper_sky: !options.dark(dark),
         orbits: std::array::from_fn(|world| match options.orbits {
             SolarOrbits::White => [1.0; 3],
-            SolarOrbits::Custom => options.orbit_color(world).map_or_else(
-                || own(world),
-                |color| color.map(|part| f64::from(part) / 255.0),
-            ),
+            SolarOrbits::Single | SolarOrbits::Custom => {
+                options.world_orbit_color(world).map_or_else(
+                    || own(world),
+                    |color| color.map(|part| f64::from(part) / 255.0),
+                )
+            }
             SolarOrbits::Multicolor | SolarOrbits::Hidden => own(world),
         }),
         orbits_shown: options.orbits != SolarOrbits::Hidden,
@@ -411,7 +425,7 @@ fn frame_values(
         signals.nova,
         signals.bolt,
         signals.flare,
-        [shot.arc, 0.0, 0.0, 0.0],
+        [shot.arc, signals.eclipse, 0.0, 0.0],
     ]);
     values.written
 }

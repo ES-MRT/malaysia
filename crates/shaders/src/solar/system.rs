@@ -1,6 +1,6 @@
 use std::f64::consts::TAU;
 
-use super::math::{Vector, cross, dot, from_globe, minus, plus, tilted, times, way};
+use super::math::{Vector, cross, dot, from_globe, minus, plus, tilted, times, way, wrapped};
 
 pub const SUN: usize = 0;
 pub const EARTH: usize = 3;
@@ -10,6 +10,7 @@ pub const CERES_YEAR: f64 = 0.235;
 pub const CERES_RADIUS: f64 = 0.2;
 pub const MOON_RADIUS: f64 = 0.1155;
 pub const MOON_MONTH: f64 = 34.0;
+pub const LANDING_PHASE: f64 = 0.9;
 const BELT_DISTANCE: f64 = 52.0;
 
 pub struct World {
@@ -193,7 +194,13 @@ impl System {
         [ahead, cross(ahead, upward), upward]
     }
 
-    pub fn turn_moon_for(&mut self, from_the_moon: bool) {
+    pub fn steer_moon(&mut self, phase: f64, part: f64) {
+        let earth = self.places[EARTH];
+        let goal = earth[2].atan2(-earth[0]) + phase;
+        self.month += wrapped(goal - self.month) * part;
+    }
+
+    pub fn light_the_moon(&mut self) {
         let sunlit = |system: &System| dot(system.moon_stand(), way(times(system.moon, -1.0)));
         let mut best = (f64::MIN, self.month);
         for step in 0..24 {
@@ -206,12 +213,20 @@ impl System {
         }
         self.month = best.1;
         self.settle();
-        if from_the_moon {
-            self.face_the_sun();
+    }
+
+    pub fn land(&mut self, stays: bool) {
+        let month = self.month;
+        self.steer_moon(LANDING_PHASE, 1.0);
+        self.settle();
+        self.face_the_sun();
+        if !stays {
+            self.month = month;
+            self.settle();
         }
     }
 
-    pub fn face_the_sun(&mut self) {
+    fn face_the_sun(&mut self) {
         let sunward = way(times(self.moon, -1.0));
         self.moon_side = 1.0;
         let lit = dot(self.moon_stand(), sunward);

@@ -1,5 +1,6 @@
 mod accessibility;
 mod account;
+mod animated;
 mod appearance;
 mod apps;
 mod arrange;

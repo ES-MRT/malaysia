@@ -691,13 +691,14 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   store; the picture is not kept after the session. A layer surface is not told the output's integer scale on
   its own. With the strip grown, the wallpaper in the row and in a thumbnail
   share one element id and are damaged whole each frame.
-- Fluid Ink has the three tabs of an animated wallpaper (Colors, Motion,
-  Displays). The Solar System, Snow and the Black hole still have one list,
-  and an added shader shows its options as its file orders them. With other ink
-  colors on each display, all the menu bars follow those of the main one.
+- Fluid Ink and the Solar System have the tabs of an animated wallpaper (Colors,
+  Motion, Displays, and Events in the second). Snow and the Black hole still
+  have one list, and an added shader shows its options as its file orders them.
+  With other ink colors on each display, all the menu bars follow those of the
+  main one.
 - Fluid Ink and the Solar System over several displays were seen on virtual
-  displays only: their speed on a real GPU, the pointer in the ink and Drops
-  ink, Clear and Restore Defaults pressed in the sheet are not checked. Through
+  displays only: their speed on a real GPU, the pointer in the ink, and Drops
+  ink, Clear and See Now pressed in the sheet are not checked. Through
   the wide lens of the Solar System, stars far from the middle look larger.
 - Layer surfaces: a material or scroll edge on a Top or Overlay surface's
   subsurface is not drawn (BarrierKit opens chrome subsurfaces only in
@@ -2130,7 +2131,11 @@ scale, on a rotated output, or in the NixOS machine check.
   on a Linux GPU, at 4K or in watts. Not checked: real displays, a Desktop with
   its own, the names under the pointer, the arrow keys and VoiceOver in the
   preview, and the end of MiH and of the countdown of eight hours on screen; the
-  tests run every event to its end.
+  tests run every event to its end. Its four tabs were used over three virtual
+  displays: the natural events and all of them, an event with its own options,
+  a display with its own place, colors of one's own and Restore Defaults. The
+  eclipses, and an Incursion and MiH from the Moon, were seen only as pictures
+  of the engine on Metal, and how often each event comes was not measured.
 - Fluid Ink: seen only in the box, nested at 1280x800 on llvmpipe (software
   Vulkan), in light and dark, beside captures of the BarrierKit demo: chosen
   in Settings, moving, the four palettes, Swirl at 0 and 1, Play off and

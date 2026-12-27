@@ -1,6 +1,6 @@
 use std::time::{Duration, SystemTime};
 
-use super::camera::EARTH_PLACE;
+use super::camera::{EARTH_PLACE, ON_THE_MOON, is_near_earth};
 use super::capsule::closest_approach;
 use super::events::{Act, Happening};
 use super::math::{
@@ -84,6 +84,9 @@ impl Universe {
             return;
         }
         let accepted = self.countdown.take().is_some_and(|ended| ended.accepted);
+        if !accepted && !is_near_earth(self.viewer.place) {
+            return;
+        }
         if accepted || self.happenings.is_empty() {
             self.launch(SolarEvent::Incursion);
         } else {
@@ -100,12 +103,15 @@ impl Universe {
             let across = plus(times(right, x), times(upward, y));
             times(plus(across, times(shot.forward, z)), radius)
         };
-        let from = beside(11.0, 8.0, 27.0);
+        let (from, to) = match self.viewer.place {
+            ON_THE_MOON => (beside(-13.0, 12.0, 27.0), beside(-1.75, 0.95, 0.30)),
+            _ => (beside(11.0, 8.0, 27.0), beside(1.83, 0.80, 0.30)),
+        };
         let direction = way(minus(plus(from, self.system.places[EARTH]), shot.at));
         let aside = way(cross(direction, upward));
         Clash {
             from,
-            to: beside(1.83, 0.80, 0.30),
+            to,
             sun: way(plus(
                 direction,
                 plus(times(aside, 0.075), times(upward, 0.035)),
@@ -126,7 +132,13 @@ impl Universe {
         if whole > 35.5 && !std::mem::replace(&mut clash.noticed[1], true) {
             self.notify(SolarNotice::Battleworld);
         }
-        let here = f64::from(u8::from(self.viewer.place == EARTH_PLACE));
+        if self.viewer.place == ON_THE_MOON && whole < 5.0 {
+            self.steering = Some((0.75, toward(1.4, delta)));
+            let Clash { from, to, sun, .. } = self.open_clash();
+            (clash.from, clash.to, clash.sun) = (from, to, sun);
+        }
+        let watched_here = matches!(self.viewer.place, EARTH_PLACE | ON_THE_MOON);
+        let here = f64::from(u8::from(watched_here));
         clash.near_earth += (here - clash.near_earth) * toward(1.5, delta);
         let near = clash.near_earth;
         self.signals.omen = [
@@ -168,7 +180,7 @@ impl Universe {
         );
         let sun = self.carried(happening, clash.sun);
         self.signals.other_sun = with(sun, 0.115);
-        let watches = match self.viewer.place == EARTH_PLACE && self.trip.is_none() {
+        let watches = match watched_here && self.trip.is_none() {
             true => faded(whole, [2.0, 5.5], [13.5, 18.5]),
             false => 0.0,
         };
@@ -183,6 +195,7 @@ impl Universe {
     }
 
     pub(super) fn moon_step(&self, step: f64, delta: f64) -> f64 {
+        let delta = delta / self.options.times_longer(SolarEvent::Incursion);
         let Some((path, seconds)) = self.happenings.iter().find_map(|happening| {
             let Act::Incursion(clash) = &happening.act else {
                 return None;

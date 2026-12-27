@@ -107,8 +107,10 @@ that display in the drawing, and choose. A blue ring marks the one you are
 changing. It starts with the colors all of them had. Turn the switch on again to
 share one palette; each display remembers its own.
 
-Restore Defaults puts every option back, in the three tabs. Fluid Ink is the
-first with these tabs; the [others still have a list](../ROADMAP.md).
+Restore Defaults puts every option back, in all the tabs. Fluid Ink and the
+Solar System have these tabs; the [others still have a list](../ROADMAP.md). A
+wallpaper with something of its own adds one more tab at the end, as Events in
+the Solar System.
 
 ### Fluid Ink
 
@@ -135,40 +137,63 @@ draw by themselves on each display.
 The planets and their sky, drawn in dots. The Earth is the real one, with its
 clouds and the lights of its cities at night, and things happen in the sky.
 
-1. In the Animated row, choose Solar System, and its Place below the picture.
-   The camera flies there.
-2. Press Customize… and drag the preview to look around, or use the arrow keys.
+1. In the Animated row, choose Solar System and press Customize….
+2. In Displays, choose a Place. The camera flies there.
+3. Drag the drawing to look around, or use the arrow keys.
+
+| Tab | Option | What it does |
+|---|---|---|
+| Colors | Colors | Space, or two inks: Bone, Ember, Harbor or Phosphor, which follow light and dark, and Custom…, with the sky and the dots you choose. |
+| Colors | Orbits | Hidden, one color for each planet, white, one color for all, or one you choose for each. With two inks they take the one of the dots. |
+| Colors | Names | The names of spacecraft and landing places: always, under the pointer, or hidden. |
+| Colors | Telescopes and probes | Real ones, around the planet they went to. |
+| Motion | Speed | How fast everything turns, from stopped to twenty times. |
+| Motion | Camera | Still, a gentle sway, or around the place. |
+| Displays | Place | The whole system, the Sun, a planet, the Moon, the view from the Moon or the Asteroid Belt. |
+| Displays | Zoom | How close the camera is. Center puts it back where it started. |
+| Displays | Big events | With several displays: whether an Incursion and MiH cross all of them, are seen from each place, or only on the main one. |
+
+#### Events
+
+Things happen in the sky by themselves, now and then. Natural events only is on
+at first: comets, novas, lightning, solar flares, real probes, constellations and
+the two eclipses. Turn it off to let in the fantasy ones too.
 
 | Option | What it does |
 |---|---|
-| Place | The whole system, the Sun, a planet, the Moon, the view from the Moon or the Asteroid Belt. |
-| Zoom | How close the camera is. Center puts it back where it started. |
-| Camera | Still, a gentle sway, or around the place. |
-| Speed | How fast everything turns, from stopped to twenty times. |
-| Colors | Space, or two inks: Bone, Ember, Harbor or Phosphor, which follow light and dark. |
-| Orbits | One color for each planet, white, a color you choose for each, or hidden. |
-| Names | The names of spacecraft and landing places: always, under the pointer, or hidden. |
-| Telescopes and probes | Real ones, around the planet they went to. |
-| Random events | Comets, eyes that are galaxies, faint horrors, constellations, capsules and more. Each has a low chance of its own, so several can happen at once. |
+| Natural events only | Leaves out, and hides from the list, every event that is fantasy. |
+| Random events | Off, an event happens only when you ask for it. |
+| How often | Few waits twice as long between events, and Many half. |
+| How long they last | Half, normal, twice or four times. |
 | Joke notifications | What an Incursion and MiH say while they happen. |
-| Play an event now | Starts the one you choose. |
 
-Two events take over the camera and stop the others. In an **Incursion**, a
-second Earth comes. With Joke notifications on, one warns you eight hours
-before, and Accept brings it at once; with them off, it starts by itself.
-**MiH** speeds time up until the universe begins again.
+Below, each event says about how often it comes and how long it lasts. See Now
+starts it. Its switch leaves it out, and the arrow opens its own How often and
+How long they last.
 
-With more than one display, all of them show one space that goes on from one to
-the next, seen through one wide lens: the horizon of the Moon is a single arc
-across the desk, and a world cut by an edge stays round. Customize… then has
-Display, to choose which one you set up. The main display holds the options of
-the table, and Big events: across all the displays, from each place, or only on
-the main one. Each of the others has two switches:
+An event happens somewhere in space and does not move the camera. If it happens
+at Mars while you look at Saturn, it goes on there and you do not see it. The
+**solar eclipse** crosses the Earth with the shadow of the Moon, and the **lunar
+eclipse** turns the Moon red. The Star of Bethlehem and the Three Wise Men keep
+their place in the real sky, whatever you look at.
 
-- **Continue the same space:** off, it has its own place, zoom, camera and
-  angle.
-- **Use the same colors and names:** off, it has its own colors, orbits, names
-  and telescopes and probes, in the same space or in its own.
+Two events take over the camera and stop the others. They come only while the
+main display looks at the Earth, at the Moon or from the Moon. In an
+**Incursion**, a second Earth comes. With Joke notifications on, one warns you
+eight hours before, and Accept brings it at once; with them off, it starts by
+itself. **MiH** speeds time up until the universe begins again.
+
+#### Over several displays
+
+All of them show one space that goes on from one to the next, seen through one
+wide lens: the horizon of the Moon is a single arc across the desk, and a world
+cut by an edge stays round. Press a display in the drawing to set it up. Each one
+but the main has two switches:
+
+- **Continue the same space**, in Displays: off, it has its own place, zoom,
+  camera and angle.
+- **Use the same colors and names**, in Colors: off, it has its own colors,
+  orbits, names and telescopes and probes, in the same space or in its own.
 
 The speed and the events are the same on all of them, since they show one
 universe. A display with [a wallpaper of its own](#give-a-display-or-a-desktop-its-own)
@@ -326,11 +351,12 @@ which Settings reads.
 
 ### The options sheet
 
-`InkSheet` in `crates/settings/src/fluid_ink.rs` is the model for every animated
-wallpaper. [Extend Malaysia](extend.md#give-an-animated-wallpaper-its-options)
+`crates/settings/src/animated.rs` holds what every animated wallpaper shares: the
+drawing with its displays, the place of the tabs and Restore Defaults. `InkSheet`
+in `fluid_ink.rs` and `SolarSheet` in `solar_system.rs` add their tabs. [Extend Malaysia](extend.md#give-an-animated-wallpaper-its-options)
 has the steps to make another.
 
-- **The drawing** is the same code as the desktop, at 96 rows. `Live` runs it on
+- **The drawing** is the same code as the desktop, small. `Live` runs it on
   its own thread and hands Settings a picture for each frame. With Reduce motion
   it stands still.
 - **The displays** come from the arrangement in use, through `displays::screens`.
@@ -340,9 +366,10 @@ has the steps to make another.
   Liquid Glass. Each tab is a form.
 - **A choice** goes to `wallpaper.domain` at once. The desktop and the drawing
   read it from there, so nothing is applied on closing.
-- **An own option of a display** goes to `fluid-ink.displays."ID"`.
-  `FluidInk::on` puts it over the shared ones.
-- **Right now** writes `fluid-ink.now`. The wallpaper does it and removes the key.
+- **An own option of a display** goes to `displays."ID"` of the wallpaper.
+  `FluidInk::on` and `SolarSystem::on` put it over the shared ones.
+- **Right now** and **See Now** write `now`. The wallpaper does it and removes the
+  key.
 
 ### Fluid Ink inside
 
@@ -378,9 +405,14 @@ MiH and the noise are the only pictures it reads.
 
 - A frame follows the real time that passed, up to a twentieth of a second. Below
   twenty frames a second, the sky goes slower in place of jumping.
-- An event is drawn by a lot each second, from one in five minutes for an eye
-  to one in six hours for MiH. The countdown of an Incursion lives in memory and
-  ends with the session.
+- An event is drawn by a lot each second, from one in about twenty minutes for an
+  eye to one in a day for MiH: `mean_minutes` in `solar_system.rs` of
+  `crates/config`, with `is_natural`. The countdown of an Incursion lives in
+  memory and ends with the session.
+- Each event has a place. Half the times it is one that a display looks at, and
+  the rest any where it can happen. What crosses the whole sky goes where you
+  look. `watched_at` in `monitors.rs` runs it as seen from there, or as an
+  unseen viewer would when nobody looks.
 - With Play off or Reduce motion there are no events, and the camera jumps in
   place of flying.
 - The names are written by the wallpaper itself (`labels.rs` in

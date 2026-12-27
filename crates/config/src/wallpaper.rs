@@ -620,10 +620,10 @@ impl Wallpaper {
         })
     }
 
-    pub fn restore_fluid_ink(spot: &WallpaperSpot) -> io::Result<()> {
+    pub fn restore_animated(spot: &WallpaperSpot, wallpaper: &str) -> io::Result<()> {
         edit_on(spot, |table| {
-            if let Some(ink) = table_of(table, FLUID_INK) {
-                ink.retain(|key, _| key == "shown");
+            if let Some(options) = table_of(table, wallpaper) {
+                options.retain(|key, _| key == "shown");
             }
         })
     }
@@ -1108,7 +1108,7 @@ fn solar_in(table: &toml::Table) -> SolarSystem {
 fn set_solar_option(table: &mut toml::Table, display: Option<&str>, key: &str, value: toml::Value) {
     let solar = solar_in(table);
     let owns = |display: &&str| {
-        [SOLAR_VIEW, SOLAR_LOOK]
+        [&SOLAR_VIEW[..], &SOLAR_LOOK[..]]
             .iter()
             .any(|options| options.contains(&key) && solar.owns(display, options))
     };

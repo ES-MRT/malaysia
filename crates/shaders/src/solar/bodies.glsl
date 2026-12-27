@@ -116,10 +116,19 @@ float sunlight(int index, vec3 at, vec3 slope, vec3 sunward, vec3 place) {
         vec3 to_moon = bodies[MOON].xyz - place;
         float along = dot(to_moon, sunward);
         if (along > 0.0) {
-            lit *= 0.35 + 0.65 * smoothstep(0.55, 1.15, length(to_moon - sunward * along) / bodies[MOON].w);
+            float away = length(to_moon - sunward * along) / bodies[MOON].w;
+            float usual = 0.35 + 0.65 * smoothstep(0.55, 1.15, away);
+            lit *= index == EARTH ? mix(usual, 0.03 + 0.97 * smoothstep(0.55, 1.9, away), arc.y) : usual;
         }
     }
     return lit;
+}
+
+float earths_shadow(vec3 place, vec3 sunward) {
+    vec3 to_earth = bodies[EARTH].xyz - place;
+    float along = dot(to_earth, sunward);
+    float away = length(to_earth - sunward * along) / bodies[EARTH].w;
+    return along > 0.0 ? 1.0 - smoothstep(0.80, 1.12, away) : 0.0;
 }
 
 void draw_weather(int index, vec3 at, vec3 ground, vec3 sunward, float lit, float near_pixels) {
@@ -204,6 +213,12 @@ void draw_globe(int index) {
     vec3 slope = index == MOON && seen_radius > 30.0 ? moon_slope(at, ground, near_pixels) : at;
     vec3 sunward = index == 0 ? ray : normalize(-bodies[index].xyz);
     float lit = sunlight(index, at, slope, sunward, from + ray * along + bodies[index].xyz);
+    if (index == MOON && arc.y > 0.0) {
+        float covered = arc.y * earths_shadow(from + ray * along + bodies[index].xyz, sunward);
+        lit *= 1.0 - 0.42 * covered;
+        bright = mix(bright, vec3(0.98, 0.34, 0.16), covered);
+        dark = mix(dark, vec3(0.50, 0.10, 0.05), covered);
+    }
     reach = along;
     open_sky = false;
     light = lit * strength;

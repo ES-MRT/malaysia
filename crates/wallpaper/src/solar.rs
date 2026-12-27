@@ -99,13 +99,14 @@ pub fn snapshots(
     options: &SolarSystem,
     size: (u32, u32),
 ) -> Result<[Vec<u8>; 2], Box<dyn std::error::Error>> {
-    let mut stage = SolarStage::new((device, queue), options, false, size)?;
+    let displays = vec![SolarDisplay::alone(size)];
+    let mut stage = SolarStage::new((device, queue), options, displays, false)?;
     for _ in 0..SNAPSHOT_STEPS {
         stage.solar.universe.advance(SNAPSHOT_STEP);
     }
-    let light = stage.picture(0.0)?;
+    let light = stage.picture(0, size)?;
     stage.show(options, true);
-    Ok([light, stage.picture(0.0)?])
+    Ok([light, stage.picture(0, size)?])
 }
 
 pub fn own_earth() -> String {
