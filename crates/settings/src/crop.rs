@@ -11,7 +11,7 @@ use torin::prelude::{Content, Gaps};
 
 use crate::controls::saved;
 use crate::localize::tr;
-use crate::wallpaper::edited_spot;
+use crate::spots::edit;
 
 const FRAME: (u32, u32) = (320, 200);
 const ZOOM: std::ops::RangeInclusive<f32> = 1.0..=4.0;
@@ -249,7 +249,7 @@ impl Component for CropSheet {
                 let crop = crop_window(image, FRAME, *zoom.peek(), *centre.peek());
                 let _ = saved(
                     "the custom framing",
-                    Wallpaper::store_crop(&edited_spot(), crop),
+                    edit(|spot| Wallpaper::store_crop(spot, crop)),
                 );
                 presented.set(false);
             },

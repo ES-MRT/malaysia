@@ -10,11 +10,11 @@ use config::{
     BlackHole, Rain, RainWeather, SNOW, ShaderOptions, Snow as Options, SnowChanges, SnowDetail,
     SnowKind, SnowMelting, SnowWeather, Wallpaper, WallpaperShader,
 };
-use ctdesign::{BUTTON, LIST_GROUP, SETTINGS};
+use ctdesign::{BUTTON, LIST_GROUP, SETTINGS, SPACE_3, SPACE_4};
 use design::{SNOW_SHADE, SNOW_WHITE};
 use freya_engine::prelude::{Color4f, Paint, SkRect};
 use shaders::{CELL, Frame, Snow, read_options};
-use torin::prelude::{Content, Gaps, Position};
+use torin::prelude::{Content, Position};
 
 use crate::black_hole::{BlackHoleSheet, BlackHoleView};
 use crate::controls::{previewed_sheet, saved, use_synced};
@@ -22,9 +22,8 @@ use crate::live::Live;
 use crate::localize::tr;
 use crate::rain::{RainSheet, RainView};
 use crate::shader_options::FileSheet;
-use crate::wallpaper::{
-    GAP, INK_SHEET_PREVIEW, NOT_IN_ROW, ROW_BOTTOM, TILE, Tile, add_tile, edited_spot,
-};
+use crate::spots::edit;
+use crate::wallpaper::{GAP, INK_SHEET_PREVIEW, NOT_IN_ROW, ROW_WIDTH, TILE, Tile, add_tile};
 
 const WEATHERS: [(SnowWeather, &str); 4] = [
     (SnowWeather::Changing, "changing"),
@@ -56,6 +55,8 @@ const MELTINGS: [(SnowMelting, &str); 3] = [
 pub const SHEET_HEIGHT: f32 = 580.0;
 const PREVIEW_REDUCTION: f32 = 0.5;
 const TILE_REDUCTION: f32 = 0.35;
+const OWN_SHADERS: usize = 4;
+const CARDS_PER_LINE: usize = 4;
 const PREVIEW_PACE: f32 = 8.0;
 const SETTLED_STEPS: usize = 300;
 const SETTLED_STEP: f32 = 1.0 / 20.0;
@@ -231,7 +232,7 @@ pub fn over(drawn: impl IntoElement) -> Rect {
 fn choose(shader: &WallpaperShader) -> std::io::Result<()> {
     saved(
         "the wallpaper shader",
-        Wallpaper::store_shader(&edited_spot(), shader),
+        edit(|spot| Wallpaper::store_shader(spot, shader)),
     )
 }
 
@@ -259,8 +260,8 @@ fn remove(file: &Path, chosen: bool) {
     }
 }
 
-#[derive(PartialEq)]
-pub struct ShaderRow {
+#[derive(Clone, PartialEq)]
+pub struct Effects {
     pub shader: WallpaperShader,
     pub snow: Options,
     pub rain: Rain,
@@ -271,122 +272,58 @@ pub struct ShaderRow {
     pub dark: bool,
 }
 
-impl Component for ShaderRow {
+fn shader_name(shader: &WallpaperShader) -> Option<String> {
+    Some(match shader {
+        WallpaperShader::None => return None,
+        WallpaperShader::Snow => tr!("shader-snow").to_owned(),
+        WallpaperShader::Rain => tr!("shader-rain").to_owned(),
+        WallpaperShader::BlackHole => tr!("shader-black-hole").to_owned(),
+        WallpaperShader::File(file) => file.file_stem()?.to_string_lossy().into_owned(),
+    })
+}
+
+fn has_options(shader: &WallpaperShader) -> bool {
+    match shader {
+        WallpaperShader::None => false,
+        WallpaperShader::Snow | WallpaperShader::Rain | WallpaperShader::BlackHole => true,
+        WallpaperShader::File(file) => !read_options(file).is_empty(),
+    }
+}
+
+impl Component for Effects {
     fn render(&self) -> impl IntoElement {
-        let mut adding = use_state(|| false);
-        let mut presented = use_state(|| false);
-        let own = [
-            WallpaperShader::None,
-            WallpaperShader::Snow,
-            WallpaperShader::Rain,
-            WallpaperShader::BlackHole,
-        ];
-        let shaders: Vec<WallpaperShader> = own
-            .into_iter()
-            .chain(
-                self.files
-                    .iter()
-                    .map(|(file, _)| WallpaperShader::File(file.clone())),
-            )
-            .collect();
-        let current = shaders
-            .iter()
-            .position(|shader| *shader == self.shader)
-            .unwrap_or(NOT_IN_ROW);
-        let choice = use_synced(current, move |index: usize| {
-            shaders.get(index).map_or(Ok(()), choose)
-        });
-        let snowing = SnowTile {
-            options: Options {
-                weather: SnowWeather::Snowfall,
-                amount: 1.0,
-                ..Options::default()
-            },
+        let mut shown = use_state(|| false);
+        let adding = use_state(|| false);
+        let presented = use_state(|| false);
+        let title = match shader_name(&self.shader) {
+            Some(name) => tr!("wallpaper-effect", name = name).to_owned(),
+            None => tr!("wallpaper-effects-choose").to_owned(),
         };
-        let raining = RainView {
-            options: Rain {
-                weather: RainWeather::Downpour,
-                ..Rain::default()
-            },
-            places: &[],
-            moving: false,
-            size: TILE,
-            ground: self.ground.clone(),
-            dark: self.dark,
+        let lines = (OWN_SHADERS + self.files.len()).div_ceil(CARDS_PER_LINE) as f32;
+        let caption =
+            SETTINGS.card_caption_gap as f32 + SETTINGS.card_caption_font.line_height as f32;
+        let height = 2.0 * SPACE_4
+            + lines * (TILE.1 + caption)
+            + (lines - 1.0) * GAP
+            + SPACE_3
+            + BUTTON.height;
+        let mut effects = use_state(|| self.clone());
+        effects.set_if_modified(self.clone());
+        let cards = EffectCards {
+            effects,
+            shown,
+            adding,
+            presented,
         };
-        let bending = BlackHoleView {
-            options: self.black_hole.clone(),
-            moving: false,
-            size: TILE,
-            ground: self.ground.clone(),
-            dark: self.dark,
-        };
-        let plain = || ground(self.ground.as_ref(), self.dark, TILE);
-        let cards = ChoiceCards::new(tr!("wallpaper-shaders"), choice)
-            .style(|style| ChoiceCardsStyle {
-                card_size: TILE,
-                spacing: GAP,
-                wraps: true,
-                ..style
-            })
-            .width(Size::flex(1.0))
-            .option(tr!("none"), plain())
-            .option(tr!("shader-snow"), plain().child(over(snowing)))
-            .option(tr!("shader-rain"), plain().child(over(Live(raining))))
-            .option(tr!("shader-black-hole"), plain().child(over(Live(bending))));
-        let cards = self.files.iter().fold(cards, |cards, (file, tile)| {
-            let chosen = self.shader == WallpaperShader::File(file.clone());
-            let file = file.clone();
-            let picture = tile.picture(self.dark, TILE).context_menu(
-                vec![MenuItem::action("remove", tr!("shader-remove"))],
-                move |_: String| remove(&file, chosen),
-            );
-            cards.option(tile.name(), picture)
-        });
-        let declared = match &self.shader {
-            WallpaperShader::File(file) => read_options(file),
-            _ => Vec::new(),
-        };
-        let has_options = match &self.shader {
-            WallpaperShader::None => false,
-            WallpaperShader::Snow | WallpaperShader::Rain | WallpaperShader::BlackHole => true,
-            WallpaperShader::File(_) => !declared.is_empty(),
-        };
-        let options = has_options.then(|| {
-            Button::new(tr!("shader-options"))
-                .style(ButtonStyle::borderless)
-                .on_press(move |_| presented.set(true))
-        });
         let (snow, rain) = (self.snow.clone(), self.rain.clone());
         let black_hole = self.black_hole.clone();
         let (shader, stored) = (self.shader.clone(), self.options.clone());
         let (tile, dark) = (self.ground.clone(), self.dark);
-        VStack::new()
-            .padding(Gaps::new(0.0, 0.0, ROW_BOTTOM, 0.0))
-            .spacing(SETTINGS.card_gap as f32)
-            .child(
-                HStack::new()
-                    .width(Size::fill())
-                    .height(Size::px(BUTTON.height))
-                    .child(Text::new(tr!("wallpaper-shaders")).font(HEADLINE))
-                    .child(rect().width(Size::flex(1.0)))
-                    .maybe_child(options),
-            )
-            .child(
-                HStack::new()
-                    .width(Size::fill())
-                    .content(Content::flex())
-                    .spacing(GAP)
-                    .cross_align(Alignment::Start)
-                    .child(
-                        add_tile(
-                            tr!("shader-add"),
-                            Symbol::ChevronLeftForwardSlashChevronRight,
-                        )
-                        .on_press(move |_| adding.set(true)),
-                    )
-                    .child(cards),
-            )
+        rect()
+            .child(Button::new(title).on_press(move |_| shown.toggle()))
+            .popover(shown, (ROW_WIDTH + 2.0 * SPACE_4, height), move || {
+                cards.clone().into_element()
+            })
             .file_importer(
                 adding,
                 vec![ContentType::extension("frag")],
@@ -396,7 +333,7 @@ impl Component for ShaderRow {
             .sheet(presented, move || match &shader {
                 WallpaperShader::File(file) => FileSheet {
                     file: file.clone(),
-                    options: declared.clone(),
+                    options: read_options(file),
                     stored: stored.clone(),
                     presented,
                 }
@@ -426,6 +363,123 @@ impl Component for ShaderRow {
     }
 }
 
+#[derive(Clone, PartialEq)]
+struct EffectCards {
+    effects: State<Effects>,
+    shown: State<bool>,
+    adding: State<bool>,
+    presented: State<bool>,
+}
+
+impl Component for EffectCards {
+    fn render(&self) -> impl IntoElement {
+        let Effects {
+            shader,
+            black_hole,
+            files,
+            ground: under,
+            dark,
+            ..
+        } = &*self.effects.read();
+        let (mut shown, mut adding, mut presented) = (self.shown, self.adding, self.presented);
+        let own = [
+            WallpaperShader::None,
+            WallpaperShader::Snow,
+            WallpaperShader::Rain,
+            WallpaperShader::BlackHole,
+        ];
+        let added = files
+            .iter()
+            .map(|(file, _)| WallpaperShader::File(file.clone()));
+        let shaders: Vec<WallpaperShader> = own.into_iter().chain(added).collect();
+        let current = shaders
+            .iter()
+            .position(|known| known == shader)
+            .unwrap_or(NOT_IN_ROW);
+        let known = shaders.clone();
+        let choice = use_synced(current, move |index: usize| {
+            known.get(index).map_or(Ok(()), choose)
+        });
+        let chosen = shaders.get(*choice.read()).cloned().unwrap_or_default();
+        let snowing = SnowTile {
+            options: Options {
+                weather: SnowWeather::Snowfall,
+                amount: 1.0,
+                ..Options::default()
+            },
+        };
+        let raining = RainView {
+            options: Rain {
+                weather: RainWeather::Downpour,
+                ..Rain::default()
+            },
+            places: &[],
+            moving: false,
+            size: TILE,
+            ground: under.clone(),
+            dark: *dark,
+        };
+        let bending = BlackHoleView {
+            options: black_hole.clone(),
+            moving: false,
+            size: TILE,
+            ground: under.clone(),
+            dark: *dark,
+        };
+        let plain = || ground(under.as_ref(), *dark, TILE);
+        let cards = ChoiceCards::new(tr!("wallpaper-effects"), choice)
+            .style(|style| ChoiceCardsStyle {
+                card_size: TILE,
+                spacing: GAP,
+                wraps: true,
+                ..style
+            })
+            .width(Size::flex(1.0))
+            .option(tr!("none"), plain())
+            .option(tr!("shader-snow"), plain().child(over(snowing)))
+            .option(tr!("shader-rain"), plain().child(over(Live(raining))))
+            .option(tr!("shader-black-hole"), plain().child(over(Live(bending))));
+        let cards = files.iter().fold(cards, |cards, (file, tile)| {
+            let shows = chosen == WallpaperShader::File(file.clone());
+            let file = file.clone();
+            let picture = tile.picture(*dark, TILE).context_menu(
+                vec![MenuItem::action("remove", tr!("shader-remove"))],
+                move |_: String| remove(&file, shows),
+            );
+            cards.option(tile.name(), picture)
+        });
+        let options = Button::new(tr!("shader-options"))
+            .disabled(!has_options(&chosen))
+            .on_press(move |_| {
+                shown.set(false);
+                presented.set(true);
+            });
+        VStack::new()
+            .padding(SPACE_4)
+            .spacing(SPACE_3)
+            .child(
+                HStack::new()
+                    .width(Size::fill())
+                    .content(Content::flex())
+                    .spacing(GAP)
+                    .cross_align(Alignment::Start)
+                    .child(
+                        add_tile(tr!("shader-add"), Symbol::Plus).on_press(move |_| {
+                            shown.set(false);
+                            adding.set(true);
+                        }),
+                    )
+                    .child(cards),
+            )
+            .child(
+                HStack::new()
+                    .width(Size::fill())
+                    .main_align(Alignment::End)
+                    .child(options),
+            )
+    }
+}
+
 #[derive(PartialEq)]
 struct SnowSheet {
     options: Options,
@@ -439,9 +493,10 @@ pub fn store_option(
     key: &str,
     value: impl Into<config::StoredValue>,
 ) -> std::io::Result<()> {
+    let value = value.into();
     saved(
         "the shader's options",
-        Wallpaper::store_shader_option(&edited_spot(), shader, key, value),
+        edit(|spot| Wallpaper::store_shader_option(spot, shader, key, value.clone())),
     )
 }
 

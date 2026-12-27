@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use bk::canvas::{Canvas as Drawing, CanvasContext};
@@ -7,20 +8,20 @@ use bk::style::Palette;
 use config::{Displays, Layout, Place, joined, offers, overlaps, setup, snapped};
 use ctdesign::SETTINGS;
 use freya_engine::prelude::{Color4f, Paint, PaintStyle, PathEffect, SkRect};
-use torin::prelude::Position;
+use torin::prelude::{Area, Position};
 
-use crate::controls::use_wallpaper_miniature;
 use crate::localize::tr;
-use crate::monitor::{Device, Kind, MENU_BAR_HEIGHT, foot, stand_room, stands};
+use crate::monitor::{Device, Kind, MENU_BAR_HEIGHT, Picture, foot, stand_room, stands};
+use crate::wallpaper::{CARRIED_TILE, Carried};
 
 const THUMBNAIL_WIDTH: f32 = SETTINGS.card_width as f32;
 const THUMBNAIL_HEIGHT: f32 = SETTINGS.card_height as f32;
 const GAP: f32 = SETTINGS.card_gap as f32;
-const CANVAS_WIDTH: f32 = 6.0 * THUMBNAIL_WIDTH + 5.0 * GAP;
-const CANVAS_HEIGHT: f32 = 4.0 * THUMBNAIL_HEIGHT + 3.0 * GAP;
-const CANVAS_FILL: f32 = 0.86;
-const MONITOR_WIDTH: f32 = 2.0 * THUMBNAIL_WIDTH;
-const MONITOR_HEIGHT: f32 = 2.0 * THUMBNAIL_HEIGHT;
+const CANVAS_WIDTH: f32 = 7.0 * THUMBNAIL_WIDTH + 6.0 * GAP;
+const CANVAS_HEIGHT: f32 = 4.0 * THUMBNAIL_HEIGHT + 2.0 * GAP;
+const LONE_CANVAS_HEIGHT: f32 = 2.0 * THUMBNAIL_HEIGHT + 2.0 * GAP;
+const CANVAS_FILL: f32 = 0.88;
+const LARGEST_DISPLAY: f32 = 3.0 * THUMBNAIL_WIDTH;
 const RESTING_LAYER: i16 = 1;
 const CHOSEN_LAYER: i16 = 8;
 const HELD_LAYER: i16 = 16;
@@ -38,6 +39,7 @@ pub struct Screen {
     pub at: Place,
     pub main: bool,
     pub kind: Kind,
+    pub picture: Option<Picture>,
 }
 
 impl Screen {
@@ -94,52 +96,6 @@ fn store(arranged: &[Screen]) {
     layout.at = main_at_origin(arranged);
     if let Err(error) = Displays::store_layout(&setup, &layout) {
         eprintln!("the arrangement was not saved: {error}");
-    }
-}
-
-#[derive(PartialEq)]
-pub struct SingleDisplay(pub Screen);
-
-impl Component for SingleDisplay {
-    fn render(&self) -> impl IntoElement {
-        let screen = &self.0;
-        let (width, height) = (screen.size.0 as f32, screen.size.1 as f32);
-        let factor = (MONITOR_WIDTH / width).min(MONITOR_HEIGHT / height);
-        let natural = screen.natural();
-        let size = (natural.0 * factor, natural.1 * factor);
-        let (width, height) = (width * factor, height * factor);
-        let (left, top) = ((MONITOR_WIDTH - width) / 2.0, MONITOR_HEIGHT - height);
-        let device = Device {
-            kind: screen.kind,
-            size,
-            turn: screen.turn,
-            center: (left + width / 2.0, top + height / 2.0),
-            standing: stands(screen.kind, screen.turn),
-            held: false,
-            layer: RESTING_LAYER,
-            chosen: false,
-            picture: use_wallpaper_miniature(),
-            bar: None,
-            label: None,
-        };
-        let room = match screen.kind {
-            Kind::Laptop | Kind::Virtual => 0.0,
-            _ => stand_room((MONITOR_WIDTH, MONITOR_HEIGHT)),
-        };
-        VStack::new()
-            .spacing(SETTINGS.card_caption_gap as f32)
-            .cross_align(Alignment::Center)
-            .width(Size::fill())
-            .child(
-                rect()
-                    .width(Size::px(MONITOR_WIDTH))
-                    .height(Size::px(MONITOR_HEIGHT + room))
-                    .child(placed((left, top)).child(device)),
-            )
-            .child(Text::new(screen.label.clone()).font(Font {
-                weight: SETTINGS.card_caption_selected_weight as u16,
-                ..SETTINGS.card_caption_font
-            }))
     }
 }
 
@@ -254,12 +210,21 @@ fn ghost(at: (f32, f32), size: (f32, f32)) -> Rect {
 #[derive(PartialEq)]
 pub struct Arrangement {
     pub screens: Vec<Screen>,
-    pub chosen: String,
-    pub selected: State<Option<String>>,
+    pub chosen: Option<String>,
+    pub choose: Callback<Option<String>, ()>,
+    pub hint: Element,
+    pub carried: Option<Carried>,
+}
+
+type Slot = ((f32, f32), (f32, f32));
+
+fn holds(((left, top), (width, height)): Slot, (x, y): (f32, f32)) -> bool {
+    (left..left + width).contains(&x) && (top..top + height).contains(&y)
 }
 
 #[derive(Clone, Copy)]
 struct Canvas {
+    height: f32,
     factor: f32,
     origin: (f32, f32),
 }
@@ -286,12 +251,31 @@ impl Canvas {
             .max()
             .unwrap_or(1);
         let (width, height) = ((right - left) as f32, (bottom - top) as f32);
-        let factor = (CANVAS_WIDTH / width).min(CANVAS_HEIGHT / height) * CANVAS_FILL;
+        let widest = screens.iter().map(|screen| screen.size.0).max();
+        let canvas = match screens.len() {
+            1 => LONE_CANVAS_HEIGHT,
+            _ => CANVAS_HEIGHT,
+        };
+        let factor = (CANVAS_WIDTH * CANVAS_FILL / width)
+            .min(canvas * CANVAS_FILL / height)
+            .min(LARGEST_DISPLAY / widest.unwrap_or(1) as f32);
         let origin = (
             (CANVAS_WIDTH - width * factor) / 2.0 - left as f32 * factor,
-            (CANVAS_HEIGHT - height * factor) / 2.0 - top as f32 * factor,
+            (canvas - height * factor) / 2.0 - top as f32 * factor,
         );
-        Canvas { factor, origin }
+        Canvas {
+            height: canvas,
+            factor,
+            origin,
+        }
+    }
+
+    fn slot(&self, screen: &Screen) -> Slot {
+        let size = (
+            screen.size.0 as f32 * self.factor,
+            screen.size.1 as f32 * self.factor,
+        );
+        (self.point(screen.at), size)
     }
 
     fn point(&self, (x, y): Place) -> (f32, f32) {
@@ -311,7 +295,6 @@ impl Canvas {
 
 impl Component for Arrangement {
     fn render(&self) -> impl IntoElement {
-        let selected = self.selected;
         let mut screens = use_state(|| self.screens.clone());
         let mut published = use_state(|| self.screens.clone());
         if *published.peek() != self.screens {
@@ -319,9 +302,13 @@ impl Component for Arrangement {
             screens.set(self.screens.clone());
         }
         let mut held = use_state(|| None::<Held>);
+        let mut dragged = use_state(|| false);
         let mut pressed = use_state(|| (0.0, 0.0));
         let mut pointer = use_state(|| (0.0, 0.0));
+        let mut frame = use_state(Area::default);
         let shown = screens.read().clone();
+        let lone = shown.len() < 2;
+        let carried = self.carried;
         let canvas = Canvas::fitting(&shown);
         let holding = *held.read();
         let travel = match holding {
@@ -387,17 +374,43 @@ impl Component for Arrangement {
             }
             store(&screens);
         };
+        let slots: Vec<(String, Slot)> = shown
+            .iter()
+            .map(|screen| (screen.identity.clone(), canvas.slot(screen)))
+            .collect();
+        let over = carried.and_then(|carried| carried.over.read().clone());
+        let lit = under_bar
+            .map(|target| shown[target].identity.clone())
+            .or(over)
+            .or(self.chosen.clone().filter(|_| !lone));
+        let choose_none = self.choose.clone();
         let displays = shown.iter().enumerate().fold(
             rect()
                 .width(Size::px(CANVAS_WIDTH))
-                .height(Size::px(CANVAS_HEIGHT))
+                .height(Size::px(canvas.height))
+                .a11y_role(AccessibilityRole::RadioGroup)
+                .a11y_alt(tr!("displays"))
+                .on_sized(move |event: Event<SizedEventData>| frame.set_if_modified(event.area))
+                .on_press(move |_| choose_none.call(None))
                 .on_pointer_down(move |event: Event<PointerEventData>| {
+                    dragged.set(false);
                     pressed.set(global(&event));
                     pointer.set(global(&event));
                 })
                 .on_global_pointer_move(move |event: Event<PointerEventData>| {
+                    let at = global(&event);
                     if held.peek().is_some() {
-                        pointer.set(global(&event));
+                        pointer.set(at);
+                    }
+                    if let Some(mut carried) = carried
+                        && carried.tile.peek().is_some()
+                    {
+                        pointer.set(at);
+                        let frame = *frame.peek();
+                        let at = (at.0 - frame.min_x(), at.1 - frame.min_y());
+                        let under = slots.iter().find(|(_, slot)| holds(*slot, at));
+                        let under = under.map(|(identity, _)| identity.clone());
+                        carried.over.set_if_modified(under);
                     }
                 }),
             |area, (index, screen)| {
@@ -408,11 +421,9 @@ impl Component for Arrangement {
                     true => (x + travel.0, y + travel.1),
                     false => (x, y),
                 };
-                let slot = (
-                    screen.size.0 as f32 * canvas.factor,
-                    screen.size.1 as f32 * canvas.factor,
-                );
-                let bar = screen.main.then(|| {
+                let (_, slot) = canvas.slot(screen);
+                let holds_bar = screen.main && matches!(holding, Some(Held::MenuBar(..)));
+                let bar = (screen.main && !lone).then(|| {
                     let (dx, dy) = match holding {
                         Some(Held::MenuBar(..)) => travel,
                         _ => (0.0, 0.0),
@@ -430,10 +441,7 @@ impl Component for Arrangement {
                         )
                         .into_element()
                 });
-                let chosen = match under_bar {
-                    Some(target) => target == index,
-                    None => screen.identity == self.chosen,
-                };
+                let chosen = lit.as_ref() == Some(&screen.identity);
                 let natural = screen.natural();
                 let device = Device {
                     kind: screen.kind,
@@ -447,40 +455,43 @@ impl Component for Arrangement {
                         (_, true) => CHOSEN_LAYER,
                         _ => RESTING_LAYER,
                     },
-                    chosen,
-                    picture: None,
+                    faded: lit.is_some() && !chosen && !lifted && !holds_bar,
+                    picture: screen.picture.clone(),
                     bar,
-                    label: Some(screen.label.clone()),
                 };
                 let choose = {
-                    let identity = screen.identity.clone();
-                    move || {
-                        let mut selected = selected;
-                        selected.set_if_modified(Some(identity.clone()));
+                    let (choose, identity) = (self.choose.clone(), screen.identity.clone());
+                    move |event: Event<PressEventData>| {
+                        event.stop_propagation();
+                        if !std::mem::take(&mut *dragged.write()) {
+                            choose.call(Some(identity.clone()));
+                        }
                     }
                 };
-                let pick = choose.clone();
                 let mut drop_display = drop_display.clone();
-                area.child(
-                    placed((x, y))
-                        .key(&screen.identity)
-                        .child(device)
-                        .on_press(move |_| choose())
-                        .gesture(
-                            DragGesture::new()
-                                .on_changed(move |_: DragValue| {
-                                    if held.peek().is_none() {
-                                        pick();
-                                        held.set(Some(Held::Display(index)));
-                                    }
-                                })
-                                .on_ended(move |_: DragValue| {
-                                    if *held.peek() == Some(Held::Display(index)) {
-                                        drop_display();
-                                    }
-                                }),
-                        ),
-                )
+                let place = placed((x, y))
+                    .key(&screen.identity)
+                    .a11y_role(AccessibilityRole::RadioButton)
+                    .a11y_alt(screen.label.clone())
+                    .child(device)
+                    .on_press(choose);
+                area.child(match lone {
+                    true => place,
+                    false => place.gesture(
+                        DragGesture::new()
+                            .on_changed(move |_: DragValue| {
+                                if held.peek().is_none() {
+                                    dragged.set(true);
+                                    held.set(Some(Held::Display(index)));
+                                }
+                            })
+                            .on_ended(move |_: DragValue| {
+                                if *held.peek() == Some(Held::Display(index)) {
+                                    drop_display();
+                                }
+                            }),
+                    ),
+                })
             },
         );
         let displays = displays.maybe_child(
@@ -489,27 +500,47 @@ impl Component for Arrangement {
                     Some(Held::Display(index)) => shown.get(index),
                     _ => None,
                 })
-                .map(|(place, screen)| {
-                    ghost(
-                        canvas.point(place),
-                        (
-                            screen.size.0 as f32 * canvas.factor,
-                            screen.size.1 as f32 * canvas.factor,
-                        ),
-                    )
-                }),
+                .map(|(place, screen)| ghost(canvas.point(place), canvas.slot(screen).1)),
         );
+        let named = shown
+            .iter()
+            .find(|screen| lone || Some(&screen.identity) == self.chosen.as_ref());
+        let name = named.map_or(tr!("every-display").to_owned(), |screen| {
+            screen.label.clone()
+        });
+        let carried_tile = carried.and_then(|carried| {
+            let (tile, dark) = carried.tile.read().clone()?;
+            let (x, y) = *pointer.read();
+            let (width, height) = CARRIED_TILE;
+            Some(
+                rect()
+                    .position(
+                        Position::new_global()
+                            .left(x - width / 2.0)
+                            .top(y - height / 2.0),
+                    )
+                    .layer(Layer::Overlay)
+                    .interactive(false)
+                    .corner_radius(SETTINGS.card_radius as f32)
+                    .overflow(Overflow::Clip)
+                    .child(tile.picture(dark, CARRIED_TILE)),
+            )
+        });
         VStack::new()
-            .spacing(GAP)
+            .spacing(SETTINGS.card_caption_gap as f32)
             .cross_align(Alignment::Center)
             .width(Size::fill())
             .child(displays)
-            .child(
-                Text::new(tr!("arrange-help"))
-                    .font(SETTINGS.card_caption_font)
-                    .foreground_style(ShapeStyle::Role(Role::SecondaryLabel)),
-            )
+            .child(Text::new(name).font(HEADLINE))
+            .maybe_child((!lone).then(|| self.hint.clone()))
+            .maybe_child(carried_tile)
     }
+}
+
+pub fn hint(text: impl Into<Cow<'static, str>>) -> Text {
+    Text::new(text)
+        .font(SETTINGS.card_caption_font)
+        .foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
 }
 
 #[cfg(test)]
@@ -527,6 +558,7 @@ mod tests {
             at,
             main: false,
             kind: Kind::Monitor,
+            picture: None,
         }
     }
 

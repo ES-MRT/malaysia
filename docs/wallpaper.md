@@ -10,23 +10,29 @@ Desktop and display, with snow, rain, a black hole or your own
 
 ### Choose a wallpaper
 
-1. Open Settings › Wallpaper.
-2. Click any tile: the desktop changes at once.
+1. Open Settings › Wallpaper. Your displays are on top, each with what it shows.
+2. Click any tile: the desktop changes at once, on every display.
 3. Click Show All when a row holds more than fits.
 
-A half circle marks a tile that changes with light and dark, a play badge a
-video, and a code badge an animated one.
+A half circle marks a tile that changes with light and dark, and a play badge one
+that moves.
 
 | Row | What it holds |
 |---|---|
-| Dynamic Wallpapers | Pictures with a light and a dark version. |
-| Animated | [Fluid Ink](#fluid-ink) and the [Solar System](#solar-system) first, then installed `.frag` files. |
-| Shaders | What is drawn over the wallpaper: None, [Snow](#snow), [Rain](#rain), [Black Hole](#black-hole), and your own [shaders](shaders.md). |
-| Your Photos | The pictures and videos you added. |
-| Each added folder | Its pictures, with a Remove button. |
-| Each collection | A named set of folders and single pictures, with an Edit… button. |
-| Pictures, Videos | The installed ones. |
+| Animated and Dynamic | [Fluid Ink](#fluid-ink) and the [Solar System](#solar-system) first, then installed `.frag` files and pictures with a light and a dark version. |
+| Your Photos | The pictures and videos you added, and a pile for each folder and collection. |
+| Pictures and Videos | The installed ones. |
 | Colors | One plain color: 31 built-in ones and yours. |
+
+Click a pile to open it below, with Remove for a folder and Edit… for a
+collection. Click it again to close it.
+
+### Add an effect
+
+An effect is drawn over any wallpaper. Press Effects… and choose [Snow](#snow),
+[Rain](#rain), [Black Hole](#black-hole) or your own [shader](shaders.md). The
+button then says which one is on. Options… changes the chosen effect, and None
+takes it away.
 
 ### Add your own
 
@@ -46,13 +52,13 @@ video, and a code badge an animated one.
 
 ### Fit it to the display
 
-Beside the picture at the top of the pane:
+In the group under the displays:
 
 - **Automatic, Light (Still) or Dark (Still)** for a picture with both versions.
 - **Scale to Screen:** Fill Screen, Fit to Screen (with black bands), Stretch to
   Fill Screen, Center (one picture pixel for each display pixel) or Custom….
-- **Play** holds a video, an animated wallpaper or a shader still when it is off.
-  Reduce motion in [Accessibility](accessibility.md) does the same everywhere.
+- **Pause**, beside the name, holds a video, an animated wallpaper or an effect
+  still, and becomes Play. Reduce motion in [Accessibility](accessibility.md) does the same everywhere.
 
 Custom… opens Custom Framing. Drag the 16:10 frame over the picture or pull its
 corners, with Zoom up to 4 times and guides at the thirds. Review in shows it
@@ -64,28 +70,32 @@ Apply keeps it, and Edit… opens it again.
 Click Shuffle in Your Photos, a folder, a collection or Colors. Then choose When
 Logging In, Every Hour or Every Day. It never picks the one already shown.
 
-### Give a display or a Desktop its own
+### Give a display its own
 
-1. Go to the Desktop and open Settings › Wallpaper there. With more than one
-   display, choose one in Display.
-2. Turn off a switch:
+1. Click the display at the top. The others fade, and the text below says that you
+   only change that one.
+2. Choose a wallpaper. Or drag a tile onto a display, without choosing it first.
 
-| Show on all displays | Show on all Spaces | Whose wallpaper you choose |
-|---|---|---|
-| on | on | the one all of them share |
-| off | on | that display's, on every Desktop |
-| on | off | that Desktop's, on every display |
-| off | off | that display's, on that Desktop alone |
+Press Change All, or click beside the displays, to go back to all of them. If you
+then choose a wallpaper, every display gets it and the ones of their own are
+forgotten. While they differ, the group says Several Wallpapers: click a display to
+see and change its options.
 
-3. Choose a wallpaper. The text under its name says where it shows.
+Looking changes nothing: a display gets its own only when you choose something for
+it. It starts as a copy of what was there, with its framing, colors and effect. A
+display keeps its wallpaper when you unplug it and plug it in again.
 
-It starts as a copy of what was there. Every choice after that belongs to it
-alone: the picture, its framing, the colors, the shader and its options, and
-Shuffle. Where several fit, the one of that display on that Desktop wins, then
-the display's, then the Desktop's. Turn a switch on again to share the
+You can also drag the displays to [arrange them](displays.md#arrange-them). Adjust
+in Displays… opens Settings › Displays with the same one chosen.
+
+### Give a Desktop its own
+
+Go to the Desktop, open Settings › Wallpaper there and turn off Show on all Spaces.
+What you choose then stays on that Desktop. Turn it on again to share the
 wallpaper; its own is forgotten.
 
-A display keeps its wallpaper when you unplug it and plug it in again.
+Where several fit, the one of that display on that Desktop wins, then the
+display's, then the Desktop's.
 
 ### Options of an animated wallpaper
 
@@ -229,7 +239,7 @@ has another universe.
 
 ![Snow on the windows and the Dock](images/snow.webp)
 
-1. In the Shaders row, choose Snow.
+1. Press Effects… and choose Snow.
 2. Press Options…. The pointer stirs the snow of the preview.
 
 | Option | What it does |
@@ -258,7 +268,7 @@ through it. Drops hit the glass and stay, grow as they touch, slide when they
 are heavy and leave a clear trail in the fog. All of it is behind the windows,
 unless you turn on Slide over the front of the windows.
 
-1. In the Shaders row, choose Rain.
+1. Press Effects… and choose Rain.
 2. Press Options….
 
 | Option | What it does |
@@ -283,7 +293,7 @@ minimize it or close it.
 
 ![A black hole over the wallpaper](images/black-hole.webp)
 
-1. In the Shaders row, choose Black Hole.
+1. Press Effects… and choose Black Hole.
 2. Press Options… and drag the hole to its place, or move it with the arrow
    keys, 2 % at a time.
 
@@ -374,6 +384,12 @@ with `limitless_window_style_v1.set_desktop`. The compositor draws them there in
 place of the shared ones, also in its thumbnail and while Desktops slide. It
 writes the number of the Desktop shown to `$XDG_RUNTIME_DIR/malaysia/desktop`,
 which Settings reads.
+
+Settings keeps apart the display you look at and the one you change
+(`only_display` in `crates/settings/src/spots.rs`). A choice for all calls
+`show_on_all_displays` for each one and then writes the shared table; a choice for
+one makes its table first. The options of an animated wallpaper go to the table in
+use, so changing one does not break a picture that runs over several.
 
 ### The options sheet
 
@@ -533,8 +549,8 @@ and dark gets two. Beside each there is a small copy of the whole picture, for
 Custom Framing.
 
 The wallpaper shown is also written small to
-`$XDG_RUNTIME_DIR/malaysia/wallpaper.png`, for the monitors in Settings ›
-Displays. Its brightness and main color go to `wallpaper.state` in the data
+`$XDG_RUNTIME_DIR/malaysia/wallpaper.png`, for Appearance and for a display in
+Settings whose wallpaper has no tile. Its brightness and main color go to `wallpaper.state` in the data
 folder: the menu bar chooses light or dark text with them, and windows take
 their tint. With an added shader they are those of the shader over the
 wallpaper.

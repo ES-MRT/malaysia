@@ -8,7 +8,7 @@ use shaders::{Control, ShaderOption, shown_options};
 use torin::prelude::Content;
 
 use crate::controls::{done, embedded, saved, use_synced};
-use crate::wallpaper::edited_spot;
+use crate::spots::edit;
 
 const SHEET_HEIGHT: f32 = 481.0;
 
@@ -67,9 +67,10 @@ impl OptionControl {
     ) -> impl Fn(T) -> std::io::Result<()> + 'static {
         let (file, name) = (self.file.clone(), self.option.name.clone());
         move |chosen| {
+            let value = value(chosen);
             saved(
                 "the shader's option",
-                Wallpaper::store_file_option(&edited_spot(), &file, &name, value(chosen)),
+                edit(|spot| Wallpaper::store_file_option(spot, &file, &name, value.clone())),
             )
         }
     }

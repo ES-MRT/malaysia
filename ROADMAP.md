@@ -206,8 +206,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   minimum it asks for. LibreOffice on X11 opens in full screen, with the patch
   and without it; on Wayland, its default, it opens in a window.
 - Settings › Displays › Resolution's thumbnails draw a window that grows
-  with the scale, not macOS's pictures of the desktop. The monitors at the
-  top all show the one wallpaper `malaysia-wallpaper` draws on every display. A display that reports a wrong size gets a wrong scale; one that
+  with the scale, not macOS's pictures of the desktop. The monitors at the top of
+  Displays and Wallpaper show a still of each wallpaper, so an animated one does
+  not move there, and an effect over it is not drawn. A display that reports a wrong size gets a wrong scale; one that
   reports none gets 1.
 - At 1.25 and 1.75 a subsurface decoration such as foot's title bar sits one
   pixel low and loses a row (Smithay's rounding).
@@ -712,23 +713,19 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Fushi's.
 - Settings' Edit menu ends at Select All: macOS adds Writing Tools, AutoFill,
   Start Dictation… and Emoji & Symbols, which Malaysia does not have.
-- Settings › Wallpaper has no Screen Saver… or Clock
-  appearance… buttons, since Malaysia has neither. Add Photo… was not tried
+- Settings › Wallpaper: a display with a wallpaper of its own keeps it when Show on
+  all Spaces is turned on again; only the ones of the Desktops are forgotten. A
+  tile cannot be dragged onto a display with the keyboard, and Tab shows no ring on
+  a display there or in Displays. Add Photo… was not tried
   in the box; the photos row was checked
-  by writing `photos` by hand. Its tiles are 112 × 70, the thumbnails'
-  16:10, not macOS's 108 × 70, and a row shows four before Show All, not
-  five, since the pane is narrower than macOS's. Colors are named by their
+  by writing `photos` by hand. Colors are named by their
   hex value, not by name. Shuffle counts from when the daemon starts, so a
   restart changes the wallpaper even with Every Hour or Every Day, and it
   shuffles only your photos, the colors and the added folders, not the
-  system wallpapers. A collection is one folder: it cannot gather pictures
-  from several folders or single files, as the old collection sheet did, and
-  a folder's row follows its files only when Settings reloads or
-  `wallpaper.domain` changes. Custom framing is edited in the pane, not in a
-  sheet as macOS does; it
-  frames the shown picture for every display at once, through a 16:10
-  frame, and it reads the 320 px miniature, so a large zoom looks coarse in
-  the pane but not on the display.
+  system wallpapers. A folder's pile follows its files only when Settings reloads
+  or `wallpaper.domain` changes. Custom framing uses a 16:10
+  frame, and it reads the 320 px miniature, so a large zoom looks coarse there
+  but not on the display.
 - Shaders over the wallpaper were seen only nested: the cost on a real GPU of
   a shader file was not measured, nor two displays, scale 2 or a
   Desktop with its own shader. Nested, each height of snow the wallpaper sends
@@ -817,14 +814,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   on a collection written through `malaysia-prefsd` (edit, remove a source,
   rename, Save, Delete Collection), and a collection's Shuffle was not
   clicked. Delete Collection is not drawn as destructive. Against macOS 27's
-  pane, the header does not stay pinned while the rows scroll, its divider
-  is inset, the chosen tile's caption is bold, Your Photos' tiles keep
+  pane, the chosen tile's caption is bold, Your Photos' tiles keep
   captions and no tile has the download badge.
   The Colors row is malaysia-main's round swatches; macOS 27's own Colors
   section was not captured to compare. The Custom Framing window was opened
   and drawn, but a drag, a corner pull and Apply were not driven, and its
-  corner pull is not measured against main's. Play was not clicked: the
-  daemon's pause on a video or animated wallpaper is unchecked. With the
+  corner pull is not measured against main's. Pause was clicked and is stored,
+  but the daemon's pause on a video or animated wallpaper is unchecked. With the
   scroll bar shown, a row of five tiles wraps its fifth.
 - Wallpaper portal: no `show-preview`; `lockscreen` fails and `both` sets only
   the background.

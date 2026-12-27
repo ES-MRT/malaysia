@@ -57,6 +57,7 @@ mod software_update;
 mod solar_system;
 mod sound;
 mod sound_enhancements;
+mod spots;
 mod storage;
 mod users;
 mod vpn;
@@ -144,18 +145,23 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .pane(network::pane(nm))
         .pane(vpn::pane(nm))
         .pane(energy::pane(power, battery));
+    let offered = displays::use_offers();
+    let chosen = spots::use_chosen();
+    let gallery = wallpaper::use_gallery(chosen);
+    let screens = displays::screens(&offered, &gallery.glasses);
+    let selected = use_state(|| None::<String>);
     let system = PaneGroup::new(None)
         .pane(general::pane())
         .pane(accessibility::pane())
         .pane(appearance::pane())
         .pane(menu_bar::pane(battery))
         .pane(desktop_dock::pane())
-        .pane(wallpaper::pane())
+        .pane(wallpaper::pane(&gallery, screens.clone(), chosen, selected))
         .pane(assistant::pane())
         .pane(haibara::pane());
     let screen = PaneGroup::new(None)
         .pane(graphics::pane())
-        .pane(displays::pane())
+        .pane(displays::pane(&offered, screens, selected))
         .pane(game_mode::pane(power.profiles));
     let attention = PaneGroup::new(None)
         .pane(notifications::pane())

@@ -1,6 +1,8 @@
+use std::collections::BTreeMap;
+
 use bk::app::use_watched;
 use bk::prelude::*;
-use config::{Displays, MenuBar, Wallpaper, domain_path, offers};
+use config::{MenuBar, Wallpaper, domain_path, offers};
 use ctdesign::{LIST_GROUP, SPACE_2};
 use shaders::SolarDisplay;
 use torin::prelude::{Content, Position};
@@ -47,10 +49,7 @@ pub fn menu_bar_row() -> Row {
 
 pub fn desk_displays() -> Vec<SolarDisplay> {
     let named = sharing_displays();
-    let (stored, offered) = (Displays::load(), offers());
-    let identities: Vec<String> = offered.values().map(|it| it.identity.clone()).collect();
-    let layout = stored.clone().layout_for(&identities);
-    screens(&stored, &offered, &layout.mirror)
+    screens(&offers(), &BTreeMap::new())
         .into_iter()
         .filter(|screen| named.iter().any(|(it, _)| *it == screen.identity))
         .zip(0..)

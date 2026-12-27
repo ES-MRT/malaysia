@@ -15,14 +15,19 @@ and its windows move to the main display, keeping their relative place.
 
 ### Arrange them
 
-Settings › Displays draws the displays where they are, each with its size and
-rotation, and the main one with a white menu bar.
+Settings › Displays draws the displays where they are, each with its size, its
+rotation and its wallpaper, and the main one with a white menu bar. They stay on
+top while the settings under them scroll.
 
-1. Click a display to choose it, or pick it in the Display pop-up, which also
-   lists the mirrors. The rest of the pane changes that one.
+1. Click a display to choose it: the others fade and its name shows below. The
+   rest of the pane changes that one. To choose a mirror, use the Display pop-up,
+   which shows while there is one.
 2. Drag a display to where it stands on your desk. It applies when dropped, with
    no sheet to confirm.
 3. Drag the white menu bar to another display to make it the main one.
+
+[Settings › Wallpaper](wallpaper.md#give-a-display-its-own) shows the same
+displays, and you can move them there too.
 
 While you drag, a dashed outline shows where the display will land. The displays
 that stay behind close the gap it leaves.
@@ -83,12 +88,15 @@ correct the picture for it. It changes at once, and only on that display.
 The profiles installed in the system are in the list too. Screenshots keep the
 colors of the apps, without the correction.
 
-The rest of the Color section:
+**HDR**, under the refresh rate, gives brighter lights and more colors in the
+videos and games that have them. It shows only when the display, its cable and the
+driver can do it.
+
+Advanced… holds what you rarely change:
 
 | Setting | What it does |
 |---|---|
-| HDR | Brighter lights and more colors in the videos and games that have them. It shows only when the display, its cable and the driver can do it. |
-| Brightness of what is not HDR | How bright white is in windows, text and ordinary videos while HDR is on, from 80 to 500 nits. |
+| Brightness of what is not HDR | How bright white is in windows, text and ordinary videos, from 80 to 500 nits. It shows while HDR is on. |
 | RGB range | Change it when black looks gray or the shadows are lost. Automatic lets the driver choose. It shows only when the display's driver has it. |
 | Color depth | 8 or 10 bits per color. 10 bits gives smoother gradients. It shows only when the driver has it. |
 | Saturation | From gray to twice the color, on that display only. It adds to the color filter of Accessibility. |
@@ -101,8 +109,8 @@ The rest of the Color section:
    bar, Dock and windows follow.
 3. Press Keep.
 
-While HDR is on, Color profile and Color depth are not shown: the display does its
-own correction, and gets 10 bits.
+While HDR is on, Color profile is dimmed and Color depth is not shown: the display
+does its own correction, and gets 10 bits.
 
 A new resolution, refresh rate, rotation, HDR, RGB range or color depth asks «Keep this display setting?». If
 you do not answer, it goes back by itself after 15 seconds, so a picture you
@@ -202,8 +210,10 @@ it. The drop applies on its own, as in GNOME and KDE.
 - A rotation turns that display's output at once, its places, layers and windows
   following. The compositor publishes the rotation together with the new place,
   so the picture in Settings never shows one without the other.
-- The picture's turn is a spring drawn by `crates/settings/src/arrange.rs`, and
-  each device by `crates/settings/src/monitor.rs`, with no images.
+- `Arrangement`, in `crates/settings/src/arrange.rs`, is the drawing of both
+  Displays and Wallpaper: it places, turns and drops the displays. Each device is
+  drawn by `crates/settings/src/monitor.rs`, with one border for every size.
+- Both panes give it to `Form::pinned`, BarrierKit's band under the title bar.
 - The automatic scale comes from the panel's size and its pixels
   (`backend/scale.rs`).
 - Night Shift's tint is multiplied into the

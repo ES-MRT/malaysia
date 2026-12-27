@@ -5,7 +5,7 @@ use std::rc::Rc;
 use bk::canvas::{Canvas, CanvasContext};
 use bk::prelude::*;
 use bk::style::Palette;
-use ctdesign::{BODY, Rgba, SETTINGS};
+use ctdesign::{Rgba, SETTINGS};
 use design::{
     SETTINGS_DISPLAY_BEZEL, SETTINGS_DISPLAY_FEET, SETTINGS_DISPLAY_RIM_BOTTOM,
     SETTINGS_DISPLAY_RIM_TOP, SETTINGS_DISPLAY_STAND_BOTTOM, SETTINGS_DISPLAY_STAND_MIDDLE,
@@ -26,13 +26,9 @@ pub const TURN: Animation = Animation::Spring {
 const WIDEST: f32 = 16.0 / 9.0;
 const SEAM: f32 = 1.0;
 const RIM: f32 = 0.9;
-const BEZEL_SHARE: f32 = 0.018;
-const LEAST_BEZEL: f32 = 2.4;
-const TELEVISION_BEZEL: f32 = 0.6;
-const CORNER_SHARE: f32 = 0.03;
-const LEAST_CORNER: f32 = 4.0;
-const BARE_BEZEL: f32 = 4.0;
-const BARE_CORNER: f32 = 6.0;
+const BEZEL: f32 = 4.0;
+const CORNER: f32 = 6.0;
+const SCREEN_CORNER: f32 = CORNER - BEZEL;
 const CHIN_SHARE: f32 = 0.075;
 const BASE_SHARE: f32 = 0.05;
 const BASE_REACH: f32 = 1.16;
@@ -45,9 +41,8 @@ const SHADOW: f32 = 9.0;
 const SHADOW_OPACITY: f32 = 0.35;
 const RING_GAP: f32 = 2.0;
 const RING_WIDTH: f32 = 3.0;
-const LETTER_SHARE: f32 = 0.6;
+const FADED: f32 = 0.42;
 const ABOVE_PANEL: i16 = 1;
-const LABEL_WEIGHT: u16 = 500;
 const BLACK: Rgba = Rgba::rgba8(0, 0, 0, 1.0);
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq)]
@@ -129,44 +124,28 @@ fn bounds((width, height): (f32, f32), degrees: f32) -> (f32, f32) {
 
 struct Glass {
     panel: SkRect,
-    corner: f32,
     screen: SkRect,
-    screen_corner: f32,
 }
 
 fn glass(kind: Kind, size: (f32, f32)) -> Glass {
-    let stature = stature(size);
     let (base, width) = match kind {
         Kind::Laptop => (size.0 * BASE_SHARE, size.0 / BASE_REACH),
         _ => (0.0, size.0 - 2.0 * SEAM),
     };
     let height = size.1 - base - 2.0 * SEAM;
     let panel = SkRect::from_xywh(-width / 2.0, SEAM - size.1 / 2.0, width, height);
-    let thick = match kind {
-        Kind::Television => TELEVISION_BEZEL,
-        _ => 1.0,
-    };
-    let (inset, corner) = match kind {
-        Kind::Bare => (BARE_BEZEL, BARE_CORNER),
-        _ => (
-            (stature * BEZEL_SHARE).max(LEAST_BEZEL) * thick + RIM,
-            (stature * CORNER_SHARE).max(LEAST_CORNER),
-        ),
-    };
     let chin = match kind {
         Kind::AllInOne => height * CHIN_SHARE,
         _ => 0.0,
     };
     Glass {
         panel,
-        corner,
         screen: SkRect::new(
-            panel.left + inset,
-            panel.top + inset,
-            panel.right - inset,
-            panel.bottom - inset - chin,
+            panel.left + BEZEL,
+            panel.top + BEZEL,
+            panel.right - BEZEL,
+            panel.bottom - BEZEL - chin,
         ),
-        screen_corner: (corner - inset).max(1.5),
     }
 }
 
@@ -174,10 +153,7 @@ pub fn bare_screen(size: (f32, f32)) -> ([f32; 4], f32) {
     let glass = glass(Kind::Bare, size);
     let screen = glass.screen;
     let (left, top) = (screen.left + size.0 / 2.0, screen.top + size.1 / 2.0);
-    (
-        [left, top, screen.width(), screen.height()],
-        glass.screen_corner,
-    )
+    ([left, top, screen.width(), screen.height()], SCREEN_CORNER)
 }
 
 fn paint(color: Rgba) -> Paint {
@@ -234,7 +210,7 @@ fn paint_panel(canvas: &Skia, kind: Kind, pose: Pose, degrees: f32, lift: f32, l
         canvas.translate((0.0, SHADOW * lift));
         canvas.rotate(degrees, None);
         canvas.scale((scale, scale));
-        canvas.draw_rrect(round(glass.panel, glass.corner), &shadow);
+        canvas.draw_rrect(round(glass.panel, CORNER), &shadow);
         canvas.restore();
     }
     canvas.rotate(degrees, None);
@@ -257,14 +233,14 @@ fn paint_panel(canvas: &Skia, kind: Kind, pose: Pose, degrees: f32, lift: f32, l
     }
     let rim = [SETTINGS_DISPLAY_RIM_TOP, SETTINGS_DISPLAY_RIM_BOTTOM];
     canvas.draw_rrect(
-        round(glass.panel, glass.corner),
+        round(glass.panel, CORNER),
         &shaded(glass.panel.top, glass.panel.bottom, &rim),
     );
     canvas.draw_rrect(
-        round(glass.panel.with_inset((RIM, RIM)), glass.corner - RIM),
+        round(glass.panel.with_inset((RIM, RIM)), CORNER - RIM),
         &paint(SETTINGS_DISPLAY_BEZEL),
     );
-    let screen = round(glass.screen, glass.screen_corner);
+    let screen = round(glass.screen, SCREEN_CORNER);
     canvas.draw_rrect(screen, &paint(look.ground));
     canvas.draw_rrect(screen, &paint(look.fill));
     canvas.clip_rrect(screen, ClipOp::Intersect, true);
@@ -289,6 +265,7 @@ fn paint_stand(canvas: &Skia, kind: Kind, pose: Pose) {
     let stature = stature(pose.drawn);
     let width = pose.upright.0;
     let ground = stature * STAND_SHARE;
+    let top = -pose.rise - pose.away.sqrt().min(0.5) * pose.upright.1 - SEAM;
     let shade = |opacity| {
         paint(Rgba {
             a: opacity,
@@ -304,7 +281,6 @@ fn paint_stand(canvas: &Skia, kind: Kind, pose: Pose) {
         Kind::Monitor => {
             let (neck, foot) = (stature * 0.085, stature * FOOT_SHARE / 2.0);
             shadow(stature * 0.23, ground);
-            let top = -pose.rise - pose.upright.1 / 2.0;
             canvas.draw_rect(
                 SkRect::new(-neck, top, neck, stature * 0.115),
                 &metal(0.0, ground),
@@ -325,8 +301,8 @@ fn paint_stand(canvas: &Skia, kind: Kind, pose: Pose) {
             let (reach, ground) = (stature * FOOT_SHARE / 2.0, ground * 0.7);
             shadow(stature * 0.25, ground);
             let mut path = PathBuilder::new();
-            path.move_to((-reach * 0.8, -pose.rise - 2.0))
-                .line_to((reach * 0.8, -pose.rise - 2.0))
+            path.move_to((-reach * 0.8, top))
+                .line_to((reach * 0.8, top))
                 .line_to((reach, ground - 1.0))
                 .line_to((-reach, ground - 1.0))
                 .close();
@@ -346,7 +322,7 @@ fn paint_stand(canvas: &Skia, kind: Kind, pose: Pose) {
             leg.set_stroke_cap(PaintCap::Round);
             for side in [-1.0, 1.0] {
                 canvas.draw_line(
-                    (side * width * 0.3, -pose.upright.1 * 0.1),
+                    (side * width * 0.3, top),
                     (side * (width * 0.3 + stature * 0.05), stature * 0.09),
                     &leg,
                 );
@@ -380,24 +356,25 @@ fn revision(kind: Kind, numbers: &[f32], look: Option<&Look>) -> u64 {
     hasher.finish()
 }
 
-type Drawn = (Option<Vec<u8>>, Option<SkImage>);
-
-fn use_picture(png: &Option<Vec<u8>>) -> Option<SkImage> {
-    let drawn = use_hook(|| Rc::new(RefCell::new((None, None) as Drawn)));
-    let mut drawn = drawn.borrow_mut();
-    if drawn.0 != *png {
-        *drawn = (
-            png.clone(),
-            png.as_deref()
-                .and_then(|png| SkImage::from_encoded(SkData::new_copy(png))),
-        );
-    }
-    drawn.1.clone()
+#[derive(Clone, PartialEq)]
+pub enum Picture {
+    Png(Rc<[u8]>),
+    Color(Rgba),
 }
 
-fn label_size(label: &str, width: f32) -> f32 {
-    let longest = label.split(' ').map(|word| word.chars().count()).max();
-    (width / (longest.unwrap_or(1).max(1) as f32 * LETTER_SHARE)).min(BODY.size as f32)
+type Drawn = (Option<Picture>, Option<SkImage>);
+
+fn use_image(picture: &Option<Picture>) -> Option<SkImage> {
+    let drawn = use_hook(|| Rc::new(RefCell::new((None, None) as Drawn)));
+    let mut drawn = drawn.borrow_mut();
+    if drawn.0 != *picture {
+        let image = match picture {
+            Some(Picture::Png(png)) => SkImage::from_encoded(SkData::new_copy(png)),
+            _ => None,
+        };
+        *drawn = (picture.clone(), image);
+    }
+    drawn.1.clone()
 }
 
 fn at(center: (f32, f32), size: (f32, f32)) -> Rect {
@@ -418,7 +395,7 @@ fn paint_ring(canvas: &Skia, size: (f32, f32), accent: Rgba) {
     ring.set_style(PaintStyle::Stroke);
     ring.set_stroke_width(RING_WIDTH);
     let edge = glass.panel.with_outset((away, away));
-    canvas.draw_rrect(round(edge, glass.corner + away), &ring);
+    canvas.draw_rrect(round(edge, CORNER + away), &ring);
 }
 
 #[derive(PartialEq)]
@@ -469,10 +446,9 @@ pub struct Device {
     pub standing: bool,
     pub held: bool,
     pub layer: i16,
-    pub chosen: bool,
-    pub picture: Option<Vec<u8>>,
+    pub faded: bool,
+    pub picture: Option<Picture>,
     pub bar: Option<Element>,
-    pub label: Option<String>,
 }
 
 impl Component for Device {
@@ -493,15 +469,16 @@ impl Component for Device {
         );
         let standing = use_animated(f32::from(u8::from(self.standing)), TURN);
         let lift = use_animated(f32::from(u8::from(self.held)), TURN);
-        let picture = use_picture(&self.picture);
+        let opacity = use_animated(if self.faded { FADED } else { 1.0 }, TURN);
+        let image = use_image(&self.picture);
         let palette = Palette::current();
         let look = Look {
             ground: palette.content_background,
-            fill: match self.chosen {
-                true => palette.selected_content,
-                false => palette.system_fill,
+            fill: match self.picture {
+                Some(Picture::Color(color)) => color,
+                _ => palette.system_fill,
             },
-            picture,
+            picture: image,
         };
 
         let pose = Pose::new(size, degrees, standing);
@@ -561,37 +538,11 @@ impl Component for Device {
                 .opacity((1.0 - 5.0 * pose.away).max(0.0))
                 .child(bar)
         });
-        let below = self.bar.as_ref().map_or(0.0, |_| MENU_BAR_HEIGHT / 2.0);
-        let label = self.label.as_ref().map(|label| {
-            let role = match self.chosen {
-                true => Role::OnSelectedContent,
-                false => Role::Label,
-            };
-            let width = screen.0 * 0.9;
-            at(
-                (screen_center.0, screen_center.1 + below),
-                (width, screen.1),
-            )
-            .layer(ABOVE_PANEL)
-            .interactive(false)
-            .main_align(Alignment::Center)
-            .child(
-                Text::new(label.clone())
-                    .line_limit(2)
-                    .font(Font {
-                        weight: LABEL_WEIGHT,
-                        size: label_size(label, width) as _,
-                        ..BODY
-                    })
-                    .width(Size::fill())
-                    .text_align(TextAlign::Center)
-                    .foreground_style(ShapeStyle::Role(role)),
-            )
-        });
 
         rect()
             .width(Size::px(slot.0))
             .height(Size::px(slot.1))
+            .opacity(opacity)
             .maybe_child(stand)
             .child(
                 rect()
@@ -602,8 +553,7 @@ impl Component for Device {
                             .interactive(false)
                             .child(Element::from(panel)),
                     )
-                    .maybe_child(menu_bar)
-                    .maybe_child(label),
+                    .maybe_child(menu_bar),
             )
     }
 }

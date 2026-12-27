@@ -14,7 +14,8 @@ use crate::controls::{BLACK, WHITE, done_sheet, saved, use_synced};
 use crate::live::{Live, Stage};
 use crate::localize::tr;
 use crate::shaders::{DOCK, ground, over};
-use crate::wallpaper::{INK_SHEET_PREVIEW, Tile, edited_spot, rgba, swatch};
+use crate::spots::edit;
+use crate::wallpaper::{INK_SHEET_PREVIEW, Tile, rgba, swatch};
 
 const BEHINDS: [(Behind, &str); 4] = [
     (Behind::Wallpaper, "wallpaper"),
@@ -192,9 +193,10 @@ impl Component for BlackHolePreview {
 }
 
 fn store(key: &str, value: impl Into<StoredValue>) -> std::io::Result<()> {
+    let value = value.into();
     saved(
         "the black hole",
-        Wallpaper::store_shader_option(&edited_spot(), BLACK_HOLE, key, value),
+        edit(|spot| Wallpaper::store_shader_option(spot, BLACK_HOLE, key, value.clone())),
     )
 }
 

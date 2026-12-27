@@ -13,12 +13,12 @@ the pointer are. You need a text editor and nothing else.
 
 ### Add a shader
 
-1. Open Settings › Wallpaper and find the Shaders row.
+1. Open Settings › Wallpaper and press Effects….
 2. Click Add Shader… and choose a `.frag` file. It is copied into
    `~/.local/share/malaysia/shaders`.
 3. Click its tile. None takes it away, and a right-click offers Move to Trash.
 
-A file you leave in that folder shows in the row too, under its file name. Add
+A file you leave in that folder shows there too, under its file name. Add
 only shaders from people you trust.
 
 ### Write your first one
@@ -134,8 +134,8 @@ one.
 1. Put each value you want to offer in a constant at the top of the file.
 2. End its line with `// option:` and the title to show.
 3. Add the file, or choose None and then its tile if it was there already.
-4. Click Options…, at the right of the Shaders row. It shows only for a shader
-   that has options.
+4. Press Effects… again and click Options…. It is dimmed for a shader that has
+   none.
 
 This is `glow.frag` again, now with a menu:
 

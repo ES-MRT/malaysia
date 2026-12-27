@@ -1,9 +1,11 @@
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use bk::app::use_watched;
 use bk::choices::ChoiceCards;
 use bk::color_picker::ColorPanel;
+use bk::gesture::{DragGesture, DragValue};
 use bk::menu::MenuItem;
 use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
@@ -12,32 +14,34 @@ use config::{
     WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperScale, WallpaperShader,
     WallpaperSpot, current_desktop, current_desktop_path, display_identity, domain_path,
     fluid_ink_thumbnail, frame_path, is_shader, is_video, offers, shaders, shaders_folder,
-    solar_system_thumbnail, system_wallpapers, thumbnail_path, thumbnails_made_path, wallpapers_in,
+    solar_system_thumbnail, system_wallpapers, thumbnail_path, thumbnails_made_path,
+    wallpaper_miniature_path, wallpapers_in,
 };
 use ctdesign::{LIST_GROUP, Rgba, SETTINGS};
 use services::poll::{changes_in, use_awaited};
 use torin::prelude::{Content, Gaps, Position};
 
+use crate::arrange::{Arrangement, Screen, hint};
 use crate::collection::{CollectionEditor, Draft};
-use crate::controls::{CYAN, saved, symbol, use_synced};
+use crate::controls::{CYAN, saved, use_synced};
 use crate::crop::CropSheet;
 use crate::displays::display_name;
 use crate::fluid_ink::{InkButton, custom_palette};
 use crate::localize::tr;
-use crate::shaders::ShaderRow;
+use crate::monitor::Picture;
+use crate::shaders::Effects;
 use crate::solar_system::SolarButton;
+use crate::spots::{Chosen, choose_on, distinct_spots, edit, only_display, seen_spots};
 
 const ROW_TILES: usize = 5;
 pub const GAP: f32 = 10.0;
-const ROW_WIDTH: f32 = (SETTINGS.window_width - SETTINGS.sidebar_width) as f32
+pub const ROW_WIDTH: f32 = (SETTINGS.window_width - SETTINGS.sidebar_width) as f32
     - LIST_GROUP.padding[1]
     - LIST_GROUP.padding[3];
 const TILE_WIDTH: f32 = (ROW_WIDTH - GAP * (ROW_TILES - 1) as f32) / ROW_TILES as f32;
 pub const TILE: (f32, f32) = (TILE_WIDTH, TILE_WIDTH * 70.0 / 108.0);
-const PREVIEW: (f32, f32) = (160.0, 100.0);
+pub const CARRIED_TILE: (f32, f32) = (TILE.0 * 0.6, TILE.1 * 0.6);
 const HEADER_BUTTONS_GAP: f32 = 8.0;
-const HEADER_INSETS: (f32, f32) = (5.0, 10.0);
-const HEADER_SPACING: f32 = 17.0;
 const SWATCH: f32 = 38.0;
 const SWATCH_GAP: f32 = 12.0;
 const SWATCH_RING: f32 = 2.0;
@@ -61,7 +65,7 @@ const SHUFFLE_EVERY: [(ShuffleEvery, &str); 3] = [
     (ShuffleEvery::Daily, "daily"),
 ];
 const INK_DOTS_PER_HEIGHT: f32 = 7.0;
-pub const INK_SHEET_PREVIEW: (f32, f32) = (PREVIEW.0 * 2.0, PREVIEW.1 * 2.0);
+pub const INK_SHEET_PREVIEW: (f32, f32) = (320.0, 200.0);
 const APPEARANCES: [(WallpaperAppearance, &str); 3] = [
     (WallpaperAppearance::Automatic, "automatic"),
     (WallpaperAppearance::Light, "light"),
@@ -81,6 +85,11 @@ enum Source {
     File(PathBuf),
     Color([u8; 3]),
     Shuffle(String),
+    Pile {
+        pool: String,
+        name: String,
+        pictures: usize,
+    },
     FluidInk,
     SolarSystem,
 }
@@ -96,6 +105,14 @@ pub struct Tile {
 }
 
 impl Tile {
+    fn shown_by(selection: &Wallpaper, dark: bool) -> Option<Tile> {
+        let solar = selection.solar().map(Tile::solar_system);
+        solar
+            .or_else(|| selection.ink().map(|ink| Tile::fluid_ink(ink, dark)))
+            .or_else(|| selection.color.map(|color| Tile::color(color, false)))
+            .or_else(|| selection.picture.as_deref().map(Tile::of))
+    }
+
     fn of(file: &Path) -> Tile {
         let existing = |dark| thumbnail_path(file, dark).filter(|path| path.exists());
         let dark_thumbnail = existing(true);
@@ -152,6 +169,26 @@ impl Tile {
         }
     }
 
+    fn pile(name: String, tiles: &[Tile]) -> Option<Tile> {
+        let (first, pictures) = tiles.split_first()?;
+        let Source::Shuffle(pool) = &first.source else {
+            return None;
+        };
+        let front = pictures.first();
+        Some(Tile {
+            source: Source::Pile {
+                pool: pool.clone(),
+                name,
+                pictures: pictures.len(),
+            },
+            look: Look::Still,
+            thumbnail: front.and_then(|tile| tile.thumbnail.clone()),
+            dark_thumbnail: front.and_then(|tile| tile.dark_thumbnail.clone()),
+            removable: false,
+            swatches: None,
+        })
+    }
+
     fn color(color: [u8; 3], removable: bool) -> Tile {
         Tile {
             source: Source::Color(color),
@@ -167,7 +204,8 @@ impl Tile {
         let removed = match &self.source {
             Source::Color(color) => Wallpaper::remove_custom_color(*color),
             Source::File(photo) => Wallpaper::remove_photo(photo),
-            Source::Shuffle(_) | Source::FluidInk | Source::SolarSystem => Ok(()),
+            Source::Shuffle(_) | Source::Pile { .. } => Ok(()),
+            Source::FluidInk | Source::SolarSystem => Ok(()),
         };
         if let Err(error) = removed {
             eprintln!("the wallpaper was not removed: {error}");
@@ -182,21 +220,31 @@ impl Tile {
                 .unwrap_or_default(),
             Source::Color([red, green, blue]) => format!("#{red:02X}{green:02X}{blue:02X}"),
             Source::Shuffle(_) => tr!("wallpaper-shuffle").to_owned(),
+            Source::Pile { name, .. } => name.clone(),
             Source::FluidInk => tr!("wallpaper-fluid-ink").to_owned(),
             Source::SolarSystem => tr!("wallpaper-solar-system").to_owned(),
         }
     }
 
-    fn store(&self) -> std::io::Result<()> {
-        let edited = &edited_spot();
-        let stored = match &self.source {
-            Source::File(file) => Wallpaper::store_picture(edited, file),
-            Source::Color(color) => Wallpaper::store_color(edited, *color, false),
-            Source::Shuffle(pool) => Wallpaper::store_shuffle(edited, pool),
-            Source::FluidInk => Wallpaper::store_fluid_ink(edited),
-            Source::SolarSystem => Wallpaper::store_solar_system(edited),
-        };
+    fn store(&self, only: Option<String>) -> std::io::Result<()> {
+        let stored = choose_on(only, |spot| match &self.source {
+            Source::File(file) => Wallpaper::store_picture(spot, file),
+            Source::Color(color) => Wallpaper::store_color(spot, *color, false),
+            Source::Shuffle(pool) | Source::Pile { pool, .. } => {
+                Wallpaper::store_shuffle(spot, pool)
+            }
+            Source::FluidInk => Wallpaper::store_fluid_ink(spot),
+            Source::SolarSystem => Wallpaper::store_solar_system(spot),
+        });
         saved("the wallpaper", stored)
+    }
+
+    fn glass(&self, dark: bool) -> Option<Picture> {
+        match (self.still(dark), &self.source, &self.swatches) {
+            (Some(still), ..) => Some(Picture::Png(std::fs::read(still).ok()?.into())),
+            (_, Source::Color(_), _) | (_, _, Some(_)) => Some(Picture::Color(rgba(self.flat()))),
+            _ => None,
+        }
     }
 
     pub fn still(&self, dark: bool) -> Option<&PathBuf> {
@@ -225,7 +273,7 @@ impl Tile {
                 .background_style(ShapeStyle::Role(Role::SystemFill))
                 .center()
                 .child(Image::system(Symbol::Shuffle).size(ADD_SYMBOL)),
-            Source::File(_) | Source::FluidInk | Source::SolarSystem => match &self.swatches {
+            _ => match &self.swatches {
                 Some((inks, background)) => {
                     let dot = height / INK_DOTS_PER_HEIGHT;
                     let dots = inks.iter().map(|ink| {
@@ -257,15 +305,15 @@ pub fn rgba([red, green, blue]: [u8; 3]) -> Rgba {
 }
 
 #[derive(Clone, PartialEq)]
-struct Gallery {
-    spot: WallpaperSpot,
-    chosen_spot: WallpaperSpot,
-    displays: Vec<(String, String)>,
+pub struct Gallery {
+    pub glasses: BTreeMap<String, Picture>,
+    only: Option<String>,
+    varied: bool,
+    on_all_desktops: Option<bool>,
     selection: Wallpaper,
-    dynamic: Vec<Tile>,
+    chosen: Option<Tile>,
     animated: Vec<Tile>,
     pictures: Vec<Tile>,
-    videos: Vec<Tile>,
     photos: Vec<Tile>,
     folders: Vec<(PathBuf, Vec<Tile>)>,
     collections: Vec<(Draft, Vec<Tile>)>,
@@ -277,7 +325,21 @@ impl Gallery {
     fn load() -> Gallery {
         let spot = seen_spot();
         let selection = Wallpaper::load_on(&spot);
-        let dark = config::appearance().scheme.is_dark();
+        let scheme_dark = config::appearance().scheme.is_dark();
+        let dark = selection.dark(scheme_dark);
+        let only = only_display();
+        let chosen_spots = distinct_spots(only.as_deref());
+        let glass = |spot: &WallpaperSpot| {
+            let shown = Wallpaper::load_on(spot);
+            let dark = shown.dark(scheme_dark);
+            let tile = Tile::shown_by(&shown, dark);
+            let main = || {
+                let miniature = std::fs::read(wallpaper_miniature_path()?).ok()?;
+                Some(Picture::Png(miniature.into()))
+            };
+            let picture = tile.and_then(|tile| tile.glass(dark)).or_else(main)?;
+            Some((spot.display.clone()?, picture))
+        };
         let system: Vec<Tile> = system_wallpapers()
             .iter()
             .map(|file| Tile::of(file))
@@ -290,16 +352,25 @@ impl Gallery {
                 .collect()
         };
         Gallery {
-            dynamic: of_look(Look::Dynamic),
+            glasses: seen_spots(None).iter().filter_map(glass).collect(),
+            varied: chosen_spots.len() > 1,
+            on_all_desktops: spot
+                .desktop
+                .map(|_| chosen_spots.iter().all(|spot| spot.desktop.is_none())),
+            only,
+            chosen: Tile::shown_by(&selection, dark),
             animated: [
-                Tile::fluid_ink(&selection.fluid_ink, dark),
+                Tile::fluid_ink(&selection.fluid_ink, scheme_dark),
                 Tile::solar_system(&selection.solar_system),
             ]
             .into_iter()
             .chain(of_look(Look::Animated))
+            .chain(of_look(Look::Dynamic))
             .collect(),
-            pictures: of_look(Look::Still),
-            videos: of_look(Look::Video),
+            pictures: of_look(Look::Still)
+                .into_iter()
+                .chain(of_look(Look::Video))
+                .collect(),
             photos: (!selection.photos.is_empty())
                 .then(|| Tile::shuffle("photos"))
                 .into_iter()
@@ -352,54 +423,18 @@ impl Gallery {
                 .into_iter()
                 .map(|file| (file.clone(), Tile::of(&file)))
                 .collect(),
-            chosen_spot: spot.chosen(),
-            spot,
-            displays: displays(),
             selection,
         }
     }
-
-    fn source(&self) -> Option<Source> {
-        let shuffle = self.selection.shuffle.clone().map(Source::Shuffle);
-        shuffle.or_else(|| self.shown())
-    }
-
-    fn shown(&self) -> Option<Source> {
-        let picture = self.selection.picture.clone().map(Source::File);
-        let ink = self.selection.ink().map(|_| Source::FluidInk);
-        let solar = self.selection.solar().map(|_| Source::SolarSystem);
-        solar
-            .or(ink)
-            .or(self.selection.color.map(Source::Color))
-            .or(picture)
-    }
-
-    fn chosen(&self) -> Option<&Tile> {
-        let source = self.shown()?;
-        let folders = self.folders.iter().flat_map(|(_, tiles)| tiles);
-        let collections = self.collections.iter().flat_map(|(_, tiles)| tiles);
-        [
-            &self.dynamic,
-            &self.animated,
-            &self.photos,
-            &self.pictures,
-            &self.videos,
-            &self.colors,
-        ]
-        .into_iter()
-        .flatten()
-        .chain(folders)
-        .chain(collections)
-        .find(|tile| tile.source == source)
-    }
 }
 
-pub fn pane() -> Pane {
+pub fn use_gallery(chosen: Chosen) -> Gallery {
     let modified = |path: Option<PathBuf>| std::fs::metadata(path?).ok()?.modified().ok();
     let seen = move || {
         (
             modified(thumbnails_made_path()),
             modified(shaders_folder()),
+            modified(wallpaper_miniature_path()),
             current_desktop(),
             displays(),
         )
@@ -414,96 +449,45 @@ pub fn pane() -> Pane {
         changes_in(folders.into_iter().flatten().collect())
     };
     let seen = use_awaited(changes, seen, seen);
-    let display = use_state(|| DISPLAY.with_borrow(Clone::clone));
     let gallery = use_watched(
-        || {
-            std::iter::once(domain_path("wallpaper"))
-                .chain(current_desktop_path())
-                .collect()
-        },
+        || vec![domain_path("wallpaper"), domain_path("appearance")],
         move || {
             seen.read();
-            display.read();
+            chosen.only.read();
+            chosen.display.read();
             Gallery::load()
         },
     );
-    let gallery = gallery.read().clone();
+    gallery.read().clone()
+}
+
+pub fn pane(
+    gallery: &Gallery,
+    screens: Vec<Screen>,
+    chosen: Chosen,
+    adjusted: State<Option<String>>,
+) -> Pane {
     let dark = gallery
         .selection
         .dark(config::appearance().scheme.is_dark());
+    let (tile, over) = (use_state(|| None), use_state(|| None::<String>));
+    let carried = Carried { tile, over };
+    let several = screens.len() > 1;
     let header = Header {
-        spot: gallery.spot.clone(),
-        chosen_spot: gallery.chosen_spot.clone(),
-        displays: gallery.displays.clone(),
-        display,
-        chosen: gallery.chosen().cloned(),
+        varied: gallery.varied,
+        on_all_desktops: gallery.on_all_desktops,
+        chosen: gallery.chosen.clone(),
+        display: chosen.display,
         shuffle: gallery.selection.shuffle.clone(),
         ink: gallery.selection.fluid_ink.clone(),
         solar: gallery.selection.solar_system.clone(),
         paused: gallery.selection.paused,
-        overlaid: gallery.selection.shader != WallpaperShader::None,
         shuffle_every: gallery.selection.shuffle_every,
         appearance: gallery.selection.appearance,
         scale: gallery.selection.scale,
         crop: gallery.selection.crop,
         dark,
-    };
-    let source = gallery.source();
-    let initial_color = gallery
-        .selection
-        .custom_colors
-        .first()
-        .copied()
-        .or(gallery.selection.color)
-        .unwrap_or_default();
-    let editing = use_state(Draft::default);
-    let presented = use_state(|| false);
-    let row = |title: String, tiles: &Vec<Tile>, adds_photos: bool, action: Option<RowAction>| {
-        (adds_photos || !tiles.is_empty()).then(|| {
-            Section::new().header(GalleryRow {
-                title,
-                tiles: tiles.clone(),
-                chosen: source.clone(),
-                adds_photos,
-                action,
-                editing,
-                presented,
-                dark,
-            })
-        })
-    };
-    let folders = gallery.folders.iter().map(|(folder, tiles)| {
-        let name = folder.file_name().unwrap_or(folder.as_os_str());
-        row(
-            name.to_string_lossy().into_owned(),
-            tiles,
-            false,
-            Some(RowAction::RemoveFolder(folder.clone())),
-        )
-    });
-    let collections = gallery.collections.iter().map(|(draft, tiles)| {
-        row(
-            draft.collection.name.clone(),
-            tiles,
-            false,
-            Some(RowAction::Edit(draft.clone())),
-        )
-    });
-    let titled = |key: &'static str| key.to_owned();
-    let rows = [
-        row(
-            titled(tr!("wallpaper-dynamic")),
-            &gallery.dynamic,
-            false,
-            None,
-        ),
-        row(
-            titled(tr!("wallpaper-animated")),
-            &gallery.animated,
-            false,
-            None,
-        ),
-        Some(Section::new().header(ShaderRow {
+        effects: Effects {
             shader: gallery.selection.shader.clone(),
             snow: gallery.selection.snow.clone(),
             rain: gallery.selection.rain.clone(),
@@ -513,29 +497,77 @@ pub fn pane() -> Pane {
                 _ => ShaderOptions::new(),
             },
             files: gallery.shaders.clone(),
-            ground: gallery.chosen().cloned(),
+            ground: gallery.chosen.clone(),
             dark,
-        })),
+        },
+    };
+    let shuffle = gallery.selection.shuffle.clone().map(Source::Shuffle);
+    let shown = gallery.chosen.as_ref().map(|tile| tile.source.clone());
+    let source = shuffle.or(shown).filter(|_| !gallery.varied);
+    let initial_color = gallery
+        .selection
+        .custom_colors
+        .first()
+        .copied()
+        .or(gallery.selection.color)
+        .unwrap_or_default();
+    let editing = use_state(Draft::default);
+    let presented = use_state(|| false);
+    let opened = use_state(|| None::<String>);
+    let row = |title: String, tiles: Vec<Tile>, adds_photos: bool, action: Option<RowAction>| {
+        (adds_photos || !tiles.is_empty()).then(|| {
+            Section::new().header(GalleryRow {
+                title,
+                tiles,
+                chosen: source.clone(),
+                adds_photos,
+                action,
+                editing,
+                presented,
+                opened,
+                carried: several.then_some(carried),
+                dark,
+            })
+        })
+    };
+    let folders = gallery.folders.iter().map(|(folder, tiles)| {
+        let name = folder.file_name().unwrap_or(folder.as_os_str());
+        let action = RowAction::RemoveFolder(folder.clone());
+        (name.to_string_lossy().into_owned(), tiles, action)
+    });
+    let collections = gallery.collections.iter().map(|(draft, tiles)| {
+        let action = RowAction::Edit(draft.clone());
+        (draft.collection.name.clone(), tiles, action)
+    });
+    let pools: Vec<_> = folders.chain(collections).collect();
+    let piles = pools
+        .iter()
+        .filter_map(|(name, tiles, _)| Tile::pile(name.clone(), tiles));
+    let (random, photos) = gallery
+        .photos
+        .split_at(usize::from(!gallery.photos.is_empty()));
+    let photos = random.iter().cloned().chain(piles).chain(photos.to_vec());
+    let photos = photos.collect();
+    let open = pools
+        .iter()
+        .find(|(_, tiles, _)| match (tiles.first(), &*opened.read()) {
+            (Some(first), Some(pool)) => first.source == Source::Shuffle(pool.clone()),
+            _ => false,
+        });
+    let rows = [
         row(
-            titled(tr!("wallpaper-your-photos")),
-            &gallery.photos,
-            true,
-            None,
-        ),
-    ]
-    .into_iter()
-    .chain(folders)
-    .chain(collections)
-    .chain([
-        row(
-            titled(tr!("wallpaper-pictures")),
-            &gallery.pictures,
+            tr!("wallpaper-animated").to_owned(),
+            gallery.animated.clone(),
             false,
             None,
         ),
+        row(tr!("wallpaper-your-photos").to_owned(), photos, true, None),
+        open.and_then(|(name, tiles, action)| {
+            row(name.clone(), tiles.to_vec(), false, Some(action.clone()))
+        }),
         row(
-            titled(tr!("wallpaper-videos")),
-            &gallery.videos,
+            tr!("wallpaper-pictures").to_owned(),
+            gallery.pictures.clone(),
             false,
             None,
         ),
@@ -544,31 +576,51 @@ pub fn pane() -> Pane {
             chosen: source.clone(),
             initial_color,
         })),
-    ]);
-    let form = rows
-        .flatten()
-        .fold(
-            Form::new()
-                .style(|style| FormStyle {
-                    header_padding: [0.0; 4],
-                    ..style
-                })
-                .section(Section::new().header(header)),
-            Form::section,
-        )
-        .section(footer(&gallery.selection));
+    ];
+    let stage = Arrangement {
+        screens,
+        chosen: gallery.only.clone(),
+        choose: Callback::new(move |wanted| chosen.only_on(wanted)),
+        hint: match (&gallery.only, gallery.varied) {
+            (Some(_), _) => HStack::new()
+                .spacing(SPACE_1)
+                .cross_align(Alignment::Center)
+                .child(hint(tr!("wallpaper-changes-this")))
+                .child(
+                    Button::new(tr!("wallpaper-change-all"))
+                        .style(|style| ButtonStyle {
+                            font: SETTINGS.card_caption_font,
+                            height: SETTINGS.card_caption_font.line_height as f32,
+                            ..style.link()
+                        })
+                        .on_press(move |_| chosen.only_on(None)),
+                )
+                .into_element(),
+            (None, true) => hint(tr!("wallpaper-changes-varied")).into_element(),
+            (None, false) => hint(tr!("wallpaper-changes-all")).into_element(),
+        },
+        carried: Some(carried),
+    };
+    let form = rows.into_iter().flatten().fold(
+        Form::new()
+            .style(|style| FormStyle {
+                header_padding: [0.0; 4],
+                ..style
+            })
+            .pinned(Section::new().header(stage))
+            .section(Section::new().header(header)),
+        Form::section,
+    );
     [
-        tr!("wallpaper-dynamic"),
         tr!("wallpaper-fluid-ink"),
         tr!("wallpaper-solar-system"),
         tr!("wallpaper-animated"),
-        tr!("wallpaper-shaders"),
+        tr!("wallpaper-effects"),
         tr!("shader-snow"),
         tr!("shader-rain"),
         tr!("shader-black-hole"),
         tr!("wallpaper-your-photos"),
         tr!("wallpaper-pictures"),
-        tr!("wallpaper-videos"),
         tr!("wallpaper-colors"),
         tr!("wallpaper-shuffle"),
         tr!("wallpaper-appearance"),
@@ -576,28 +628,56 @@ pub fn pane() -> Pane {
     ]
     .into_iter()
     .fold(
-        Pane::new("wallpaper", tr!("wallpaper"), Symbol::Flower, CYAN, form),
+        Pane::new("wallpaper", tr!("wallpaper"), Symbol::Flower, CYAN, form).toolbar(
+            ToolbarItem::new(
+                ToolbarItemPlacement::PrimaryAction,
+                AdjustInDisplays {
+                    only: gallery.only.clone(),
+                    adjusted,
+                },
+            ),
+        ),
         Pane::topic,
     )
 }
 
 #[derive(PartialEq)]
+struct AdjustInDisplays {
+    only: Option<String>,
+    adjusted: State<Option<String>>,
+}
+
+impl Component for AdjustInDisplays {
+    fn render(&self) -> impl IntoElement {
+        let link = PageLink::current();
+        let (only, mut adjusted) = (self.only.clone(), self.adjusted);
+        Button::new(tr!("wallpaper-adjust-displays")).on_press(move |_| {
+            if only.is_some() {
+                adjusted.set(only.clone());
+            }
+            if let Some(link) = link {
+                link.open("displays");
+            }
+        })
+    }
+}
+
+#[derive(PartialEq)]
 struct Header {
-    spot: WallpaperSpot,
-    chosen_spot: WallpaperSpot,
-    displays: Vec<(String, String)>,
+    varied: bool,
+    on_all_desktops: Option<bool>,
     display: State<Option<String>>,
     chosen: Option<Tile>,
     shuffle: Option<String>,
     ink: FluidInk,
     solar: SolarSystem,
     paused: bool,
-    overlaid: bool,
     shuffle_every: ShuffleEvery,
     appearance: WallpaperAppearance,
     scale: WallpaperScale,
     crop: Option<[f32; 4]>,
     dark: bool,
+    effects: Effects,
 }
 
 impl Component for Header {
@@ -610,7 +690,7 @@ impl Component for Header {
             |index: usize| {
                 saved(
                     "the wallpaper appearance",
-                    Wallpaper::store_appearance(&edited_spot(), APPEARANCES[index].1),
+                    edit(|spot| Wallpaper::store_appearance(spot, APPEARANCES[index].1)),
                 )
             },
         );
@@ -627,16 +707,10 @@ impl Component for Header {
                 }
                 saved(
                     "the wallpaper scale",
-                    Wallpaper::store_scale(&edited_spot(), SCALES[index].1),
+                    edit(|spot| Wallpaper::store_scale(spot, SCALES[index].1)),
                 )
             },
         );
-        let playing = use_synced(!self.paused, |playing: bool| {
-            saved(
-                "whether the wallpaper plays",
-                Wallpaper::store_paused(&edited_spot(), !playing),
-            )
-        });
         let every = use_synced(
             SHUFFLE_EVERY
                 .iter()
@@ -645,38 +719,13 @@ impl Component for Header {
             |index: usize| {
                 saved(
                     "how often the wallpaper changes",
-                    Wallpaper::store_shuffle_every(&edited_spot(), SHUFFLE_EVERY[index].1),
+                    edit(|spot| Wallpaper::store_shuffle_every(spot, SHUFFLE_EVERY[index].1)),
                 )
             },
         );
         let name = match &self.shuffle {
             Some(pool) => shuffle_name(pool),
             None => self.chosen.as_ref().map(Tile::name).unwrap_or_default(),
-        };
-        let only_on = |identity: &String| {
-            let named = |(shown, _): &&(String, String)| shown == identity;
-            let several = self.displays.len() > 1;
-            let shown = self.displays.iter().find(named).filter(|_| several)?;
-            Some(shown.1.clone())
-        };
-        let detail = match (
-            self.chosen_spot.desktop,
-            self.spot.display.as_ref().and_then(only_on),
-        ) {
-            (desktop, Some(display)) if self.chosen_spot.display.is_some() => match desktop {
-                Some(desktop) => Some(tr!(
-                    "wallpaper-only-on-both",
-                    display = display,
-                    desktop = desktop
-                )),
-                None => Some(tr!("wallpaper-only-on-display", display = display)),
-            },
-            (Some(desktop), _) => Some(tr!("wallpaper-only-on", desktop = desktop)),
-            _ => None,
-        };
-        let name_row = match detail {
-            Some(detail) => Row::new(name).detail(detail.to_owned()),
-            None => Row::new(name),
         };
         let file = match &self.chosen {
             Some(
@@ -714,43 +763,72 @@ impl Component for Header {
         };
         let inked = shown(Source::FluidInk);
         let solar = shown(Source::SolarSystem);
-        let mut rows = match framed {
-            _ if inked => vec![name_row.control(InkButton {
-                options: self.ink.clone(),
-                display: self.display,
-            })],
-            _ if solar => vec![name_row.control(SolarButton {
-                options: self.solar.clone(),
-                display: self.display,
-                dark: self.dark,
-            })],
-            _ if self.shuffle.is_some() => vec![
-                name_row.control(
-                    PopUpButton::new(tr!("wallpaper-change"), every)
-                        .item(tr!("wallpaper-at-login"))
-                        .item(tr!("wallpaper-hourly"))
-                        .item(tr!("wallpaper-daily")),
-                ),
-            ],
+        let moves = inked
+            || solar
+            || self.effects.shader != WallpaperShader::None
+            || matches!(file, Some((Look::Video | Look::Animated, _)));
+        let paused = self.paused;
+        let name_row = |control: Option<Element>| {
+            let (symbol, label) = match paused {
+                true => (Symbol::Play, tr!("wallpaper-play")),
+                false => (Symbol::Pause, tr!("wallpaper-pause")),
+            };
+            let play = IconButton::new(symbol, label).on_press(move |_| {
+                let _ = saved(
+                    "whether the wallpaper plays",
+                    edit(|spot| Wallpaper::store_paused(spot, !paused)),
+                );
+            });
+            Row::new(name.clone()).control(
+                HStack::new()
+                    .spacing(HEADER_BUTTONS_GAP)
+                    .cross_align(Alignment::Center)
+                    .maybe_child(moves.then_some(play))
+                    .maybe_child(control),
+            )
+        };
+        let rows = match framed {
+            _ if self.varied => {
+                vec![Row::new(tr!("wallpaper-varied")).detail(tr!("wallpaper-varied-detail"))]
+            }
+            _ if inked => vec![name_row(Some(
+                InkButton {
+                    options: self.ink.clone(),
+                    display: self.display,
+                }
+                .into_element(),
+            ))],
+            _ if solar => vec![name_row(Some(
+                SolarButton {
+                    options: self.solar.clone(),
+                    display: self.display,
+                    dark: self.dark,
+                }
+                .into_element(),
+            ))],
+            _ if self.shuffle.is_some() => vec![name_row(Some(
+                PopUpButton::new(tr!("wallpaper-change"), every)
+                    .item(tr!("wallpaper-at-login"))
+                    .item(tr!("wallpaper-hourly"))
+                    .item(tr!("wallpaper-daily"))
+                    .into_element(),
+            ))],
             Some((Look::Dynamic, _)) => vec![
-                name_row.control(
+                name_row(Some(
                     PopUpButton::new(tr!("wallpaper-appearance"), appearance)
                         .item(tr!("wallpaper-automatic"))
                         .item(tr!("wallpaper-light"))
-                        .item(tr!("wallpaper-dark")),
-                ),
+                        .item(tr!("wallpaper-dark"))
+                        .into_element(),
+                )),
                 Row::new(tr!("wallpaper-scale")).control(scale_popup()),
             ],
-            Some(_) => vec![name_row.control(scale_popup())],
-            None => vec![name_row],
+            Some(_) => vec![name_row(Some(scale_popup().into_element()))],
+            None => vec![name_row(None)],
         };
-        let moves = matches!(file, Some((Look::Video | Look::Animated, _)));
-        if inked || solar || moves || self.overlaid {
-            rows.push(
-                Row::new(tr!("wallpaper-play"))
-                    .control(Switch::new(tr!("wallpaper-play"), playing).size(ControlSize::Mini)),
-            );
-        }
+        let on_all_desktops = self
+            .on_all_desktops
+            .map(|on| Row::new(tr!("wallpaper-all-spaces")).control(AllDesktops { on }));
         let existing = |file: &Path, dark| frame_path(file, dark).filter(|path| path.exists());
         let stills: Vec<(&'static str, PathBuf)> = match framed {
             Some((Look::Dynamic, file)) => [
@@ -770,50 +848,23 @@ impl Component for Header {
         };
         let crop = self.crop;
         let framed_name = self.chosen.as_ref().map(Tile::name).unwrap_or_default();
-        let preview = self
-            .chosen
-            .as_ref()
-            .map(|tile| tile.picture(self.dark, PREVIEW))
-            .unwrap_or_else(|| {
-                rect()
-                    .width(Size::px(PREVIEW.0))
-                    .height(Size::px(PREVIEW.1))
-            });
         VStack::new()
-            .spacing(HEADER_SPACING)
+            .width(Size::fill())
+            .spacing(HEADER_BUTTONS_GAP)
+            .padding(Gaps::new(0.0, 0.0, ROW_BOTTOM, 0.0))
             .child(
-                HStack::new()
-                    .width(Size::fill())
-                    .content(Content::flex())
-                    .spacing(GAP)
-                    .cross_align(Alignment::Start)
-                    .child(
-                        rect()
-                            .corner_radius(LIST_GROUP.radius)
-                            .overflow(Overflow::Clip)
-                            .child(preview),
-                    )
-                    .child(
-                        VStack::new()
-                            .width(Size::flex(1.0))
-                            .spacing(HEADER_BUTTONS_GAP)
-                            .child(
-                                Form::new()
-                                    .style(|style| FormStyle {
-                                        padding: [0.0; 4],
-                                        ..style
-                                    })
-                                    .section(
-                                        rows.into_iter()
-                                            .chain(self.sharing())
-                                            .fold(Section::new(), Section::row),
-                                    ),
-                            )
-                            .child(HeaderButtons),
+                Form::new()
+                    .style(|style| FormStyle {
+                        padding: [0.0; 4],
+                        ..style
+                    })
+                    .section(
+                        rows.into_iter()
+                            .chain(on_all_desktops)
+                            .fold(Section::new(), Section::row),
                     ),
             )
-            .child(Divider::new())
-            .padding(Gaps::new(HEADER_INSETS.0, 0.0, HEADER_INSETS.1, 0.0))
+            .child(HeaderButtons(self.effects.clone()))
             .sheet(framing_shown, move || match stills.is_empty() {
                 true => rect().into_element(),
                 false => CropSheet {
@@ -828,7 +879,7 @@ impl Component for Header {
 }
 
 #[derive(PartialEq)]
-struct HeaderButtons;
+struct HeaderButtons(Effects);
 
 impl Component for HeaderButtons {
     fn render(&self) -> impl IntoElement {
@@ -844,6 +895,7 @@ impl Component for HeaderButtons {
             .width(Size::fill())
             .main_align(Alignment::End)
             .spacing(HEADER_BUTTONS_GAP)
+            .child(self.0.clone())
             .child(Button::new(tr!("wallpaper-screen-saver")).on_press(opening("energy")))
             .child(Button::new(tr!("wallpaper-clock-appearance")).on_press(opening("menubar")))
     }
@@ -885,7 +937,9 @@ impl Component for ColorRow {
                 }
                 let _ = saved(
                     "the wallpaper color",
-                    Wallpaper::store_color(&edited_spot(), color, true),
+                    choose_on(only_display(), |spot| {
+                        Wallpaper::store_color(spot, color, true)
+                    }),
                 );
             });
         });
@@ -910,7 +964,7 @@ impl Component for ColorRow {
                 .a11y_role(AccessibilityRole::RadioButton)
                 .a11y_alt(tile.name())
                 .on_press(move |_| {
-                    let _ = picked.store();
+                    let _ = picked.store(only_display());
                 })
                 .into_element()
         });
@@ -1002,7 +1056,38 @@ thread_local! {
     static DISPLAY: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
-fn displays() -> Vec<(String, String)> {
+#[derive(Clone, Copy, PartialEq)]
+pub struct Carried {
+    pub tile: State<Option<(Tile, bool)>>,
+    pub over: State<Option<String>>,
+}
+
+impl Carried {
+    fn lifting(self, tile: &Tile, dark: bool, picture: Rect) -> Rect {
+        let Carried {
+            tile: mut held,
+            mut over,
+        } = self;
+        let tile = tile.clone();
+        picture.gesture(
+            DragGesture::new()
+                .on_changed(move |_: DragValue| {
+                    if held.peek().is_none() {
+                        held.set(Some((tile.clone(), dark)));
+                    }
+                })
+                .on_ended(move |_: DragValue| {
+                    let carried = held.take();
+                    let display = over.take();
+                    if let (Some((tile, _)), Some(display)) = (carried, display) {
+                        let _ = tile.store(Some(display));
+                    }
+                }),
+        )
+    }
+}
+
+pub fn displays() -> Vec<(String, String)> {
     let offered = offers();
     let mut named: Vec<(bool, String, String)> = offered
         .iter()
@@ -1016,7 +1101,7 @@ fn displays() -> Vec<(String, String)> {
     named.map(|(_, identity, name)| (identity, name)).collect()
 }
 
-fn seen_spot() -> WallpaperSpot {
+pub fn seen_spot() -> WallpaperSpot {
     let displays = displays();
     let wanted = DISPLAY.with_borrow(Clone::clone);
     let shown = displays
@@ -1058,35 +1143,6 @@ pub fn following_display() -> Option<String> {
     shown.filter(|shown| first.is_some_and(|(first, _)| first != *shown))
 }
 
-impl Header {
-    fn sharing(&self) -> Vec<Row> {
-        let shared = |by, on| Shared {
-            spot: self.spot.clone(),
-            by,
-            on,
-        };
-        let mut rows = Vec::new();
-        if self.displays.len() > 1 {
-            rows.push(Row::new(tr!("wallpaper-display")).control(DisplayPopup {
-                displays: self.displays.clone(),
-                shown: self.spot.display.clone(),
-                display: self.display,
-            }));
-            let on = self.chosen_spot.display.is_none();
-            rows.push(
-                Row::new(tr!("wallpaper-all-displays")).control(shared(SharedBy::Displays, on)),
-            );
-        }
-        if self.spot.desktop.is_some() {
-            let on = self.chosen_spot.desktop.is_none();
-            rows.push(
-                Row::new(tr!("wallpaper-all-spaces")).control(shared(SharedBy::Desktops, on)),
-            );
-        }
-        rows
-    }
-}
-
 #[derive(PartialEq)]
 pub struct DisplayPopup {
     pub displays: Vec<(String, String)>,
@@ -1113,46 +1169,26 @@ impl Component for DisplayPopup {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum SharedBy {
-    Desktops,
-    Displays,
-}
-
 #[derive(PartialEq)]
-struct Shared {
-    spot: WallpaperSpot,
-    by: SharedBy,
+struct AllDesktops {
     on: bool,
 }
 
-impl Component for Shared {
+impl Component for AllDesktops {
     fn render(&self) -> impl IntoElement {
-        let (spot, by) = (self.spot.clone(), self.by);
-        let on = use_synced(self.on, move |shared: bool| {
-            let chosen = spot.chosen();
-            let own = match by {
-                SharedBy::Desktops => WallpaperSpot {
+        let on = use_synced(self.on, |shared: bool| {
+            let only = only_display();
+            let spots = seen_spots(only.as_deref());
+            let stored = spots.iter().try_for_each(|spot| match shared {
+                true => Wallpaper::show_on_all_desktops(spot),
+                false => Wallpaper::make_own(&WallpaperSpot {
                     desktop: spot.desktop,
-                    ..chosen
-                },
-                SharedBy::Displays => WallpaperSpot {
-                    display: spot.display.clone(),
-                    ..chosen
-                },
-            };
-            let stored = match (shared, by) {
-                (true, SharedBy::Desktops) => Wallpaper::show_on_all_desktops(&spot),
-                (true, SharedBy::Displays) => Wallpaper::show_on_all_displays(&spot),
-                (false, _) => Wallpaper::make_own(&own),
-            };
+                    display: spot.chosen().display.or(only.clone()),
+                }),
+            });
             saved("where the wallpaper shows", stored)
         });
-        let name = match self.by {
-            SharedBy::Desktops => tr!("wallpaper-all-spaces"),
-            SharedBy::Displays => tr!("wallpaper-all-displays"),
-        };
-        Switch::new(name, on).size(ControlSize::Mini)
+        Switch::new(tr!("wallpaper-all-spaces"), on).size(ControlSize::Mini)
     }
 }
 
@@ -1171,6 +1207,8 @@ struct GalleryRow {
     action: Option<RowAction>,
     editing: State<Draft>,
     presented: State<bool>,
+    opened: State<Option<String>>,
+    carried: Option<Carried>,
     dark: bool,
 }
 
@@ -1190,8 +1228,19 @@ impl Component for GalleryRow {
             .iter()
             .position(|tile| Some(&tile.source) == self.chosen.as_ref())
             .unwrap_or(NOT_IN_ROW);
-        let choice = use_synced(current, move |index: usize| {
-            tiles.get(index).map_or(Ok(()), Tile::store)
+        let opened = self.opened;
+        let choice = use_synced(current, move |index: usize| match tiles.get(index) {
+            Some(Tile {
+                source: Source::Pile { pool, .. },
+                ..
+            }) => {
+                let mut opened = opened;
+                let closes = opened.peek().as_ref() == Some(pool);
+                opened.set((!closes).then(|| pool.clone()));
+                Err(std::io::ErrorKind::Interrupted.into())
+            }
+            Some(tile) => tile.store(only_display()),
+            None => Ok(()),
         });
         let room = ROW_TILES - usize::from(self.adds_photos);
         let shown = if *expanded.read() {
@@ -1208,7 +1257,14 @@ impl Component for GalleryRow {
                     ..style
                 })
                 .width(Size::flex(1.0)),
-            |cards, tile| cards.option(tile.name(), removable(tile, badged(tile, self.dark))),
+            |cards, tile| {
+                let picture = removable(tile, badged(tile, self.dark));
+                let picture = match self.carried {
+                    Some(carried) => carried.lifting(tile, self.dark, picture),
+                    None => picture,
+                };
+                cards.option(tile.name(), picture)
+            },
         );
         let show_all = (self.tiles.len() > room).then(|| {
             let label = match *expanded.read() {
@@ -1266,26 +1322,6 @@ impl Component for GalleryRow {
                     .child(cards),
             )
     }
-}
-
-fn footer(selection: &Wallpaper) -> Section {
-    let collection_folders = selection
-        .collections
-        .iter()
-        .map(|collection| collection.folders.len());
-    let folders = selection.folders.len() + collection_folders.sum::<usize>();
-    let collections = selection.collections.len();
-    Section::new().header(
-        HStack::new()
-            .width(Size::fill())
-            .content(Content::flex())
-            .cross_align(Alignment::Center)
-            .spacing(SPACE_1)
-            .child(symbol(Symbol::Folder))
-            .child(Text::new(tr!("wallpaper-folders", count = folders)).font(CALLOUT))
-            .child(rect().width(Size::flex(1.0)))
-            .child(Text::new(tr!("wallpaper-collections", count = collections)).font(CALLOUT)),
-    )
 }
 
 fn add_wallpapers(folders: bool, chosen: &[PathBuf]) {
@@ -1382,19 +1418,32 @@ fn removable(tile: &Tile, picture: Rect) -> Rect {
 
 fn badged(tile: &Tile, dark: bool) -> Rect {
     let badge = match tile.look {
+        _ if matches!(tile.source, Source::Pile { .. }) => Some(Symbol::Folder),
         Look::Still => None,
         Look::Dynamic => Some(Symbol::CircleHalf),
-        Look::Video => Some(Symbol::Play),
-        Look::Animated => Some(Symbol::ChevronLeftForwardSlashChevronRight),
+        Look::Video | Look::Animated => Some(Symbol::Play),
+    };
+    let count = match tile.source {
+        Source::Pile { pictures, .. } => Some(pictures),
+        _ => None,
     };
     tile.picture(dark, TILE).maybe_child(badge.map(|symbol| {
-        rect()
+        HStack::new()
             .position(
                 Position::new_absolute()
                     .left(BADGE_INSET)
                     .top(TILE.1 - BADGE - BADGE_INSET),
             )
+            .width(Size::px(TILE.0 - 2.0 * BADGE_INSET))
+            .height(Size::px(BADGE))
+            .cross_align(Alignment::Center)
             .child(Image::system(symbol).size(BADGE).color(BADGE_INK))
+            .child(Spacer::new())
+            .maybe_child(count.map(|count| {
+                Text::new(count.to_string())
+                    .font(CAPTION)
+                    .foreground_style(ShapeStyle::Color(BADGE_INK))
+            }))
     }))
 }
 
