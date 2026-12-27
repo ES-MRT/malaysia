@@ -59,6 +59,7 @@ use freya_core::integration::AppComponent;
 use people::{Face, PicturePicker, Saving, save_picture, spinner};
 use services::accounts::{self, User, own};
 use services::bus::{Feed, Live, use_live};
+use services::computer::runs_nixos;
 use services::timedate;
 use torin::prelude::{Gaps, Position};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -69,13 +70,16 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 mod account;
 mod handwriting;
 mod person;
+mod region;
 mod wifi;
 
 use account::{Fields, NewAccount, nixos_of, simulated_user, use_new_account};
 use handwriting::Handwriting;
 use person::NO_ADDRESS;
+use region::{Place, use_place};
 use wifi::{Asked, JoinSheet, Networks, Wifi, use_wifi};
 
+use crate::apps::{App as InstalledApp, FUSHI};
 use crate::layer::{self, Strip, StripHandle};
 use crate::localize::tr;
 use crate::lock::wallpaper_picture;
@@ -103,6 +107,7 @@ pub const NAME: &str = "org.malaysia.Greetings";
 const PREVIEW: &str = "--preview";
 const AFTER_LANGUAGE: &str = "--after-language";
 const SIMULATE: &str = "--simulate";
+const BRINGS_FILES: usize = 1;
 const SIMULATED_ZONES: [&str; 6] = [
     "America/Mexico_City",
     "America/New_York",
@@ -144,9 +149,14 @@ const LICENSE: &str = include_str!("../../../../LICENSE");
 enum Step {
     Hello,
     Language,
+    Country,
+    Transfer,
+    Languages,
+    Keyboard,
     Address,
     Accessibility,
     Wifi,
+    Privacy,
     Age,
     Account,
     NewAccount,
@@ -166,8 +176,10 @@ pub fn run(arguments: &[String]) -> Result<(), RunError> {
     if !preview && done_mark().exists() {
         return Ok(());
     }
+    let asks_country = simulate || !runs_nixos() && !services::locale::installed().is_empty();
     let first = match arguments.iter().any(|argument| argument == AFTER_LANGUAGE) {
-        true => Step::Address,
+        true if asks_country => Step::Country,
+        true => Step::Transfer,
         false => Step::Hello,
     };
     let owned =
@@ -189,6 +201,7 @@ pub fn run(arguments: &[String]) -> Result<(), RunError> {
         AppComponent::new(Greetings {
             preview,
             simulate,
+            asks_country,
             first,
             strip,
         })
@@ -199,7 +212,7 @@ fn done_mark() -> PathBuf {
     crate::state_home().join("malaysia/greetings-done")
 }
 
-fn finish(preview: bool) -> ! {
+fn finish(preview: bool, brings_files: bool) -> ! {
     if !preview {
         let mark = done_mark();
         let marked = mark
@@ -209,6 +222,11 @@ fn finish(preview: bool) -> ! {
         if let Err(error) = marked {
             eprintln!("greetings could not mark {}: {error}", mark.display());
         }
+    }
+    if let Some(fushi) = InstalledApp::find(FUSHI).filter(|_| brings_files && !preview)
+        && let Err(error) = simple::launch::launch(&fushi.entry, None, &[], None)
+    {
+        eprintln!("greetings did not open Fushi: {error}");
     }
     std::process::exit(0)
 }
@@ -243,6 +261,7 @@ fn store(domain: &str, key: &str, value: impl Into<config::StoredValue>) {
 struct Greetings {
     preview: bool,
     simulate: bool,
+    asks_country: bool,
     first: Step,
     strip: StripHandle,
 }
@@ -396,6 +415,8 @@ struct Choices {
     pointer_size: State<f32>,
     scheme: State<usize>,
     first_scheme: usize,
+    place: Place,
+    transfer: State<usize>,
     location: State<bool>,
     location_available: bool,
     preview: bool,
@@ -439,6 +460,8 @@ fn use_choices(preview: bool, simulate: bool) -> Choices {
         pointer_size: use_state(|| accessibility.pointer_size),
         scheme: use_state(|| first_scheme),
         first_scheme,
+        place: use_place(simulate),
+        transfer: use_state(|| 0),
         location: use_state(|| Privacy::load().location_services),
         location_available: use_hook(move || simulate || services::geoclue::available()),
         preview,
@@ -560,7 +583,16 @@ impl Choices {
                     });
                 }
             }
-            Step::Hello | Step::Wifi | Step::NewAccount | Step::AccountReady | Step::Welcome => {}
+            Step::Country => self.place.keep_region(),
+            Step::Keyboard => self.place.keep_source(),
+            Step::Hello
+            | Step::Transfer
+            | Step::Languages
+            | Step::Wifi
+            | Step::Privacy
+            | Step::NewAccount
+            | Step::AccountReady
+            | Step::Welcome => {}
         }
     }
 }
@@ -586,9 +618,14 @@ impl App for Greetings {
         let order: Vec<Step> = [
             Step::Hello,
             Step::Language,
+            Step::Country,
+            Step::Transfer,
+            Step::Languages,
+            Step::Keyboard,
             Step::Address,
             Step::Accessibility,
             Step::Wifi,
+            Step::Privacy,
             Step::Age,
             Step::Account,
             Step::NewAccount,
@@ -605,7 +642,8 @@ impl App for Greetings {
         .filter(|shown| match shown {
             Step::Wifi => wifi_shown,
             Step::Account => own(users).is_some(),
-            Step::NewAccount | Step::AccountReady => *shown == current,
+            Step::Country => self.asks_country,
+            Step::Keyboard | Step::NewAccount | Step::AccountReady => *shown == current,
             _ => true,
         })
         .collect();
@@ -631,7 +669,7 @@ impl App for Greetings {
                     restart_in(choices.language_code(), preview, choices.simulate)
                 }
                 (_, Some(next)) => step.set(next),
-                (_, None) => finish(preview),
+                (_, None) => finish(preview, *choices.transfer.peek() == BRINGS_FILES),
             }
         };
         let mut screen = use_state(|| (0, 0));
@@ -994,6 +1032,23 @@ fn card(
                 tr!("greetings-terms"),
                 Some(tr!("greetings-terms-detail")),
             ),
+            Step::Country => (None, tr!("greetings-country"), None),
+            Step::Transfer => (
+                Some(Symbol::ExternalDrive),
+                tr!("greetings-transfer"),
+                Some(tr!("greetings-transfer-detail")),
+            ),
+            Step::Languages => (
+                None,
+                tr!("greetings-languages"),
+                Some(tr!("greetings-languages-detail")),
+            ),
+            Step::Keyboard => (Some(Symbol::Keyboard), tr!("greetings-keyboard"), None),
+            Step::Privacy => (
+                Some(Symbol::HandRaisedFill),
+                tr!("greetings-privacy"),
+                Some(tr!("greetings-privacy-detail")),
+            ),
             Step::Location => (
                 None,
                 tr!("greetings-location"),
@@ -1087,6 +1142,12 @@ fn card(
             Some(index) => accessibility(choices, index).into_element(),
             None => categories(choices).into_element(),
         },
+        Step::Country => region::countries(choices.place).into_element(),
+        Step::Transfer => region::transfer(choices.transfer, choices.place.nixos).into_element(),
+        Step::Languages => {
+            region::languages(choices.place, LANGUAGES[choices.language.peek()[0]].1).into_element()
+        }
+        Step::Keyboard => region::keyboards(choices.place).into_element(),
         Step::Wifi => Networks { wifi }.into_element(),
         Step::Look => Look { choices }.into_element(),
         Step::Terms => terms().into_element(),
@@ -1147,7 +1208,7 @@ fn card(
         }
         .into_element(),
         Step::AccountReady => account::created(new_account, nixos.is_some()).into_element(),
-        Step::Welcome | Step::Hello => rect().into_element(),
+        Step::Privacy | Step::Welcome | Step::Hello => rect().into_element(),
     };
     let leading = match step {
         Step::Address => Some(
@@ -1162,6 +1223,18 @@ fn card(
                             address.set(Address::Neutral as usize);
                             advance()
                         }
+                    }),
+            )
+            .into_element(),
+        ),
+        Step::Languages if choices.place.has_sources() => Some(
+            on_glass(
+                FOOTER[0],
+                capsule(tr!("greetings-languages-customize"))
+                    .width(Size::auto())
+                    .on_press(move |_| {
+                        let mut steps = steps;
+                        steps.set(Step::Keyboard)
                     }),
             )
             .into_element(),
@@ -1355,7 +1428,7 @@ fn card(
     };
     let language = step == Step::Language;
     let symbol = match (step, symbol) {
-        (Step::Language, _) => {
+        (Step::Language | Step::Country | Step::Languages, _) => {
             Some(Image::data(GLOBE).rendering_mode(TemplateRenderingMode::Template))
         }
         (Step::Location, _) => {

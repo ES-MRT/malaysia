@@ -20,6 +20,7 @@ pub mod gpu;
 pub mod groups;
 pub mod hostname;
 pub mod ipp;
+pub mod keyboards;
 pub mod locale;
 pub mod login_items;
 mod microsoft;

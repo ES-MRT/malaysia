@@ -16,18 +16,22 @@ and the round button at the top left goes back.
 |---|---|
 | 1. Hello | Nothing yet: the word is written in several languages over the wallpaper. |
 | 2. Language | Choose Español or English. Greetings starts again in that language. |
-| 3. Term of Address | Choose whether Malaysia speaks to you in the feminine, the masculine or the neutral. The Welcome screen uses it, in Spanish. Set Up Later is the neutral. |
-| 4. Accessibility | Open Vision for text size, contrast, transparency and pointer size, or Cognitive to reduce motion. Not Now goes on. Motor and Hearing have no setting yet. |
-| 5. Wi‑Fi Network | Click a network. A locked one asks for its password in a sheet; an open one joins with Continue. Other Network Options joins a network that is not in the list. Continue with none chosen goes on without internet. The step shows only with a Wi‑Fi device and no connection. |
-| 6. Age Range | Press Child, Teenager or Adult. It is only kept for now, with your user details. |
-| 7. Your Account | See the account you are in and choose its picture: a character, or the plus for your own. On NixOS it also says what your configuration declares. From here you can [create another account](#create-another-account). |
-| 8. Terms and Conditions | Read Malaysia's license, the MIT one. Agree asks again in an alert; Disagree goes back. |
-| 9. Personalize Your Look | Choose Light, Dark or Auto. The whole system changes at once. |
-| 10. Location Services | Turn it on or not. Continue without it asks again in an alert. |
-| 11. Select Your Time Zone | Choose a zone in the list, or the automatic switch, which is only kept for now. A new zone asks for an administrator. |
-| 12. Assistant | Decide whether AI apps may control Malaysia. Set Up Later changes nothing. |
-| 13. Liquid Glass | Slide from clear to tinted, over a live preview. Accessibility goes back to its step. |
-| 14. Welcome | Press Get Started. The desktop fades in. |
+| 3. Country or Region | Choose it in the list, which leads with the one of the system or of your time zone. It needs an administrator. On NixOS this step does not show, as the configuration holds it. |
+| 4. Transfer Your Data | Set up as new, or copy files: then Fushi, the file manager, opens at the end. On NixOS it says that the configuration restores the system and the apps. |
+| 5. Languages and Keyboard | See the language, the region and the keyboard Malaysia found. Choose Another Keyboard opens the list. On NixOS it says that the configuration includes the region, or shows the line to add. |
+| 6. Term of Address | Choose whether Malaysia speaks to you in the feminine, the masculine or the neutral. The Welcome screen uses it, in Spanish. Set Up Later is the neutral. |
+| 7. Accessibility | Open Vision for text size, contrast, transparency and pointer size, or Cognitive to reduce motion. Not Now goes on. Motor and Hearing have no setting yet. |
+| 8. Wi‑Fi Network | Click a network. A locked one asks for its password in a sheet; an open one joins with Continue. Other Network Options joins a network that is not in the list. Continue with none chosen goes on without internet. The step shows only with a Wi‑Fi device and no connection. |
+| 9. Data & Privacy | Read that Malaysia is open source, collects no usage data, and which features use the internet. |
+| 10. Age Range | Press Child, Teenager or Adult. It is only kept for now, with your user details. |
+| 11. Your Account | See the account you are in and choose its picture: a character, or the plus for your own. On NixOS it also says what your configuration declares. From here you can [create another account](#create-another-account). |
+| 12. Terms and Conditions | Read Malaysia's license, the MIT one. Agree asks again in an alert; Disagree goes back. |
+| 13. Personalize Your Look | Choose Light, Dark or Auto. The whole system changes at once. |
+| 14. Location Services | Turn it on or not. Continue without it asks again in an alert. |
+| 15. Select Your Time Zone | Choose a zone in the list, or the automatic switch, which is only kept for now. A new zone asks for an administrator. |
+| 16. Assistant | Decide whether AI apps may control Malaysia. Set Up Later changes nothing. |
+| 17. Liquid Glass | Slide from clear to tinted, over a live preview. Accessibility goes back to its step. |
+| 18. Welcome | Press Get Started. The desktop fades in. |
 
 Everything here can be changed later in [Settings](settings.md).
 
@@ -226,6 +230,8 @@ flowchart LR
 | Step | Where it is kept |
 |---|---|
 | Language | `language` in `language.domain` |
+| Country or Region | the `LC_*` formats of systemd-localed, as Settings saves them |
+| Keyboard | `input-sources` in `keyboard.domain` |
 | Term of Address, Age Range | `address` and `age-range` in `person.domain` |
 | Your Account | the picture in AccountsService and `~/.face`, as Settings saves it |
 | Accessibility | `appearance.domain`, and the pointer size in `accessibility.domain` |
@@ -244,6 +250,10 @@ flowchart LR
   or userborn's list, and Home Manager from its profile or its system service.
   Nothing there is written, and a `~/.face` that links to the Nix store is left
   as it is.
+- **The country** starts on systemd-localed's region. Without one, the time zone
+  gives it, through `zone.tab`, with the language chosen. On NixOS
+  `/etc/locale.conf` comes from `i18n`: anything but `LANG=en_US.UTF-8`, its
+  default, counts as declared, and nothing is written.
 - **A new account** is made by AccountsService, with the password already hashed
   by libcrypt. The compositor shows the administrator's panel over Greetings.
 - **Missing services.** Without AccountsService there is no account step. A note says when GeoClue, the location service, is not
@@ -277,6 +287,9 @@ behind it is passed with `MALAYSIA_WALLPAPER`.
   account of a computer is not created here.
 - Nothing in Malaysia reads the age range yet, and the password hint is kept but
   the lock screen does not show it.
+- The keyboard list is the system's or yours: what is printed on the keys cannot
+  be detected. There is no dictation, so Languages and Keyboard has no row for it.
+- Transfer Your Data copies nothing by itself.
 - A fingerprint does not unlock, and a second factor is not asked.
 
 The rest is in [ROADMAP.md](../ROADMAP.md#session-hardware-and-output).

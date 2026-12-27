@@ -899,6 +899,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   killed on the look step leaves the chosen look. The Assistant step
   only turns on `agent-control`; which apps the AI apps may use is chosen in
   Settings › Assistant.
+- Greetings: what Other Network Options holds in macOS 27 was not seen, so its
+  sheet is Malaysia's own; a company network asks for no user name there, only
+  in Settings › Wi-Fi; Transfer Your Data only opens Fushi at the end. Not
+  checked: joining a real network, and a real NixOS.
 - The password hint typed in Greetings is kept by AccountsService, but neither
   the lock screen nor the authentication alert shows it, and Settings › Users &
   Groups has no field for it. The age range of `person.domain` is kept and

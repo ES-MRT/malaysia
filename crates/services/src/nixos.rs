@@ -9,6 +9,8 @@ const DECLARED: &str = "var/lib/nixos/declarative-users";
 const USERBORN: &str = "var/lib/userborn/previous-userborn.json";
 const ACCOUNTS_DAEMON: &str = "etc/systemd/system/accounts-daemon.service.d/overrides.conf";
 const FIXED_USERS: &str = "NIXOS_USERS_PURE";
+const LOCALE: &str = "/etc/locale.conf";
+const UNDECLARED_LOCALE: &str = "LANG=en_US.UTF-8";
 const HOME_MANAGER: &str = ".local/state/nix/profiles/home-manager";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -20,6 +22,17 @@ pub struct Nixos {
 
 pub fn read(user: &User) -> Option<Nixos> {
     runs_nixos().then(|| read_in(Path::new("/"), &user.login, Path::new(&user.home)))
+}
+
+pub fn declares_region() -> bool {
+    names_a_region(&std::fs::read_to_string(LOCALE).unwrap_or_default())
+}
+
+fn names_a_region(locale: &str) -> bool {
+    locale
+        .lines()
+        .map(str::trim)
+        .any(|line| !line.is_empty() && line != UNDECLARED_LOCALE)
 }
 
 fn read_in(root: &Path, login: &str, home: &Path) -> Nixos {
@@ -69,5 +82,12 @@ mod tests {
         write(ACCOUNTS_DAEMON, "Environment=\"NIXOS_USERS_PURE=true\"");
         assert!(read_in(&root, "ana", &home).fixes_users);
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn only_a_locale_other_than_the_default_of_nixos_was_declared() {
+        assert!(!names_a_region("LANG=en_US.UTF-8\n\n"));
+        assert!(names_a_region("LANG=es_MX.UTF-8\n"));
+        assert!(names_a_region("LANG=en_US.UTF-8\nLC_TIME=es_MX.UTF-8\n"));
     }
 }

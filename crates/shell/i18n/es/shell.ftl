@@ -806,6 +806,29 @@ greetings-reduce-motion = Reducir movimiento
 greetings-pointer-size = Tamaño del puntero
 greetings-pointer-normal = Normal
 greetings-pointer-large = Grande
+greetings-country = Selecciona tu país o región
+greetings-transfer = Pasar tus datos a este equipo
+greetings-transfer-detail = Puedes traer tus archivos de otro equipo, de una copia o de un disco externo.
+greetings-transfer-question = ¿Cómo quieres pasar tu información?
+greetings-transfer-new = Configurar como nuevo
+greetings-transfer-files = Copiar archivos de un disco o una carpeta: Fushi se abre al terminar
+greetings-transfer-nixos = Este equipo usa NixOS. Tu configuración recupera el sistema y las apps, así que solo hace falta copiar tus archivos.
+greetings-languages = Idiomas y teclado
+greetings-languages-detail = Malaysia ha encontrado estos ajustes en este equipo.
+greetings-languages-preferred = Idioma preferido
+greetings-languages-country = País o región
+greetings-languages-keyboard = Teclado
+greetings-languages-customize = Elegir otro teclado
+greetings-languages-declared = Tu configuración de NixOS ya incluye el país o región.
+greetings-languages-declare = NixOS guarda el país o región en su configuración. Añádele esta línea y actualiza el sistema:
+greetings-keyboard = Selecciona tu teclado
+greetings-privacy = Datos y privacidad
+greetings-privacy-detail =
+    Malaysia es un proyecto de código abierto: cualquiera puede leer su código, revisarlo y mejorarlo.
+
+    Malaysia no recoge datos de uso. Lo que eliges se guarda en este equipo.
+
+    Algunas funciones usan internet para funcionar, como el tiempo, las noticias y las actualizaciones. Tú decides qué apps ven tu ubicación en Configuración del Sistema.
 greetings-wifi = Selecciona tu red Wi-Fi
 greetings-wifi-unavailable = La Wi-Fi no está disponible.
 greetings-wifi-password = Contraseña:
