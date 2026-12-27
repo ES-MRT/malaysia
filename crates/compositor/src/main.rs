@@ -449,10 +449,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if let Err(error) = clamshell::watch_power(&state.loop_handle, &mut state.lid) {
             tracing::warn!(%error, "the power source is not followed");
         }
-        if state.lid.has_battery {
-            state.record_screen_on();
-        }
     }
+    state.watch_screen_on();
     state.apply_input_sources();
     state.watch_idle();
     if let Err(error) = config::watch(&state.loop_handle) {

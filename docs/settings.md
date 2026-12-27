@@ -251,7 +251,13 @@ Change your login password. With a fingerprint reader the pane is called Touch I
 
 Change names, administrators and another user's password, and add or delete
 users. A right-click on a user has Advanced Options, with the login shell. Groups
-are made, given members and deleted here too. Automatic login shows where the
+are made, given members and deleted here too.
+
+The ⓘ of a user who is not an administrator has Time limits: a daily limit and a
+bedtime. Five minutes before the time is up they get a notification. Then their
+screen locks, and the password does not open it until there is time again.
+
+Automatic login shows where the
 login screen is GDM or LightDM.
 
 ### Choose your picture
@@ -393,7 +399,7 @@ service the first time it shows, and follows its signals.
 | Sound | PipeWire or PulseAudio, through `pactl`, `paplay` and `parec`. Alert sounds come from the freedesktop sound themes. |
 | Privacy & Security | The desktop portal's permissions, and GeoClue, whose agent is `malaysia-prefsd`. |
 | Password | The system's `passwd`, and fprintd. |
-| Users & Groups | AccountsService, and `groupadd`, `gpasswd` and `groupdel` through `pkexec`. |
+| Users & Groups | AccountsService, and `groupadd`, `gpasswd` and `groupdel` through `pkexec`. The time limits are in `/var/lib/malaysia/time-limits`, which only an administrator writes; the compositor counts the minutes with the screen on and unlocked, in `time-used.toml` of that user's data folder. |
 | Internet Accounts | GNOME Online Accounts, and GVfs for the files. |
 | Printers & Scanners | CUPS. |
 

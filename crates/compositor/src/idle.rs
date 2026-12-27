@@ -161,20 +161,32 @@ impl State {
         }
     }
 
-    pub fn record_screen_on(&self) {
+    pub fn watch_screen_on(&self) {
         let step = Timer::from_duration(SCREEN_ON_STEP);
         let recorded = self.loop_handle.insert_source(step, |_, _, state| {
-            if !state.display_asleep() {
+            if state.lid.has_battery && !state.display_asleep() {
                 std::thread::spawn(|| {
                     if let Err(error) = config::record_screen_on(SCREEN_ON_STEP.as_secs()) {
                         tracing::warn!(%error, "the time the screen is on was not saved");
                     }
                 });
             }
+            state.follow_time_limits();
             TimeoutAction::ToDuration(SCREEN_ON_STEP)
         });
         if let Err(error) = recorded {
             tracing::error!(%error, "the screen's timer failed");
+        }
+    }
+
+    fn follow_time_limits(&mut self) {
+        if self.lock.locked() || self.display_asleep() {
+            return;
+        }
+        match config::spend(SCREEN_ON_STEP.as_secs()) {
+            Ok(Some(0)) => self.lock_session(),
+            Ok(_) => {}
+            Err(error) => tracing::warn!(%error, "the time used was not saved"),
         }
     }
 

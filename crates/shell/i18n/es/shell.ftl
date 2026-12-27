@@ -1120,3 +1120,9 @@ connecting = Conectando…
 update-finished = { $name } se actualizó
 update-finished-date = Ya usas la versión del { $date }.
 update-finished-new = Ya usas la versión nueva.
+lock-time-is-over = Se acabó tu tiempo por hoy. Pide más a un administrador de este equipo.
+time-limit-ending = Se acaba tu tiempo
+time-limit-ending-body = La pantalla se bloqueará en { $minutes ->
+    [one] 1 minuto
+   *[other] { $minutes } minutos
+}. Guarda tu trabajo.

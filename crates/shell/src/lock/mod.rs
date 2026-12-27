@@ -157,6 +157,10 @@ fn lock_on(rt: &mut Runtime, qh: &QueueHandle<Runtime>, output: &WlOutput) {
     });
 }
 
+fn no_time_left() -> bool {
+    config::minutes_left() == Some(0)
+}
+
 fn unlock(lock: &ExtSessionLockV1, connection: &Connection) -> ! {
     lock.unlock_and_destroy();
     if let Err(error) = connection.flush() {
@@ -201,6 +205,7 @@ impl App for LockScreen {
         let settings = use_hook(|| Rc::new(config::LockScreen::load()));
         let extras = foot::use_extras(&settings);
         let clock = clock::use_clock();
+        let time_is_over = no_time_left();
         let field = use_state(PasswordField::default);
         let shaken = use_state(|| None::<Instant>);
         let playing = use_live();
@@ -220,7 +225,7 @@ impl App for LockScreen {
             std::thread::spawn(move || answer.send(pam::authenticate(&login, password)));
             let (lock, connection) = (lock.clone(), connection.clone());
             spawn(async move {
-                if answered.await.unwrap_or(false) {
+                if answered.await.unwrap_or(false) && !no_time_left() {
                     unlock(&lock, &connection);
                 }
                 let (mut field, mut shaken) = (field, shaken);
@@ -266,7 +271,11 @@ impl App for LockScreen {
                         shaken,
                         on_submit: Callback::new(submit),
                     })
-                    .child(foot::Foot { settings, extras }),
+                    .child(foot::Foot {
+                        settings,
+                        extras,
+                        time_is_over,
+                    }),
             )
             .child(
                 rect()

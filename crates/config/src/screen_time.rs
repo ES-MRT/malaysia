@@ -155,7 +155,7 @@ fn usage() -> io::Result<BTreeMap<String, Day>> {
     days_in(std::fs::read_to_string(path))
 }
 
-fn days_in(read: io::Result<String>) -> io::Result<BTreeMap<String, Day>> {
+pub(crate) fn days_in(read: io::Result<String>) -> io::Result<BTreeMap<String, Day>> {
     match read {
         Ok(days) => toml::from_str(&days).map_err(io::Error::other),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(BTreeMap::new()),
@@ -191,7 +191,7 @@ pub fn record_screen_on(seconds: u64) -> io::Result<u64> {
     record(&screen_on_path(), &format!("{:02}", minute / 60), seconds)
 }
 
-fn record(path: &Path, key: &str, seconds: u64) -> io::Result<u64> {
+pub(crate) fn record(path: &Path, key: &str, seconds: u64) -> io::Result<u64> {
     let mut days = days_in(std::fs::read_to_string(path))?;
     let total = add(&mut days, &today(), &day(KEPT_DAYS - 1), key, seconds);
     let text = toml::to_string(&days).map_err(io::Error::other)?;

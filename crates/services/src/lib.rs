@@ -35,6 +35,7 @@ pub mod shells;
 pub mod software_update;
 pub mod sound;
 pub mod system_versions;
+pub mod time_limits;
 pub mod timedate;
 pub mod volumes;
 pub mod vpn;

@@ -527,6 +527,7 @@ impl App for Desktop {
         let clock = use_clock();
         use_side_effect(move || {
             clock.read();
+            super::usage::warn_of_time_limit();
             let watched = *app_activity.read() && !*idle.read();
             let toplevels = toplevels.read();
             let front = toplevels.iter().find(|window| window.active && watched);

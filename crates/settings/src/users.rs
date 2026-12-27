@@ -4,22 +4,25 @@ use bk::password::PasswordField;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::feedback::{Alert, SheetButtons};
+use config::TimeLimits;
 use design::{ACCOUNT_PICTURE, ACCOUNT_PICTURE_LARGE};
 use services::accounts::{self, Refusal, User};
 use services::bus::{Feed, Live, run_authorized};
 use services::portrait::portrait;
-use services::shells;
+use services::{shells, time_limits};
 
 use crate::account::{Account, own_id};
-use crate::controls::{BLUE, LiveSwitch, embedded, pane_form};
+use crate::controls::{BLUE, LiveSwitch, embedded, minutes, pane_form, time, time_field};
 use crate::groups::use_groups;
 use crate::internet_accounts;
 use crate::localize::tr;
 use crate::passwd;
 use crate::password::{ChangePassword, agreed, secret_row, sheet_footer, typed};
 use crate::picture::PicturePicker;
+use crate::screen_time::{MINUTE, duration, offered_limits};
 
 const LOGIN_LIMIT: usize = 32;
+const FIRST_LIMIT: u16 = 60;
 
 pub fn pane(users: Live<Vec<User>>) -> Pane {
     Pane::new(
@@ -342,6 +345,29 @@ impl Component for UserInfo {
         } = self.chosen.clone();
         let name = use_state(|| user.name.clone());
         let administrator = use_state(|| user.administrator);
+        let id = user.id;
+        let stored = use_hook(|| TimeLimits::of(u32::try_from(id).unwrap_or(u32::MAX)));
+        let offered = offered_limits(stored.daily_minutes.unwrap_or(FIRST_LIMIT));
+        let daily = use_state(|| {
+            let known = |minutes| offered.iter().position(|offered| *offered == minutes);
+            stored.daily_minutes.and_then(known).map_or(0, |at| at + 1)
+        });
+        let bedtime = use_state(|| stored.bedtime);
+        let bedtime_from = use_state(|| time(stored.bedtime_from));
+        let bedtime_to = use_state(|| time(stored.bedtime_to));
+        let limited = !own && !*administrator.read();
+        let limits = {
+            let offered = offered.clone();
+            move || match limited {
+                true => TimeLimits {
+                    daily_minutes: daily.peek().checked_sub(1).map(|at| offered[at]),
+                    bedtime: *bedtime.peek(),
+                    bedtime_from: minutes(*bedtime_from.peek()),
+                    bedtime_to: minutes(*bedtime_to.peek()),
+                },
+                false => TimeLimits::default(),
+            }
+        };
         let mut failed = use_state(|| None::<&'static str>);
         let mut busy = use_state(|| false);
         let working = *busy.read();
@@ -354,10 +380,14 @@ impl Component for UserInfo {
             let user = user.clone();
             let wanted = name.peek().trim().to_owned();
             let administrator = *administrator.peek();
+            let limits = limits();
             failed.set(None);
             busy.set(true);
             run_authorized(
                 move |bus| {
+                    if !own && limits.written() != stored.written() {
+                        time_limits::store(id, &limits)?;
+                    }
                     if wanted != user.name {
                         accounts::rename(bus, &user.path, &wanted)?;
                     }
@@ -402,6 +432,34 @@ impl Component for UserInfo {
                     .row(Row::new(tr!("password")).control(change)),
             )
             .section(Section::new().row(allow));
+        let form = match limited {
+            true => {
+                let choice = offered.iter().fold(
+                    PopUpButton::new(tr!("users-daily-limit"), daily)
+                        .item(tr!("users-no-daily-limit")),
+                    |popup, minutes| popup.item(duration(u64::from(*minutes) * MINUTE)),
+                );
+                let section = Section::titled(tr!("users-time-limits"))
+                    .row(Row::new(tr!("users-daily-limit")).control(choice))
+                    .row(Row::new(tr!("users-bedtime")).control(
+                        Switch::new(tr!("users-bedtime"), bedtime).size(ControlSize::Mini),
+                    ));
+                let section = match *bedtime.read() {
+                    true => section
+                        .row(
+                            Row::new(tr!("downtime-from"))
+                                .control(time_field(tr!("downtime-from"), bedtime_from)),
+                        )
+                        .row(
+                            Row::new(tr!("downtime-to"))
+                                .control(time_field(tr!("downtime-to"), bedtime_to)),
+                        ),
+                    false => section,
+                };
+                form.section(section.footer(tr!("users-time-limits-footer")))
+            }
+            false => form,
+        };
         let buttons = SheetButtons::new(tr!("cancel"), move |_| open.set(false), tr!("ok"), save)
             .confirm_disabled(name.read().trim().is_empty());
         let buttons = match own || last_administrator {

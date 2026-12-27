@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -10,7 +11,26 @@ use crate::apps::App;
 use crate::localize::tr;
 use crate::menubar::control_center::notify;
 
+const LAST_MINUTES: u16 = 5;
 const LONGEST_STEP: Duration = Duration::from_secs(90);
+
+pub(super) fn warn_of_time_limit() {
+    static WARNED: AtomicBool = AtomicBool::new(false);
+    let ending = config::minutes_left().filter(|left| (1..=LAST_MINUTES).contains(left));
+    if WARNED.swap(ending.is_some(), Ordering::Relaxed) {
+        return;
+    }
+    if let Some(minutes) = ending
+        && let Err(error) = notify(
+            tr!("screen-time"),
+            "",
+            tr!("time-limit-ending"),
+            &tr!("time-limit-ending-body", minutes = minutes),
+        )
+    {
+        eprintln!("the end of the time was not told: {error}");
+    }
+}
 
 fn locked() -> bool {
     async_io::block_on(async {

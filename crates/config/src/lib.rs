@@ -25,6 +25,7 @@ mod software_update;
 mod solar_system;
 mod sound;
 mod sun;
+mod time_limits;
 mod trackpad;
 mod wallpaper;
 mod wallpaper_settings;
@@ -88,6 +89,7 @@ pub use sound::{
     BOOST, EFFECT_AMOUNT, EQUALIZER_BANDS, EQUALIZER_GAIN, Enhancements, EqualizerPreset, Filter,
     FilterKind, Sound,
 };
+pub use time_limits::{TimeLimits, minutes_left, spend};
 pub use toml::Value as StoredValue;
 pub use trackpad::{SecondaryClick, SwipeFingers, Trackpad};
 pub use wallpaper::{

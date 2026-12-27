@@ -25,7 +25,7 @@ const ALWAYS_ALLOWED: &str = "screen-time-always-allowed";
 const LIMIT_MINUTES: [u16; 11] = [15, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480];
 const FIRST_LIMIT: u16 = 60;
 const WEEK: u64 = 7;
-const MINUTE: u64 = 60;
+pub const MINUTE: u64 = 60;
 const HOUR: u64 = 3600;
 
 pub fn pane() -> Pane {
@@ -379,7 +379,7 @@ struct Limit {
     minutes: u16,
 }
 
-fn offered_limits(current: u16) -> Vec<u16> {
+pub fn offered_limits(current: u16) -> Vec<u16> {
     let mut offered = LIMIT_MINUTES.to_vec();
     if let Err(place) = offered.binary_search(&current) {
         offered.insert(place, current);

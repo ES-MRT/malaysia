@@ -43,7 +43,9 @@ asked for, and whether your name and photo or a message show.
 1. Type your password. The field shows a dot for each character.
 2. Press Return, or the round arrow that appears.
 
-The field dims while the password is checked and shakes when it is wrong.
+The field dims while the password is checked and shakes when it is wrong. It also
+shakes when your [time limit](settings.md#users--groups) is up, which the screen
+says.
 
 ### What works while locked
 

@@ -1322,6 +1322,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Lock Screen, Password and Users: a fingerprint is enrolled but does not unlock,
   automatic login needs GDM or LightDM, and Never does not stop the lock before
   sleep.
+- Time limits of a user: only the user's own compositor counts and locks, so
+  someone who opens a text session or deletes `time-used.toml` gets past the daily
+  limit; the limit itself they cannot change. An administrator has no limits.
 - Users & Groups has no guest user, since only LightDM offers one and
   AccountsService cannot turn it on, and no sharing-only accounts. A password
   reset leaves that user's login keyring on the old one. Advanced Options only

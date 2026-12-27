@@ -1120,3 +1120,9 @@ connecting = Connecting…
 update-finished = { $name } was updated
 update-finished-date = You are now using the version of { $date }.
 update-finished-new = You are now using the new version.
+lock-time-is-over = Your time is up for now. Ask an administrator of this computer for more.
+time-limit-ending = Your time is ending
+time-limit-ending-body = The screen locks in { $minutes ->
+    [one] 1 minute
+   *[other] { $minutes } minutes
+}. Save your work.
