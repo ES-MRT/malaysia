@@ -389,9 +389,9 @@ impl State {
         let desktop = &self.desktops[self.current_desktop];
         let window = desktop.elements().find(|window| {
             fills_screen(window)
-                && desktop
-                    .element_location(window)
-                    .is_some_and(|at| output_geometry(output).contains(at))
+                && desktop.element_geometry(window).is_some_and(|frame| {
+                    output_geometry(output).contains(frame.loc + frame.size.downscale(2))
+                })
         });
         if let Some(variable) = drm.follow_full_screen(output, window.is_some()) {
             self.frames[index].retune(variable);

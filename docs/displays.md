@@ -277,7 +277,8 @@ stays the display's own white, as in macOS.
   monitor leaves its HDR mode. A connector that another session left in BT.2020
   is taken over at the first try.
 - In Automatic, the compositor looks for a surface with the PQ curve in the window
-  that fills the display, and changes the signal only when that starts or ends.
+  that fills the display, and changes the signal only when that starts or ends. What
+  the Games list says of a game counts from its first frame.
   The display is told to apps as sRGB until then, except to the game of Game Mode,
   whose preferred colors are already HDR. A player that asks first, as mpv does by
   itself, therefore stays in sRGB: choose Yes for it.

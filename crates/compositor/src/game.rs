@@ -39,7 +39,6 @@ struct Playing {
     surface: WlSurface,
     scaling: GameScaling,
     interval: Option<Duration>,
-    hdr: Hdr,
 }
 
 struct Pace {
@@ -150,18 +149,17 @@ impl Game {
         }
     }
 
-    fn playing_in(&self, window: &Window) -> Option<&Playing> {
-        self.playing
-            .as_ref()
-            .filter(|playing| *window.toplevel().unwrap().wl_surface() == playing.surface)
-    }
-
     pub fn carried(&self, window: &Window) -> Carried {
-        let playing = self.playing_in(window);
+        let surface = window.toplevel().unwrap().wl_surface();
+        let game = with_text(surface, app_id, |id| {
+            let games = &self.settings.games;
+            games.get(id).filter(|_| self.settings.runs(Some(id)))
+        })
+        .flatten();
         Carried {
             high_range: color::carries_high_range(window),
-            hdr_of_game: playing.map_or(Hdr::Automatic, |playing| playing.hdr),
-            told_as_game: playing.is_some() && self.settings.tell_television,
+            hdr_of_game: game.map_or(Hdr::Automatic, |game| game.hdr),
+            told_as_game: game.is_some() && self.settings.tell_television,
         }
     }
 
@@ -276,7 +274,6 @@ impl State {
                         surface: surface.clone(),
                         scaling,
                         interval: interval(settings.front_limit(id, on_battery)),
-                        hdr: game.hdr,
                     },
                     GameLook {
                         surface: surface.clone(),
