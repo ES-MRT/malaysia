@@ -216,9 +216,9 @@ pub fn snapshot(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     size: (u32, u32),
-    draw: impl FnOnce(&mut wgpu::CommandEncoder, &wgpu::TextureView),
+    draw: impl FnMut(&mut wgpu::CommandEncoder, &wgpu::TextureView),
 ) -> Result<Vec<u8>, Box<dyn Error>> {
-    snapshot_in(SNAPSHOT, device, queue, size, draw)
+    snapshot_in(SNAPSHOT, device, queue, size, 1, draw)
 }
 
 pub fn snapshot_in(
@@ -226,7 +226,8 @@ pub fn snapshot_in(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     (width, height): (u32, u32),
-    draw: impl FnOnce(&mut wgpu::CommandEncoder, &wgpu::TextureView),
+    frames: usize,
+    mut draw: impl FnMut(&mut wgpu::CommandEncoder, &wgpu::TextureView),
 ) -> Result<Vec<u8>, Box<dyn Error>> {
     let size = wgpu::Extent3d {
         width,
@@ -252,6 +253,11 @@ pub fn snapshot_in(
         mapped_at_creation: false,
     });
     let view = target.create_view(&Default::default());
+    for _ in 1..frames {
+        let mut encoder = device.create_command_encoder(&Default::default());
+        draw(&mut encoder, &view);
+        queue.submit([encoder.finish()]);
+    }
     let mut encoder = device.create_command_encoder(&Default::default());
     draw(&mut encoder, &view);
     encoder.copy_texture_to_buffer(

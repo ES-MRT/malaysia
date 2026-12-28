@@ -385,13 +385,10 @@ impl Gpu {
             ground.data,
             ground.stride as u32,
         );
-        let mut pixels = Vec::new();
-        for _ in 0..SNAPSHOT_FRAMES {
-            pixels = snapshot(&self.device, &self.queue, size, |encoder, view| {
-                custom.draw(encoder, view, &mut above, SNAPSHOT_STEP, Presence::WHOLE);
-            })?;
-        }
-        Ok(pixels)
+        let (device, queue, frames) = (&self.device, &self.queue, SNAPSHOT_FRAMES);
+        snapshot_in(SNAPSHOT, device, queue, size, frames, |encoder, view| {
+            custom.draw(encoder, view, &mut above, SNAPSHOT_STEP, Presence::WHOLE);
+        })
     }
 
     pub fn shader_snapshot(
@@ -563,7 +560,7 @@ impl Gpu {
         };
         let (device, queue) = (self.device.clone(), self.queue.clone());
         let still = std::mem::replace(&mut self.still, true);
-        let pixels = snapshot_in(format, &device, &queue, size, |encoder, shown| {
+        let pixels = snapshot_in(format, &device, &queue, size, 1, |encoder, shown| {
             self.paint(encoder, shown, output, size, above);
         });
         self.still = still;
