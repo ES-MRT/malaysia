@@ -69,6 +69,7 @@ pub struct Gpu {
     pub ink: Option<Ink>,
     pub solar: Option<Box<Scene>>,
     effects: Vec<Effect>,
+    grounds: Vec<Option<wgpu::TextureView>>,
     advanced: Instant,
     has_drawn: bool,
     pub overlay_shown: WallpaperShader,
@@ -111,6 +112,7 @@ impl Gpu {
             ink: None,
             solar: None,
             effects: Vec::new(),
+            grounds: Vec::new(),
             advanced: Instant::now(),
             has_drawn: false,
             overlay_shown: WallpaperShader::None,
@@ -594,10 +596,9 @@ impl Gpu {
         let Some(pipeline) = &self.pipeline else {
             return;
         };
+        let mut grounds = std::mem::take(&mut self.grounds);
         let effects = self.effects.iter();
-        let grounds: Vec<Option<wgpu::TextureView>> = effects
-            .map(|effect| effect.overlay.ground(above, size, output))
-            .collect();
+        grounds.extend(effects.map(|effect| effect.overlay.ground(above, size, output)));
         let over = |index: usize| grounds[index..].iter().flatten().next().unwrap_or(shown);
         let view = over(0);
         let pass = match (&mut self.ink, &mut self.solar, &mut self.shader, self.color) {
@@ -672,6 +673,8 @@ impl Gpu {
                 }
             }
         }
+        grounds.clear();
+        self.grounds = grounds;
     }
 }
 
