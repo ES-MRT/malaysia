@@ -1,9 +1,10 @@
 use std::fmt::Write;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use config::Logs;
 use ctappearance::{civil, local_time, replace_file};
 
 use super::libraries::{Libraries, Support};
@@ -15,7 +16,7 @@ use crate::groups::{can_ask_an_administrator, installed};
 
 const JOURNAL: &str = "journalctl";
 const MOST_LINES: &str = "--lines=20000";
-const COMPOSITOR_LOGS: [&str; 2] = ["session.log.old", "session.log"];
+const COMPOSITOR_LOGS: [&str; 2] = ["session.log.old", Logs::SESSION];
 const GRAPHICS_WORDS: [&str; 10] = [
     "[drm", "drm:", "amdgpu", "radeon", "i915", "xe 0000", "nvrm", "nvidia", "nouveau", "gpu",
 ];
@@ -172,13 +173,9 @@ fn of_graphics(messages: &str, cards: &[Card]) -> String {
 }
 
 fn compositor_log(since: Option<&str>) -> String {
-    let Some(folder) = std::env::var_os("XDG_RUNTIME_DIR") else {
-        return String::new();
-    };
-    let folder = Path::new(&folder).join("malaysia");
     let logs: String = COMPOSITOR_LOGS
         .iter()
-        .filter_map(|file| std::fs::read(folder.join(file)).ok())
+        .filter_map(|file| std::fs::read(config::runtime_path(file)?).ok())
         .map(|log| String::from_utf8_lossy(&log).into_owned())
         .collect();
     after(&without_colors(&logs), since)

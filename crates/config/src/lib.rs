@@ -14,6 +14,7 @@ mod haibara;
 mod keyboard;
 mod lock_custom;
 mod lock_screen;
+mod logs;
 mod menubar;
 mod mouse;
 mod notifications;
@@ -57,8 +58,8 @@ pub use ctappearance::{AppearanceConfig, load_appearance};
 pub use displays::{
     ColorRange, Displays, Hdr, ImageFit, Layout, Offer, RefreshRate, SATURATION, SDR_BRIGHTNESS,
     TEMPERATURE, current_desktop, current_desktop_path, display_identity, local_date, local_minute,
-    local_time, offers, publish_current_desktop, publish_offers, runtime_path, setup,
-    wallpaper_miniature_path, white_at,
+    local_time, offers, publish_current_desktop, publish_offers, publish_session_display,
+    runtime_path, setup, wallpaper_miniature_path, white_at,
 };
 pub use dock::{
     DOCK_ICON_SIZES, Dock, DoubleClickAction, KeptFolder, MinimizeEffect, Orientation,
@@ -85,6 +86,7 @@ pub use lock_custom::{
     WidgetStyle, lock_displays,
 };
 pub use lock_screen::{CLOCK_WEIGHTS, ClockTypeface, LockScreen, NEVER_ASK};
+pub use logs::{LogOutput, Logs, follow_logs_setting};
 pub use menubar::{MenuBar, RECENT_ITEMS, Shown, UserShown};
 pub use mouse::{Mouse, SCROLL_SPEEDS, SecondaryButton, TRACKING_SPEEDS};
 pub use notifications::{

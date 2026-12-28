@@ -3,7 +3,7 @@ use std::error::Error;
 use std::io;
 use std::sync::mpsc;
 
-use config::OtherDesktops;
+use config::{LogOutput, Logs, OtherDesktops};
 use ctappearance::config_dir;
 use ctappearance::preferences::{
     self, BUS_NAME, Change, OBJECT_PATH, SystemAppearance, appearance_dict, files, parse_value,
@@ -116,9 +116,16 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         .interface::<_, Preferences>(OBJECT_PATH)?;
     let emitter = served.signal_emitter();
     let mut published = portal::settings();
+    let logs = LogOutput::open();
+    if let Some(logs) = &logs {
+        logs.follow_setting();
+    }
     for change in received {
         match change {
             Change::Keys { domain, keys } => {
+                if let Some(logs) = logs.as_ref().filter(|_| domain == Logs::DOMAIN) {
+                    logs.follow_setting();
+                }
                 zbus::block_on(Preferences::changed(emitter, &domain, &keys))?;
                 if let Some(Err(error)) = location
                     .as_ref()

@@ -19,6 +19,7 @@ struct Agent {
 }
 
 fn main() -> zbus::Result<()> {
+    config::follow_logs_setting();
     let (calls, received) = channel::<Call>();
     let bus = zbus::blocking::connection::Builder::session()?
         .name(NAME)?

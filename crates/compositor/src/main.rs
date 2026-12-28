@@ -228,6 +228,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let xwayland = xwayland::start(socket_name.clone())
         .inspect_err(|error| tracing::warn!(%error, "X11 apps are unavailable"));
     tracing::info!(socket = %socket_name.to_string_lossy(), "listening");
+    ::config::publish_session_display(
+        &socket_name.to_string_lossy(),
+        xwayland
+            .as_ref()
+            .map_or("", |xwayland| xwayland.display.as_str()),
+    )
+    .unwrap_or_else(|error| tracing::warn!(%error, "malaysia-session cannot go on"));
 
     let mut seat_state = SeatState::new();
     let mut seat = seat_state.new_wl_seat(&display_handle, "seat0");
@@ -519,6 +526,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     state.capture_bus = capture_bus::serve(capture_requests)
         .inspect_err(|error| tracing::warn!(%error, "the Screenshot toolbar cannot capture"))
         .ok();
+    ::config::follow_logs_setting();
     event_loop.run(None, &mut state, |state| {
         if std::mem::take(&mut state.toplevels_changed) {
             state.refresh_desktops();

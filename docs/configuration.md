@@ -235,6 +235,13 @@ The compositor publishes what each display offers in
 | `displays."ID"` | `like-main`, `over-song`, `clock`, `wallpaper`, `player`, `continued` | `like-main` |
 | `player` | `spread`, `vinyl`, `wide-waveform`, `tinted` and the `pieces` moved by hand | together, artwork, small, tinted |
 
+### `logs`
+
+| Key | Values | Default |
+|---|---|---|
+| `keep` | `true`, `false`: [Malaysia keeps its logs](graphics.md#keep-malaysias-logs) | `false` |
+| `since` | When Settings turned them on, in seconds since 1970 | `0` |
+
 ### `menubar`
 
 | Key | Values | Default |
@@ -492,12 +499,12 @@ The Solar System wins over everything. Without it, Fluid Ink shows when
 | `DISPLAY` | The display of X11 apps. The compositor sets it; see below. |
 | `MALAYSIA_CONFIG_DIR` | Moves the configuration folder. |
 | `MALAYSIA_DATA_DIR` | Moves the data folder, `~/.local/share/malaysia` when unset. |
-| `MALAYSIA_RUNTIME_DIR` | Moves `displays.toml`, `desktop`, `wallpaper.png` and `brightness`, the files the compositor, the wallpaper and the menu bar write for the rest, from `$XDG_RUNTIME_DIR/malaysia`. |
+| `MALAYSIA_RUNTIME_DIR` | Moves `displays.toml`, `desktop`, `wallpaper.png`, `brightness`, `session-display` and `session.log`, the files the compositor, the wallpaper, the menu bar and `malaysia-session` write for the rest, from `$XDG_RUNTIME_DIR/malaysia`. |
 | `XKB_DEFAULT_LAYOUT`, `XKB_DEFAULT_VARIANT` | Keyboard layout, for example `es`, and its variant. When the layout is unset, `malaysia-session` and `dev.sh` take localed's X11 layout. |
 | `MALAYSIA_DISABLE_TRIPLE_BUFFERING` | When set, a display keeps one frame in flight even when rendering takes longer than a refresh. |
 | `MALAYSIA_GPU_DRIVER` | The name of a DRM driver to treat the GPU as, for example `nvidia-drm` to try the NVIDIA path on another GPU. Not read when nested. |
 | `XCURSOR_THEME`, `XCURSOR_SIZE` | The cursor theme, then Adwaita for the shapes it lacks, and the cursor size in points (24 when unset), drawn at the display's scale. |
-| `RUST_LOG` | Log level per module, for example `smithay=debug`. `malaysia_compositor::frames=debug` logs, once a second while frames are drawn, how many were drawn, their mean and longest render time and how many took a whole refresh or more. |
+| `RUST_LOG` | Log level per module, for example `smithay=debug`. While it is set, the logs are written even with [Keep Logs](graphics.md#keep-malaysias-logs) off. `malaysia_compositor::frames=debug` logs, once a second while frames are drawn, how many were drawn, their mean and longest render time and how many took a whole refresh or more. |
 | `XDG_CURRENT_DESKTOP=malaysia:X-Malaysia` | Set by `malaysia-session`. `malaysia` makes xdg-desktop-portal read `malaysia-portals.conf`; `X-Malaysia` shows the entries marked `OnlyShowIn=X-Malaysia`. |
 | `MALAYSIA_WALLPAPER` | The picture or video that `malaysia-wallpaper` and the lock screen show while no wallpaper is chosen in Settings. |
 | `MALAYSIA_WALLPAPER_DESKTOP`, `MALAYSIA_WALLPAPER_DISPLAY`, `MALAYSIA_WALLPAPER_ON_LOCK` | Set by `malaysia-wallpaper` for the process that draws [the wallpaper of one Desktop, of one display or of the lock screen](wallpaper.md#one-display-or-desktop-alone). |

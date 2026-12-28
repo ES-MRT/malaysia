@@ -141,8 +141,10 @@ If you are back at the login screen, or the screen stays black:
    less $XDG_RUNTIME_DIR/malaysia/session.log
    ```
 
-   `session.log.old` beside it is the previous try, and `journalctl --user -b`
-   shows the rest of the desktop.
+   `session.log.old` beside it is the previous try. What fails once the desktop is
+   running is there, and in `journalctl --user -b`, only with
+   [Keep Logs](graphics.md#keep-malaysias-logs) on: run
+   `malaysia-prefsd write logs keep true` and try again.
 
 | What you see | What to do |
 |---|---|

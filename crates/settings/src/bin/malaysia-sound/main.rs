@@ -126,6 +126,7 @@ fn followed(engine: Option<Engine>, settings: &Enhancements) -> Option<Engine> {
 }
 
 fn main() {
+    config::follow_logs_setting();
     let (changed, changes) = channel();
     config::subscribe(move |change| {
         if matches!(change, Change::Keys { domain, .. } if domain == "sound") {

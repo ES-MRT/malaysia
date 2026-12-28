@@ -24,9 +24,12 @@ export XDG_CONFIG_DIRS="$out/share/malaysia/config:${XDG_CONFIG_DIRS:-/etc/xdg}"
 export GDK_DEBUG="${GDK_DEBUG:+$GDK_DEBUG,}portals" GTK_USE_PORTAL=1 QT_QPA_PLATFORMTHEME=malaysia
 : "${XKB_DEFAULT_LAYOUT:=$(localectl status 2>/dev/null | sed -n 's/.*X11 Layout: \([^(].*\)/\1/p')}"
 [ -z "$XKB_DEFAULT_LAYOUT" ] || export XKB_DEFAULT_LAYOUT
-mkdir -p "$XDG_RUNTIME_DIR/malaysia"
-log="$XDG_RUNTIME_DIR/malaysia/session.log"
-[ ! -e "$log" ] || mv -f "$log" "$log.old"
+runtime="${MALAYSIA_RUNTIME_DIR:-$XDG_RUNTIME_DIR/malaysia}"
+mkdir -p "$runtime"
+log="$runtime/session.log"
+display="$runtime/session-display"
+if [ -s "$log" ]; then mv -f "$log" "$log.old"; else rm -f "$log.old"; fi
+rm -f "$display"
 activation="WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE XDG_CONFIG_DIRS GDK_DEBUG GTK_USE_PORTAL QT_QPA_PLATFORMTHEME"
 [ -z "${MALAYSIA_WALLPAPER:-}" ] || activation="$activation MALAYSIA_WALLPAPER"
 [ -z "${GREETD_SOCK:-}" ] || activation="$activation GREETD_SOCK"
@@ -46,19 +49,17 @@ restore_activation() {
         [ -z "$variable" ] || systemctl --user set-environment "$variable"
     done
 }
-"$out/bin/malaysia-compositor" "$@" >"$log" 2>&1 &
+"$out/bin/malaysia-compositor" "$@" >>"$log" 2>&1 &
 compositor=$!
 trap 'set +e; trap "" INT TERM HUP; kill "$compositor" 2>/dev/null; systemctl --user stop malaysia-session.target; restore_activation' EXIT
 trap 'trap "" INT TERM HUP; exit' INT TERM HUP
-socket=
-while [ -z "$socket" ]; do
+while [ ! -s "$display" ]; do
     kill -0 "$compositor" 2>/dev/null || { cat "$log" >&2; exit 1; }
     sleep 0.1
-    socket=$(sed -n '/listening/s/.*\(wayland-[0-9]*\).*/\1/p' "$log")
 done
-export WAYLAND_DISPLAY="$socket"
-display=$(sed -n '/X11 display ready/s/.*\(:[0-9][0-9]*\).*/\1/p' "$log")
-[ -z "$display" ] || export DISPLAY="$display"
+{ read -r WAYLAND_DISPLAY; read -r DISPLAY; } <"$display"
+export WAYLAND_DISPLAY
+[ -z "$DISPLAY" ] || export DISPLAY
 dbus-update-activation-environment --systemd $activation
 systemctl --user start malaysia-session.target
 wait "$compositor"

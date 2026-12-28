@@ -16,6 +16,7 @@ const DISPLAYS: Range<u32> = 0..33;
 const STEADY: Duration = Duration::from_secs(5);
 
 pub struct Xwayland {
+    pub display: String,
     lock: PathBuf,
     socket: PathBuf,
     ended: Arc<AtomicBool>,
@@ -42,13 +43,14 @@ pub fn start(wayland_display: OsString) -> io::Result<Xwayland> {
         };
         let _ = fs::remove_file(&socket);
         let ended = Arc::new(AtomicBool::new(false));
+        let x11_display = format!(":{number}");
         let xwayland = Xwayland {
+            display: x11_display.clone(),
             lock,
             socket,
             ended: ended.clone(),
         };
         let listeners = [UnixListener::bind(&xwayland.socket)?, hidden];
-        let x11_display = format!(":{number}");
         tracing::info!(display = %x11_display, "X11 display ready");
         std::thread::spawn(move || {
             loop {

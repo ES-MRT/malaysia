@@ -1437,6 +1437,7 @@ fn open<T>(
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
+    config::follow_logs_setting();
     tracing_subscriber::fmt()
         .finish()
         .with("info,ferricast=warn".parse::<Targets>()?)

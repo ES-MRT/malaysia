@@ -230,7 +230,10 @@ when it is set; a wallpaper that fails to start does not end the login.
 **At the end.** When the compositor ends, the script stops the target and puts
 back the user manager's values. The log is
 `$XDG_RUNTIME_DIR/malaysia/session.log`, and the previous session's
-`session.log.old`.
+`session.log.old`; once the desktop runs, it is
+[kept only when asked](graphics.md#keep-malaysias-logs). The compositor writes the
+names of its Wayland and X11 displays in `session-display`, beside it, and the
+script waits for that file.
 
 ## Design decisions
 

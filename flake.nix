@@ -776,10 +776,12 @@
 
               user = "su - alice -c 'XDG_RUNTIME_DIR=/run/user/1000 systemctl --user %s'"
               try:
-                  machine.wait_until_succeeds("grep -q listening /run/user/1000/malaysia/session.log", timeout=600)
+                  machine.wait_until_succeeds("test -s /run/user/1000/malaysia/session-display", timeout=600)
                   machine.wait_until_succeeds(user % "is-active graphical-session.target", timeout=120)
                   machine.succeed(user % "show-environment | grep -q '^WAYLAND_DISPLAY=wayland-'")
                   machine.wait_until_succeeds(user % "is-active fushi.service", timeout=120)
+                  machine.wait_until_succeeds("test ! -s /run/user/1000/malaysia/session.log", timeout=60)
+                  machine.succeed("su - alice -c 'XDG_RUNTIME_DIR=/run/user/1000 malaysia-prefsd write logs keep true'")
                   machine.succeed("test -f /run/current-system/sw/share/icons/Malaysia/index.theme")
                   machine.wait_until_succeeds("su - alice -c 'test -w /run/usbmuxd'", timeout=60)
                   machine.succeed("busctl get-property org.freedesktop.UPower /org/freedesktop/UPower org.freedesktop.UPower OnBattery")
@@ -991,7 +993,7 @@
               };
               testScript = ''
                 service = "malaysia-first-account.service"
-                session = "/run/user/$(id -u %s)/malaysia/session.log"
+                session = "/run/user/$(id -u %s)/malaysia/session"
 
 
                 def state(machine):
@@ -1008,7 +1010,7 @@
                     empty.succeed("echo 'from = \"ana\"' >/home/ana/.config/malaysia/kept.domain; touch /home/ana/.local/state/malaysia/greetings-done; chown -R ana /home/ana/.config /home/ana/.local")
                     empty.shutdown()
 
-                    empty.wait_until_succeeds(f"grep -q listening {session % 'ana'}", timeout=900)
+                    empty.wait_until_succeeds(f"test -s {session % 'ana'}-display", timeout=900)
                     assert state(empty) == "activating"
                     empty.wait_for_unit("multi-user.target", timeout=300)
                     empty.fail("systemctl is-active display-manager.service")
@@ -1033,7 +1035,7 @@
                     empty.succeed(f"systemctl show -p ConditionResult --value {service} | grep -qx no")
                     empty.fail("pgrep -u malaysia-setup")
                 finally:
-                    print(empty.execute(f"journalctl -b -u {service}; cat {session % 'malaysia-setup'} {session % 'ana'}")[1])
+                    print(empty.execute(f"journalctl -b -u {service}; cat {session % 'malaysia-setup'}.log {session % 'ana'}.log")[1])
                 empty.shutdown()
 
                 declared.wait_for_unit("multi-user.target", timeout=900)
@@ -1047,7 +1049,7 @@
                 switched.succeed("/run/current-system/specialisation/malaysia/bin/switch-to-configuration test")
                 assert state(switched) == "inactive"
                 switched.succeed(f"systemctl start --no-block {service}")
-                switched.wait_until_succeeds(f"grep -q listening {session % 'malaysia-setup'}", timeout=300)
+                switched.wait_until_succeeds(f"test -s {session % 'malaysia-setup'}-display", timeout=300)
               '';
             };
         }

@@ -645,6 +645,12 @@ pub fn current_desktop() -> Option<u32> {
         .ok()
 }
 
+pub fn publish_session_display(wayland: &str, x11: &str) -> io::Result<()> {
+    let path = runtime_path("session-display")
+        .ok_or_else(|| io::Error::other("XDG_RUNTIME_DIR is not set"))?;
+    replace_file(&path, format!("{wayland}\n{x11}\n").as_bytes(), 0o644)
+}
+
 pub fn publish_current_desktop(desktop: Option<u32>) -> io::Result<()> {
     let path =
         current_desktop_path().ok_or_else(|| io::Error::other("XDG_RUNTIME_DIR is not set"))?;

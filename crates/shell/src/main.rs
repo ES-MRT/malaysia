@@ -70,6 +70,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         report(panic);
         std::process::abort();
     }));
+    if std::env::args().len() == 2 {
+        config::follow_logs_setting();
+    }
     match std::env::args().nth(1).as_deref() {
         Some("menubar") => Ok(menubar::run()?),
         Some("dock") => Ok(dock::run()?),

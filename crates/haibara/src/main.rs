@@ -26,6 +26,7 @@ fn main() {
     if stopping.thread_block().is_err() {
         std::process::exit(1);
     }
+    config::follow_logs_setting();
     let (updates, received) = mpsc::channel();
     let changed = updates.clone();
     let index = Arc::new(Index::start(settings(), move || {
