@@ -8,6 +8,7 @@ mod plan;
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
+use std::io;
 use std::ops::Deref;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -46,8 +47,9 @@ pub(crate) fn run() -> Result<(), RunError> {
         plate: None,
         glass: true,
     };
-    let folder = std::env::var_os("XDG_RUNTIME_DIR").map_or_else(std::env::temp_dir, PathBuf::from);
-    let only_one = File::create(folder.join("malaysia-lock-editor"))?;
+    let folder = std::env::var_os("XDG_RUNTIME_DIR")
+        .ok_or_else(|| io::Error::other("XDG_RUNTIME_DIR is not set"))?;
+    let only_one = File::create(PathBuf::from(folder).join("malaysia-lock-editor"))?;
     if only_one.try_lock().is_err() {
         return Ok(());
     }
@@ -97,7 +99,7 @@ struct Lifted {
 #[derive(Clone, Copy, PartialEq)]
 struct Desk {
     opened: State<LockScreen>,
-    own_wallpaper: State<Option<bool>>,
+    same_wallpaper: State<bool>,
     draft: State<LockScreen>,
     failed: State<bool>,
     grab: State<Grab>,
@@ -121,9 +123,7 @@ impl Desk {
         };
         Desk {
             opened: State::create_global(opened),
-            own_wallpaper: State::create_global(
-                Wallpaper::is_kept_for_lock().then(Wallpaper::has_own_on_lock),
-            ),
+            same_wallpaper: State::create_global(!Wallpaper::has_own_on_lock()),
             draft: State::create_global(draft),
             failed: State::create_global(false),
             grab: State::create_global(Grab::Free),
@@ -152,7 +152,12 @@ impl Desk {
     }
 
     fn save(mut self) -> bool {
-        let saved = self.draft.peek().store_look(&self.opened.peek());
+        let own = !*self.same_wallpaper.peek();
+        let wallpaper = match own == Wallpaper::has_own_on_lock() {
+            true => Ok(()),
+            false => Wallpaper::store_own_on_lock(own),
+        };
+        let saved = wallpaper.and_then(|()| self.draft.peek().store_look(&self.opened.peek()));
         if let Err(error) = &saved {
             eprintln!("the lock screen was not saved: {error}");
         }
@@ -167,14 +172,6 @@ impl Desk {
     }
 
     fn cancel(self) {
-        let put_back = match *self.own_wallpaper.peek() {
-            Some(own) if own != Wallpaper::has_own_on_lock() => Wallpaper::store_own_on_lock(own),
-            None if Wallpaper::is_kept_for_lock() => Wallpaper::forget_lock(),
-            _ => Ok(()),
-        };
-        if let Err(error) = put_back {
-            eprintln!("the lock screen's wallpaper was not put back: {error}");
-        }
         std::process::exit(0);
     }
 
@@ -271,17 +268,23 @@ impl Stage {
     }
 }
 
-fn hosts_gallery(display: &String, custom: &LockCustom, unplugged: &BTreeSet<String>) -> bool {
-    let mut displays = lock_displays();
-    let main = displays.first().cloned();
-    displays.retain(|name| !unplugged.contains(name));
-    let shows_it = |name: &&String| match custom.shown_on(name) {
-        LockDisplay::OverSong => true,
-        LockDisplay::LikeMain => main.as_ref() == Some(name),
-        _ => false,
+fn hosts_gallery(
+    all: &[String],
+    display: &String,
+    custom: &LockCustom,
+    unplugged: &BTreeSet<String>,
+) -> bool {
+    let plugged = || all.iter().filter(|name| !unplugged.contains(*name));
+    let shows_it = |name: &&String| {
+        let place = all.iter().position(|known| known == *name);
+        match custom.shown_at(place.unwrap_or_default(), all) {
+            LockDisplay::OverSong => true,
+            LockDisplay::LikeMain => all.first() == Some(name),
+            _ => false,
+        }
     };
-    let host = displays.iter().find(shows_it).or(displays.first());
-    host == Some(display) || !displays.contains(display)
+    let host = plugged().find(shows_it).or(plugged().next());
+    host == Some(display) || plugged().all(|name| name != display)
 }
 
 #[derive(PartialEq)]
@@ -307,7 +310,8 @@ impl App for Screen {
         });
         let display = self.display.clone();
         let has_gallery = use_memo(move || {
-            hosts_gallery(&display, &desk.draft.peek().custom, &desk.unplugged.read())
+            let custom = &desk.draft.peek().custom;
+            hosts_gallery(&lock_displays(), &display, custom, &desk.unplugged.read())
         });
         let display = self.display.clone();
         use_drop(move || {
@@ -375,5 +379,39 @@ impl App for Screen {
                 stage,
                 strip: self.strip.clone(),
             }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_menu_opens_on_the_first_plugged_display_that_shows_the_clock_and_widgets() {
+        let all = ["main", "side", "far"].map(str::to_owned);
+        let hosts = |shown: &[(usize, LockDisplay)], unplugged: &[usize]| {
+            let custom = LockCustom {
+                displays: shown
+                    .iter()
+                    .map(|(at, look)| (all[*at].clone(), *look))
+                    .collect(),
+                ..LockCustom::default()
+            };
+            let unplugged = unplugged.iter().map(|at| all[*at].clone()).collect();
+            all.clone()
+                .map(|display| hosts_gallery(&all, &display, &custom, &unplugged))
+        };
+        assert_eq!(hosts(&[], &[]), [true, false, false]);
+        assert_eq!(hosts(&[], &[0]), [true, true, false]);
+        let song = [(0, LockDisplay::Player), (2, LockDisplay::OverSong)];
+        assert_eq!(hosts(&song, &[]), [false, false, true]);
+        assert_eq!(hosts(&song, &[2]), [true, false, true]);
+        let stranger = "new".to_owned();
+        assert!(hosts_gallery(
+            &all,
+            &stranger,
+            &LockCustom::default(),
+            &BTreeSet::new()
+        ));
     }
 }

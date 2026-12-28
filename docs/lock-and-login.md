@@ -168,7 +168,8 @@ desktop's; yours is kept for the next time.
 
 In Settings › Lock Screen, turn on customization and press Edit on Screen…. The
 lock screen opens in front of everything, without locking, and what you change
-shows there at once. Done keeps it; Cancel or Escape leaves it as it was.
+shows there at once. Done keeps it; Cancel or Escape leaves it as it was. The
+switch for the desktop's wallpaper counts from Done.
 
 ![The editor of the lock screen, with a vinyl, a calendar and the menu of widgets](images/lock-editor.webp)
 

@@ -6,7 +6,7 @@ use bk::prelude::*;
 use bk::theme::resolved;
 use config::{
     BesideDate, CLOCK_WEIGHTS, ClockSide, ClockTypeface, LOCK_CLOCK_SIZES, LOCK_CLOCK_STRETCH,
-    LOCK_USER_SIZES, LockCustom, LockDate, LockScreen, SongPlace, Wallpaper, WidgetLook,
+    LOCK_USER_SIZES, LockCustom, LockDate, LockScreen, SongPlace, WidgetLook,
 };
 use ctappearance::icon_style::IconTone;
 use design::{
@@ -406,15 +406,7 @@ pub(super) struct WallpaperPage {
 impl Component for WallpaperPage {
     fn render(&self) -> impl IntoElement {
         let desk = self.desk;
-        let same = use_state(|| !Wallpaper::has_own_on_lock());
-        use_side_effect(move || {
-            let same = *same.read();
-            if Wallpaper::has_own_on_lock() == same
-                && let Err(error) = Wallpaper::store_own_on_lock(!same)
-            {
-                eprintln!("the lock screen's wallpaper was not saved: {error}");
-            }
-        });
+        let same = desk.same_wallpaper;
         let shares = *same.read();
         let choose = move |_| {
             let Some(settings) = settings_app("wallpaper") else {
