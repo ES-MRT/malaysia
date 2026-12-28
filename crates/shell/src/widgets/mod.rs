@@ -22,6 +22,8 @@ mod tips;
 mod usage;
 mod weather;
 
+pub(crate) use photos::decoded;
+
 pub use desktop::{Editing, ask, edit, run};
 pub(crate) use place::flowed;
 

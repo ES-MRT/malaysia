@@ -39,7 +39,7 @@ fn folder() -> Option<PathBuf> {
     config::user_folder("PICTURES", "Pictures")
 }
 
-pub(super) fn decoded(picture: Bytes) -> Option<ImageHandle> {
+pub(crate) fn decoded(picture: Bytes) -> Option<ImageHandle> {
     let decoded = SkImage::from_encoded(SkData::new_copy(&picture))?;
     Some(ImageHandle::new(decoded, picture))
 }

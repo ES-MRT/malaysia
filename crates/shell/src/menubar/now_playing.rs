@@ -24,6 +24,7 @@ use super::status::use_fitted;
 use super::tray::{MAX_PICTURE_BYTES, file_within};
 use super::waveform::Waveform;
 use crate::localize::tr;
+use crate::widgets::decoded;
 
 const TICK: Duration = Duration::from_secs(1);
 
@@ -157,20 +158,46 @@ pub(crate) fn artwork(playing: &Playing, side: f32, radius: f32) -> Element {
         .background(color(shell.tile))
         .center()
         .child(match picture(playing) {
-            Some(path) => {
-                let read = path.clone();
-                Image::deferred(path, Symbol::MusicNote, move || {
-                    std::fs::read(&read).ok().map(Into::into)
-                })
-                .frame(side, side)
-                .into_element()
+            Some(path) => Cover {
+                path: path.clone(),
+                side,
             }
-            None => Image::system(Symbol::MusicNote)
-                .font(TITLE_2)
-                .color(palette().shortcut_color)
-                .into_element(),
+            .into_element(),
+            None => note(),
         })
         .into_element()
+}
+
+fn note() -> Element {
+    Image::system(Symbol::MusicNote)
+        .font(TITLE_2)
+        .color(palette().shortcut_color)
+        .into_element()
+}
+
+#[derive(PartialEq)]
+struct Cover {
+    path: PathBuf,
+    side: f32,
+}
+
+impl Component for Cover {
+    fn render_key(&self) -> DiffKey {
+        (&self.path).into()
+    }
+
+    fn render(&self) -> impl IntoElement {
+        let shown = use_hook(|| decoded(std::fs::read(&self.path).ok()?.into()));
+        match shown {
+            Some(shown) => image(shown)
+                .width(Size::px(self.side))
+                .height(Size::px(self.side))
+                .aspect_ratio(AspectRatio::Max)
+                .image_cover(ImageCover::Center)
+                .into_element(),
+            None => note(),
+        }
+    }
 }
 
 pub(super) fn transport(

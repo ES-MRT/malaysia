@@ -284,6 +284,8 @@ asking again and again.
 
 ### How Now Playing follows a player
 
+- The artwork fills its square and is cut the same on both sides, so a video's wide
+  picture shows its middle. Control Center and the lock screen use the same one.
 - The waveform has six bars in the artwork's most vivid color, white without an
   artwork. They move with the sound the default output plays, the low pitches in
   the middle, and are six dots when paused or silent.
