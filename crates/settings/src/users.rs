@@ -486,7 +486,7 @@ impl Component for AdvancedOptions {
     fn render(&self) -> impl IntoElement {
         let mut open = self.open;
         let user = self.user.clone();
-        let offered = use_hook(|| shells::listed(&user.shell));
+        let offered = use_hook(|| shells::installed(&user.shell));
         let stored = offered.iter().position(|shell| *shell == user.shell);
         let stored = stored.unwrap_or_default();
         let shell = use_state(|| stored);
