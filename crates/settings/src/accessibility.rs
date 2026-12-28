@@ -68,8 +68,10 @@ pub fn pane() -> Pane {
             ),
         )
         .section(
-            Section::titled(tr!("other-environments"))
-                .row(Row::page(tr!("freedesktop"), freedesktop::PAGE)),
+            Section::titled(tr!("other-environments")).row(
+                Row::page(tr!("freedesktop"), freedesktop::PAGE)
+                    .symbol(Symbol::MacWindowOnRectangle, BLUE),
+            ),
         );
     Pane::new(
         "accessibility",
