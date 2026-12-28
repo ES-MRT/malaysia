@@ -157,7 +157,9 @@ lasts only for that, so closing Settings does not stop it. Its polkit action is
 
 It is always `boot`, never `switch`: `switch` would restart services under your
 open apps, and a new kernel needs a restart anyway. What it prints is in
-`/run/malaysia-software-update.log`.
+`/run/malaysia-software-update.log`; the unit runs with `LC_ALL=C.UTF-8`, so a
+full disk or a missing network is recognized in any language of the system, and
+of any other failure Settings shows the last six lines.
 
 Update Tonight gives systemd the same commands in
 `malaysia-software-update-tonight.service`, started by a timer of that name every

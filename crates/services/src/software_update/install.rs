@@ -15,6 +15,7 @@ const TIMER: &str = "malaysia-software-update-tonight.timer";
 const NIGHT: &str = "*-*-* 02,03:00/30";
 const WAIT_FOR_NIGHT: &str = include_str!("wait-for-night.sh");
 const LOG: &str = "/run/malaysia-software-update.log";
+const TOLD_LINES: usize = 6;
 const TOOLS: &str = "/run/current-system/sw/bin";
 const CHANNELS: &str = "/nix/var/nix/profiles/per-user/root/channels";
 const NOT_ALLOWED: [&str; 2] = [
@@ -163,10 +164,15 @@ pub(super) fn run(commands: Commands, started: impl FnOnce()) -> Result<(), Fail
         .map_err(refused)?;
     match finished {
         true => Ok(()),
-        false => Err(Failure::Told(
-            std::fs::read_to_string(LOG).unwrap_or_default(),
-        )),
+        false => Err(Failure::Told(last_lines(
+            &std::fs::read_to_string(LOG).unwrap_or_default(),
+        ))),
     }
+}
+
+fn last_lines(log: &str) -> String {
+    let lines: Vec<&str> = log.lines().filter(|line| !line.trim().is_empty()).collect();
+    lines[lines.len().saturating_sub(TOLD_LINES)..].join("\n")
 }
 
 fn exec(commands: Commands) -> Exec {
@@ -179,6 +185,7 @@ fn exec(commands: Commands) -> Exec {
 fn unit(commands: Commands) -> Unit {
     let environment = vec![
         "HOME=/root".to_owned(),
+        "LC_ALL=C.UTF-8".to_owned(),
         format!("PATH=/run/wrappers/bin:{TOOLS}:/usr/sbin:/usr/bin:/sbin:/bin"),
         format!(
             "NIX_PATH=nixpkgs={CHANNELS}/nixos:nixos-config=/etc/nixos/configuration.nix:{CHANNELS}"
@@ -278,6 +285,18 @@ mod tests {
                 "--check-inhibitors=yes reboot"
             ]
         );
+    }
+
+    #[test]
+    fn a_failed_install_tells_its_last_lines_and_not_the_whole_log() {
+        let log = "unpacking 1\nunpacking 2\n\nunpacking 3\nunpacking 4\nunpacking 5\n\
+                   error: 1\nerror: 2\n\n";
+        assert_eq!(
+            last_lines(log),
+            "unpacking 2\nunpacking 3\nunpacking 4\nunpacking 5\nerror: 1\nerror: 2"
+        );
+        assert_eq!(last_lines("error: 1\n"), "error: 1");
+        assert_eq!(last_lines(""), "");
     }
 
     #[test]
