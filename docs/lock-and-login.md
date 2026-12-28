@@ -364,6 +364,8 @@ sequenceDiagram
 - **The clock's glass** is one mask over the digits, the date and the small
   widgets. A solid clock leaves the mask and is painted. A color is painted
   thin over the glass.
+- **A clock in a font of your own** has its digits turned into outlines once
+  for each time it shows; every draw until the minute changes reuses them.
 - **The editor** is `malaysia-shell lock --edit`, a layer surface named
   `lock-editor` on every display. While it is open the compositor draws only it
   and the wallpaper of the lock screen. It holds no lock and asks for no

@@ -57,9 +57,9 @@ impl Digits {
         self.placed(text).1 / numerals::HEIGHT
     }
 
-    fn placed(&self, text: &str) -> (Vec<(f32, SkPath)>, f32) {
+    fn placed(&self, text: &str) -> Numerals {
         let own = self.own_font.as_ref();
-        let own = own.and_then(|family| own_numerals(text, family, self.weight));
+        let own = own.and_then(|family| kept_own_numerals(text, family, self.weight));
         own.unwrap_or_else(|| {
             let mut width = 0.0;
             let placed = text.chars().map(|character| {
@@ -109,8 +109,35 @@ pub fn inks(custom: &LockCustom) -> [Rgba; 2] {
     }
 }
 
+type Numerals = (Vec<(f32, SkPath)>, f32);
+
+struct Kept {
+    text: String,
+    family: String,
+    weight: f32,
+    numerals: Option<Numerals>,
+}
+
 thread_local! {
     static FONTS: RefCell<FontMgr> = RefCell::new(FontMgr::default());
+    static KEPT: RefCell<Option<Kept>> = const { RefCell::new(None) };
+}
+
+fn kept_own_numerals(text: &str, family: &str, weight: f32) -> Option<Numerals> {
+    KEPT.with_borrow_mut(|kept| {
+        let fresh = kept.as_ref().is_some_and(|kept| {
+            (kept.text.as_str(), kept.family.as_str(), kept.weight) == (text, family, weight)
+        });
+        if !fresh {
+            *kept = Some(Kept {
+                text: text.to_owned(),
+                family: family.to_owned(),
+                weight,
+                numerals: own_numerals(text, family, weight),
+            });
+        }
+        kept.as_ref().and_then(|kept| kept.numerals.clone())
+    })
 }
 
 pub fn own_fonts() -> Vec<String> {
@@ -148,7 +175,7 @@ fn own_face(family: &str, weight: f32) -> Option<Typeface> {
     face.clone_with_arguments(&FontArguments::new().set_variation_design_position(position))
 }
 
-fn own_numerals(text: &str, family: &str, weight: f32) -> Option<(Vec<(f32, SkPath)>, f32)> {
+fn own_numerals(text: &str, family: &str, weight: f32) -> Option<Numerals> {
     let mut font = SkFont::from_typeface(own_face(family, weight)?, 1000.0);
     font.set_hinting(FontHinting::None);
     font.set_subpixel(true);
