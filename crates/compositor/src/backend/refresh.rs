@@ -65,6 +65,20 @@ pub fn choose(
     }
 }
 
+pub fn variable(
+    offered: bool,
+    wanted: Option<RefreshRate>,
+    followed_full_screen: bool,
+    varying: bool,
+) -> (bool, bool) {
+    let follows_full_screen = offered && wanted == Some(RefreshRate::VariableFullScreen);
+    let variable = match follows_full_screen {
+        true => followed_full_screen && varying,
+        false => offered,
+    };
+    (follows_full_screen, variable)
+}
+
 pub fn variable_minimum(edid: &[u8]) -> Option<u32> {
     edid.get(EDID_DESCRIPTORS)?
         .as_chunks::<EDID_DESCRIPTOR_LENGTH>()
@@ -145,6 +159,24 @@ mod tests {
             choose(&modes, 0, Some(RefreshRate::Variable), true),
             (1, true)
         );
+    }
+
+    #[test]
+    fn variable_refresh_only_in_full_screen_starts_off_and_a_settings_change_keeps_a_game_varying()
+    {
+        let only_full_screen = Some(RefreshRate::VariableFullScreen);
+        assert_eq!(variable(true, only_full_screen, false, true), (true, false));
+        assert_eq!(variable(true, only_full_screen, true, true), (true, true));
+        assert_eq!(variable(true, only_full_screen, true, false), (true, false));
+        assert_eq!(
+            variable(false, only_full_screen, true, true),
+            (false, false)
+        );
+        assert_eq!(
+            variable(true, Some(RefreshRate::Variable), true, false),
+            (false, true)
+        );
+        assert_eq!(variable(true, None, false, false), (false, true));
     }
 
     #[test]

@@ -36,9 +36,7 @@ use smithay::wayland::presentation::Refresh;
 use smithay::wayland::drm_syncobj::{DrmSyncobjState, supports_syncobj_eventfd};
 use smithay_drm_extras::drm_scanner::{DrmScanEvent, DrmScanner};
 
-use config::{
-    ColorProfile, Displays, Mouse, Offer, RefreshRate, SecondaryButton, SecondaryClick, Trackpad,
-};
+use config::{ColorProfile, Displays, Mouse, Offer, SecondaryButton, SecondaryClick, Trackpad};
 
 use crate::backend::gpu::{self, Driver};
 use crate::backend::scale::{automatic_scale, supported_scales};
@@ -680,14 +678,13 @@ impl Monitor {
             displays.mode_of(identity, &connector),
         );
         let wanted = displays.refresh_of(identity, &connector);
-        let before = std::mem::replace(
-            &mut self.varies_in_full_screen,
-            self.offer.variable && wanted == Some(RefreshRate::VariableFullScreen),
+        let variable;
+        (self.varies_in_full_screen, variable) = refresh::variable(
+            self.offer.variable,
+            wanted,
+            self.varies_in_full_screen,
+            self.chosen.1,
         );
-        let variable = match self.varies_in_full_screen {
-            true => before && self.chosen.1,
-            false => self.offer.variable,
-        };
         let chosen = refresh::choose(&self.modes, base, wanted, variable);
         if chosen == self.chosen {
             return None;
