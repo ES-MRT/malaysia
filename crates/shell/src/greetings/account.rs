@@ -34,6 +34,7 @@ pub struct NewAccount {
     pub face: State<Face>,
     pub busy: State<bool>,
     failed: State<Option<&'static str>>,
+    tried: State<String>,
 }
 
 pub fn use_new_account() -> NewAccount {
@@ -48,6 +49,7 @@ pub fn use_new_account() -> NewAccount {
         face: use_state(|| Face::Character(0)),
         busy: use_state(|| false),
         failed: use_state(|| None),
+        tried: use_state(String::new),
     }
 }
 
@@ -66,6 +68,7 @@ impl NewAccount {
     }
 
     pub fn create(mut self, preview: bool, first: Option<Setup>, done: impl FnOnce() + 'static) {
+        self.tried.set(self.login.peek().clone());
         let Some(secret) = agreed(self.secret, self.verify) else {
             return self.failed.set(Some(tr!("greetings-new-account-mismatch")));
         };
@@ -274,7 +277,8 @@ impl Component for Fields {
             }
             suggested.set_if_modified(suggestion);
         });
-        let failed = *self.account.failed.read();
+        let tried = self.account.tried;
+        let failed = (*self.account.failed.read()).filter(|_| *tried.read() == *login.read());
         VStack::new()
             .width(Size::fill())
             .cross_align(Alignment::Start)
