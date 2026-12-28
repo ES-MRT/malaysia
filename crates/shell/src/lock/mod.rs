@@ -35,7 +35,6 @@ use limitless::client::effects::limitless_effects_v1::limitless_glass_effect_v1:
     LimitlessGlassEffectV1, Style,
 };
 use torin::prelude::{Area, Point2D, Size2D};
-use wayland_client::backend::ObjectId;
 use wayland_client::globals::GlobalList;
 use wayland_client::protocol::wl_compositor::WlCompositor;
 use wayland_client::protocol::wl_output::WlOutput;
@@ -71,7 +70,6 @@ struct Locking {
     sign_in: SignIn,
     globals: GlobalList,
     effects: Option<(LimitlessEffectsV1, WlCompositor)>,
-    locked_outputs: Vec<ObjectId>,
 }
 
 thread_local! {
@@ -111,7 +109,6 @@ pub fn run() -> Result<(), RunError> {
             account: account.name,
             globals,
             effects,
-            locked_outputs: Vec::new(),
         })
     });
     event_queue
@@ -129,10 +126,10 @@ fn lock_on(rt: &mut Runtime, qh: &QueueHandle<Runtime>, output: &WlOutput) {
         let Some(locking) = locking.as_mut() else {
             return;
         };
-        if locking.locked_outputs.contains(&output.id()) {
+        let on_output = Some(output.id());
+        if rt.surfaces.iter().any(|window| window.output == on_output) {
             return;
         }
-        locking.locked_outputs.push(output.id());
         let surface = rt.compositor.create_surface(qh);
         let lock_surface = locking.lock.get_lock_surface(&surface, output, qh, Locker);
         let effects = locking.effects.as_ref();
@@ -170,7 +167,7 @@ fn lock_on(rt: &mut Runtime, qh: &QueueHandle<Runtime>, output: &WlOutput) {
             surface: surface.clone(),
         };
         let mut window = rt.surface_window(surface, SurfaceRole::Extension(Box::new(role)), app);
-        window.output = Some(output.id());
+        window.output = on_output;
         rt.surfaces.push(window);
     });
 }
