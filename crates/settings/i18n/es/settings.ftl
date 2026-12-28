@@ -375,6 +375,7 @@ shader-sun = Sol
 shader-add = Añadir shader…
 shader-remove = Trasladar a la papelera
 shader-options = Opciones…
+sun-drag = Arrastra el sol para colocarlo
 sun-group-sun = Sol
 sun-sun = Se ve el sol
 sun-sun-face = Aspecto

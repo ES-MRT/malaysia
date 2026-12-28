@@ -704,15 +704,16 @@ impl Wallpaper {
         })
     }
 
-    pub fn store_written_option(
+    pub fn store_written_options(
         spot: &WallpaperSpot,
         shader: &WallpaperShader,
-        name: &str,
-        value: impl Into<toml::Value>,
+        chosen: &[(&str, toml::Value)],
     ) -> io::Result<()> {
         let options = shader.options_table().ok_or(io::ErrorKind::InvalidInput)?;
         edit_on(spot, |table| {
-            crate::set(table, &[SHADER_OPTIONS, &options, name], value.into());
+            for (name, value) in chosen {
+                crate::set(table, &[SHADER_OPTIONS, &options, name], value.clone());
+            }
         })
     }
 

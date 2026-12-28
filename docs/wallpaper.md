@@ -399,6 +399,8 @@ lamps.
 
 1. Press Effects… and choose Sun.
 2. Press Options…. The picture at the top shows each change.
+3. Drag the sun or the moon in that picture to place it. That fixes the hour
+   and how high it goes, the same as Fixed hour and Height below.
 
 | Group | What it changes |
 |---|---|

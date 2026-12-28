@@ -814,9 +814,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   preview and the desktop followed a switch, a menu and the hour. A real GPU and
   its cost, two displays, scale 2 and the sheet in English are not checked. Sunrise and sunset are whole hours chosen by hand, not those
   of the place, and with the clock's time it still draws every frame. Its light
-  does not reach the windows, whose shadows stay the compositor's, the sun and
-  the moon cannot be a picture of one's own, and the sun cannot be dragged in
-  the preview. The menu bar's text follows the light of the moment the sun was
+  does not reach the windows, whose shadows stay the compositor's, and the sun
+  and the moon cannot be a picture of one's own. In the preview the sun is
+  placed with the pointer only, seen with the sun and the moon; the keyboard has the Fixed hour and
+  Height sliders. The menu bar's text follows the light of the moment the sun was
   chosen or changed, not the night that comes later. The sheet of an added
   shader has the same preview, seen with a copy of the sun.
 - The black hole's cost was measured only on an Apple M4 with Metal at 1600×1000

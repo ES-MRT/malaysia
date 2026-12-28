@@ -375,6 +375,7 @@ shader-sun = Sun
 shader-add = Add Shader…
 shader-remove = Move to Trash
 shader-options = Options…
+sun-drag = Drag the sun to place it
 sun-group-sun = Sun
 sun-sun = Show the sun
 sun-sun-face = Look

@@ -242,6 +242,30 @@ impl Component for ChosenCircle {
     }
 }
 
+pub fn drag_hint(text: &'static str) -> Rect {
+    over(
+        rect()
+            .width(Size::fill())
+            .cross_align(Alignment::Center)
+            .padding(SPACE_2)
+            .child(
+                rect()
+                    .padding(Gaps::new_symmetric(SPACE_1, SPACE_2))
+                    .corner_radius(LIST_GROUP.radius)
+                    .background(color(Rgba {
+                        a: HINT_SHADE,
+                        ..BLACK
+                    }))
+                    .child(
+                        Text::new(text)
+                            .font(CAPTION)
+                            .foreground_style(ShapeStyle::Color(WHITE)),
+                    ),
+            ),
+    )
+    .layer(ABOVE_THE_PICTURE)
+}
+
 #[derive(Clone, PartialEq)]
 struct Moved {
     display: usize,
@@ -338,31 +362,10 @@ impl Component for HoleDesk {
             })
             .on_ended(move |_| held.set(false));
         let hint = hinted.read().then(|| {
-            let text = match self.several {
+            drag_hint(match self.several {
                 true => tr!("black-holes-drag"),
                 false => tr!("black-hole-drag"),
-            };
-            over(
-                rect()
-                    .width(Size::fill())
-                    .cross_align(Alignment::Center)
-                    .padding(SPACE_2)
-                    .child(
-                        rect()
-                            .padding(Gaps::new_symmetric(SPACE_1, SPACE_2))
-                            .corner_radius(LIST_GROUP.radius)
-                            .background(color(Rgba {
-                                a: HINT_SHADE,
-                                ..BLACK
-                            }))
-                            .child(
-                                Text::new(text)
-                                    .font(CAPTION)
-                                    .foreground_style(ShapeStyle::Color(WHITE)),
-                            ),
-                    ),
-            )
-            .layer(ABOVE_THE_PICTURE)
+            })
         });
         let live = BlackHoleView {
             options,
