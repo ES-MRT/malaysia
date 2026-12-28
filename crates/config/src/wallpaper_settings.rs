@@ -316,7 +316,7 @@ impl Wallpaper {
         Setting::new(
             "shader",
             ValueKind::Text,
-            "The effect drawn over the wallpaper, whichever it is: none, snow, rain, black-hole or the path of a .frag file of ~/.local/share/malaysia/shaders.",
+            "The effect drawn over the wallpaper, whichever it is: none, snow, rain, black-hole, sun or the path of a .frag file of ~/.local/share/malaysia/shaders.",
         ),
         Setting::new(
             "snow.detail",
@@ -551,7 +551,7 @@ impl Wallpaper {
         Setting::new(
             "shader-options",
             ValueKind::Table,
-            "What was chosen in Options… for each added shader, by its file name.",
+            "What was chosen in Options… for the sun, under sun, and for each added shader, by its file name.",
         ),
         Setting::new(
             "photos",

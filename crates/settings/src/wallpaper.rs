@@ -10,7 +10,7 @@ use bk::menu::MenuItem;
 use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
 use config::{
-    COLLECTION_POOL, FOLDER_POOL, FluidInk, InkPalette, ShaderOptions, ShuffleEvery, SolarSystem,
+    COLLECTION_POOL, FOLDER_POOL, FluidInk, InkPalette, ShuffleEvery, SolarSystem,
     WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperScale, WallpaperShader,
     WallpaperSpot, current_desktop, current_desktop_path, domain_path, fluid_ink_thumbnail,
     frame_path, is_shader, is_video, shaders, shaders_folder, solar_system_thumbnail,
@@ -520,10 +520,7 @@ fn options(
             snow: gallery.selection.snow.clone(),
             rain: gallery.selection.rain.clone(),
             black_hole: gallery.selection.black_hole.clone(),
-            options: match &gallery.selection.shader {
-                WallpaperShader::File(file) => gallery.selection.file_options(file),
-                _ => ShaderOptions::new(),
-            },
+            options: gallery.selection.written_options(&gallery.selection.shader),
             files: gallery.shaders.clone(),
             ground: gallery.chosen.clone(),
             dark,
@@ -664,6 +661,7 @@ pub fn pane(
         tr!("shader-snow"),
         tr!("shader-rain"),
         tr!("shader-black-hole"),
+        tr!("shader-sun"),
         tr!("wallpaper-your-photos"),
         tr!("wallpaper-pictures"),
         tr!("wallpaper-colors"),

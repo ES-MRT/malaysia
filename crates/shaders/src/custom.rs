@@ -1,13 +1,13 @@
 use std::error::Error;
-use std::path::{Path, PathBuf};
 
-use config::ShaderOptions;
+use config::{ShaderOptions, WallpaperShader};
+use image::imageops::FilterType;
 
 use crate::draw::{
-    SNAPSHOT, VERTEX, bind_sources, checked, encode, field, glsl_module, glsl_pipeline,
-    sources_layout,
+    SNAPSHOT, VERTEX, bind_sources, checked, encode, field, fill, glsl_module, glsl_pipeline,
+    preview_gpu, snapshot, sources_layout,
 };
-use crate::options::{MOST_OPTIONS, ShaderOption, declared};
+use crate::options::{MOST_OPTIONS, ShaderOption, declared, written};
 use crate::overlay::{Above, Frame, Presence};
 
 const MOST_WINDOWS: usize = 32;
@@ -16,6 +16,7 @@ const PRESENCE_AT: usize = OPTIONS_AT + 4 * MOST_OPTIONS;
 const FRAME_VALUES: usize = PRESENCE_AT + 4;
 const DOCK: u32 = 0;
 const REMEMBERED: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+const STAGE_DESK_WIDTH: f32 = 1280.0;
 const PRELUDE: &str = include_str!("custom.glsl");
 const IMAGE_MAIN: &str = "
 void main() {
@@ -35,7 +36,7 @@ void main() {
 ";
 
 pub struct Custom {
-    file: PathBuf,
+    shader: WallpaperShader,
     device: wgpu::Device,
     queue: wgpu::Queue,
     vertex: wgpu::ShaderModule,
@@ -77,13 +78,13 @@ impl Custom {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         sampler: &wgpu::Sampler,
-        file: &Path,
+        shader: &WallpaperShader,
         stored: &ShaderOptions,
     ) -> Result<Custom, Box<dyn Error>> {
-        let source = std::fs::read_to_string(file)?;
+        let source = written(shader)?;
         let sources = sources_layout(device, 2);
         let mut custom = Custom {
-            file: file.to_owned(),
+            shader: shader.clone(),
             device: device.clone(),
             queue: queue.clone(),
             vertex: glsl_module(device, VERTEX.into(), wgpu::naga::ShaderStage::Vertex)?,
@@ -207,11 +208,11 @@ impl Custom {
             drawn: 0,
             time: 0.0,
         };
-        above.layers.insert(self.file.clone(), layers);
+        above.layers.insert(self.shader.clone(), layers);
     }
 
     pub fn layers<'a>(&self, above: &'a Above) -> Option<&'a Layers> {
-        above.layers.get(&self.file)
+        above.layers.get(&self.shader)
     }
 
     pub fn draw(
@@ -222,7 +223,7 @@ impl Custom {
         delta: f32,
         presence: Presence,
     ) {
-        let layers = above.layers.get_mut(&self.file);
+        let layers = above.layers.get_mut(&self.shader);
         let (Some((image, _)), Some(layers)) = (&self.drawn, layers) else {
             return;
         };
@@ -251,6 +252,66 @@ impl Custom {
         );
         layers.before.clone_from(&above.frames);
         layers.pointer = above.pointer;
+    }
+}
+
+pub struct CustomStage {
+    custom: Custom,
+    size: (u32, u32),
+    above: Above,
+}
+
+impl CustomStage {
+    pub fn new(
+        shader: &WallpaperShader,
+        options: &ShaderOptions,
+        frames: Vec<Frame>,
+        size: (u32, u32),
+        wallpaper: &[u8],
+        shown: (u32, u32),
+    ) -> Option<CustomStage> {
+        let (device, queue) = preview_gpu()?;
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        let mut custom = Custom::read(device, queue, &sampler, shader, options)
+            .inspect_err(|error| tracing::warn!(?shader, %error, "the shader has no preview"))
+            .ok()?;
+        custom.set_format(SNAPSHOT);
+        let desk = STAGE_DESK_WIDTH / size.0 as f32;
+        let on_the_desk = |frame: Frame| Frame {
+            area: frame.area.map(|side| side * desk),
+            ..frame
+        };
+        let mut above = Above {
+            size: [size.0 as f32 * desk, size.1 as f32 * desk],
+            frames: frames.into_iter().map(on_the_desk).collect(),
+            ..Above::default()
+        };
+        custom.fit(&mut above, size);
+        let ground = image::RgbaImage::from_raw(shown.0, shown.1, wallpaper.to_vec())?;
+        let ground = image::imageops::resize(&ground, size.0, size.1, FilterType::Triangle);
+        fill(queue, &custom.layers(&above)?.wallpaper, &ground);
+        Some(CustomStage {
+            custom,
+            size,
+            above,
+        })
+    }
+
+    pub fn choose(&mut self, options: &ShaderOptions) {
+        if let Err(error) = self.custom.choose(options) {
+            tracing::warn!(%error, "the preview keeps the shader's last options");
+        }
+    }
+
+    pub fn picture(&mut self, delta: f32) -> Result<Vec<u8>, Box<dyn Error>> {
+        let (custom, above) = (&self.custom, &mut self.above);
+        snapshot(&custom.device, &custom.queue, self.size, |encoder, view| {
+            custom.draw(encoder, view, above, delta, Presence::WHOLE);
+        })
     }
 }
 
@@ -311,7 +372,6 @@ mod tests {
     use super::*;
 
     const GUIDE: &str = include_str!("../../../docs/shaders.md");
-    const SUN: &str = include_str!("../../../docs/shaders/Sun.frag");
 
     #[test]
     fn the_shaders_of_the_guide_compile_and_their_frame_is_as_large_as_the_values_written() {
@@ -325,7 +385,8 @@ mod tests {
             examples.iter().filter(|example| remembers(example)).count(),
             1
         );
-        for example in examples.iter().chain([&SUN]) {
+        let sun = written(&WallpaperShader::Sun).unwrap();
+        for example in examples.iter().chain([&&*sun]) {
             let mains = [IMAGE_MAIN, MEMORY_MAIN];
             let program = declared(example, &ShaderOptions::new()).0;
             for main in &mains[..1 + usize::from(remembers(example))] {
@@ -345,12 +406,5 @@ mod tests {
                 assert_eq!(spans.max(), Some(size_of::<[f32; FRAME_VALUES]>()));
             }
         }
-    }
-
-    #[test]
-    fn every_marked_constant_of_the_sun_is_read_as_an_option() {
-        let marked = SUN.lines().filter(|line| line.contains("// option:"));
-        let options = declared(SUN, &ShaderOptions::new()).1;
-        assert_eq!(options.len(), marked.count());
     }
 }

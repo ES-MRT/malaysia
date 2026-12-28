@@ -24,7 +24,7 @@ use crate::controls::{previewed_sheet, saved, use_synced};
 use crate::live::Live;
 use crate::localize::tr;
 use crate::rain::{RainSheet, RainView};
-use crate::shader_options::FileSheet;
+use crate::shader_options::{WrittenSheet, WrittenView, titled_options};
 use crate::spots::{edit, edits_lock};
 use crate::wallpaper::{GAP, INK_SHEET_PREVIEW, ROW_WIDTH, TILE, Tile, add_tile};
 
@@ -58,7 +58,8 @@ const MELTINGS: [(SnowMelting, &str); 3] = [
 pub const SHEET_HEIGHT: f32 = 580.0;
 const PREVIEW_REDUCTION: f32 = 0.5;
 const TILE_REDUCTION: f32 = 0.35;
-const OWN_SHADERS: usize = 5;
+const OWN_SHADERS: usize = 6;
+const SUN_TILE_HOUR: f64 = 15.0;
 const CARDS_PER_LINE: usize = 4;
 const PREVIEW_PACE: f32 = 8.0;
 const SETTLED_STEPS: usize = 300;
@@ -323,6 +324,7 @@ fn shader_name(shader: &WallpaperShader) -> String {
         WallpaperShader::Snow => tr!("shader-snow").to_owned(),
         WallpaperShader::Rain => tr!("shader-rain").to_owned(),
         WallpaperShader::BlackHole => tr!("shader-black-hole").to_owned(),
+        WallpaperShader::Sun => tr!("shader-sun").to_owned(),
         WallpaperShader::File(file) => file
             .file_stem()
             .unwrap_or_default()
@@ -346,7 +348,7 @@ fn has_options(shader: &WallpaperShader) -> bool {
     match shader {
         WallpaperShader::None => false,
         WallpaperShader::Snow | WallpaperShader::Rain | WallpaperShader::BlackHole => true,
-        WallpaperShader::File(file) => !read_options(file).is_empty(),
+        WallpaperShader::Sun | WallpaperShader::File(_) => !read_options(shader).is_empty(),
     }
 }
 
@@ -400,10 +402,12 @@ impl Component for Effects {
             )
             .sheet(presented, move || {
                 aimed_sheet(match &*optioned.read() {
-                    WallpaperShader::File(file) => FileSheet {
-                        file: file.clone(),
-                        options: read_options(file),
+                    shader @ (WallpaperShader::Sun | WallpaperShader::File(_)) => WrittenSheet {
+                        shader: shader.clone(),
+                        options: titled_options(shader),
                         stored: stored.clone(),
+                        ground: tile.clone(),
+                        dark,
                         presented,
                     }
                     .into_element(),
@@ -540,6 +544,19 @@ impl Component for EffectCards {
             dark: *dark,
         };
         let bending = BlackHoleView::tile(black_hole, TILE, under.clone(), *dark);
+        let shining = WrittenView {
+            shader: WallpaperShader::Sun,
+            options: [
+                ("CLOCK".to_owned(), 2.into()),
+                ("HOUR".to_owned(), SUN_TILE_HOUR.into()),
+            ]
+            .into(),
+            places: &[],
+            moving: false,
+            size: TILE,
+            ground: under.clone(),
+            dark: *dark,
+        };
         let plain = || ground(under.as_ref(), *dark, TILE);
         let add = add_tile(tr!("shader-add"), Symbol::Plus)
             .on_press(move |_| {
@@ -561,6 +578,10 @@ impl Component for EffectCards {
             card(
                 WallpaperShader::BlackHole,
                 plain().child(over(Live(bending))).into_element(),
+            ),
+            card(
+                WallpaperShader::Sun,
+                plain().child(over(Live(shining))).into_element(),
             ),
         ];
         let added = files.iter().map(|(file, tile)| {

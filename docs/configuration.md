@@ -413,7 +413,7 @@ The tools AI apps use leave this domain out.
 | `scale` | `fill`, `fit`, `stretch`, `center`, `custom` | `fill` |
 | `crop` | with `custom`, the part of the picture shown, as `[x, y, width, height]` fractions | unset |
 | `paused` | `true`, `false`: what moves is held still | `false` |
-| `shader` | what is drawn over the wallpaper: `none`, `snow`, `rain`, `black-hole` or the path of a [shader](shaders.md) | `none` |
+| `shader` | what is drawn over the wallpaper: `none`, `snow`, `rain`, `black-hole`, `sun` or the path of a [shader](shaders.md) | `none` |
 | `snow.detail` | `automatic`, `low`, `medium`, `high` | `automatic` |
 | `snow.weather` | `changing`, `flurries`, `snowfall`, `storm` | `changing` |
 | `snow.changes` | how often a changing weather goes on: `calm`, `normal`, `quick` | `normal` |
@@ -446,7 +446,7 @@ The tools AI apps use leave this domain out.
 | `black-hole.hidden-on` | the displays without a hole, by their identity | `[]` |
 | `black-hole.cinematic` | the black hole appears from a star that grows and bursts, instead of right away | `false` |
 | `black-hole.now` | `birth` once to see it being born; the wallpaper removes it | unset |
-| `shader-options."Name.frag"` | the [options](shaders.md#make-its-options-menu) chosen for an added shader, by the name of each constant | none |
+| `shader-options.sun`, `shader-options."Name.frag"` | the [options](shaders.md#make-its-options-menu) chosen for the sun or for an added shader, by the name of each constant | none |
 | `photos`, `folders` | the pictures and folders added in Settings, as paths | `[]` |
 | `collections` | tables of `name`, `folders` and `images` | `[]` |
 | `custom-colors` | the colors added in Settings, each `[red, green, blue]` | `[]` |

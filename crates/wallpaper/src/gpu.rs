@@ -1,5 +1,4 @@
 use std::error::Error;
-use std::path::Path;
 use std::ptr::NonNull;
 use std::time::Instant;
 
@@ -364,12 +363,12 @@ impl Gpu {
 
     pub fn custom_snapshot(
         &self,
-        file: &Path,
+        shader: &WallpaperShader,
         options: &ShaderOptions,
         ground: &Plane<&[u8]>,
     ) -> Result<Vec<u8>, Box<dyn Error>> {
         let size = (ground.width, ground.height);
-        let mut custom = Custom::read(&self.device, &self.queue, &self.sampler, file, options)?;
+        let mut custom = Custom::read(&self.device, &self.queue, &self.sampler, shader, options)?;
         custom.set_format(SNAPSHOT);
         let mut above = Above {
             size: [

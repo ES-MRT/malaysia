@@ -1,12 +1,11 @@
+use config::{ShaderOptions, StoredValue, WallpaperShader};
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
-use std::path::Path;
-
-use config::{ShaderOptions, StoredValue};
 
 pub const MOST_OPTIONS: usize = 32;
 const MARK: &str = "// option:";
 const GROUP_MARK: &str = "// options:";
+const SUN: &str = include_str!("sun.frag");
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Control {
@@ -68,8 +67,16 @@ impl ShaderOption {
     }
 }
 
-pub fn read_options(file: &Path) -> Vec<ShaderOption> {
-    std::fs::read_to_string(file).map_or_else(
+pub fn written(shader: &WallpaperShader) -> std::io::Result<String> {
+    match shader {
+        WallpaperShader::Sun => Ok(SUN.to_owned()),
+        WallpaperShader::File(file) => std::fs::read_to_string(file),
+        _ => Err(std::io::ErrorKind::InvalidInput.into()),
+    }
+}
+
+pub fn read_options(shader: &WallpaperShader) -> Vec<ShaderOption> {
+    written(shader).map_or_else(
         |_| Vec::new(),
         |source| declared(&source, &ShaderOptions::new()).1,
     )
@@ -212,6 +219,12 @@ void mainImage(out vec4 color, in vec2 at) { color = vec4(WATER, DEPTH); }";
         assert!(code.contains("const int SKY = 1;\nconst bool CLOCK = true;\n"));
         assert!(code.contains("#define HOUR malaysia_options[2].x\n"));
         assert!(code.contains("const int WAVES = 3;"));
+    }
+
+    #[test]
+    fn every_marked_constant_of_the_sun_is_read_as_an_option() {
+        let marked = SUN.lines().filter(|line| line.contains(MARK));
+        assert_eq!(read_options(&WallpaperShader::Sun).len(), marked.count());
     }
 
     #[test]

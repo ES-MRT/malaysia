@@ -32,7 +32,8 @@ collection. Click it again to close it.
 ![The effects, each drawn over your wallpaper](images/wallpaper-effects.webp)
 
 An effect is drawn over any wallpaper. Press Effects… and choose [Snow](#snow),
-[Rain](#rain), [Black Hole](#black-hole) or your own [shader](shaders.md). The
+[Rain](#rain), [Black Hole](#black-hole), [Sun](#sun) or your own
+[shader](shaders.md). The
 button then says which one is on. Press an effect again to take it away, or None
 to take away all. Options… changes the chosen effect.
 
@@ -48,7 +49,7 @@ first ends what it was doing while the second begins.
 | Snow | The first flakes fall from the top. | No more flakes start, the ones in the air fall, and the piles melt. |
 | Rain | The glass mists over and the first drops arrive. | The rain stops, then the glass dries and clears. |
 | Black Hole | It grows from a point, and then its rings light up. With Cinematic entrance, a star grows, turns red, bursts and leaves the hole. | It shrinks back to a point. |
-| Your shader | It fades in. | It fades out. |
+| Sun, your shader | It fades in. | It fades out. |
 
 With [Reduce motion](accessibility.md) or Pause the change is at once. An effect
 that was already on when you log in is there from the start.
@@ -388,6 +389,27 @@ one is smaller so that they fit.
 
 The hole does not follow the windows or the pointer.
 
+### Sun
+
+A sun crosses the desktop by day and a moon by night, in the phase of the date.
+The windows and the Dock cast shadows away from them and rays pass between the
+windows. The light is lilac, pink and gold at sunrise, and orange, red and
+purple at sunset. At night the wallpaper darkens and the windows glow like
+lamps.
+
+1. Press Effects… and choose Sun.
+2. Press Options…. The picture at the top shows each change.
+
+| Group | What it changes |
+|---|---|
+| Sun | Whether the sun shows, a realistic or a plain look, the color of its light, its size, edge and glow. |
+| Moon | Whether it rises, its look, phase, size and edge. |
+| Path | The clock's time, a quick day or a fixed hour; when and on which side the sun rises and sets; how high and how wide it goes. |
+| Light and shadow | How strong the light, the shadows, the rays, the night and the lamps are. |
+
+It follows the clock, so the desktop is darker at night. With Darkness of the
+night at 0 the wallpaper stays as it is.
+
 On a Mac: [Wallpaper settings](https://support.apple.com/guide/mac-help/mchlp1103/mac).
 
 ## How it is built
@@ -577,7 +599,7 @@ are seen in front of a misted glass.
 | Snow | 2 | 14 |
 | Rain | 5 | 9 |
 | Black Hole | 1.9, or 7.2 with its cinematic entrance | 3.7 |
-| Your shader | 1.2 | 1.2 |
+| Sun, your shader | 1.2 | 1.2 |
 
 An effect chosen again before it has gone turns around where it was. One that is
 gone frees its memory. A black hole with Stars, Vortex or Black hides the

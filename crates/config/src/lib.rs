@@ -116,7 +116,7 @@ pub use time_limits::{TimeLimits, minutes_left, spend};
 pub use toml::Value as StoredValue;
 pub use trackpad::{SecondaryClick, SwipeFingers, Trackpad};
 pub use wallpaper::{
-    COLLECTION_POOL, FOLDER_POOL, LOCK_DESKTOP, RAIN, Rain, RainWeather, SNOW, ShaderOptions,
+    COLLECTION_POOL, FOLDER_POOL, LOCK_DESKTOP, RAIN, Rain, RainWeather, SNOW, SUN, ShaderOptions,
     ShuffleEvery, Snow, SnowChanges, SnowDetail, SnowKind, SnowMelting, SnowWeather,
     WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperChoice, WallpaperCollection,
     WallpaperScale, WallpaperShader, WallpaperSpot, crop_window, frame_path, is_shader, is_video,

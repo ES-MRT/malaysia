@@ -45,6 +45,7 @@ pub const LOCK_DESKTOP: u32 = u32::MAX;
 const OWN_ON_DISPLAYS: &str = "displays";
 pub const SNOW: &str = "snow";
 pub const RAIN: &str = "rain";
+pub const SUN: &str = "sun";
 const SHADER_OPTIONS: &str = "shader-options";
 pub const FOLDER_POOL: &str = "folder:";
 pub const COLLECTION_POOL: &str = "collection:";
@@ -201,7 +202,7 @@ pub struct Wallpaper {
     pub collections: Vec<WallpaperCollection>,
 }
 
-#[derive(Debug, Default, Deserialize, Serialize, Clone, PartialEq)]
+#[derive(Debug, Default, Deserialize, Serialize, Clone, PartialEq, Eq, Hash)]
 #[serde(from = "String", into = "String")]
 pub enum WallpaperShader {
     #[default]
@@ -209,7 +210,18 @@ pub enum WallpaperShader {
     Snow,
     Rain,
     BlackHole,
+    Sun,
     File(PathBuf),
+}
+
+impl WallpaperShader {
+    fn options_table(&self) -> Option<String> {
+        match self {
+            WallpaperShader::Sun => Some(SUN.into()),
+            WallpaperShader::File(file) => Some(file_name(file)),
+            _ => None,
+        }
+    }
 }
 
 impl From<String> for WallpaperShader {
@@ -219,6 +231,7 @@ impl From<String> for WallpaperShader {
             SNOW => WallpaperShader::Snow,
             RAIN => WallpaperShader::Rain,
             BLACK_HOLE => WallpaperShader::BlackHole,
+            SUN => WallpaperShader::Sun,
             _ => WallpaperShader::File(name.into()),
         }
     }
@@ -231,6 +244,7 @@ impl From<WallpaperShader> for String {
             WallpaperShader::Snow => SNOW.into(),
             WallpaperShader::Rain => RAIN.into(),
             WallpaperShader::BlackHole => BLACK_HOLE.into(),
+            WallpaperShader::Sun => SUN.into(),
             WallpaperShader::File(file) => file.to_string_lossy().into_owned(),
         }
     }
@@ -690,20 +704,21 @@ impl Wallpaper {
         })
     }
 
-    pub fn store_file_option(
+    pub fn store_written_option(
         spot: &WallpaperSpot,
-        file: &Path,
+        shader: &WallpaperShader,
         name: &str,
         value: impl Into<toml::Value>,
     ) -> io::Result<()> {
+        let options = shader.options_table().ok_or(io::ErrorKind::InvalidInput)?;
         edit_on(spot, |table| {
-            let path = [SHADER_OPTIONS, &file_name(file), name];
-            crate::set(table, &path, value.into());
+            crate::set(table, &[SHADER_OPTIONS, &options, name], value.into());
         })
     }
 
-    pub fn file_options(&self, file: &Path) -> ShaderOptions {
-        let stored = self.shader_options.get(&file_name(file));
+    pub fn written_options(&self, shader: &WallpaperShader) -> ShaderOptions {
+        let options = shader.options_table();
+        let stored = options.and_then(|options| self.shader_options.get(&options));
         stored.cloned().unwrap_or_default()
     }
 

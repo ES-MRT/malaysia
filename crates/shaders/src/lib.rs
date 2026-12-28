@@ -28,7 +28,7 @@ mod solar;
 #[cfg(feature = "gpu")]
 pub use black_hole::{BlackHole, BlackHoleStage, HoleLayout, HoleSpot, place_on, respread};
 #[cfg(feature = "gpu")]
-pub use custom::Custom;
+pub use custom::{Custom, CustomStage};
 #[cfg(feature = "gpu")]
 pub use draw::{
     SNAPSHOT, adding, clearing, connect, encode, render_pipeline, snapshot, snapshot_in,

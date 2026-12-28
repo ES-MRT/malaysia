@@ -197,30 +197,19 @@ What to know while you write it:
   the `;`, the type, and that the default is written as a plain number.
 - 32 options are read at most, and the titles show as you wrote them, in one
   language.
-- The desktop itself is the preview. The tile keeps showing the defaults.
+- The sheet shows your shader over the wallpaper, with a window and the Dock,
+  as you change it. The tile keeps showing the defaults.
 
 What the person chooses is kept by file name in
 [`shader-options`](configuration.md), so your file does not change, and a copy
 with another name has its own.
 
-### Add the sun
+### Read a finished one
 
-[`Sun.frag`](shaders/Sun.frag) is a finished shader to add and to read. A sun
-crosses the desktop by day and a moon by night, in the phase of the date. The
-windows and the Dock cast shadows away from them and rays pass between the
-windows. The light is lilac, pink and gold at sunrise, and orange, red and
-purple at sunset. At night the wallpaper darkens and the windows glow like
-lamps.
-
-| Group of its menu | What it changes |
-|---|---|
-| Sun | Whether the sun shows, a realistic or a plain look, the color of its light, its size, edge and glow. |
-| Moon | Whether it rises, its look, phase, size and edge. |
-| Path | The clock's time, a quick day or a fixed hour; when and on which side the sun rises and sets; how high and how wide it goes. |
-| Light and shadow | How strong the light, the shadows, the rays, the night and the lamps are. |
-
-It follows the clock, so the desktop is darker at night. With Darkness of the
-night at 0 the wallpaper stays as it is.
+The [Sun](wallpaper.md#sun) effect is a shader written this way:
+[`sun.frag`](../crates/shaders/src/sun.frag) reads the windows, the Dock and the
+date, and declares its whole menu with `// option:` lines. Malaysia carries it
+inside, so its titles are in your language.
 
 ### Bring one from Shadertoy
 
@@ -274,7 +263,8 @@ them anywhere. How often it is drawn is in
 | File in `crates/shaders/src` | What it holds |
 |---|---|
 | `overlay.rs` | Which effect is over the wallpaper, and the windows, the Dock and the pointer it reads. |
-| `custom.rs`, `custom.glsl` | Your shaders. A test compiles the programs of this page and `Sun.frag`. |
+| `custom.rs`, `custom.glsl` | Your shaders, and their preview in Settings. A test compiles the programs of this page and the sun. |
+| `sun.frag` | The Sun effect, written as one of your shaders. |
 | `options.rs` | The options a shader declares, and the values chosen for them. |
 | `glsl.rs` | A `.frag` file as the wallpaper. |
 | `ink.rs`, `ink.wgsl` | Fluid Ink. |

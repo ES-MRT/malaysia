@@ -741,8 +741,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   share one element id and are damaged whole each frame.
 - Fluid Ink and the Solar System have the tabs of an animated wallpaper (Colors,
   Motion, Displays, and Events in the second), and so has the black hole, with its
-  own things in a fourth. Snow and rain still have one list, and an added shader
-  shows its options as its file orders them.
+  own things in a fourth. Snow, rain and the sun still have one list, and an
+  added shader shows its options as its file orders them.
   With other ink colors on each display, all the menu bars follow those of the
   main one.
 - Fluid Ink and the Solar System over several displays were seen on virtual
@@ -809,13 +809,16 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   a Linux GPU. It reads the
   frames of 32 windows at most. The menu bar's text
   follows how the shader looks three seconds in, not what it does later.
-- The sun of `docs/shaders/Sun.frag` was seen nested on one display without a
-  GPU, over Fluid Ink: the day, the sunset, the night with its moon, a quick day
-  and its menu in Settings. A real GPU and its cost, two displays and scale 2
-  are not checked. Sunrise and sunset are whole hours chosen by hand, not those
+- The Sun effect was seen nested on one display without a GPU, over Fluid Ink:
+  its tile, the day, the night with its moon, and its sheet in Spanish, whose
+  preview and the desktop followed a switch, a menu and the hour. A real GPU and
+  its cost, two displays, scale 2 and the sheet in English are not checked. Sunrise and sunset are whole hours chosen by hand, not those
   of the place, and with the clock's time it still draws every frame. Its light
-  does not reach the windows, whose shadows stay the compositor's, and the sun
-  and the moon cannot be a picture of one's own.
+  does not reach the windows, whose shadows stay the compositor's, the sun and
+  the moon cannot be a picture of one's own, and the sun cannot be dragged in
+  the preview. The menu bar's text follows the light of the moment the sun was
+  chosen or changed, not the night that comes later. The sheet of an added
+  shader has the same preview, seen with a copy of the sun.
 - The black hole's cost was measured only on an Apple M4 with Metal at 1600×1000
   with the picture read back: 6 to 10 ms a frame with one hole or its star, 10 with
   five holes and 58 with 99, or 70 while they are born; not on a Linux GPU, at 4K,

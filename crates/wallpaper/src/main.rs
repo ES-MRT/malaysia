@@ -475,8 +475,10 @@ impl App {
         if *before == now || (same_scene && !settled) {
             return;
         }
-        let from_file = |shader: &WallpaperShader| matches!(shader, WallpaperShader::File(_));
-        if (from_file(&before.shader) || from_file(&now.shader))
+        let written = |shader: &WallpaperShader| {
+            matches!(shader, WallpaperShader::Sun | WallpaperShader::File(_))
+        };
+        if (written(&before.shader) || written(&now.shader))
             && let Err(error) = remember_under_shader(&self.gpu, &now.options, &miniature)
         {
             tracing::warn!(%error, "the menu bar ink does not follow the shader");
@@ -1001,10 +1003,7 @@ fn chosen(fallback: Option<&Path>, spot: &WallpaperSpot) -> Chosen {
         true => scheme_dark,
         false => selection.dark(scheme_dark),
     };
-    let options = match &selection.shader {
-        WallpaperShader::File(file) => selection.file_options(file),
-        _ => ShaderOptions::new(),
-    };
+    let options = selection.written_options(&selection.shader);
     let weather = selection.weather().cloned().unwrap_or_default();
     Chosen {
         color: selection.color.or(path.is_none().then_some([0, 0, 0])),
@@ -1068,7 +1067,8 @@ fn make_shader_thumbnail(gpu: &Gpu, file: &Path, overlay: bool) -> Result<bool, 
             let [red, green, blue] = SHADER_THUMBNAIL.map(|part| (part * 255.0).round() as u8);
             let ground = RgbaImage::from_pixel(width, height, Rgba([red, green, blue, 255]));
             let ground = rgba_plane(ground.as_raw(), width, height);
-            gpu.custom_snapshot(file, &ShaderOptions::new(), &ground)?
+            let shader = WallpaperShader::File(file.to_owned());
+            gpu.custom_snapshot(&shader, &ShaderOptions::new(), &ground)?
         }
         false => gpu.shader_snapshot(&std::fs::read_to_string(file)?, THUMBNAIL)?,
     };
@@ -1216,10 +1216,9 @@ fn remember_under_shader(
         ground.height(),
     ));
     let ground = rgba_plane(ground.as_raw(), width, height);
-    let seen = match &gpu.overlay_shown {
-        WallpaperShader::File(file) => gpu.custom_snapshot(file, options, &ground).ok(),
-        _ => None,
-    };
+    let seen = gpu
+        .custom_snapshot(&gpu.overlay_shown, options, &ground)
+        .ok();
     remember_colors(&rgba_plane(
         seen.as_deref().unwrap_or(ground.data),
         width,

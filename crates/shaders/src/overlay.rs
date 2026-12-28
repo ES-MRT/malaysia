@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
-use std::path::PathBuf;
 use std::time::Instant;
 
 use config::{
@@ -111,18 +110,12 @@ impl Overlay {
                 queue,
                 &chosen.black_hole,
             ))),
-            WallpaperShader::File(file) => Custom::read(
-                device,
-                queue,
-                sampler,
-                file,
-                &chosen.options,
-            )
-            .inspect_err(
-                |error| tracing::warn!(file = %file.display(), %error, "the shader is not shown"),
-            )
-            .ok()
-            .map(Overlay::Custom),
+            WallpaperShader::Sun | WallpaperShader::File(_) => {
+                Custom::read(device, queue, sampler, shader, &chosen.options)
+                    .inspect_err(|error| tracing::warn!(?shader, %error, "the shader is not shown"))
+                    .ok()
+                    .map(Overlay::Custom)
+            }
         }
     }
 
@@ -219,7 +212,7 @@ pub struct Above {
     pub snow: Option<Snow>,
     pub piles: Piles,
     pub drops: Piles,
-    pub layers: HashMap<PathBuf, Layers>,
+    pub layers: HashMap<WallpaperShader, Layers>,
     pub hole: Option<Hole>,
     pub rain: Option<Rain>,
     pub pane: Option<Pane>,
@@ -233,8 +226,8 @@ impl Above {
             WallpaperShader::Snow => self.snow = None,
             WallpaperShader::Rain => (self.rain, self.pane) = (None, None),
             WallpaperShader::BlackHole => self.hole = None,
-            WallpaperShader::File(file) => {
-                self.layers.remove(file);
+            WallpaperShader::Sun | WallpaperShader::File(_) => {
+                self.layers.remove(shader);
             }
         }
     }
