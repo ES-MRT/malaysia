@@ -674,6 +674,10 @@ each `XDG_DATA_DIRS` entry, your photos and your folders. A picture with light
 and dark gets two. Beside each there is a small copy of the whole picture, for
 Custom Framing.
 
+The list of wallpapers is read for them when it starts and each time the
+settings have rested for 0.4 seconds, so dragging a slider does not read it on
+every step.
+
 The wallpaper shown is also written small to
 `$XDG_RUNTIME_DIR/malaysia/wallpaper.png`, for Appearance and for a display in
 Settings whose wallpaper has no tile. Its brightness and main color go to `wallpaper.state` in the data

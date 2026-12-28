@@ -1589,11 +1589,11 @@ fn follow_preferences(
             Event::Msg(Change::Keys { domain, .. }) if domain == SELECTION_DOMAIN => {
                 app.select(&qh);
                 if app.is_shared() {
-                    make_all_thumbnails(&app.gpu);
                     app.still_due = Instant::now() + STILL_QUIET;
                     let quiet = Timer::from_duration(STILL_QUIET);
                     let waiting = timers.insert_source(quiet, |_, _, app: &mut App| {
                         if app.still_due <= Instant::now() {
+                            make_all_thumbnails(&app.gpu);
                             drawn::make_thumbnails(&app.gpu);
                             if let Some((drawn, dark)) = &app.shown_drawn {
                                 drawn.remember(&app.gpu, *dark);
