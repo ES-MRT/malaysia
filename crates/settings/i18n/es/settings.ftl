@@ -646,6 +646,7 @@ night-shift-schedule = Programación
 night-shift-off = Desactivada
 night-shift-custom = Personalizada
 night-shift-sunset-to-sunrise = Del anochecer al amanecer
+night-shift-no-sun = El anochecer y el amanecer no se pueden calcular con la zona horaria de este equipo. Night Shift usa las horas de arriba.
 night-shift-from = De
 night-shift-to = a
 night-shift-manual = Activar hasta mañana

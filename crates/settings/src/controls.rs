@@ -24,6 +24,7 @@ use zbus::blocking::Connection;
 use crate::localize::tr;
 
 const HOUR: u16 = 60;
+const DAY: u16 = 24 * HOUR;
 pub const ORANGE: Rgba = SETTINGS.tile_orange;
 pub const GREEN: Rgba = SETTINGS.tile_green;
 pub const BLUE: Rgba = SETTINGS.tile_blue;
@@ -464,6 +465,7 @@ pub fn date_label(date: CivilDate) -> String {
 }
 
 pub fn time(minutes: u16) -> CivilDateTime {
+    let minutes = minutes % DAY;
     CivilDateTime {
         date: CivilDate::today(),
         hour: u32::from(minutes / HOUR),
@@ -492,4 +494,17 @@ pub fn time_label(minutes: u16) -> String {
         time = format!("{}:{minute:02}", (hour + 11) % 12 + 1),
         evening = if hour >= 12 { "yes" } else { "no" }
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_end_of_a_night_that_lasts_the_whole_day_reads_as_midnight() {
+        let end = time(24 * 60);
+        assert_eq!((end.hour, end.minute), (0, 0));
+        let evening = time(21 * 60 + 5);
+        assert_eq!((evening.hour, evening.minute), (21, 5));
+    }
 }

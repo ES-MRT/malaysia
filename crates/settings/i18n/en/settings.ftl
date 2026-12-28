@@ -646,6 +646,7 @@ night-shift-schedule = Schedule
 night-shift-off = Off
 night-shift-custom = Custom
 night-shift-sunset-to-sunrise = Sunset to Sunrise
+night-shift-no-sun = Sunset and sunrise cannot be worked out from this computer’s time zone. Night Shift uses the hours above.
 night-shift-from = From
 night-shift-to = to
 night-shift-manual = Turn on until tomorrow

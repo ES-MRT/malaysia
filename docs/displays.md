@@ -147,7 +147,9 @@ Press Night Shift… in Settings › Displays:
   arrows, or Sunset to Sunrise. That one follows the sun in the city of your
   time zone, so it needs no permission to know where you are; far from that city
   it can be off by some minutes, and by over an hour in a very wide zone. One that
-  names no city, such as UTC, keeps the custom hours.
+  names no city, such as UTC, keeps the custom hours: the sheet says so and
+  leaves them open to change. The zone is the one `/etc/localtime` links to or,
+  where that file is a copy, the one written in `/etc/timezone`.
 - **Turn on until tomorrow** holds until the schedule's next end.
 - **Colour temperature** goes from Less Warm (6000 K) to More Warm (2700 K).
 

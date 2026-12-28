@@ -59,7 +59,8 @@ impl Component for NightShiftSheet {
             )
         });
         let chosen = *schedule.read();
-        let follows_sun = chosen == SUNSET_TO_SUNRISE;
+        let lacks_the_sun = night.lacks_the_sun(now);
+        let follows_sun = chosen == SUNSET_TO_SUNRISE && !lacks_the_sun;
         let section = Section::new()
             .illustration(
                 rect()
@@ -91,6 +92,10 @@ impl Component for NightShiftSheet {
                         .child(time_field(tr!("night-shift-to"), to).disabled(follows_sun)),
                 ),
             ),
+        };
+        let section = match lacks_the_sun && chosen == SUNSET_TO_SUNRISE {
+            true => section.footer(tr!("night-shift-no-sun")),
+            false => section,
         };
         let form = Form::new().section(
             section

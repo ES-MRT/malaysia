@@ -1,6 +1,6 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use crate::displays::local_time;
+use crate::displays::{NightShift, local_time};
 
 const DAY: f64 = 86_400.0;
 const J2000: f64 = 946_728_000.0;
@@ -74,13 +74,28 @@ fn coordinates(table: &str, zone: &str) -> Option<(f64, f64)> {
     Some((degrees(&place[..longitude])?, degrees(&place[longitude..])?))
 }
 
+fn zones(linked: Option<PathBuf>, written: Option<String>) -> Vec<String> {
+    let linked = linked.and_then(|file| Some(file.to_str()?.split_once("zoneinfo/")?.1.to_owned()));
+    let written = written.map(|zone| zone.trim().to_owned());
+    linked.into_iter().chain(written).collect()
+}
+
 fn here() -> Option<(f64, f64)> {
-    let zone = std::fs::read_link("/etc/localtime").ok()?;
-    let (_, zone) = zone.to_str()?.split_once("zoneinfo/")?;
     let table = ["/etc/zoneinfo", "/usr/share/zoneinfo"]
         .iter()
         .find_map(|zones| std::fs::read_to_string(Path::new(zones).join("zone.tab")).ok())?;
-    coordinates(&table, zone)
+    zones(
+        std::fs::read_link("/etc/localtime").ok(),
+        std::fs::read_to_string("/etc/timezone").ok(),
+    )
+    .iter()
+    .find_map(|zone| coordinates(&table, zone))
+}
+
+impl NightShift {
+    pub fn lacks_the_sun(&self, now: i64) -> bool {
+        self.sunset_to_sunrise && night_here(now).is_none()
+    }
 }
 
 pub fn night_here(now: i64) -> Option<(u16, u16)> {
@@ -117,6 +132,19 @@ mod tests {
         let tromso = (69.65, 18.96);
         assert_eq!(sun(JUNE_21, tromso), Sun::StaysUp);
         assert_eq!(sun(DECEMBER_21, tromso), Sun::StaysDown);
+    }
+
+    #[test]
+    fn the_zone_comes_from_the_link_of_the_local_time_and_then_from_the_written_name() {
+        let linked = PathBuf::from("/etc/zoneinfo/America/Mexico_City");
+        let written = "Europe/Madrid\n".to_owned();
+        assert_eq!(
+            zones(Some(linked), Some(written.clone())),
+            ["America/Mexico_City", "Europe/Madrid"]
+        );
+        let copied = PathBuf::from("/etc/localtime.real");
+        assert_eq!(zones(Some(copied), Some(written)), ["Europe/Madrid"]);
+        assert!(zones(None, None).is_empty());
     }
 
     #[test]
