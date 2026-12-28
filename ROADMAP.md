@@ -187,9 +187,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   sleep waits at most 4 seconds; it is checked only by the inhibitor, and
   closing a laptop's lid has not been tried. The lock and unlock fades were
   seen only nested, the unlock with a test lock client, not on DRM. The blinking
-  cursor of its field redraws the display about 7 times a second, over a paused
-  wallpaper 30 % of one processor in the box (debug build, llvmpipe) against
-  none without it or with Prefer non-blinking cursor.
+  cursor of its field redraws the display about 5 times a second, but only for
+  30 seconds after the last key: in the box (debug build, llvmpipe) 300 frames a
+  minute on one display and 440 to 480 on two became 1 to 13 once it rests, the
+  change of the minute among them. The processor was not measured again.
   Behind the lock the music's buttons take a click or a screen reader's press,
   never a key; no screen reader was run on them, only the press it sends.
 - The customized lock screen, its editor and the full player were used only in

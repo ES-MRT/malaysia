@@ -448,6 +448,7 @@ LOCK_FIELD_PADDING f32 shell.lock.field-padding
 LOCK_FIELD_VEIL Rgba shell.lock.field-veil
 LOCK_FIELD_CHECKING_OPACITY f32 shell.lock.field-checking-opacity
 LOCK_FIELD_FONT Font shell.lock.field-font
+LOCK_CARET_REST_MS u64 shell.lock.caret-rest-ms
 LOCK_PLACEHOLDER_INK Rgba shell.lock.placeholder-ink
 LOCK_DOT f32 shell.lock.dot
 LOCK_DOT_GAP f32 shell.lock.dot-gap

@@ -7,9 +7,9 @@ use bk::prelude::*;
 use bk::theme::resolved;
 use ctdesign::TEXT_FIELD;
 use design::{
-    AUTH_SHAKE_MS, LOCK_BUTTON, LOCK_BUTTON_INK, LOCK_BUTTON_STROKE, LOCK_DOT, LOCK_DOT_GAP,
-    LOCK_FIELD_CHECKING_OPACITY, LOCK_FIELD_FONT, LOCK_FIELD_HEIGHT, LOCK_FIELD_PADDING,
-    LOCK_FIELD_VEIL, LOCK_FIELD_WIDTH, LOCK_PLACEHOLDER_INK,
+    AUTH_SHAKE_MS, LOCK_BUTTON, LOCK_BUTTON_INK, LOCK_BUTTON_STROKE, LOCK_CARET_REST_MS, LOCK_DOT,
+    LOCK_DOT_GAP, LOCK_FIELD_CHECKING_OPACITY, LOCK_FIELD_FONT, LOCK_FIELD_HEIGHT,
+    LOCK_FIELD_PADDING, LOCK_FIELD_VEIL, LOCK_FIELD_WIDTH, LOCK_PLACEHOLDER_INK,
 };
 use freya_components::cursor_blink::use_cursor_blink;
 use torin::prelude::{Content, Direction, Gaps, Position};
@@ -21,6 +21,7 @@ use crate::localize::tr;
 
 const VISIBLE_DOTS: usize = ((LOCK_FIELD_WIDTH - LOCK_FIELD_PADDING - LOCK_FIELD_HEIGHT)
     / (LOCK_DOT + LOCK_DOT_GAP)) as usize;
+const CARET_REST: Duration = Duration::from_millis(LOCK_CARET_REST_MS);
 
 #[derive(Clone)]
 pub(crate) struct SignIn {
@@ -89,8 +90,20 @@ impl Component for Field {
         let measure = use_shape(Piece::Field, height / 2.0);
         let typed = field.read().masked().chars().count();
         let blinks = takes_keys && !resolved().prefer_non_blinking_cursor;
-        let (mut typing, caret_ink) = use_cursor_blink(blinks, color(INK));
-        use_side_effect_with_deps(&typed, move |_| typing.reset());
+        let mut caret_rests = use_state(|| false);
+        let mut last_key = use_state(Instant::now);
+        let (mut typing, caret_ink) = use_cursor_blink(blinks && !*caret_rests.read(), color(INK));
+        use_side_effect_with_deps(&(typed, *shaken.read()), move |_| {
+            typing.reset();
+            caret_rests.set_if_modified(false);
+            last_key.set(Instant::now());
+            spawn(async move {
+                async_io::Timer::after(CARET_REST).await;
+                if last_key.peek().elapsed() >= CARET_REST {
+                    caret_rests.set(true);
+                }
+            });
+        });
         let line = LOCK_FIELD_FONT.line_height as f32 * scale;
         let caret = takes_keys.then(|| {
             let width = TEXT_FIELD.caret * scale;

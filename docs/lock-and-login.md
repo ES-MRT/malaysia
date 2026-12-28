@@ -218,7 +218,9 @@ wallpaper and the clock.
 
 The field dims while the password is checked and shakes when it is wrong. It also
 shakes when your [time limit](settings/users-and-groups.md#limit-someones-time) is up, which the screen
-says.
+says. The cursor blinks for 30 seconds after the last key or a wrong password and
+then stays lit, so a locked screen that nobody touches is drawn again only when
+the minute changes.
 
 ### What works while locked
 
