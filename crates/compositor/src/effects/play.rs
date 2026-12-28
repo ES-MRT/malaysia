@@ -37,6 +37,8 @@ pub struct GameLook {
     pub sharpness: Sharpness,
 }
 
+const PLAYED: usize = 1 << (usize::BITS - 1);
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Sampling {
     Whole,
@@ -140,7 +142,9 @@ impl Drawn for Played {
     }
 
     fn current_commit(&self) -> CommitCounter {
-        self.surface.current_commit()
+        let drawn = self.surface.current_commit();
+        let commits = drawn.distance(Some(CommitCounter::default()));
+        CommitCounter::from(commits.unwrap_or_default() ^ PLAYED)
     }
 
     fn src(&self) -> Rectangle<f64, Buffer> {
@@ -157,10 +161,10 @@ impl Drawn for Played {
 
     fn damage_since(
         &self,
-        scale: Scale<f64>,
+        _scale: Scale<f64>,
         commit: Option<CommitCounter>,
     ) -> DamageSet<i32, Physical> {
-        match self.surface.damage_since(scale, commit).is_empty() {
+        match commit == Some(self.current_commit()) {
             true => DamageSet::default(),
             false => DamageSet::from_slice(&[Rectangle::from_size(self.area.size)]),
         }

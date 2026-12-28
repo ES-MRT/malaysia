@@ -1478,7 +1478,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   scanout, and no tearing until Smithay supports it, so Vertical sync off gives
   whole frames without waiting (`mailbox`), not torn ones. The frame limit,
   scaling, sharpness and figures were seen with a test program nested, not with a
-  real game or on a real GPU. Instant replay encodes in software where the driver
+  real game or on a real GPU. Turning Game Mode off in the middle of a game was
+  seen nested with a terminal as the game: its sharpening leaves at once. The
+  scaling leaving was not seen. Instant replay encodes in software where the driver
   has no VA-API encoder, as NVIDIA's.
 - BarrierKit has no trackpad or at sign symbol, and the Mouse tile does not
   take its mouse yet: those tiles take the nearest one.

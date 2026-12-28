@@ -64,6 +64,24 @@ pub fn whole_area(
     Rectangle::new(screen.loc + Point::from((bars.w / 2, bars.h / 2)), size)
 }
 
+fn point_in_whole(
+    screen: Rectangle<i32, Logical>,
+    source: Size<f64, Buffer>,
+    scale: f64,
+    location: Point<f64, Logical>,
+) -> Option<Point<f64, Logical>> {
+    let physical = screen.to_physical_precise_round(scale);
+    if !fits(source, physical.size) {
+        return None;
+    }
+    let area = whole_area(physical, source).to_f64().to_logical(scale);
+    let within = location - area.loc;
+    Some(Point::from((
+        (within.x / area.size.w).clamp(0.0, 1.0) * f64::from(screen.size.w),
+        (within.y / area.size.h).clamp(0.0, 1.0) * f64::from(screen.size.h),
+    )))
+}
+
 impl Game {
     pub fn load() -> Game {
         Game {
@@ -123,6 +141,7 @@ impl State {
     pub fn reload_game(&mut self) {
         self.game.settings = GameMode::load();
         self.game.playing = None;
+        self.backend.renderer_and_effects().1.game.take();
         self.needs_redraw = true;
     }
 
@@ -210,16 +229,7 @@ impl State {
             (view.dst == screen.size)
                 .then(|| Size::from((view.src.size.w * times, view.src.size.h * times)))
         })??;
-        let physical = screen.to_physical_precise_round(scale);
-        if !fits(source, physical.size) {
-            return None;
-        }
-        let area = whole_area(physical, source).to_f64().to_logical(scale);
-        let within = location - area.loc;
-        Some(Point::from((
-            (within.x / area.size.w).clamp(0.0, 1.0) * f64::from(screen.size.w),
-            (within.y / area.size.h).clamp(0.0, 1.0) * f64::from(screen.size.h),
-        )))
+        point_in_whole(screen, source, scale, location)
     }
 }
 
@@ -250,5 +260,35 @@ mod tests {
         assert_eq!(once, Rectangle::new((330, 180).into(), (1920, 1080).into()));
         assert!(!fits((2560.0, 1440.0).into(), screen.size));
         assert!(!fits((3840.0, 2160.0).into(), screen.size));
+    }
+
+    fn near(point: Option<Point<f64, Logical>>, x: f64, y: f64) -> bool {
+        point.is_some_and(|point| (point.x - x).abs() < 1e-6 && (point.y - y).abs() < 1e-6)
+    }
+
+    #[test]
+    fn the_pointer_over_a_whole_scaled_game_lands_on_the_pixel_under_it_and_stays_inside_from_the_bars()
+     {
+        let screen = Rectangle::new((0, 0).into(), (2560, 1440).into());
+        let at = |x, y| point_in_whole(screen, (1920.0, 1080.0).into(), 1.0, (x, y).into());
+        assert!(near(at(320.0, 180.0), 0.0, 0.0));
+        assert!(near(at(1280.0, 720.0), 1280.0, 720.0));
+        assert!(near(at(2240.0, 1260.0), 2560.0, 1440.0));
+        assert!(near(at(100.0, 1400.0), 0.0, 1440.0));
+        let filled = point_in_whole(screen, (1280.0, 720.0).into(), 1.0, (700.0, 300.0).into());
+        assert!(near(filled, 700.0, 300.0));
+        let native = point_in_whole(screen, (2560.0, 1440.0).into(), 1.0, (700.0, 300.0).into());
+        assert_eq!(native, None);
+    }
+
+    #[test]
+    fn the_pointer_over_a_whole_scaled_game_is_right_on_a_scaled_display_beside_another() {
+        let screen = Rectangle::new((1280, 0).into(), (1280, 800).into());
+        let at = |x, y| point_in_whole(screen, (800.0, 600.0).into(), 1.5, (x, y).into());
+        let left_bar = 160.0 / 1.5;
+        assert!(near(at(1280.0 + left_bar, 0.0), 0.0, 0.0));
+        assert!(near(at(1920.0, 400.0), 640.0, 400.0));
+        assert!(near(at(2560.0 - left_bar, 800.0), 1280.0, 800.0));
+        assert!(near(at(1290.0, 400.0), 0.0, 400.0));
     }
 }
