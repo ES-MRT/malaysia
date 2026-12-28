@@ -477,7 +477,7 @@ impl Gpu {
             tracing::warn!("the surface has no format");
             return;
         };
-        self.format = Some(format);
+        let changed = self.format.replace(format) != Some(format);
         target.configure(
             &self.device,
             &wgpu::SurfaceConfiguration {
@@ -492,18 +492,26 @@ impl Gpu {
                 view_formats: Vec::new(),
             },
         );
+        self.give_format(format, changed);
+    }
+
+    fn give_format(&mut self, format: wgpu::TextureFormat, to_all: bool) {
         self.pipeline
             .get_or_insert_with(|| pipeline(&self.device, &self.source, format));
-        if let Some(shader) = &mut self.shader {
+        let shader = self.shader.as_mut();
+        if let Some(shader) = shader.filter(|shader| to_all || !shader.formatted()) {
             shader.set_format(format);
         }
-        if let Some(ink) = &mut self.ink {
+        let ink = self.ink.as_mut();
+        if let Some(ink) = ink.filter(|ink| to_all || !ink.formatted()) {
             ink.set_format(format);
         }
-        if let Some(scene) = &mut self.solar {
+        let scene = self.solar.as_mut();
+        if let Some(scene) = scene.filter(|scene| to_all || !scene.formatted()) {
             scene.set_format(format);
         }
-        for effect in &mut self.effects {
+        let effects = self.effects.iter_mut();
+        for effect in effects.filter(|effect| to_all || !effect.overlay.formatted()) {
             effect.overlay.set_format(format);
         }
     }
@@ -524,6 +532,9 @@ impl Gpu {
         committing: impl FnOnce(),
     ) -> bool {
         self.advance();
+        if let Some(format) = self.format.filter(|_| !self.formatted()) {
+            self.give_format(format, false);
+        }
         if !self.formatted() {
             return false;
         }

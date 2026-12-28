@@ -771,6 +771,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - With an empty cache `malaysia-wallpaper` makes every thumbnail before it shows
   the wallpaper: over a minute without a GPU, so Hello starts over a plain
   background there. How long a real GPU takes is not measured.
+- A change of the settings that keeps the swap chain was measured nested, on two
+  virtual displays without a GPU: a redraw of Fluid Ink went from 34 to 20
+  milliseconds a display. A real GPU is not measured.
 - The entrances and exits of the effects were seen on one nested display. The
   cost of two effects at once on a real GPU, and several displays, are not
   checked. An effect that is on at login appears without an entrance.

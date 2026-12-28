@@ -662,6 +662,10 @@ A picture at least twice as wide and as high as every display is averaged down
 by a whole number when it loads, to save video memory, except with Center and
 Custom.
 
+A change of the settings draws each display again with the swap chain and the
+pipelines it already has; they are made again only when the size of a display
+changes.
+
 ### Thumbnails
 
 It makes the tiles of Settings, 320 pixels wide, in

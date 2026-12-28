@@ -148,6 +148,7 @@ struct Wallpaper {
     destination: (u32, u32),
     buffer: (u32, u32),
     awaiting_frame: bool,
+    outdated: bool,
     refresh: f32,
     drawn_at: Instant,
     judge: Judge,
@@ -198,13 +199,14 @@ impl Wallpaper {
     }
 
     fn stale(&self) -> bool {
-        (self.destination, self.buffer) != (self.size, self.buffer_size())
+        self.outdated || (self.destination, self.buffer) != (self.size, self.buffer_size())
     }
 
     fn draw(&mut self, gpu: &mut Gpu, qh: &QueueHandle<App>) {
         if !self.configured() || self.awaiting_frame {
             return;
         }
+        self.outdated = false;
         if self.destination != self.size {
             self.viewport
                 .set_destination(self.size.0 as i32, self.size.1 as i32);
@@ -524,8 +526,10 @@ impl App {
 
     fn redraw(&mut self, qh: &QueueHandle<App>) {
         for wallpaper in &mut self.wallpapers {
-            wallpaper.buffer = (0, 0);
-            wallpaper.awaiting_frame &= !self.spot.on_lock;
+            wallpaper.outdated = true;
+            if self.spot.on_lock {
+                (wallpaper.buffer, wallpaper.awaiting_frame) = ((0, 0), false);
+            }
             wallpaper.draw(&mut self.gpu, qh);
         }
     }
@@ -755,6 +759,7 @@ impl App {
             destination: (0, 0),
             buffer: (0, 0),
             awaiting_frame: false,
+            outdated: false,
             refresh: output_refresh(info.as_ref()),
             drawn_at: Instant::now(),
             judge: Judge::new(Instant::now()),
