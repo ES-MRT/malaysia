@@ -10,6 +10,7 @@ use services::gpu::games::for_games;
 use services::gpu::libraries::{self, Libraries, Support};
 use services::gpu::{self, Brand, Card, Kind};
 use services::poll::use_polled_while_drawn;
+use torin::prelude::Gaps;
 
 use crate::controls::{TEAL, embedded, pane_form, secondary, trailing, unavailable};
 use crate::graphics_cards::{ManyCards, WhichCard, card_list, use_game_card};
@@ -197,6 +198,7 @@ pub fn heading(
     HStack::new()
         .width(Size::fill())
         .spacing(SPACE_4)
+        .padding(Gaps::new(0.0, SPACE_2, 0.0, 0.0))
         .cross_align(Alignment::Center)
         .child(drawing(card, fitted(card.kind, SETTINGS_GRAPHICS_DRAWING)))
         .child(
