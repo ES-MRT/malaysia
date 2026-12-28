@@ -1,0 +1,26 @@
+onedrive: Forget a deleted item
+
+insert_item() files an item in dir_items under the full id of its parent
+(drive id and item id), but remove_item() looked for it under the bare item
+id. A deleted item was found by its path until the next mount: its name could
+not be used again and its folder could not be deleted ("Directory not empty").
+--- a/daemon/gvfsbackendonedrive.c
++++ b/daemon/gvfsbackendonedrive.c
+@@ -417,7 +417,7 @@
+ {
+   DirItemsKey *k;
+   g_autofree char *id = NULL;
+-  const char *parent_id = NULL;
++  g_autofree char *parent_id = NULL;
+   const char *name;
+ 
+   id = get_full_item_id (item);
+@@ -429,7 +429,7 @@
+   if (is_shared_with_me (item))
+     g_hash_table_remove (self->dir_timestamps, SHARED_WITH_ME_ID);
+ 
+-  parent_id = msg_drive_item_get_id (parent);
++  parent_id = get_full_item_id (parent);
+   g_hash_table_remove (self->dir_timestamps, parent_id);
+ 
+   k = dir_items_key_new (id, parent_id);

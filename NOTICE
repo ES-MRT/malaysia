@@ -15,6 +15,14 @@ xwayland-satellite (https://github.com/Supreeeme/xwayland-satellite, tag
 v0.8.3), quotes their lines and is under the same license.
 
 
+GVfs
+LGPL-2.0-or-later
+
+The file `nix/gvfs-onedrive-remove-item.patch` changes
+`daemon/gvfsbackendonedrive.c` of GVfs (https://gitlab.gnome.org/GNOME/gvfs, tag
+1.62.0), quotes its lines and is under the same license.
+
+
 GTK Shell protocol
 LGPL-2.1-or-later
 

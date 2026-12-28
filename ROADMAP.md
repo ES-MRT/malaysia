@@ -1507,6 +1507,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the added account. Not verified, for lack of real accounts: that Apple accepts
   the app password, GNOME's window of Google with a person in it, the space that
   Gmail tells, and the counts of Microsoft Graph.
+- OneDrive files: GVfs's patch was tested against a stand-in for Microsoft's
+  server, not with a real account.
 - Software Update checks, prepares, installs and goes back on NixOS, and
   updates Flatpak and Snap apps. It was seen in the box with stand-ins for
   `nix`, `flatpak` and `snap`, and has not yet run against a real NixOS update,

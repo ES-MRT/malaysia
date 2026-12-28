@@ -214,7 +214,7 @@ Each is set with `mkDefault`, so your system can turn it off:
 | CUPS, and Avahi, which opens the mDNS port | Printers |
 | GeoClue | Location |
 | GNOME Online Accounts and its keyring | Internet Accounts |
-| GVfs | Servers and the accounts' files in Fushi |
+| GVfs, [with a fix for OneDrive](patches.md#onedrive-files-gvfs) | Servers and the accounts' files in Fushi |
 | usbmuxd | [iPhone and iPad in Fushi](fushi.md#iphone-and-ipad) |
 | GameMode | Game Mode |
 | UPower, and power-profiles-daemon unless TLP is on | Battery and power profiles |

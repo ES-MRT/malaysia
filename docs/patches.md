@@ -25,6 +25,7 @@ flowchart TB
 |---|---|---|
 | [`xwayland-satellite`](#x11-windows-xwayland-satellite) | Patch | `nix/xwayland-satellite-window-geometry.patch` |
 | [`appmenu-gtk-module`](#gtk-3-menus-appmenu-gtk-module) | Patch | `nix/appmenu-gtk-module-wayland-realize.patch` |
+| [GVfs](#onedrive-files-gvfs) | Patch | `nix/gvfs-onedrive-remove-item.patch` |
 | [libadwaita](#gnome-apps-libadwaita) | Fork | [ES-MRT/libadwaita](https://github.com/ES-MRT/libadwaita) |
 | [ferricast](#video-on-the-gpu-ferricast) | Fork | The `ferricast-*` lines of `Cargo.toml` |
 | [Qt platform theme](#qt-apps-the-platform-theme) | Plugin of our own | `data/qt-platformtheme/` |
@@ -62,6 +63,21 @@ flowchart TB
   a GTK 3 app closes at once if it loads the module and finds no schema.
 - **When it can go:** when the module itself asks after the window is created
   and nixpkgs ships that version.
+
+## OneDrive files: GVfs
+
+- **Without it:** a OneDrive folder that had files cannot be deleted: its files
+  go, the folder stays and an error shows. A name you deleted cannot be used
+  again until the account is mounted again.
+- **What it does:** GVfs keeps a list of the items it has seen. It added an item
+  under one name of its folder and looked for it under another, so a deleted one
+  was never taken out. The patch uses the same name for both.
+- **Why a patch:** it is two lines in GVfs's `daemon/gvfsbackendonedrive.c`, and
+  no app can correct that list from outside.
+- It was checked against a stand-in for OneDrive's server, not with a real
+  account. GVfs is built on your computer, as no ready-made copy has the patch.
+- **When it can go:** when GVfs itself fixes it. The patch is for 1.62.0 and has
+  not been proposed there yet.
 
 ## GNOME apps: libadwaita
 

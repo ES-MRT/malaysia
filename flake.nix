@@ -83,6 +83,11 @@
         pkgs.xwayland-satellite.overrideAttrs {
           patches = [ ./nix/xwayland-satellite-window-geometry.patch ];
         };
+      gvfs =
+        pkgs:
+        pkgs.gnome.gvfs.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ./nix/gvfs-onedrive-remove-item.patch ];
+        });
       qtPlatformTheme =
         qt:
         qt.qtbase.stdenv.mkDerivation {
@@ -280,7 +285,10 @@
               pkgs.networkmanager-l2tp
               pkgs.networkmanager-openconnect
             ];
-            services.gvfs.enable = lib.mkDefault true;
+            services.gvfs = {
+              enable = lib.mkDefault true;
+              package = lib.mkDefault (gvfs pkgs);
+            };
             services.usbmuxd.enable = lib.mkDefault true;
             programs.gamemode.enable = lib.mkDefault true;
             services.upower.enable = lib.mkDefault true;
