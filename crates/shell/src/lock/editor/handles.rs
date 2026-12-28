@@ -1,3 +1,5 @@
+use std::f32::consts::FRAC_1_SQRT_2;
+
 use bk::gesture::{Attachable, Point, TapGesture};
 use bk::interaction::use_interaction;
 use bk::modifiers::ViewModifiers;
@@ -10,10 +12,11 @@ use config::{
 };
 use ctdesign::HAIRLINE;
 use design::{
-    CONTROL_CENTER_BADGE_FILL, LOCK_CELL, LOCK_EDITOR_BAR, LOCK_EDITOR_CLOCK_RADIUS,
-    LOCK_EDITOR_GUIDE_INK, LOCK_EDITOR_HANDLE, LOCK_EDITOR_NUDGE, LOCK_EDITOR_RECTANGLE_RADIUS,
-    LOCK_EDITOR_SNAP, LOCK_EDITOR_USER_RADIUS, LOCK_FIELD_BOTTOM, LOCK_PLAYER_WAVEFORM_STEP,
-    LOCK_SIDE_MARGIN, LOCK_SONG_RADIUS, LOCK_TIME_INK, WIDGET_OUTLINE, WIDGET_RADIUS,
+    CONTROL_CENTER_BADGE_FILL, LOCK_CELL, LOCK_CLEARANCE, LOCK_CLOCK_RADIUS, LOCK_EDITOR_BAR,
+    LOCK_EDITOR_CLOCK_RADIUS, LOCK_EDITOR_GUIDE_INK, LOCK_EDITOR_HANDLE, LOCK_EDITOR_NUDGE,
+    LOCK_EDITOR_RECTANGLE_RADIUS, LOCK_EDITOR_SNAP, LOCK_EDITOR_USER_RADIUS, LOCK_FIELD_BOTTOM,
+    LOCK_PLAYER_WAVEFORM_STEP, LOCK_SIDE_MARGIN, LOCK_SONG_RADIUS, LOCK_TIME_INK, WIDGET_OUTLINE,
+    WIDGET_RADIUS,
 };
 use services::lock_clock::Digits;
 use services::lock_layout::{CLOCK_TOP, Placed, at, put, widget_points};
@@ -337,12 +340,15 @@ impl Component for Handles {
     }
 }
 
-fn outlined(element: Rect, shown: bool) -> Rect {
+fn outlined(element: Rect, shown: bool, inside: bool) -> Rect {
     element.maybe(shown, |element| {
         element.border(
             Border::new()
                 .width(WIDGET_OUTLINE)
-                .alignment(BorderAlignment::Outer)
+                .alignment(match inside {
+                    true => BorderAlignment::Inner,
+                    false => BorderAlignment::Outer,
+                })
                 .fill(color(Palette::system().on_accent)),
         )
     })
@@ -398,13 +404,29 @@ impl Component for Mover {
             event.prevent_default();
         };
         let radius = piece.radius();
+        let round = matches!(piece, Piece::Widget(widget) if widget.size == WidgetSize::Circle);
+        let room = match piece {
+            Piece::Clock => LOCK_CLEARANCE / 2.0 + HAIRLINE,
+            _ if round => -HAIRLINE,
+            _ => 0.0,
+        };
+        let corner = match round {
+            true => radius.into(),
+            false => continuous_corner(radius),
+        };
+        let frame = rect()
+            .position(Position::new_absolute().left(-room).top(-room))
+            .width(Size::px(area.width() + 2.0 * room))
+            .height(Size::px(area.height() + 2.0 * room))
+            .corner_radius(corner)
+            .interactive(false);
         let grip = interaction
             .attach(rect(), true)
             .a11y_role(AccessibilityRole::Button)
             .a11y_alt(piece.label())
             .width(Size::fill())
             .height(Size::fill())
-            .corner_radius(continuous_corner(radius))
+            .corner_radius(corner)
             .on_key_down(keys)
             .child(
                 rect()
@@ -412,7 +434,7 @@ impl Component for Mover {
                     .height(Size::fill())
                     .gesture(drag.exclusively(tap)),
             );
-        let grip = outlined(grip, shown || *hovered.read());
+        let frame = outlined(frame, shown || *hovered.read(), round);
         let stretches = Digits::of(&stage.draft.read()).can_stretch();
         let knobs = match piece {
             Piece::Clock if stretches => vec![Knob::Stretch, Knob::Clock],
@@ -429,6 +451,7 @@ impl Component for Mover {
             .on_pointer_over(move |_| hovered.set_if_modified(true))
             .on_pointer_out(move |_| hovered.set_if_modified(false))
             .child(interaction.focus_ring(grip, radius))
+            .child(frame)
             .children(
                 knobs
                     .into_iter()
@@ -554,6 +577,29 @@ impl Knob {
         }
     }
 
+    fn clear_of_glass(self, (across, down): Point) -> Point {
+        if self == Knob::User {
+            return (0.0, 0.0);
+        }
+        let (width, height) = self.shape();
+        let room = LOCK_CLEARANCE / 2.0;
+        let half = |side: f32| side / 2.0 + WIDGET_OUTLINE + HAIRLINE;
+        let side = |toward: f32| {
+            toward
+                .partial_cmp(&0.0)
+                .map_or(0.0, |side| side as i8 as f32)
+        };
+        if across == 0.0 || down == 0.0 {
+            return (
+                side(across) * (room + half(width)),
+                side(down) * (room + half(height)),
+            );
+        }
+        let glass = LOCK_CLOCK_RADIUS as f32;
+        let out = room + (glass + half(width)) * FRAC_1_SQRT_2 - glass;
+        (side(across) * out, side(down) * out)
+    }
+
     fn position(self, stage: Stage, area: Area) -> Position {
         let [_, target] = LOCK_EDITOR_HANDLE;
         let middle = |start: f32, end: f32| (start + end - target) / 2.0;
@@ -575,8 +621,9 @@ impl Knob {
                     toward if toward > 0.0 => far,
                     _ => (near + far) / 2.0,
                 };
-                let x = end(piece.min_x(), piece.max_x(), across);
-                let y = end(piece.min_y(), piece.max_y(), down);
+                let (out, below) = self.clear_of_glass((across, down));
+                let x = end(piece.min_x(), piece.max_x(), across) + out;
+                let y = end(piece.min_y(), piece.max_y(), down) + below;
                 absolute.left(x - target / 2.0).top(y - target / 2.0)
             }
             Knob::Waveform(Edge::Top) => absolute.left(middle(seen.0, seen.1)).top(0.0),

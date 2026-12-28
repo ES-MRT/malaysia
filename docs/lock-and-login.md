@@ -375,6 +375,9 @@ sequenceDiagram
   and the wallpaper of the lock screen. It holds no lock and asks for no
   password, and only one can be open. A knob sits on the corner of its piece
   that moves and sizes it by the pointer's travel along that corner's path. The
+  clock's glass is made of everything drawn inside its area, so its frame and
+  knobs are drawn just outside that area, and the ring of a round widget just
+  inside its own. The
   menu takes the larger band under or over the clock, or the selected part, when
   that band has its least height.
 - **The lock's own wallpaper** is drawn by a
