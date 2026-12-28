@@ -587,7 +587,6 @@ impl Choices {
                 store("accessibility", "pointer-size", *self.pointer_size.peek());
             }
             Step::Look => self.store_scheme(),
-            Step::Terms => store("greetings", "license_accepted", true),
             Step::Location => store("privacy", "location-services", *self.location.peek()),
             Step::Assistant => store("privacy", "agent-control", *self.agent_control.peek()),
             Step::Glass => store(
@@ -648,6 +647,7 @@ impl Choices {
             | Step::NewAccount
             | Step::AccountReady
             | Step::Colors
+            | Step::Terms
             | Step::Welcome => {}
         }
     }

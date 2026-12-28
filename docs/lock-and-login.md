@@ -429,7 +429,7 @@ flowchart LR
 | Location | `location-services` in `privacy.domain` |
 | Assistant | `agent-control` in `privacy.domain`; each app is allowed in Settings › Assistant |
 | Liquid Glass | `NSGlassTintAmount` in `appearance.domain` |
-| Terms, automatic time zone | `license_accepted` and `automatic_time_zone` in `greetings.domain`; nothing reads them yet |
+| Automatic time zone | `automatic_time_zone` in `greetings.domain`; nothing reads it yet |
 
 - **The steps** are chosen in `route.rs`, from who opens Greetings: the user that
   sets up a computer with no account, that account at its first login, another
