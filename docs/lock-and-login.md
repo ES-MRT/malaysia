@@ -232,7 +232,8 @@ says.
 - **Music.** Nothing shows until you turn it on in Edit on Screen… › Now
   Playing: a pill beside those items, or the song in the middle. Click it for
   the buttons. The Now Playing, Vinyl and Artwork widgets have theirs too. No
-  other widget answers a click.
+  other widget answers a click. The buttons answer a click and a screen reader,
+  not the keyboard: Return and Space always go to the password, also after Tab.
 - **Power.** The Sleep, Restart and Shut Down buttons, if you turned them on in
   Settings › Lock Screen. Restart and Shut Down ask for a second press. One that
   needs an administrator does not show.
@@ -344,6 +345,10 @@ sequenceDiagram
 - **Each display** holds its own lock surface at its size, and the keys go to
   the one under the pointer. One without a password field passes them to the
   main display's.
+- **Every key is the password's.** The scene hears each key wherever the focus
+  is, but a focused button would take Return and Space first, so behind the lock
+  the music's buttons (`Press` in `menubar/music.rs`) stay out of the Tab order.
+  Tab still reaches the sliders of an open song, where the arrows move them.
 - **The status items** are the menu bar's own, without their menus: the color
   over the wallpaper and the battery's percentage are the bar's, but white over
   the song's background or a wallpaper of the lock's own. The input source

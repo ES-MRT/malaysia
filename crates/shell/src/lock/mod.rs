@@ -8,6 +8,7 @@ mod song;
 mod status;
 
 pub(crate) use editor::run as edit;
+pub(crate) use field::SignIn;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -51,7 +52,6 @@ use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_v1::{
 };
 use zeroize::Zeroizing;
 
-use self::field::SignIn;
 use self::scene::Scene;
 use crate::layer::{NO_HOOKS, Shell, Under, open_glass_under};
 use crate::menubar::fast_user;

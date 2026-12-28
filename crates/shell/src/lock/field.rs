@@ -23,7 +23,7 @@ const VISIBLE_DOTS: usize = ((LOCK_FIELD_WIDTH - LOCK_FIELD_PADDING - LOCK_FIELD
     / (LOCK_DOT + LOCK_DOT_GAP)) as usize;
 
 #[derive(Clone)]
-pub(super) struct SignIn {
+pub(crate) struct SignIn {
     pub(super) field: State<PasswordField>,
     pub(super) shaken: State<Option<Instant>>,
     pub(super) song_open: State<bool>,

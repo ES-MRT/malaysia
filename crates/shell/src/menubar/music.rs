@@ -22,6 +22,7 @@ use super::now_playing::{clock, framed, picture, use_ticking_clock};
 use super::status_menu::use_mirror;
 use super::waveform::{WAVEFORM_WIDTH, Waveform};
 use crate::localize::tr;
+use crate::lock::SignIn;
 use titles::Titles;
 use turntable::Turntable;
 pub(crate) use turntable::{squared, tint};
@@ -84,10 +85,12 @@ pub(crate) struct Press {
 impl Component for Press {
     fn render(&self) -> impl IntoElement {
         let interaction = use_interaction();
+        let password_takes_keys = use_hook(|| try_consume_context::<SignIn>().is_some());
         let [left, top, width, height] = self.area;
         let [tapped, keyed, asked] = [(); 3].map(|()| self.pressed.clone());
         let button = interaction
             .attach(placed([left, top], [width, height]), true)
+            .a11y_focusable(!password_takes_keys)
             .corner_radius(self.radius)
             .a11y_role(AccessibilityRole::Button)
             .a11y_alt(self.name.clone())
