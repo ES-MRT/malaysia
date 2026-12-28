@@ -7,7 +7,7 @@ use services::gpu::power_limit::{self, PowerLimit, PowerMode};
 use services::gpu::{Brake, Card, shader_cache};
 use services::groups::refused;
 
-use crate::controls::{embedded, secondary, use_synced};
+use crate::controls::{embedded, use_synced};
 use crate::graphics_fan::CardFan;
 use crate::graphics_live::EVERY;
 use crate::localize::tr;
@@ -173,7 +173,8 @@ impl Component for ModePicker {
         let names = modes.clone().into_iter().map(mode_name);
         let chosen = modes.iter().position(|mode| *mode == current);
         let shown = use_synced(chosen.unwrap_or_default(), move |index: usize| {
-            let mut customizes = card.customizes;
+            let (mut customizes, mut failed) = (card.customizes, card.failed);
+            failed.set(false);
             customizes.set(modes[index] == PowerMode::Custom);
             if let Some(watts) = limit.watts(modes[index]) {
                 card.ask(watts);
@@ -201,22 +202,12 @@ impl Component for LimitSlider {
             card.ask(wanted.round() as u32);
             Ok(())
         });
-        let end = |watts: f32| secondary(format!("{watts:.0} W")).font(CAPTION);
-        VStack::new()
-            .width(Size::px(design::SETTINGS_GRAPHICS_LIMIT))
-            .child(
-                Slider::new(tr!("graphics-power-limit"), shown)
-                    .range(least..=most)
-                    .continuous(false)
-                    .disabled(self.0.asked.read().is_some()),
-            )
-            .child(
-                HStack::new()
-                    .width(Size::fill())
-                    .child(end(least))
-                    .child(Spacer::new())
-                    .child(end(most)),
-            )
+        let ends = [least, most].map(|watts| format!("{watts:.0} W"));
+        Slider::new(tr!("graphics-power-limit"), shown)
+            .range(least..=most)
+            .labels(&ends)
+            .continuous(false)
+            .disabled(self.0.asked.read().is_some())
     }
 }
 
