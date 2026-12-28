@@ -1566,7 +1566,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   layer surfaces are not on the accessibility bus, and Settings' window has no
   accessible title. Chromium and Electron read the accessibility switch only
   when they start. Settings › Assistant has no built-in assistant yet; it
-  checks Haibara only when the pane opens; it connects AI apps only when the
+  connects AI apps only when the
   Assistant is turned on there or one is switched on, not when one is
   installed later or when Greetings turns it on; an opencode.jsonc with
   comments is not edited and shows that the connection failed; it does not

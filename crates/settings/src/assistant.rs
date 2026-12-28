@@ -9,7 +9,9 @@ use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::feedback::Alert;
 use config::{AgentApp, Privacy, domain_path, store_agent_app};
+use futures_channel::mpsc::UnboundedSender;
 use serde_json::{Value, json};
+use services::bus::{Feed, Presence, presence, session, use_live};
 
 use crate::controls::{BLUE, GRAY, INDIGO, app_icon, embedded, keep, pane_form, saved, use_synced};
 use crate::localize::tr;
@@ -147,7 +149,9 @@ impl Component for Assistant {
             )
         });
         let server = use_hook(|| installed(SERVER).is_some());
-        let running = use_hook(haibara_running);
+        let haibara = use_live::<Haibara>();
+        use_hook(move || haibara.start(follow_haibara));
+        let reachable = *haibara.feed.read() != Feed::Ready(Haibara(Presence::Missing));
         let found = use_state(scan);
         let failed = use_state(Vec::<usize>::new);
         let mut confirming = use_state(|| false);
@@ -157,8 +161,8 @@ impl Component for Assistant {
                 .symbol(Symbol::Robot, INDIGO),
         );
         let missing = [
-            (!server).then(|| Row::new(tr!("mcp-server")).detail(tr!("not-found"))),
-            (!running).then(|| Row::new(tr!("haibara")).detail(tr!("not-running"))),
+            (!server).then(|| Row::value(tr!("mcp-server"), tr!("not-found"))),
+            (!reachable).then(|| Row::value(tr!("haibara"), tr!("not-running"))),
         ]
         .into_iter()
         .flatten()
@@ -167,7 +171,7 @@ impl Component for Assistant {
         });
         let allowed_apps = agent_apps.values().filter(|app| app.allowed).count();
         let connected = found.read().iter().filter(|app| app.connected).count();
-        let form = match server && running {
+        let form = match server && reachable {
             true => Form::new().section(intro),
             false => Form::new().section(intro).section(missing),
         };
@@ -359,20 +363,25 @@ fn scan() -> Vec<Found> {
         .collect()
 }
 
-fn haibara_running() -> bool {
-    zbus::blocking::Connection::session()
-        .and_then(|bus| {
-            bus.call_method(
-                Some("org.freedesktop.DBus"),
-                "/org/freedesktop/DBus",
-                Some("org.freedesktop.DBus"),
-                "NameHasOwner",
-                &HAIBARA,
-            )?
-            .body()
-            .deserialize::<bool>()
-        })
-        .unwrap_or(false)
+#[derive(PartialEq)]
+struct Haibara(Presence);
+
+fn follow_haibara(states: UnboundedSender<Feed<Haibara>>) {
+    let tell = |state| states.unbounded_send(Feed::Ready(Haibara(state))).is_ok();
+    let followed = session().and_then(|bus| {
+        let dbus = zbus::blocking::fdo::DBusProxy::new(&bus)?;
+        let changes = dbus.receive_name_owner_changed_with_args(&[(0, HAIBARA)])?;
+        tell(presence(&bus, HAIBARA)?);
+        for _ in changes {
+            if !tell(presence(&bus, HAIBARA)?) {
+                break;
+            }
+        }
+        Ok(())
+    });
+    if followed.is_err() {
+        tell(Presence::Missing);
+    }
 }
 
 fn connect(app: &Found, on: bool) -> bool {
