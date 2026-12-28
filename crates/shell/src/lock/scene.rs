@@ -640,6 +640,45 @@ mod tests {
     }
 
     #[test]
+    fn while_the_song_opens_each_piece_is_part_of_the_way_and_what_the_open_song_hides_stays() {
+        let clock = |left: f32, height: f32, stretch: f32| PlacedClock {
+            area: at(left, 0.0, stretch * height, height * stretch),
+            height,
+            stretch,
+        };
+        let closed = Placed {
+            date: Some(at(0.0, 0.0, 10.0, 10.0)),
+            clock: Some(clock(100.0, 100.0, 1.0)),
+            row_widgets: vec![
+                Some(at(0.0, 100.0, 10.0, 10.0)),
+                Some(at(20.0, 100.0, 10.0, 10.0)),
+            ],
+            ..Placed::default()
+        };
+        let open = Placed {
+            date: Some(at(0.0, 20.0, 10.0, 10.0)),
+            clock: Some(clock(200.0, 50.0, 2.0)),
+            row_widgets: vec![Some(at(0.0, 300.0, 10.0, 10.0)), None],
+            ..Placed::default()
+        };
+        let opened = |by: f32| between(closed.clone(), &open, by, &|stretch| stretch);
+        assert_eq!(opened(0.0), closed);
+        assert_eq!(opened(1.0).clock, open.clock);
+        let halfway = opened(0.5);
+        assert_eq!(halfway.date, Some(at(0.0, 10.0, 10.0, 10.0)));
+        assert_eq!(
+            halfway.row_widgets,
+            [Some(at(0.0, 200.0, 10.0, 10.0)), closed.row_widgets[1]]
+        );
+        let narrowed = PlacedClock {
+            area: at(143.75, 0.0, 112.5, 112.5),
+            height: 75.0,
+            stretch: 1.5,
+        };
+        assert_eq!(halfway.clock, Some(narrowed));
+    }
+
+    #[test]
     fn only_the_music_takes_presses_behind_the_lock() {
         let presses = |kind| takes_presses(&Widget::new(kind, WidgetSize::Small));
         let taking = [WidgetKind::NowPlaying, WidgetKind::Vinyl, WidgetKind::Cover];
