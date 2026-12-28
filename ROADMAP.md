@@ -1458,7 +1458,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Flatpak or snapd. On Debian, Fedora and Arch, in files of their own, it checks
   and installs with their package manager; only the reading of its answers was
   tested, and Malaysia has no package there. Update Tonight, the daily update of
-  Flatpak apps and Snap's hold ran only in tests. Not verified: a Snap app's window
+  Flatpak apps and Snap's hold ran only in tests. A night whose install failed is
+  tried again, but Settings does not say that it failed. Not verified: a Snap app's window
   joining its pinned Dock icon. Missing: flake inputs that are not on GitHub are
   not checked; `-small` channels are taken for the full ones; after going back, a
   newer Malaysia is not offered until its branch changes.

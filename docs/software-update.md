@@ -38,8 +38,10 @@ Update Tonight and type your password.
 Between 2 and 4 AM the computer installs it and restarts, if it is plugged in and
 the screen is locked. It wakes from sleep for that. Open apps close, so save your
 work first. If another program asks not to restart, the update is installed and
-waits for you to restart. Turning the computer off before then cancels it, and so
-does Cancel.
+waits for you to restart. If installing fails, the update stays scheduled and is
+tried again every half hour of those two hours, that night and the next ones,
+until it works or you press Cancel. Turning the computer off before then cancels
+it, and so does Cancel.
 
 ### Update apps
 
@@ -161,7 +163,8 @@ Update Tonight gives systemd the same commands in
 `malaysia-software-update-tonight.service`, started by a timer of that name every
 half hour from 2 to 4. `ConditionACPower` and `wait-for-night.sh`, which reads
 the locked state of each session from logind, decide whether to go on. The unit
-stops its timer, installs, and asks for a restart that respects inhibitors. A lock
+installs, then stops its timer and asks for a restart that respects inhibitors;
+an install that fails leaves the timer running for the next half hour. A lock
 file that is yours is written as you, not as root. Both units live in `/run`, so
 they end with the computer.
 

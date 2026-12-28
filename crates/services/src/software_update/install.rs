@@ -98,14 +98,18 @@ pub(super) fn waits_for_night() -> bool {
     loaded(TIMER)
 }
 
-pub(super) fn tonight(mut commands: Commands) -> Result<(), Failure> {
-    commands.insert(0, command(&[&tool("systemctl"), "stop", TIMER]));
+fn then_restart(mut commands: Commands) -> Commands {
+    commands.push(command(&[&tool("systemctl"), "stop", TIMER]));
     commands.push(command(&[
         &tool("systemctl"),
         "--check-inhibitors=yes",
         "reboot",
     ]));
-    let mut service = unit(commands);
+    commands
+}
+
+pub(super) fn tonight(commands: Commands) -> Result<(), Failure> {
+    let mut service = unit(then_restart(commands));
     let wait = vec![command(&["/bin/sh", "-c", WAIT_FOR_NIGHT])];
     service.push(("ExecConditionEx", exec(wait).into()));
     service.push((
@@ -260,6 +264,20 @@ mod tests {
         assert!(!comes("08", "yes"));
         assert!(!comes("01", "yes"));
         std::fs::remove_dir_all(&tools).unwrap();
+    }
+
+    #[test]
+    fn a_night_whose_install_fails_keeps_its_timer_and_tries_again() {
+        let commands = then_restart(vec![command(&["install", "boot"])]);
+        let words: Vec<String> = commands.iter().map(|words| words[1..].join(" ")).collect();
+        assert_eq!(
+            words,
+            [
+                "boot",
+                "stop malaysia-software-update-tonight.timer",
+                "--check-inhibitors=yes reboot"
+            ]
+        );
     }
 
     #[test]
