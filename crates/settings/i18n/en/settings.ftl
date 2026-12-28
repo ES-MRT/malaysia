@@ -1264,6 +1264,7 @@ users-delete-confirm = Delete User
 users-home-folder = Home Folder
 users-keep-home = Don’t change the home folder
 users-delete-home = Delete the home folder
+users-delete-limits-kept = The account was deleted, but its time limits were not. A new account may inherit them: check them when you create it.
 users-automatic-login = Automatically log in as
 users-automatic-login-off = Off
 users-change-refused = The change wasn’t authorized.

@@ -577,11 +577,18 @@ impl Component for DeleteUser {
             failed.set(None);
             busy.set(true);
             run_authorized(
-                move |bus| accounts::delete(bus, id, home_too),
+                move |bus| {
+                    let limits = TimeLimits::of(u32::try_from(id).unwrap_or(u32::MAX));
+                    accounts::delete(bus, id, home_too)?;
+                    let forgotten = limits.written().is_empty()
+                        || time_limits::store(id, &TimeLimits::default()).is_ok();
+                    Ok(forgotten)
+                },
                 move |deleted| {
                     busy.set(false);
                     match deleted {
-                        Ok(()) => open.set(false),
+                        Ok(true) => open.set(false),
+                        Ok(false) => failed.set(Some(tr!("users-delete-limits-kept"))),
                         Err(error) => failed.set(Some(told(&error))),
                     }
                 },

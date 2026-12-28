@@ -1264,6 +1264,7 @@ users-delete-confirm = Eliminar usuario
 users-home-folder = Carpeta de inicio
 users-keep-home = No modificar la carpeta de inicio
 users-delete-home = Eliminar la carpeta de inicio
+users-delete-limits-kept = La cuenta se eliminó, pero sus límites de tiempo no. Una cuenta nueva puede heredarlos: revísalos al crearla.
 users-automatic-login = Iniciar sesión automáticamente como
 users-automatic-login-off = Desactivado
 users-change-refused = No se autorizó el cambio.
