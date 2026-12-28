@@ -1,7 +1,7 @@
 use bk::prelude::*;
 use config::{INPUT_SOURCES, Keyboard, input_source_parts};
 use design::{GREETINGS_COLUMN_WIDTH, GREETINGS_WIFI_LIST_HEIGHT, GREETINGS_WIFI_ROW_HEIGHT};
-use services::bus::{Feed, Live, detach, system, use_live};
+use services::bus::{Feed, Live, detach, run, system, use_live};
 use services::computer::runs_nixos;
 use services::keyboards::{Source, in_use, known, name_of};
 use services::locale::{self, Region};
@@ -11,6 +11,22 @@ use super::{list_style, store};
 use crate::localize::tr;
 
 const NIXOS_LOCALE: &str = "en_US.UTF-8";
+const GLIBC_LOCALES: [(&str, &[&str]); 2] = [
+    (
+        "en",
+        &[
+            "AG", "AU", "BW", "CA", "DK", "GB", "HK", "IE", "IL", "IN", "NG", "NZ", "PH", "SC",
+            "SG", "US", "ZA", "ZM", "ZW",
+        ],
+    ),
+    (
+        "es",
+        &[
+            "AR", "BO", "CL", "CO", "CR", "CU", "DO", "EC", "ES", "GT", "HN", "MX", "NI", "PA",
+            "PE", "PR", "PY", "SV", "US", "UY", "VE",
+        ],
+    ),
+];
 const SIMULATED_REGIONS: [(&str, &str); 5] = [
     ("es_AR.UTF-8", "Argentina (español)"),
     ("es_CO.UTF-8", "Colombia (español)"),
@@ -41,6 +57,8 @@ pub struct Place {
     pub nixos: bool,
     region: State<Vec<usize>>,
     source: State<Vec<usize>>,
+    kept_region: State<Option<usize>>,
+    kept_source: State<Option<String>>,
 }
 
 pub fn use_place(simulate: bool) -> Place {
@@ -50,6 +68,8 @@ pub fn use_place(simulate: bool) -> Place {
         nixos: use_hook(move || simulate || runs_nixos()),
         region: use_state(Vec::new),
         source: use_state(Vec::new),
+        kept_region: use_state(|| None),
+        kept_source: use_state(|| None),
     };
     use_hook(move || {
         found.start(move |feed| {
@@ -111,8 +131,14 @@ fn lead_with<T>(list: &mut [T], index: Option<usize>) -> Option<usize> {
     })
 }
 
+fn is_new<T: PartialEq>(chosen: &T, kept: Option<&T>, found: Option<&T>) -> bool {
+    kept.or(found) != Some(chosen)
+}
+
 fn missing_line(language: &str, country: Option<&str>) -> Option<String> {
-    let country = match (country, language) {
+    let known = GLIBC_LOCALES.iter().find(|(of, _)| *of == language);
+    let exists = |country: &&str| known.is_none_or(|(_, countries)| countries.contains(country));
+    let country = match (country.filter(exists), language) {
         (Some(country), _) => country.to_owned(),
         (None, "en") => "US".to_owned(),
         (None, language) => language.to_uppercase(),
@@ -156,9 +182,18 @@ impl Place {
     pub fn keep_region(self) {
         let found = self.found();
         let chosen = self.region.peek().first().copied();
-        if let Some(index) = chosen.filter(|index| Some(*index) != found.region) {
+        let kept = *self.kept_region.peek();
+        let is_new = |index: &usize| is_new(index, kept.as_ref(), found.region.as_ref());
+        if let Some(index) = chosen.filter(is_new) {
             let locale = found.regions[index].locale.clone();
-            detach(move |bus| locale::set_region(bus, &locale));
+            let mut kept_region = self.kept_region;
+            run(
+                move |bus| locale::set_region(bus, &locale),
+                move |set| match set {
+                    Ok(()) => kept_region.set(Some(index)),
+                    Err(error) => eprintln!("{error}"),
+                },
+            );
         }
     }
 
@@ -166,13 +201,15 @@ impl Place {
         self.found().declaration
     }
 
-    pub fn keep_source(self, for_everyone: bool) {
+    pub fn keep_source(mut self, for_everyone: bool) {
         let found = self.found();
         let Some(index) = self.source.peek().first().copied() else {
             return;
         };
         let chosen = &found.sources[index].id;
-        if found.in_use.first() != Some(chosen) {
+        let kept = self.kept_source.peek().clone();
+        if is_new(chosen, kept.as_ref(), found.in_use.first()) {
+            self.kept_source.set(Some(chosen.clone()));
             if for_everyone {
                 let chosen = chosen.clone();
                 detach(move |bus| {
@@ -266,6 +303,20 @@ mod tests {
         );
         assert_eq!(missing_line("en", Some("US")), None);
         assert_eq!(missing_line("en", None), None);
+        assert_eq!(missing_line("en", Some("MX")), None);
+        assert_eq!(
+            missing_line("es", Some("FR")).as_deref(),
+            Some("i18n.defaultLocale = \"es_ES.UTF-8\";")
+        );
+    }
+
+    #[test]
+    fn a_choice_is_kept_when_it_differs_from_the_last_one_kept_or_else_from_the_one_found() {
+        assert!(is_new(&2, None, Some(&1)));
+        assert!(!is_new(&1, None, Some(&1)));
+        assert!(is_new(&1, Some(&2), Some(&1)));
+        assert!(!is_new(&2, Some(&2), Some(&1)));
+        assert!(is_new(&1, None, None));
     }
 
     #[test]
