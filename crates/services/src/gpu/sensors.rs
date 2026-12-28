@@ -44,7 +44,7 @@ pub fn read(card: &Card) -> Figures {
         usage: number(&device.join("gpu_busy_percent")).map(|usage| usage as f32),
         temperature: sensor(&["temp1_input", "temp2_input"]).map(|heat| heat as f32 / MILLI),
         power: sensor(&["power1_average", "power1_input"]).map(|power| power as f32 / MICRO),
-        most_power: sensor(&["power1_cap", "power1_max"])
+        most_power: sensor(&["power1_max", "power1_cap"])
             .filter(|most| *most > 0)
             .map(|most| most as f32 / MICRO),
         fan: turns("fan1_input").map(|now| Fan::Turns {

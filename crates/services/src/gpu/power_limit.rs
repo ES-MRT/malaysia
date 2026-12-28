@@ -13,6 +13,7 @@ const AMD_DRIVER: &str = "amdgpu";
 const CAP: &str = "power1_cap";
 const MICROWATTS: f32 = 1e6;
 const OTHERS_WRITE: u32 = 0o022;
+const QUIET: f32 = 0.7;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PowerLimit {
@@ -20,6 +21,23 @@ pub struct PowerLimit {
     pub least: f32,
     pub most: f32,
     pub usual: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PowerMode {
+    Quiet,
+    Balanced,
+    Most,
+    Custom,
+}
+
+impl PowerMode {
+    pub const ALL: [PowerMode; 4] = [
+        PowerMode::Quiet,
+        PowerMode::Balanced,
+        PowerMode::Most,
+        PowerMode::Custom,
+    ];
 }
 
 impl PowerLimit {
@@ -36,6 +54,23 @@ impl PowerLimit {
 
     pub(super) fn with_a_range(self) -> Option<PowerLimit> {
         (self.least > 0.0 && self.least < self.most).then_some(self)
+    }
+
+    pub fn watts(&self, mode: PowerMode) -> Option<u32> {
+        let whole = |watts: f32| watts.round().clamp(self.least.ceil(), self.most.floor()) as u32;
+        let usual = whole(self.usual);
+        match mode {
+            PowerMode::Quiet => Some(whole(self.usual * QUIET)).filter(|quiet| *quiet < usual),
+            PowerMode::Balanced => Some(usual),
+            PowerMode::Most => Some(whole(self.most)).filter(|most| *most > usual),
+            PowerMode::Custom => None,
+        }
+    }
+
+    pub fn mode_of(&self, watts: u32) -> PowerMode {
+        let own = |mode: &PowerMode| self.watts(*mode) == Some(watts);
+        let mode = PowerMode::ALL.into_iter().find(own);
+        mode.unwrap_or(PowerMode::Custom)
     }
 }
 
@@ -157,6 +192,29 @@ mod tests {
             assert!(write_checked(&tree.0, id, "120").is_err(), "{id}");
         }
         assert_eq!(cap(&tree), Some(165_000_000));
+    }
+
+    #[test]
+    fn a_mode_is_offered_only_when_it_differs_from_the_cards_own_and_stays_in_its_range() {
+        let limit = |least, most| PowerLimit {
+            now: 355.0,
+            least,
+            most,
+            usual: 355.0,
+        };
+        let offered = |limit: PowerLimit| PowerMode::ALL.map(|mode| limit.watts(mode));
+        assert_eq!(
+            offered(limit(200.0, 408.0)),
+            [Some(249), Some(355), Some(408), None]
+        );
+        assert_eq!(
+            offered(limit(319.5, 355.0)),
+            [Some(320), Some(355), None, None]
+        );
+        assert_eq!(limit(355.0, 408.0).watts(PowerMode::Quiet), None);
+        let card = limit(200.0, 408.0);
+        assert_eq!(card.mode_of(249), PowerMode::Quiet);
+        assert_eq!(card.mode_of(300), PowerMode::Custom);
     }
 
     #[test]

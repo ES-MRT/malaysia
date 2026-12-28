@@ -1,9 +1,9 @@
 use std::ffi::{CStr, CString, c_char, c_int, c_uint, c_void};
 use std::sync::OnceLock;
 
-use super::Figures;
 use super::power_limit::PowerLimit;
 use super::sensors::Fan;
+use super::{Brake, Figures};
 
 const FILES: [&CStr; 2] = [
     c"libnvidia-ml.so.1",
@@ -13,6 +13,10 @@ const SUCCESS: c_int = 0;
 const ON_THE_CHIP: c_uint = 0;
 const GRAPHICS_CLOCK: c_uint = 0;
 const MILLIWATTS: f32 = 1e3;
+const IS_IDLE: u64 = 0x1;
+const POWER_REASONS: u64 = 0x4;
+const UNCLEAR_SLOWDOWN: u64 = 0x8;
+const HEAT_REASONS: u64 = 0x20 | 0x40;
 
 type Device = *mut c_void;
 
@@ -168,6 +172,25 @@ impl Nvml {
         }
     }
 
+    pub fn brake(&self) -> Option<Brake> {
+        let reasons = self
+            .get(c"nvmlDeviceGetCurrentClocksEventReasons")
+            .or_else(|| self.get(c"nvmlDeviceGetCurrentClocksThrottleReasons"))?;
+        brake(reasons)
+    }
+
+    pub fn video(&self) -> Option<f32> {
+        type Get = unsafe extern "C" fn(Device, *mut c_uint, *mut c_uint) -> c_int;
+        let used = |name: &CStr| {
+            let get: Get = unsafe { self.library.function(name) }?;
+            let (mut used, mut period) = (0, 0);
+            (unsafe { get(self.device, &mut used, &mut period) } == SUCCESS).then_some(used)
+        };
+        let encoder = used(c"nvmlDeviceGetEncoderUtilization");
+        let decoder = used(c"nvmlDeviceGetDecoderUtilization");
+        encoder.max(decoder).map(|used| used as f32)
+    }
+
     pub fn processes(&mut self) -> Vec<(i32, f32)> {
         type Get = unsafe extern "C" fn(Device, *mut ProcessUse, *mut c_uint, u64) -> c_int;
         let get: Option<Get> = unsafe { self.library.function(c"nvmlDeviceGetProcessUtilization") };
@@ -189,6 +212,17 @@ impl Nvml {
             .fold(self.seen, u64::max);
         latest(&samples)
     }
+}
+
+fn brake(reasons: u64) -> Option<Brake> {
+    let is_held_by = |known: u64| reasons & known != 0;
+    let others = !(IS_IDLE | POWER_REASONS | UNCLEAR_SLOWDOWN | HEAT_REASONS);
+    let brake = Brake::among(
+        is_held_by(HEAT_REASONS),
+        is_held_by(POWER_REASONS),
+        is_held_by(others),
+    );
+    Some(brake).filter(|brake| *brake != Brake::Nothing || !is_held_by(UNCLEAR_SLOWDOWN))
 }
 
 fn latest(samples: &[ProcessUse]) -> Vec<(i32, f32)> {
@@ -224,6 +258,15 @@ mod tests {
             sample(0, 13, 99, 0),
         ];
         assert_eq!(latest(&samples), [(7, 20.0), (9, 40.0)]);
+    }
+
+    #[test]
+    fn a_slowdown_without_its_reason_is_not_told_as_heat() {
+        assert_eq!(brake(IS_IDLE), Some(Brake::Nothing));
+        assert_eq!(brake(0x4), Some(Brake::Power));
+        assert_eq!(brake(0x4 | 0x8 | 0x40), Some(Brake::Heat));
+        assert_eq!(brake(0x80), Some(Brake::Other));
+        assert_eq!(brake(0x8), None);
     }
 
     #[test]

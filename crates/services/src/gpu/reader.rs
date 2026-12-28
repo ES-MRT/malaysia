@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use super::clients::{self, Opened, Sample};
 use super::nvml::Nvml;
-use super::{Brand, Card, Figures, sensors};
+use super::{Brand, Card, Details, Figures, Kind, details, sensors};
 
 const BETWEEN_SAMPLES: Duration = Duration::from_millis(250);
 const PROGRAMS: usize = 5;
@@ -22,6 +22,7 @@ pub struct Share {
 pub struct Reading {
     pub at_rest: bool,
     pub figures: Figures,
+    pub details: Details,
     pub programs: Vec<Share>,
 }
 
@@ -46,6 +47,10 @@ impl Reader {
             nvml: None,
             before: None,
         }
+    }
+
+    pub fn kind(&self) -> Kind {
+        self.card.kind
     }
 
     pub fn follow_programs(&mut self, with_programs: bool) {
@@ -98,6 +103,16 @@ impl Reader {
             let joules = now.saturating_sub(before) as f32 / MICROJOULES;
             figures.power = Some(joules / elapsed.as_secs_f32());
         }
+        let mut details = match self.with_programs {
+            true => details::read(&self.card),
+            false => Details::default(),
+        };
+        if let (true, Some(nvml)) = (self.with_programs, &self.nvml) {
+            details.brake = nvml.brake();
+            details.video = nvml.video();
+        } else if now.clients.tells_use() && self.card.brand != Brand::Nvidia {
+            details.video = Some(Sample::video(&shares));
+        }
         let programs = match &mut self.nvml {
             _ if !self.with_programs => Vec::new(),
             Some(nvml) => by_app(
@@ -110,6 +125,7 @@ impl Reader {
         Reading {
             at_rest: false,
             figures,
+            details,
             programs,
         }
     }

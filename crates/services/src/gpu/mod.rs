@@ -1,4 +1,5 @@
 pub mod clients;
+mod details;
 pub mod games;
 pub mod libraries;
 pub mod logs;
@@ -8,10 +9,12 @@ pub mod power_limit;
 mod reader;
 mod redact;
 mod sensors;
+pub mod shader_cache;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+pub use details::{Brake, Details, Link};
 pub use reader::{Reader, Reading, Share};
 pub use sensors::{Fan, Figures};
 

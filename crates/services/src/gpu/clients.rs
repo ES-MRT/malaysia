@@ -8,6 +8,16 @@ pub const DESKTOP: &str = "malaysia";
 const DESKTOP_PREFIX: &str = "malaysia-";
 const COMPOSITOR: &str = "malaysia-compositor";
 const FULL: f32 = 100.0;
+const VIDEO: [&str; 8] = [
+    "dec",
+    "enc",
+    "enc_1",
+    "jpeg",
+    "video",
+    "video-enhance",
+    "vcs",
+    "vecs",
+];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Engine {
@@ -224,14 +234,25 @@ impl Sample {
         !self.busy.is_empty()
     }
 
+    pub fn video(shares: &[(i32, BTreeMap<String, f32>)]) -> f32 {
+        let engines = shares.iter().map(|(_, engines)| {
+            let video = engines.iter().filter(|(name, _)| VIDEO.contains(&&***name));
+            video.map(|(name, share)| (name.clone(), *share)).collect()
+        });
+        busiest(&engines.collect::<Vec<BTreeMap<String, f32>>>())
+    }
+
     pub fn since(&self, before: &Sample, nanoseconds: u64) -> Vec<(i32, BTreeMap<String, f32>)> {
         let mut shares = HashMap::<i32, BTreeMap<String, f32>>::new();
         for ((client, name), now) in &self.busy {
-            let earlier = before.busy.get(&(*client, name.clone()));
-            let (Some(earlier), Some(pid)) = (earlier, self.owners.get(client)) else {
+            let Some(pid) = self.owners.get(client) else {
                 continue;
             };
-            let share = share(earlier, now, nanoseconds);
+            if !before.owners.contains_key(client) {
+                continue;
+            }
+            let earlier = before.busy.get(&(*client, name.clone()));
+            let share = share(&earlier.copied().unwrap_or_default(), now, nanoseconds);
             *shares
                 .entry(*pid)
                 .or_default()
@@ -345,6 +366,18 @@ mod tests {
         let shares = now.since(&before, 1000);
         assert_eq!(busiest(shares.iter().map(|(_, engines)| engines)), 0.0);
         assert!(shares.iter().all(|(pid, _)| *pid == 1));
+    }
+
+    #[test]
+    fn a_video_that_starts_counts_from_its_first_second_and_drawing_is_not_video() {
+        let silent = AMDGPU.replace("drm-engine-dec:\t0 ns\n", "");
+        let plays = AMDGPU
+            .replace("dec:\t0 ns", "dec:\t250 ns")
+            .replace("500000000", "500000900");
+        let shares =
+            Sample::of(&[opened(1, &plays)]).since(&Sample::of(&[opened(1, &silent)]), 1000);
+        assert_eq!(Sample::video(&shares), 25.0);
+        assert_eq!(Sample::video(&[]), 0.0);
     }
 
     #[test]
