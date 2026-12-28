@@ -351,7 +351,6 @@ impl XdgShellHandler for State {
 
     fn move_request(&mut self, surface: ToplevelSurface, _seat: WlSeat, serial: Serial) {
         if let Some((start_data, window, _)) = self.grab_start(&surface, serial) {
-            // As in macOS, a sheet takes its window along.
             let desktop = &self.desktops[self.current_desktop];
             let window = sheet_root(desktop, &window).clone();
             let Some(initial_location) = desktop

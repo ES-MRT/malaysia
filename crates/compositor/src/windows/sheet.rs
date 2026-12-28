@@ -230,8 +230,6 @@ pub fn modal_child(desktop: &Space<Window>, parent: &Window) -> Option<Window> {
         .cloned()
 }
 
-// A dialog of another process, such as the portal's Save panel: the app under it neither dims itself nor ignores
-// its clicks, so the compositor does both.
 pub fn under_foreign_sheet(desktop: &Space<Window>, parent: &Window) -> bool {
     modal_child(desktop, parent).is_some_and(|sheet| {
         let sheet = sheet.toplevel().unwrap();

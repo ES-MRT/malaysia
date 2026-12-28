@@ -62,7 +62,6 @@ pub fn location(
     Point::from((x, y)).constrain(Rectangle::new(free.loc, free.size - size))
 }
 
-// Where a window that made itself larger goes: back inside `free` if it was there, else where it is.
 fn grown_at(
     free: Rectangle<i32, Logical>,
     before: Rectangle<i32, Logical>,

@@ -41,7 +41,6 @@ pub fn app_id_of(window: &Window) -> Option<String> {
     })
 }
 
-// A sheet goes with the app it is on, also when another process draws it.
 fn hides_with(window: &Window, app: &str) -> bool {
     match sheet_parent(window) {
         Some(parent) => with_text(&parent, app_id, |id| id == app) == Some(true),
