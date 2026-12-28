@@ -48,6 +48,7 @@ pub enum Route {
     Owner,
     Installer,
     Newcomer,
+    Transfer,
 }
 
 impl Route {
@@ -95,6 +96,8 @@ const OWNER: [Step; 16] = [
     Step::Glass,
     Step::Welcome,
 ];
+
+const TRANSFER: [Step; 4] = [Step::Transfer, Step::Source, Step::Whose, Step::Bring];
 
 const EVERYTHING: [Step; 25] = [
     Step::Hello,
@@ -144,6 +147,7 @@ impl Facts {
             Route::Setup => &SETUP,
             Route::Owner => &OWNER,
             Route::Installer | Route::Newcomer => &EVERYTHING,
+            Route::Transfer => &TRANSFER,
         };
         steps
             .iter()
@@ -289,6 +293,19 @@ mod tests {
         .order(Step::Hello);
         assert_eq!(before(&setup, Step::FirstReady), None);
         assert_eq!(before(&setup, Step::FirstAccount), Some(Step::TimeZone));
+    }
+
+    #[test]
+    fn bringing_data_later_asks_only_where_from_whose_and_what() {
+        let transfer = Facts {
+            route: Route::Transfer,
+            ..ALL
+        };
+        assert_eq!(transfer.first(false), Step::Transfer);
+        assert_eq!(
+            transfer.order(Step::Transfer),
+            [Step::Transfer, Step::Source, Step::Whose, Step::Bring]
+        );
     }
 
     #[test]

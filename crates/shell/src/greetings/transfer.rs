@@ -582,19 +582,20 @@ fn note(text: impl Into<std::borrow::Cow<'static, str>>) -> Text {
         .width(Size::fill())
 }
 
-pub fn question(transfer: Transfer, nixos: bool) -> impl IntoElement {
+pub fn question(transfer: Transfer, nixos: bool, sets_up: bool) -> impl IntoElement {
+    let origins = RadioGroup::new(tr!("greetings-transfer"), transfer.origin)
+        .option(tr!("greetings-transfer-disk"))
+        .option(tr!("greetings-transfer-windows"))
+        .option(tr!("greetings-transfer-phone"));
     VStack::new()
         .width(Size::fill())
         .cross_align(Alignment::Start)
         .spacing(SPACE_3)
         .child(Text::new(tr!("greetings-transfer-question")))
-        .child(
-            RadioGroup::new(tr!("greetings-transfer"), transfer.origin)
-                .option(tr!("greetings-transfer-disk"))
-                .option(tr!("greetings-transfer-windows"))
-                .option(tr!("greetings-transfer-phone"))
-                .option(tr!("greetings-transfer-new")),
-        )
+        .child(match sets_up {
+            true => origins.option(tr!("greetings-transfer-new")),
+            false => origins,
+        })
         .maybe_child(nixos.then(|| note(tr!("greetings-transfer-nixos"))))
 }
 

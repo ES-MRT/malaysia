@@ -121,6 +121,7 @@ pub const NAME: &str = "org.malaysia.Greetings";
 const PREVIEW: &str = "--preview";
 const AFTER_LANGUAGE: &str = "--after-language";
 const SIMULATE: &str = "--simulate";
+const TRANSFER: &str = "--transfer";
 const AS: &str = "--as=";
 const PLAN: &str = "malaysia/bring.json";
 const OWNER_ONLY: u32 = 0o600;
@@ -164,7 +165,12 @@ const LICENSE: &str = include_str!("../../../../LICENSE");
 pub fn run(arguments: &[String]) -> Result<(), RunError> {
     let preview = arguments.iter().any(|argument| argument == PREVIEW);
     let simulate = preview && arguments.iter().any(|argument| argument == SIMULATE);
-    if !preview && done_mark().exists() {
+    let transfers = arguments.iter().any(|argument| argument == TRANSFER);
+    let has_nothing_to_do = match transfers {
+        true => !simulate && transfer::fushi().is_none(),
+        false => !preview && done_mark().exists(),
+    };
+    if has_nothing_to_do {
         return Ok(());
     }
     let named = arguments
@@ -172,7 +178,10 @@ pub fn run(arguments: &[String]) -> Result<(), RunError> {
         .find_map(|argument| Route::named(argument.strip_prefix(AS)?))
         .filter(|_| preview);
     let nixos = runs_nixos();
-    let route = named.unwrap_or_else(route::detect);
+    let route = match transfers {
+        true => Route::Transfer,
+        false => named.unwrap_or_else(route::detect),
+    };
     let kept_home = route == Route::Owner && setup::kept_home();
     let facts = Facts {
         route,
@@ -1097,6 +1106,7 @@ fn card(
     let busy = new_account.busy;
     let (transfer, setup) = (choices.transfer, choices.setup);
     let is_owner = choices.route == Route::Owner;
+    let sets_up = choices.route != Route::Transfer;
     let refused = *setup.refused.read();
     let from_glass = *choices.returns_to_glass.read();
     let asked = wifi.asked.read().clone();
@@ -1144,7 +1154,7 @@ fn card(
             Step::Transfer => (
                 Some(Symbol::ExternalDrive),
                 tr!("greetings-transfer"),
-                Some(tr!("greetings-transfer-detail")),
+                sets_up.then(|| tr!("greetings-transfer-detail")),
             ),
             Step::Languages => (
                 None,
@@ -1267,7 +1277,7 @@ fn card(
             }),
         }
         .into_element(),
-        Step::Transfer => transfer::question(transfer, choices.place.nixos).into_element(),
+        Step::Transfer => transfer::question(transfer, choices.place.nixos, sets_up).into_element(),
         Step::Source => transfer::Sources { transfer }.into_element(),
         Step::Whose => transfer::people(transfer).into_element(),
         Step::Bring => transfer::parts(transfer).into_element(),
@@ -1353,6 +1363,15 @@ fn card(
         Step::Privacy | Step::Welcome | Step::Hello | Step::Opening => rect().into_element(),
     };
     let leading = match step {
+        Step::Transfer if !sets_up => Some(
+            on_glass(
+                FOOTER[0],
+                capsule(tr!("cancel"))
+                    .keyboard_shortcut(Shortcut::CANCEL_ACTION)
+                    .on_press(|_| std::process::exit(0)),
+            )
+            .into_element(),
+        ),
         Step::Address => Some(
             on_glass(
                 FOOTER[0],
