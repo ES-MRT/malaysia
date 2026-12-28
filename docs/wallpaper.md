@@ -456,7 +456,8 @@ a connected display shows, the program runs itself again with
 `MALAYSIA_WALLPAPER_DISPLAY=ID` and `MALAYSIA_WALLPAPER_DESKTOP=N`. Each process
 covers only the displays where its table wins. One that stops winning keeps its
 surface for at least three seconds, and until the new one has drawn, so the
-display is never black. The process that draws the main display also gives the
+display is never black. A process that no display wants any more ends after
+those three seconds, whether it drew or not. The process that draws the main display also gives the
 menu bar its ink, and Displays its miniature.
 
 The process of a Desktop ties its surfaces to it

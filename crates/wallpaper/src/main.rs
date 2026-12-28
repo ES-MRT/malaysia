@@ -331,6 +331,7 @@ struct App {
     window_style: Option<LimitlessWindowStyleV1>,
     backdrops: Option<LimitlessBackdropManagerV1>,
     own_spots: Vec<OwnWallpaper>,
+    leaving: bool,
     seat: Option<Seat>,
     explorer: Option<Explorer>,
     parent: Option<UnixStream>,
@@ -622,18 +623,23 @@ impl App {
             .wallpapers
             .iter()
             .any(|shown| !self.draws(&self.spot, &shown.output));
-        if left || self.own_spots.iter().any(|own| !self.wants(&own.spot)) {
+        let unwanted = self.own_spots.iter().any(|own| !self.wants(&own.spot));
+        if (left || unwanted) && !std::mem::replace(&mut self.leaving, true) {
             let leaving = Timer::from_duration(LEAVES_AFTER);
             let waiting = self.timers.insert_source(leaving, |_, _, app: &mut App| {
-                app.own_spots.retain_mut(OwnWallpaper::runs);
+                let mut own_spots = std::mem::take(&mut app.own_spots);
+                own_spots.retain_mut(|own| own.runs() && app.wants(&own.spot));
+                app.own_spots = own_spots;
                 let all_drawn = app.own_spots.iter_mut().all(OwnWallpaper::has_drawn);
                 if !all_drawn {
                     return TimeoutAction::ToDuration(LEAVES_AFTER);
                 }
+                app.leaving = false;
                 app.leave_spots();
                 TimeoutAction::Drop
             });
             if let Err(error) = waiting {
+                self.leaving = false;
                 tracing::warn!(error = %error.error, "a wallpaper stays under the one that took its place");
             }
         }
@@ -718,9 +724,6 @@ impl App {
         wallpapers.retain(|shown| self.draws(&self.spot, &shown.output));
         self.wallpapers = wallpapers;
         self.tell_displays();
-        let mut own_spots = std::mem::take(&mut self.own_spots);
-        own_spots.retain(|own| self.wants(&own.spot));
-        self.own_spots = own_spots;
     }
 
     fn cover(&mut self, output: &WlOutput, qh: &QueueHandle<App>) {
@@ -1488,6 +1491,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         window_style: globals.bind(&qh, 5..=5, NoEvents).ok(),
         backdrops: globals.bind(&qh, 3..=3, NoEvents).ok(),
         own_spots: Vec::new(),
+        leaving: false,
         seat,
         explorer: None,
         parent: None,
