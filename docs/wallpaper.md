@@ -504,7 +504,8 @@ The menu and Settings call `SaveScene` of `org.malaysia.Wallpaper` on the sessio
 bus. The shared wallpaper tells the processes that show a display's or a
 Desktop's own, through the socket that ties them. Each one paints its displays
 again, held still, into a texture of the size of the screen, and a thread writes
-the file. A `.frag` wallpaper keeps the second it last showed.
+the file. A `.frag` wallpaper keeps the second it last showed. It saves at most
+once a second: a call that comes sooner does nothing.
 
 ### Fluid Ink inside
 

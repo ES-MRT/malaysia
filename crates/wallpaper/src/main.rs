@@ -88,6 +88,7 @@ const OWN_DISPLAY: &str = "MALAYSIA_WALLPAPER_DISPLAY";
 const OWN_ON_LOCK: &str = "MALAYSIA_WALLPAPER_ON_LOCK";
 const LEAVES_AFTER: Duration = Duration::from_secs(3);
 const DRAWS_AGAIN_AFTER: Duration = Duration::from_secs(1);
+const SCENE_REST: Duration = Duration::from_secs(1);
 
 struct OwnWallpaper {
     spot: WallpaperSpot,
@@ -332,6 +333,7 @@ struct App {
     backdrops: Option<LimitlessBackdropManagerV1>,
     own_spots: Vec<OwnWallpaper>,
     leaving: bool,
+    scene_saved: Option<Instant>,
     seat: Option<Seat>,
     explorer: Option<Explorer>,
     parent: Option<UnixStream>,
@@ -674,6 +676,11 @@ impl App {
     }
 
     fn save_scene(&mut self) {
+        let rests = |saved: Instant| saved.elapsed() < SCENE_REST;
+        if self.scene_saved.is_some_and(rests) {
+            return;
+        }
+        self.scene_saved = Some(Instant::now());
         for own in &mut self.own_spots {
             if let Err(error) = own.stream.write_all(&[1]) {
                 tracing::warn!(%error, "a wallpaper of its own is not saved");
@@ -1492,6 +1499,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         backdrops: globals.bind(&qh, 3..=3, NoEvents).ok(),
         own_spots: Vec::new(),
         leaving: false,
+        scene_saved: None,
         seat,
         explorer: None,
         parent: None,
