@@ -182,8 +182,11 @@ shows there at once. Done keeps it; Cancel or Escape leaves it as it was.
 | Song | Hidden, at the top right or in the middle, where a press opens it with its controls. |
 | Notifications | At the top right, or in the middle while they fit. They keep clear of your widgets; when no room is left, the widgets under them hide until you unlock. |
 
-The menu of the editor moves by its top edge, and Hide leaves only the lock
-screen. Arrow keys move what is selected, Space opens its options and Return is
+A knob stays with the pointer as far as its piece can follow, and back where you
+took it the piece is as it was. The menu of the editor moves by its top edge,
+and Hide leaves only the lock screen. On a short screen the menu is shorter, to
+leave free the clock or the part you select. Arrow keys move what is selected,
+Space opens its options and Return is
 Done. Hide personal data keeps events, reminders and shortcuts covered until you
 unlock.
 
@@ -369,7 +372,10 @@ sequenceDiagram
 - **The editor** is `malaysia-shell lock --edit`, a layer surface named
   `lock-editor` on every display. While it is open the compositor draws only it
   and the wallpaper of the lock screen. It holds no lock and asks for no
-  password, and only one can be open.
+  password, and only one can be open. A knob sits on the corner of its piece
+  that moves and sizes it by the pointer's travel along that corner's path. The
+  menu takes the larger band under or over the clock, or the selected part, when
+  that band has its least height.
 - **The lock's own wallpaper** is drawn by a
   [process of its own](wallpaper.md#one-display-or-desktop-alone), and the
   compositor shows it only while locked or in the editor.

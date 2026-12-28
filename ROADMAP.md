@@ -201,7 +201,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   moving wallpaper takes seconds. The lock's own wallpaper takes what each
   display has, not what each Desktop has. An editor that stops answering stays in
   front of Force Quit until its process ends. The waveform and the volume were
-  seen with a test player, without sound.
+  seen with a test player, without sound. The fit of the editor's menu was seen
+  with the clock at the top or on a side; a tall clock in the middle of a short
+  screen, where no band has the menu's least height, was not tried.
 - The idle lock has one time, not one for the battery and one for the power
   adapter as the display sleep has, and no screen saver or dimming comes first. An idle
   inhibitor still counts when other windows cover its own whole. Display sleep turns off the

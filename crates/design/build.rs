@@ -563,6 +563,7 @@ LOCK_EDITOR_NUDGE [f32;2] shell.lock-editor.nudge
 LOCK_EDITOR_TAB f32 shell.lock-editor.tab
 LOCK_EDITOR_GRIP [f32;2] shell.lock-editor.grip
 LOCK_EDITOR_SONG_HEIGHT f32 shell.lock-editor.song-height
+LOCK_EDITOR_LEAST_HEIGHT f32 shell.lock-editor.least-height
 LOCK_EDITOR_CLEARANCE f32 shell.lock-editor.clearance
 LOCK_EDITOR_HOME_REACH f32 shell.lock-editor.home-reach
 LOCK_EDITOR_TYPEFACE [f32;4] shell.lock-editor.typeface

@@ -13,13 +13,13 @@ use design::{
     CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_REFLOW_MS, CONTROLS_GALLERY_GAP,
     CONTROLS_GALLERY_INSET, CONTROLS_GALLERY_SIDEBAR, LOCK_CELL, LOCK_EDITOR_CLEARANCE,
     LOCK_EDITOR_FIELD_DARK, LOCK_EDITOR_FIELD_LIGHT, LOCK_EDITOR_GRIP, LOCK_EDITOR_HOME_REACH,
-    LOCK_EDITOR_NUDGE, LOCK_EDITOR_SAMPLE_DARK, LOCK_EDITOR_SAMPLE_LIGHT, LOCK_EDITOR_SAMPLE_SCALE,
-    LOCK_EDITOR_SONG_HEIGHT, LOCK_EDITOR_TAB, LOCK_EDITOR_TINTS, LOCK_TIME_INK,
-    WIDGET_GALLERY_BLUR, WIDGET_GALLERY_CORNER, WIDGET_GALLERY_HEIGHT, WIDGET_GALLERY_PREVIEW_GAP,
-    WIDGET_GALLERY_VEIL_DARK, WIDGET_GALLERY_VEIL_LIGHT, WIDGET_GALLERY_WIDTH, WIDGET_GAP,
-    WIDGET_SUGGESTION_SCALE,
+    LOCK_EDITOR_LEAST_HEIGHT, LOCK_EDITOR_NUDGE, LOCK_EDITOR_SAMPLE_DARK, LOCK_EDITOR_SAMPLE_LIGHT,
+    LOCK_EDITOR_SAMPLE_SCALE, LOCK_EDITOR_SONG_HEIGHT, LOCK_EDITOR_TAB, LOCK_EDITOR_TINTS,
+    LOCK_TIME_INK, WIDGET_GALLERY_BLUR, WIDGET_GALLERY_CORNER, WIDGET_GALLERY_HEIGHT,
+    WIDGET_GALLERY_PREVIEW_GAP, WIDGET_GALLERY_VEIL_DARK, WIDGET_GALLERY_VEIL_LIGHT,
+    WIDGET_GALLERY_WIDTH, WIDGET_GAP, WIDGET_SUGGESTION_SCALE,
 };
-use services::lock_layout::{at, collide, put};
+use services::lock_layout::{Placed, at, collide, put};
 use torin::prelude::{Area, Content, Gaps, Point2D, Position};
 
 use super::super::{outline, scene::face};
@@ -73,11 +73,24 @@ fn offers() -> impl Iterator<Item = (WidgetKind, WidgetSize)> {
     })
 }
 
-fn home(screen: Size2D, page: Page) -> Area {
+fn kept(placed: &Placed, chosen: Option<Piece>) -> Option<Area> {
+    let chosen = chosen.and_then(|piece| piece.area(placed));
+    chosen.or(placed.clock.map(|clock| clock.area))
+}
+
+fn home(screen: Size2D, page: Page, kept: Option<Area>) -> Area {
     let height = match page {
         Page::Song => LOCK_EDITOR_SONG_HEIGHT,
         _ => WIDGET_GALLERY_HEIGHT,
     };
+    let reach = LOCK_EDITOR_TAB + LOCK_EDITOR_CLEARANCE;
+    let free = kept.map(|kept| {
+        let under = screen.height - kept.max_y() - reach;
+        let over = kept.min_y() - WIDGET_GAP - reach;
+        under.max(over).floor()
+    });
+    let free = free.filter(|free| *free >= LOCK_EDITOR_LEAST_HEIGHT);
+    let height = height.min(free.unwrap_or(f32::MAX));
     let height = height.min(screen.height - LOCK_EDITOR_TAB - WIDGET_GAP);
     let width = WIDGET_GALLERY_WIDTH.min(screen.width - 2.0 * WIDGET_GAP);
     let left = (screen.width - width) / 2.0;
@@ -96,7 +109,8 @@ fn with_tab(gallery: Area) -> Area {
 
 impl Stage {
     fn home(self) -> Area {
-        home(*self.screen.peek(), *self.page.peek())
+        let kept = kept(&self.placed.peek(), *self.chosen.peek());
+        home(*self.screen.peek(), *self.page.peek(), kept)
     }
 
     fn covered_at(self, away: (f32, f32), area: &Area) -> bool {
@@ -203,7 +217,8 @@ impl Component for Gallery {
                 bounce: 0.0,
             },
         };
-        let home = home(screen, page);
+        let kept = kept(&stage.placed.read(), *desk.chosen.read());
+        let home = home(screen, page, kept);
         let top = match (held, lowered) {
             (true, _) => screen.height + LOCK_EDITOR_TAB,
             (_, true) => screen.height,
@@ -216,7 +231,8 @@ impl Component for Gallery {
         } else {
             WIDGET_GALLERY_CORNER
         };
-        let area = at(left, top, home.width(), home.height() + sunk);
+        let height = use_animated(home.height(), motion);
+        let area = at(left, top, home.width(), height + sunk);
         let tab_width = use_state(|| 0.0);
         let tab = at(
             area.center().x - *tab_width.read() / 2.0,
@@ -224,12 +240,14 @@ impl Component for Gallery {
             *tab_width.read(),
             LOCK_EDITOR_TAB,
         );
-        use_backdrop(&self.strip, [area, tab]);
+        let joined = tab.height() + WIDGET_GALLERY_CORNER;
+        let joined = at(tab.min_x(), tab.min_y(), tab.width(), joined);
+        use_backdrop(&self.strip, [area, joined]);
         let mut covered = stage.covered;
         use_side_effect_with_deps(&[area, tab], move |areas| {
             covered.set_if_modified(*areas);
         });
-        use_side_effect_with_deps(&page, move |page| {
+        use_side_effect_with_deps(&(page, home), move |(page, _)| {
             let away = *stage.away.peek();
             stage.move_gallery(away);
             let song = stage.placed.peek().song.filter(|_| *page == Page::Song);

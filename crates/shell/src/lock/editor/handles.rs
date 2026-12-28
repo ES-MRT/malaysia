@@ -82,7 +82,7 @@ impl Piece {
         }
     }
 
-    fn area(self, placed: &Placed) -> Option<Area> {
+    pub(super) fn area(self, placed: &Placed) -> Option<Area> {
         match self {
             Piece::Clock => placed.clock.map(|clock| clock.area),
             Piece::User => placed.user.map(|(user, _)| user),
@@ -141,6 +141,10 @@ fn snapped(
     let level = Some(home_top).filter(|home| near(*home, top));
     let at = (stop.map_or(center, |(stop, _)| stop), level.unwrap_or(top));
     (at, [stop.map(|(_, guide)| guide), level])
+}
+
+fn grown(reach: Point, by: Point) -> f32 {
+    1.0 + (by.0 * reach.0 + by.1 * reach.1) / (reach.0 * reach.0 + reach.1 * reach.1)
 }
 
 pub(super) fn toward(key: &Key) -> Option<Point> {
@@ -470,26 +474,40 @@ impl Knob {
         Some((value, [*range.start(), *range.end()]))
     }
 
-    fn pulled(self, held: &Held, (dx, dy): Point) -> Option<f32> {
-        let custom = &held.custom;
-        Some(match self {
+    fn reach(self, custom: &LockCustom, placed: &Placed) -> Option<(Area, Point)> {
+        match self {
             Knob::Stretch => {
-                let clock = held.placed.clock?;
-                clock.stretch * (1.0 + dy / clock.area.height())
+                let area = placed.clock?.area;
+                Some((area, (0.0, area.height())))
             }
             Knob::Clock => {
-                let area = held.placed.clock?.area;
-                let anchored = custom.clock_at.is_none() && custom.clock_side != ClockSide::Center;
-                let dx = if anchored { dx } else { 2.0 * dx };
-                custom.clock_size * (1.0 + (dx / area.width() + dy / area.height()) / 2.0)
+                let area = placed.clock?.area;
+                let across = match custom.clock_side {
+                    ClockSide::Left if custom.clock_at.is_none() => 1.0,
+                    ClockSide::Right if custom.clock_at.is_none() => -1.0,
+                    _ => 0.5,
+                };
+                Some((area, (across * area.width(), area.height())))
             }
             Knob::User => {
-                let (area, size) = held.placed.user?;
-                let dy = if custom.user_at.is_some() { dy } else { -dy };
-                size * (1.0 + (2.0 * dx / area.width() + dy / area.height()) / 2.0)
+                let (area, _) = placed.user?;
+                let down = if custom.user_at.is_some() { 1.0 } else { -1.0 };
+                Some((area, (area.width() / 2.0, down * area.height())))
             }
+            Knob::Waveform(_) => None,
+        }
+    }
+
+    fn pulled(self, held: &Held, by: Point) -> Option<f32> {
+        let (custom, placed) = (&held.custom, &held.placed);
+        let (_, reach) = self.reach(custom, placed)?;
+        let now = match self {
+            Knob::Stretch => placed.clock?.stretch,
+            Knob::Clock => custom.clock_size,
+            Knob::User => custom.user_size,
             Knob::Waveform(_) => return None,
-        })
+        };
+        Some(now * grown(reach, by))
     }
 
     fn set(self, stage: Stage, wanted: f32) {
@@ -538,7 +556,6 @@ impl Knob {
 
     fn position(self, stage: Stage, area: Area) -> Position {
         let [_, target] = LOCK_EDITOR_HANDLE;
-        let out = -target / 2.0;
         let middle = |start: f32, end: f32| (start + end - target) / 2.0;
         let screen = *stage.screen.peek();
         let seen = (
@@ -547,8 +564,21 @@ impl Knob {
         );
         let absolute = Position::new_absolute();
         match self {
-            Knob::Clock | Knob::User => absolute.right(out).bottom(out),
-            Knob::Stretch => absolute.left(middle(0.0, area.width())).bottom(out),
+            Knob::Stretch | Knob::Clock | Knob::User => {
+                let reach = self.reach(&stage.draft.read().custom, &stage.placed.read());
+                let Some((piece, (across, down))) = reach else {
+                    return absolute;
+                };
+                let piece = piece.translate(-area.origin.to_vector());
+                let end = |near: f32, far: f32, toward: f32| match toward {
+                    toward if toward < 0.0 => near,
+                    toward if toward > 0.0 => far,
+                    _ => (near + far) / 2.0,
+                };
+                let x = end(piece.min_x(), piece.max_x(), across);
+                let y = end(piece.min_y(), piece.max_y(), down);
+                absolute.left(x - target / 2.0).top(y - target / 2.0)
+            }
             Knob::Waveform(Edge::Top) => absolute.left(middle(seen.0, seen.1)).top(0.0),
             Knob::Waveform(Edge::Bottom) => absolute.left(middle(seen.0, seen.1)).bottom(0.0),
             Knob::Waveform(Edge::Left) => absolute.left(0.0).top(middle(0.0, area.height())),
@@ -617,5 +647,20 @@ impl Component for Sizer {
                     .gesture(drag)
                     .child(interaction.focus_ring(mark, radius + WIDGET_OUTLINE)),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_knob_grows_its_piece_until_its_corner_is_the_nearest_it_gets_to_the_pointer() {
+        let reach = (150.0, 120.0);
+        assert_eq!(grown(reach, (0.0, 0.0)), 1.0);
+        assert_eq!(grown(reach, (75.0, 60.0)), 1.5);
+        assert_eq!(grown(reach, (-75.0, -60.0)), 0.5);
+        assert_eq!(grown(reach, (-120.0, 150.0)), 1.0);
+        assert_eq!(grown((0.0, 120.0), (500.0, 60.0)), 1.5);
     }
 }
