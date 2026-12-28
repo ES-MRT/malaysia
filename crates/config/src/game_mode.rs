@@ -6,6 +6,8 @@ use ctappearance::preferences::{Setting, ValueKind};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::Hdr;
+
 const DOMAIN: &str = "game-mode";
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -28,6 +30,7 @@ pub struct GameMode {
     pub instant_replay: bool,
     pub replay_seconds: u32,
     pub graphics_card: String,
+    pub tell_television: bool,
     pub active: bool,
     pub silenced: bool,
     #[serde(deserialize_with = "crate::valid_entries")]
@@ -102,6 +105,7 @@ pub struct Game {
     pub scaling: Option<GameScaling>,
     #[serde(deserialize_with = "unless_general")]
     pub graphics_card: Option<String>,
+    pub hdr: Hdr,
 }
 
 impl Default for Game {
@@ -115,6 +119,7 @@ impl Default for Game {
             sharpness: Sharpness::None,
             scaling: None,
             graphics_card: None,
+            hdr: Hdr::Automatic,
         }
     }
 }
@@ -139,6 +144,7 @@ impl Default for GameMode {
             instant_replay: false,
             replay_seconds: 30,
             graphics_card: GameMode::AUTOMATIC_CARD.to_owned(),
+            tell_television: false,
             active: false,
             silenced: false,
             games: BTreeMap::new(),
@@ -306,6 +312,11 @@ impl GameMode {
             "The graphics card that runs the games opened from the desktop: automatic, or a card's PCI address, such as 0000:03:00.0. A card that is not connected counts as automatic.",
         ),
         Setting::new(
+            "tell-television",
+            ValueKind::Switch,
+            "Game Mode marks the signal of the display as a game, so that a television can use its own game mode; the screen may go black for a moment.",
+        ),
+        Setting::new(
             "active",
             ValueKind::Switch,
             "Game Mode is on now; the desktop keeps it.",
@@ -320,7 +331,7 @@ impl GameMode {
         Setting::new(
             "games",
             ValueKind::Table,
-            "The games that filled the screen, by app id: name, icon, on (whether Game Mode turns on for them), frame-limit, vertical-sync, sharpness, and scaling and graphics-card, which are general or as in Game Mode.",
+            "The games that filled the screen, by app id: name, icon, on (whether Game Mode turns on for them), frame-limit, vertical-sync, sharpness, scaling and graphics-card, which are general or as in Game Mode, and hdr, which is true, false or automatic, as the display.",
         )
         .read_only(),
     ];

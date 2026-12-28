@@ -32,6 +32,7 @@ use smithay::wayland::compositor::{Cacheable, SurfaceData, with_states};
 use smithay::wayland::{Dispatch2, GlobalDispatch2};
 
 use crate::state::State;
+use crate::windows::frame::Window;
 
 pub const VERSION: u32 = 1;
 
@@ -211,11 +212,19 @@ pub fn describe(output: &Output, description: Description) {
     output.change_current_state(None, None, None, None);
 }
 
-pub fn prefer(states: &SurfaceData, output: &Output) {
+pub fn carries_high_range(window: &Window) -> bool {
+    let mut found = false;
+    window.with_surfaces(|_, states| {
+        let described = *states.cached_state.get::<Described>().current();
+        found |= described.0.is_some_and(|description| description.pq);
+    });
+    found
+}
+
+pub fn prefer(states: &SurfaceData, description: Description) {
     let Some(preferred) = states.data_map.get::<Preferred>() else {
         return;
     };
-    let description = description_of(output);
     if preferred.description.replace(description) != description {
         for listener in preferred.listeners.borrow().iter() {
             listener.preferred_changed(description.identity());

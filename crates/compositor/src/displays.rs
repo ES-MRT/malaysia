@@ -14,6 +14,7 @@ use smithay::utils::{Logical, Point, Rectangle, Size, Transform};
 
 use config::{ColorRange, Displays, joined, offers, publish_offers};
 
+use crate::backend::signal::Carried;
 use crate::capture::transformed_size;
 use crate::effects::{Effects, Placement, Title};
 use crate::frames::Frames;
@@ -23,7 +24,7 @@ use crate::wallpaper::wallpapers;
 use crate::windows::frame::Window;
 use crate::windows::sheet::main_window;
 use crate::workspaces::expansion::of_app;
-use crate::workspaces::full_screen::{is_full_screen, roundness};
+use crate::workspaces::full_screen::{fills_screen, is_full_screen, roundness};
 
 const GLOBAL_REMOVAL_DELAY: Duration = Duration::from_secs(10);
 
@@ -378,6 +379,31 @@ impl State {
             if mirror.current_scale().fractional_scale() != scale {
                 self.rescale(&mirror, scale);
             }
+        }
+    }
+
+    pub fn follow_full_screen(&mut self, index: usize, output: &Output) {
+        let Backend::Drm(drm) = &mut self.backend else {
+            return;
+        };
+        let desktop = &self.desktops[self.current_desktop];
+        let window = desktop.elements().find(|window| {
+            fills_screen(window)
+                && desktop
+                    .element_location(window)
+                    .is_some_and(|at| output_geometry(output).contains(at))
+        });
+        if let Some(variable) = drm.follow_full_screen(output, window.is_some()) {
+            self.frames[index].retune(variable);
+        }
+        if self.expansion.open {
+            return;
+        }
+        let carried = window.map_or(Carried::DESKTOP, |window| self.game.carried(window));
+        if drm.carry(output, carried) {
+            self.needs_redraw = true;
+            self.choose_color_profiles();
+            self.publish_places();
         }
     }
 

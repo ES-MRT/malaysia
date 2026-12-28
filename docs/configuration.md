@@ -112,7 +112,8 @@ snake_case. A hand edit that breaks the file keeps the last good values.
 | `color-range`, `color-depth` | tables of monitor to `automatic`, `full` or `limited`, and to `0` (the driver's), `8` or `10` bits | `automatic`, `0` |
 | `saturation` | a table of monitor to 0 gray to 2 twice the color | `1` |
 | `temperature` | a table of monitor to -1 cooler to 1 warmer | `0` |
-| `hdr`, `sdr-brightness` | tables of monitor to `true` or `false`, and to the nits of white in what is not HDR, 80 to 500 | `false`, `203` |
+| `hdr`, `sdr-brightness` | tables of monitor to `true`, `false` or `automatic` (on while what fills the display has it), and to the nits of white in what is not HDR, 80 to 500 | `false`, `203` |
+| `image-fit` | a table of monitor to `automatic` (the driver's), `fill`, `aspect` or `center` | `automatic` |
 | `resolutions-as-list` | `true`, `false`: Settings lists every resolution instead of a few sizes | `false` |
 | `scale` | a table of monitor to a scale such as `1.25` | mutter's rule with KWin's floor at 1.2; nested, the host's |
 | `layout` | a table of setup to `main` (a monitor), `at` (a table of monitor to `[x, y]` in logical pixels) and `mirror` (a table of monitor to the one it copies) | the main display at the top left, the others to its right |
@@ -179,7 +180,8 @@ The compositor publishes what each display offers in
 | `instant-replay` | `true`, `false`: keep the last seconds of the game | `false` |
 | `replay-seconds` | how many seconds it keeps, `5` to `120` | `30` |
 | `graphics-card` | `automatic`, or the PCI address of the [card that runs the games](graphics.md#choose-the-card-for-games) | `automatic` |
-| `games.<id>` | `name`, `icon`, `on`, `frame-limit`, `vertical-sync` (`automatic`, `on`, `off`), `sharpness` (`none`, `medium`, `high`), `scaling` and `graphics-card` (as above, or `general`); the desktop adds each game | `on` `true`, the rest as in Game Mode |
+| `tell-television` | `true`, `false`: marks the signal as a game while one plays | `false` |
+| `games.<id>` | `name`, `icon`, `on`, `frame-limit`, `vertical-sync` (`automatic`, `on`, `off`), `sharpness` (`none`, `medium`, `high`), `scaling` and `graphics-card` (as above, or `general`), `hdr` (`true`, `false`, or `automatic` for the display's); the desktop adds each game | `on` `true`, `hdr` `automatic`, the rest as in Game Mode |
 | `active`, `silenced` | whether it is on now, and whether it silenced notifications; the desktop keeps them | `false` |
 
 ### `haibara`

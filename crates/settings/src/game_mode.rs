@@ -2,8 +2,8 @@ use bk::app::use_watched;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use config::{
-    Game, GameFigures, GameMode, GameModeChoice, GameOverlay, GameScaling, Sharpness, StoredValue,
-    VerticalSync, domain_path, store_game,
+    Game, GameFigures, GameMode, GameModeChoice, GameOverlay, GameScaling, Hdr, Sharpness,
+    StoredValue, VerticalSync, domain_path, store_game,
 };
 use services::bus::{Feed, Live, Presence, presence, run_while_shown, session};
 use services::gpu::{self, Card};
@@ -13,6 +13,7 @@ use crate::controls::{
     BLUE, LiveSwitch, StoredChoice, StoredSwitch, app_icon, done_sheet, embedded, keep, pane_form,
     saved, use_synced,
 };
+use crate::displays::{hdr_name, use_offers};
 use crate::graphics;
 use crate::localize::tr;
 
@@ -35,6 +36,7 @@ pub fn pane(profiles: Live<Profiles>) -> Pane {
     .topic(tr!("game-battery-limit"))
     .topic(tr!("game-background-limit"))
     .topic(tr!("game-scaling"))
+    .topic(tr!("game-television"))
     .topic(tr!("game-replay"))
     .topic(tr!("game-mode-games"))
 }
@@ -57,6 +59,9 @@ impl Component for Options {
         });
         let opened = use_state(|| None::<String>);
         let cards = use_state(gpu::cards);
+        let offered = use_offers();
+        let hdr = offered.values().any(|offer| offer.hdr);
+        let television = offered.values().any(|offer| offer.game_content);
         let settings = use_watched(|| vec![domain_path(DOMAIN)], GameMode::load);
         let settings = settings.read().clone();
         let performance = matches!(
@@ -116,7 +121,7 @@ impl Component for Options {
                     |section, (id, game)| {
                         let section = section.row(game_row(id, game, opened));
                         match opened.read().as_deref() == Some(id) {
-                            true => game_options(id, game, &settings, &cards.read())
+                            true => game_options(id, game, &settings, &cards.read(), hdr)
                                 .into_iter()
                                 .fold(section, Section::row),
                             false => section,
@@ -207,6 +212,15 @@ impl Component for Options {
             )
             .row(Some(tr!("game-background-limit-detail"))),
         );
+        let frames = match television {
+            true => frames.row(option(
+                "tell-television",
+                tr!("game-television"),
+                tr!("game-television-detail"),
+                settings.tell_television,
+            )),
+            false => frames,
+        };
         embedded(Form::new())
             .section(
                 Section::new()
@@ -372,7 +386,24 @@ fn own_card(id: &str, chosen: Option<&str>, cards: &[Card]) -> Choice {
     }
 }
 
-fn game_options(id: &str, game: &Game, settings: &GameMode, cards: &[Card]) -> Vec<Row> {
+fn own_hdr(id: &str, chosen: Hdr) -> Choice {
+    let all = [Hdr::Automatic, Hdr::On, Hdr::Off];
+    Choice {
+        game: Some(id.to_owned()),
+        key: "hdr",
+        label: tr!("hdr"),
+        chosen: all
+            .iter()
+            .position(|hdr| *hdr == chosen)
+            .unwrap_or_default(),
+        choices: all
+            .into_iter()
+            .map(|hdr| (hdr.into(), hdr_name(hdr).to_owned()))
+            .collect(),
+    }
+}
+
+fn game_options(id: &str, game: &Game, settings: &GameMode, cards: &[Card], hdr: bool) -> Vec<Row> {
     let stored = id.to_owned();
     let on = Row::new(tr!("game-mode")).control(LiveSwitch {
         size: ControlSize::Mini,
@@ -424,6 +455,9 @@ fn game_options(id: &str, game: &Game, settings: &GameMode, cards: &[Card]) -> V
         rows.push(own_card(id, game.graphics_card.as_deref(), cards).row(None));
     }
     rows.push(own_scaling(id, game.scaling).row(None));
+    if hdr {
+        rows.push(own_hdr(id, game.hdr).row(Some(tr!("game-hdr-detail"))));
+    }
     rows
 }
 

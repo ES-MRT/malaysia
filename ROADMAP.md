@@ -103,7 +103,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   `wp_color_manager_v1`, and the monitor's EDID, the kernel's metadata and the
   signal turned on, off and refused in tests, against a stand-in for the connector.
   It cuts what is brighter than the display instead of compressing it as KWin
-  does, and does not read HDR from DisplayID, as some laptop panels say it. RGB range and color depth
+  does, and does not read HDR from DisplayID, as some laptop panels say it. HDR in
+  Automatic was tested as logic only: the change when a game starts was not seen on
+  a real display, and it may go black more than once, as depth, color space and
+  metadata are set one by one. mpv with its own defaults does not turn it on. Fit
+  the picture needs a driver with `scaling mode`: no real one was seen to change. RGB range and color depth
   need a GPU whose driver has `Broadcast RGB` and `max bpc`: neither the change
   on a real display nor the 10-bit picture was seen. The brightness of a monitor
   over DDC/CI was tried only against a stand-in for the monitor's end of the
@@ -1480,9 +1484,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   asleep. Several cards were seen simulated in the box: no game has yet run on
   the card chosen for it, and no real external card was connected. Between two
   NVIDIA cards, OpenGL games always use the first.
-- Game Mode: no content-type hint, no skipping of color filters for direct
-  scanout, and no tearing until Smithay supports it, so Vertical sync off gives
-  whole frames without waiting (`mailbox`), not torn ones. The frame limit,
+- Game Mode: no skipping of color filters for direct scanout. A faster response
+  that shows torn frames is left out until Smithay can flip without waiting
+  ([1325](https://github.com/Smithay/smithay/pull/1325),
+  [1948](https://github.com/Smithay/smithay/pull/1948)), so Vertical sync off gives
+  whole frames without waiting (`mailbox`), not torn ones. Tell the television was
+  tested against a stand-in for the connector: no television was seen to answer. The
+  limit on battery was not seen on a computer with a battery. The frame limit,
   scaling, sharpness and figures were seen with a test program nested, not with a
   real game or on a real GPU. Turning Game Mode off in the middle of a game was
   seen nested with a terminal as the game: its sharpening leaves at once. The

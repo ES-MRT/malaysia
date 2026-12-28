@@ -18,7 +18,7 @@ use smithay::utils::{Clock, Monotonic};
 use smithay::wayland::compositor::SurfaceData;
 use smithay::wayland::fractional_scale::with_fractional_scale;
 
-use crate::protocols::color;
+use crate::protocols::color::{self, Description};
 use crate::state::{Backend, State};
 use crate::wallpaper::update_wallpaper_scanout;
 use crate::windows::frame::Window;
@@ -253,6 +253,7 @@ pub fn scanout(
     output: &Output,
     desktops: &[Space<Window>],
     layers: &LayerMap,
+    promised: Option<&(WlSurface, Description)>,
     states: &RenderElementStates,
 ) -> OutputPresentationFeedback {
     update_wallpaper_scanout(layers, output, states);
@@ -261,7 +262,11 @@ pub fn scanout(
     let flags = |surface: &WlSurface, _: &SurfaceData| {
         surface_presentation_feedback_flags_from_states(surface, None, states)
     };
+    let shown = color::description_of(output);
     for window in mapped_windows(desktops) {
+        let preferred = promised
+            .filter(|(surface, _)| window.toplevel().unwrap().wl_surface() == surface)
+            .map_or(shown, |(_, description)| *description);
         window.with_surfaces(|surface, data| {
             update_surface_primary_scanout_output(
                 surface,
@@ -273,7 +278,7 @@ pub fn scanout(
             );
             if surface_primary_scanout_output(surface, data).as_ref() == Some(output) {
                 with_fractional_scale(data, |fractional| fractional.set_preferred_scale(scale));
-                color::prefer(data, output);
+                color::prefer(data, preferred);
             }
         });
         window.take_presentation_feedback(&mut feedback, surface_primary_scanout_output, flags);

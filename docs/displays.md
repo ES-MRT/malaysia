@@ -103,15 +103,23 @@ correct the picture for it. It changes at once, and only on that display.
 The profiles installed in the system are in the list too. Screenshots keep the
 colors of the apps, without the correction.
 
-**HDR**, under the refresh rate, gives brighter lights and more colors in the
+**HDR**, under Rotation, gives brighter lights and more colors in the
 videos and games that have them. It shows only when the display, its cable and the
-driver can do it.
+driver can do it. No and Yes keep it off or on. Automatic turns it on while a game
+or a video in full screen has HDR, and off when you leave, so the desktop looks the
+same all day. The screen can go black for a moment at each change. A game can have
+its own choice in [Game Mode](settings/game-mode.md#change-one-game).
+
+**Fit the picture** is for a resolution that is not the display's own: Fill, Keep the
+proportions or Center. Automatic is what the driver does by itself. It shows only
+the choices of the driver, and not at all when it has none, as the open driver of
+NVIDIA.
 
 Advanced… holds what you rarely change:
 
 | Setting | What it does |
 |---|---|
-| Brightness of what is not HDR | How bright white is in windows, text and ordinary videos, from 80 to 500 nits. It shows while HDR is on. |
+| Brightness of what is not HDR | How bright white is in windows, text and ordinary videos, from 80 to 500 nits. It shows with HDR in Yes or Automatic. |
 | RGB range | Change it when black looks gray or the shadows are lost. Automatic lets the driver choose. It shows only when the display's driver has it. |
 | Color depth | 8 or 10 bits per color. 10 bits gives smoother gradients. It shows only when the driver has it. |
 | Saturation | From gray to twice the color, on that display only. It adds to the color filter of Accessibility. |
@@ -124,10 +132,10 @@ Advanced… holds what you rarely change:
    bar, Dock and windows follow.
 3. Press Keep.
 
-While HDR is on, Color profile is dimmed and Color depth is not shown: the display
+With HDR in Yes, Color profile is dimmed and Color depth is not shown: the display
 does its own correction, and gets 10 bits.
 
-A new resolution, refresh rate, rotation, HDR, RGB range or color depth asks «Keep this display setting?». If
+A new resolution, refresh rate, rotation, HDR, picture fit, RGB range or color depth asks «Keep this display setting?». If
 you do not answer, it goes back by itself after 15 seconds, so a picture you
 cannot see never stays.
 
@@ -268,6 +276,11 @@ stays the display's own white, as in macOS.
 - Turning HDR off puts `Colorspace` and the metadata back as they were, so the
   monitor leaves its HDR mode. A connector that another session left in BT.2020
   is taken over at the first try.
+- In Automatic, the compositor looks for a surface with the PQ curve in the window
+  that fills the display, and changes the signal only when that starts or ends.
+  The display is told to apps as sRGB until then, except to the game of Game Mode,
+  whose preferred colors are already HDR. A player that asks first, as mpv does by
+  itself, therefore stays in sRGB: choose Yes for it.
 - An app gives its colors with [`wp_color_manager_v1`](protocols.md#drawing-and-displays).
   Its reference white is drawn as bright as the white of the desktop, as in KWin.
 - What is brighter than the display is cut there, not compressed. Without HDR
@@ -279,6 +292,9 @@ stays the display's own white, as in macOS.
 - `backend/signal.rs` sets the connector's `Broadcast RGB` and `max bpc`
   properties, the ones of the kernel's DRM. With 10 bits the picture is composed
   in `XRGB2101010`.
+- Fit the picture is the connector's `scaling mode`, the name of the kernel for what
+  the card does with a mode smaller than the panel. On Intel only built-in displays
+  have it.
 - The saturation is a matrix in the [display filter](windows.md#display-filters),
   before Night Shift and the color profile.
 - The color temperature is a tint in the same pass, from white at 9300 K to white

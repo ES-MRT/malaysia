@@ -50,6 +50,7 @@ Fewer frames mean less heat, less noise and more battery.
 | Frame limit | The most frames a second a game draws. |
 | On battery | A lower limit while there is no power. It shows on a computer with a battery. The Same leaves the limit of the game. |
 | In the background | The limit of a game that stays open while you use another window, also when it is not in full screen. |
+| Tell the television | Marks the signal as a game, so that a television can use its own game mode. What it does with it depends on the television, and the screen may go black for a moment. It shows with a display on HDMI whose driver can say it: AMD's and Intel's, not the open one of NVIDIA. |
 
 The limits in the background and on battery are for the games in the Games list
 that have Game Mode on.
@@ -58,7 +59,9 @@ that have Game Mode on.
 
 A game appears in Games after you play it in full screen. Options, beside it,
 leaves it out of Game Mode or gives it its own frame limit, vertical sync,
-sharpness, graphics card and scaling. The card shows with two or more.
+sharpness, graphics card, scaling and HDR. The card shows with two or more, and HDR
+with a display that has it: Automatic is what you chose for that display in
+[Displays](../displays.md#match-the-colors-of-your-display).
 
 Vertical sync and the card apply to a game opened from Malaysia, the next time it
 opens. For a Steam game, change them in Steam.

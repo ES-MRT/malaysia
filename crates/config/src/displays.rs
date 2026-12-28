@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 const VARIABLE: &str = "variable";
 const VARIABLE_FULL_SCREEN: &str = "variable-full-screen";
+const AUTOMATIC: &str = "automatic";
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
@@ -34,9 +35,11 @@ pub struct Displays {
     #[serde(deserialize_with = "crate::valid_entries")]
     pub temperature: BTreeMap<String, f32>,
     #[serde(deserialize_with = "crate::valid_entries")]
-    pub hdr: BTreeMap<String, bool>,
+    pub hdr: BTreeMap<String, Hdr>,
     #[serde(deserialize_with = "crate::valid_entries")]
     pub sdr_brightness: BTreeMap<String, u16>,
+    #[serde(deserialize_with = "crate::valid_entries")]
+    pub image_fit: BTreeMap<String, ImageFit>,
     pub night_shift: NightShift,
     pub resolutions_as_list: bool,
 }
@@ -96,12 +99,17 @@ impl Displays {
         Setting::new(
             "hdr",
             ValueKind::Table,
-            "HDR per display, by display id: true sends BT.2020 colors with the PQ curve; changed in Settings, where a wrong one can be undone.",
+            "HDR per display, by display id: true sends BT.2020 colors with the PQ curve, and \"automatic\" only while what fills the screen has it; changed in Settings, where a wrong one can be undone.",
         ).read_only(),
         Setting::new(
             "sdr-brightness",
             ValueKind::Table,
             "Brightness of white in what is not HDR while a display is in HDR, by display id, in nits from 80 to 500; 203 by default.",
+        ).read_only(),
+        Setting::new(
+            "image-fit",
+            ValueKind::Table,
+            "How a display shows a resolution that is not its own, by display id: \"automatic\", \"fill\", \"aspect\" or \"center\"; changed in Settings, where a wrong one can be undone.",
         ).read_only(),
         Setting::new(
             "night-shift.scheduled",
@@ -275,9 +283,79 @@ impl ColorRange {
 
     fn key(self) -> &'static str {
         match self {
-            ColorRange::Automatic => "automatic",
+            ColorRange::Automatic => AUTOMATIC,
             ColorRange::Full => "full",
             ColorRange::Limited => "limited",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum ImageFit {
+    #[default]
+    Automatic,
+    Fill,
+    Aspect,
+    Center,
+}
+
+impl ImageFit {
+    pub const ALL: [(ImageFit, &str); 4] = [
+        (ImageFit::Automatic, AUTOMATIC),
+        (ImageFit::Fill, "fill"),
+        (ImageFit::Aspect, "aspect"),
+        (ImageFit::Center, "center"),
+    ];
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(try_from = "toml::Value", into = "toml::Value")]
+pub enum Hdr {
+    #[default]
+    Off,
+    On,
+    Automatic,
+}
+
+impl Hdr {
+    pub const ALL: [Hdr; 3] = [Hdr::Off, Hdr::On, Hdr::Automatic];
+
+    pub fn for_game(self, game: Hdr) -> Hdr {
+        match game {
+            Hdr::Automatic => self,
+            own => own,
+        }
+    }
+
+    pub fn shows(self, high_range: bool) -> bool {
+        match self {
+            Hdr::Off => false,
+            Hdr::On => true,
+            Hdr::Automatic => high_range,
+        }
+    }
+}
+
+impl TryFrom<toml::Value> for Hdr {
+    type Error = String;
+
+    fn try_from(value: toml::Value) -> Result<Hdr, String> {
+        match value {
+            toml::Value::Boolean(false) => Ok(Hdr::Off),
+            toml::Value::Boolean(true) => Ok(Hdr::On),
+            toml::Value::String(text) if text == AUTOMATIC => Ok(Hdr::Automatic),
+            other => Err(format!("not a choice of HDR: {other}")),
+        }
+    }
+}
+
+impl From<Hdr> for toml::Value {
+    fn from(hdr: Hdr) -> toml::Value {
+        match hdr {
+            Hdr::Off => false.into(),
+            Hdr::On => true.into(),
+            Hdr::Automatic => AUTOMATIC.into(),
         }
     }
 }
@@ -338,6 +416,8 @@ pub struct Offer {
     pub color_range: bool,
     pub color_depths: Vec<u8>,
     pub hdr: bool,
+    pub image_fits: Vec<ImageFit>,
+    pub game_content: bool,
     pub refresh: u32,
     pub bits: Option<u8>,
     pub range: ColorRange,
@@ -416,7 +496,7 @@ impl Displays {
             .unwrap_or_default()
     }
 
-    pub fn hdr_of(&self, identity: &str, connector: &str) -> bool {
+    pub fn hdr_of(&self, identity: &str, connector: &str) -> Hdr {
         chosen_for(&self.hdr, identity, connector).unwrap_or_default()
     }
 
@@ -426,8 +506,16 @@ impl Displays {
             .unwrap_or(REFERENCE_WHITE)
     }
 
-    pub fn store_hdr(display: &str, on: bool) -> io::Result<()> {
-        crate::store_at("displays", &["hdr", display], on.into())
+    pub fn image_fit_of(&self, identity: &str, connector: &str) -> ImageFit {
+        chosen_for(&self.image_fit, identity, connector).unwrap_or_default()
+    }
+
+    pub fn store_hdr(display: &str, hdr: Hdr) -> io::Result<()> {
+        crate::store_at("displays", &["hdr", display], hdr.into())
+    }
+
+    pub fn store_image_fit(display: &str, fit: &str) -> io::Result<()> {
+        crate::store_at("displays", &["image-fit", display], fit.into())
     }
 
     pub fn store_sdr_brightness(display: &str, nits: u16) -> io::Result<()> {
@@ -601,6 +689,22 @@ mod tests {
             toml::Value::from(RefreshRate::Millihertz(60000)),
             toml::Value::Integer(60000)
         );
+    }
+
+    #[test]
+    fn hdr_stored_as_a_switch_stays_the_same_and_automatic_is_on_only_with_its_content() {
+        let text = "[hdr]\nA = true\nB = false\nC = \"automatic\"\n";
+        let displays: Displays = toml::from_str(text).unwrap();
+        let [a, b, c, unset] = ["A", "B", "C", "D"].map(|id| displays.hdr_of(id, id));
+        assert_eq!(
+            [a, b, c, unset],
+            [Hdr::On, Hdr::Off, Hdr::Automatic, Hdr::Off]
+        );
+        assert!(a.shows(false) && !b.shows(true) && c.shows(true) && !c.shows(false));
+        assert_eq!(toml::Value::from(a), toml::Value::Boolean(true));
+        assert!(!a.for_game(Hdr::Off).shows(true));
+        assert!(b.for_game(Hdr::On).shows(false));
+        assert_eq!(c.for_game(Hdr::Automatic), Hdr::Automatic);
     }
 
     #[test]

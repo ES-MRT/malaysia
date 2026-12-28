@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::fmt::Write;
 use std::time::Duration;
 
-use config::{GameFigures, GameMode, GameScaling};
+use config::{GameFigures, GameMode, GameScaling, Hdr};
 use smithay::backend::renderer::utils::with_renderer_surface_state;
 use smithay::output::Output;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as ToplevelState;
@@ -11,11 +11,14 @@ use smithay::utils::{Buffer, Logical, Physical, Point, Rectangle, Size};
 use smithay::wayland::compositor::{BufferAssignment, SurfaceAttributes, get_parent, with_states};
 use smithay::wayland::shell::xdg::XdgToplevelSurfaceRoleAttributes;
 
+use crate::backend::signal::Carried;
 use crate::displays::output_geometry;
 use crate::effects::{GameLook, app_id, with_text};
 use crate::frames::monotonic_now;
 use crate::localize::tr;
-use crate::state::State;
+use crate::protocols::color::{self, Description};
+use crate::state::{Backend, State};
+use crate::windows::frame::Window;
 use crate::workspaces::full_screen::fills_screen;
 
 const COUNTED: Duration = Duration::from_secs(1);
@@ -36,6 +39,7 @@ struct Playing {
     surface: WlSurface,
     scaling: GameScaling,
     interval: Option<Duration>,
+    hdr: Hdr,
 }
 
 struct Pace {
@@ -143,6 +147,21 @@ impl Game {
             pace: Pace::NEW,
             computer: String::new(),
             figures: String::new(),
+        }
+    }
+
+    fn playing_in(&self, window: &Window) -> Option<&Playing> {
+        self.playing
+            .as_ref()
+            .filter(|playing| *window.toplevel().unwrap().wl_surface() == playing.surface)
+    }
+
+    pub fn carried(&self, window: &Window) -> Carried {
+        let playing = self.playing_in(window);
+        Carried {
+            high_range: color::carries_high_range(window),
+            hdr_of_game: playing.map_or(Hdr::Automatic, |playing| playing.hdr),
+            told_as_game: playing.is_some() && self.settings.tell_television,
         }
     }
 
@@ -257,6 +276,7 @@ impl State {
                         surface: surface.clone(),
                         scaling,
                         interval: interval(settings.front_limit(id, on_battery)),
+                        hdr: game.hdr,
                     },
                     GameLook {
                         surface: surface.clone(),
@@ -274,6 +294,15 @@ impl State {
         self.game.counted_at = monotonic_now();
         self.game.pace = Pace::NEW;
         self.backend.renderer_and_effects().1.game.replace(look);
+    }
+
+    pub fn promised_to_game(&self, output: &Output) -> Option<(WlSurface, Description)> {
+        let Backend::Drm(drm) = &self.backend else {
+            return None;
+        };
+        let range = drm.promised(output)?;
+        let surface = self.game.playing.as_ref()?.surface.clone();
+        Some((surface, Description::high_range(range.white, range.peak)))
     }
 
     pub fn push_game_figures(&mut self, output: &Output) {

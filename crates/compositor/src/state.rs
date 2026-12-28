@@ -78,8 +78,8 @@ use crate::workspaces::desktops::{MAX_DESKTOPS, Slide, desktop_x, gap, gap_x, st
 use crate::workspaces::expansion::strip::{Hit, add_centre, close_centre, pill, split_shares};
 use crate::workspaces::expansion::{Expansion, Lifted, of_app};
 use crate::workspaces::full_screen::{
-    Growth, Pace, cover, desktop_number, desktop_of, divider, fills_screen, full_screen_window,
-    is_full_screen, roundness, split_windows,
+    Growth, Pace, cover, desktop_number, desktop_of, divider, full_screen_window, is_full_screen,
+    roundness, split_windows,
 };
 use crate::workspaces::swipe::Swipe;
 use crate::zoom::Zoom;
@@ -881,20 +881,7 @@ impl State {
         }
         self.refresh_inhibited();
         self.follow_game();
-        if let Backend::Drm(drm) = &mut self.backend {
-            let desktop = &self.desktops[self.current_desktop];
-            let variable = drm.follow_full_screen(&output, || {
-                desktop.elements().any(|window| {
-                    fills_screen(window)
-                        && desktop
-                            .element_location(window)
-                            .is_some_and(|at| output_geometry(&output).contains(at))
-                })
-            });
-            if let Some(variable) = variable {
-                self.frames[index].retune(variable);
-            }
-        }
+        self.follow_full_screen(index, &output);
         let pointer = self.seat.get_pointer().unwrap().current_location();
         let origin = output.current_location().to_f64();
         let scene = self.mirror_source(&output).unwrap_or(&output);
@@ -983,11 +970,13 @@ impl State {
                 std::slice::from_ref(element)
             });
         let layers = layer_map_for_output(&output);
+        let promised = self.promised_to_game(&output);
+        let promised = promised.as_ref();
         let scanout = |states: &RenderElementStates| {
             let states = filtered
                 .as_ref()
                 .map_or(states, |(_, unfiltered)| unfiltered);
-            scanout(&output, &self.desktops, &layers, states)
+            scanout(&output, &self.desktops, &layers, promised, states)
         };
         let (rendered, fence) = match &mut self.backend {
             Backend::Drm(drm) => drm.render(&output, frame, scanout),

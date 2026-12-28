@@ -1,6 +1,6 @@
 use std::ffi::CStr;
 
-use config::ColorRange;
+use config::{ColorRange, Hdr as HdrChoice, ImageFit};
 use smithay::backend::drm::DrmDevice;
 use smithay::reexports::drm::control::property::{self, ValueType};
 use smithay::reexports::drm::control::{Device, connector};
@@ -10,6 +10,8 @@ const COLOR_DEPTH: &CStr = c"max bpc";
 const DEPTHS: [u8; 2] = [8, 10];
 const HDR_METADATA: &CStr = c"HDR_OUTPUT_METADATA";
 const COLOR_SPACE: &CStr = c"Colorspace";
+const IMAGE_FIT: &CStr = c"scaling mode";
+const CONTENT_TYPE: &CStr = c"content type";
 const PQ: u8 = 2;
 const BT2020_PRIMARIES: [u16; 6] = [35_400, 14_600, 8_500, 39_850, 6_550, 2_300];
 const D65_WHITE: [u16; 2] = [15_635, 16_450];
@@ -18,6 +20,21 @@ const D65_WHITE: [u16; 2] = [15_635, 16_450];
 pub struct HighRange {
     pub white: u16,
     pub peak: u16,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub struct Carried {
+    pub high_range: bool,
+    pub hdr_of_game: HdrChoice,
+    pub told_as_game: bool,
+}
+
+impl Carried {
+    pub const DESKTOP: Carried = Carried {
+        high_range: false,
+        hdr_of_game: HdrChoice::Automatic,
+        told_as_game: false,
+    };
 }
 
 #[repr(C)]
@@ -95,11 +112,18 @@ impl Hdr {
     }
 }
 
+fn named(values: &property::EnumValues, name: &CStr) -> Option<u64> {
+    let (_, values) = values.values();
+    Some(values.iter().find(|value| value.name() == name)?.value())
+}
+
 pub struct Signal {
     connector: connector::Handle,
     range: Option<(Knob, [u64; 3])>,
     depth: Option<(Knob, u64)>,
     hdr: Option<Hdr>,
+    fit: Option<(Knob, [Option<u64>; 4])>,
+    content: Option<(Knob, [u64; 2])>,
     pub depths: Vec<u8>,
 }
 
@@ -110,6 +134,8 @@ impl Signal {
             range: None,
             depth: None,
             hdr: None,
+            fit: None,
+            content: None,
             depths: Vec::new(),
         };
         let Ok(properties) = device.get_properties(connector) else {
@@ -123,12 +149,8 @@ impl Signal {
             };
             match info.value_type() {
                 ValueType::Enum(values) if info.name() == COLOR_RANGE => {
-                    let value = |name: &CStr| {
-                        let (_, values) = values.values();
-                        Some(values.iter().find(|value| value.name() == name)?.value())
-                    };
                     let [automatic, full, limited] =
-                        [c"Automatic", c"Full", c"Limited 16:235"].map(value);
+                        [c"Automatic", c"Full", c"Limited 16:235"].map(|name| named(&values, name));
                     if let (Some(automatic), Some(full), Some(limited)) = (automatic, full, limited)
                     {
                         signal.range = Some((Knob { property, now }, [automatic, full, limited]));
@@ -145,12 +167,23 @@ impl Signal {
                     metadata = Some(Knob { property, now });
                 }
                 ValueType::Enum(values) if info.name() == COLOR_SPACE => {
-                    let value = |name: &CStr| {
-                        let (_, values) = values.values();
-                        Some(values.iter().find(|value| value.name() == name)?.value())
-                    };
-                    if let (Some(usual), Some(wide)) = (value(c"Default"), value(c"BT2020_RGB")) {
+                    if let (Some(usual), Some(wide)) =
+                        (named(&values, c"Default"), named(&values, c"BT2020_RGB"))
+                    {
                         space = Some((Knob { property, now }, usual, wide));
+                    }
+                }
+                ValueType::Enum(values) if info.name() == IMAGE_FIT => {
+                    let [fill, aspect, center] =
+                        [c"Full", c"Full aspect", c"Center"].map(|name| named(&values, name));
+                    let fits = [Some(now), fill, aspect, center];
+                    signal.fit = Some((Knob { property, now }, fits));
+                }
+                ValueType::Enum(values) if info.name() == CONTENT_TYPE => {
+                    if let (Some(none), Some(game)) =
+                        (named(&values, c"No Data"), named(&values, c"Game"))
+                    {
+                        signal.content = Some((Knob { property, now }, [none, game]));
                     }
                 }
                 _ => {}
@@ -188,6 +221,35 @@ impl Signal {
     pub fn bits(&self) -> Option<u8> {
         let (knob, _) = self.depth.as_ref()?;
         u8::try_from(knob.now).ok()
+    }
+
+    pub fn image_fits(&self) -> Vec<ImageFit> {
+        let Some((_, values)) = &self.fit else {
+            return Vec::new();
+        };
+        ImageFit::ALL
+            .into_iter()
+            .map(|(fit, _)| fit)
+            .filter(|fit| values[*fit as usize].is_some())
+            .collect()
+    }
+
+    pub fn choose_image_fit(&mut self, device: &impl Device, fit: ImageFit) {
+        if let Some((knob, values)) = &mut self.fit
+            && let Some(value) = values[fit as usize].or(values[0])
+        {
+            knob.turn(device, self.connector, value);
+        }
+    }
+
+    pub fn has_content_type(&self) -> bool {
+        self.content.is_some()
+    }
+
+    pub fn tell_game(&mut self, device: &impl Device, game: bool) {
+        if let Some((knob, values)) = &mut self.content {
+            knob.turn(device, self.connector, values[usize::from(game)]);
+        }
     }
 
     pub fn has_hdr(&self) -> bool {
@@ -294,8 +356,52 @@ mod tests {
                 wide: WIDE,
                 on: false,
             }),
+            fit: None,
+            content: None,
             depths: vec![8, 10],
         }
+    }
+
+    #[test]
+    fn a_television_is_told_when_a_game_starts_and_ends_and_not_on_each_frame() {
+        const CONTENT: u32 = 9;
+        const NO_DATA: u64 = 0;
+        const GAME: u64 = 4;
+        let connector = Connector::default();
+        let mut signal = signal_carrying(USUAL);
+        let knob = Knob {
+            property: from_u32(CONTENT).unwrap(),
+            now: NO_DATA,
+        };
+        signal.content = Some((knob, [NO_DATA, GAME]));
+        for game in [false, true, true, false] {
+            signal.tell_game(&connector, game);
+        }
+        assert_eq!(
+            connector.written.take(),
+            [(CONTENT, GAME), (CONTENT, NO_DATA)]
+        );
+    }
+
+    #[test]
+    fn a_fit_the_driver_does_not_have_is_not_offered_and_falls_back_to_the_automatic_one() {
+        const FIT: u32 = 10;
+        const FULL: u64 = 1;
+        const ASPECT: u64 = 3;
+        let connector = Connector::default();
+        let mut signal = signal_carrying(USUAL);
+        let knob = Knob {
+            property: from_u32(FIT).unwrap(),
+            now: ASPECT,
+        };
+        signal.fit = Some((knob, [Some(ASPECT), Some(FULL), Some(ASPECT), None]));
+        assert_eq!(
+            signal.image_fits(),
+            [ImageFit::Automatic, ImageFit::Fill, ImageFit::Aspect]
+        );
+        signal.choose_image_fit(&connector, ImageFit::Fill);
+        signal.choose_image_fit(&connector, ImageFit::Center);
+        assert_eq!(connector.written.take(), [(FIT, FULL), (FIT, ASPECT)]);
     }
 
     #[test]

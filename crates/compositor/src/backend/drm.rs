@@ -37,12 +37,13 @@ use smithay::wayland::drm_syncobj::{DrmSyncobjState, supports_syncobj_eventfd};
 use smithay_drm_extras::drm_scanner::{DrmScanEvent, DrmScanner};
 
 use config::{
-    ColorProfile, ColorRange, Displays, Mouse, Offer, SecondaryButton, SecondaryClick, Trackpad,
+    ColorProfile, ColorRange, Displays, Hdr, Mouse, Offer, SecondaryButton, SecondaryClick,
+    Trackpad,
 };
 
 use crate::backend::gpu::{self, Driver};
 use crate::backend::scale::{automatic_scale, supported_scales};
-use crate::backend::signal::{HighRange, Signal};
+use crate::backend::signal::{Carried, HighRange, Signal};
 use crate::backend::{edid, refresh};
 use crate::clamshell::UNDOCKED_GRACE;
 use crate::displays::{identity, publish, tell_twins_apart};
@@ -81,6 +82,8 @@ struct Monitor {
     format: Fourcc,
     hdr_peak: Option<u16>,
     high_range: Option<HighRange>,
+    promised: Option<HighRange>,
+    carried: Carried,
 }
 
 pub struct Drm {
@@ -391,6 +394,8 @@ impl Drm {
             color_range: signal.has_color_range(),
             color_depths: signal.depths.clone(),
             hdr: hdr_peak.is_some(),
+            image_fits: signal.image_fits(),
+            game_content: signal.has_content_type(),
             rates: refresh::native_rates(&output_modes, preferred),
             variable: variable_supported,
             variable_minimum: edid.and_then(|edid| refresh::variable_minimum(&edid)),
@@ -425,6 +430,8 @@ impl Drm {
             format: Fourcc::Argb8888,
             hdr_peak,
             high_range: None,
+            promised: None,
+            carried: Carried::DESKTOP,
         };
         monitor.format = monitor.compositor.format();
         monitor.apply_refresh();
@@ -445,11 +452,13 @@ impl Drm {
     }
 
     pub fn scanout_feedback(&self, output: &Output) -> Option<&DmabufFeedback> {
+        self.shown_on(output)?.scanout_feedback.as_ref()
+    }
+
+    fn shown_on(&self, output: &Output) -> Option<&Monitor> {
         self.monitors
             .iter()
-            .find(|monitor| monitor.output == *output)?
-            .scanout_feedback
-            .as_ref()
+            .find(|monitor| monitor.output == *output)
     }
 
     fn monitor(&mut self, output: &Output) -> Option<&mut Monitor> {
@@ -459,48 +468,46 @@ impl Drm {
     }
 
     pub fn offer(&self, output: &Output) -> Option<&Offer> {
-        self.monitors
-            .iter()
-            .find(|monitor| monitor.output == *output)
-            .map(|monitor| &monitor.offer)
+        self.shown_on(output).map(|monitor| &monitor.offer)
     }
 
     pub fn color_profile(&self, output: &Output) -> Option<&ColorProfile> {
-        self.monitors
-            .iter()
-            .find(|monitor| monitor.output == *output)?
-            .color_profile
-            .as_ref()
+        self.shown_on(output)?.color_profile.as_ref()
     }
 
     pub fn sent(&self, output: &Output) -> (Option<u8>, ColorRange) {
-        self.monitors
-            .iter()
-            .find(|monitor| monitor.output == *output)
+        self.shown_on(output)
             .map_or((None, ColorRange::Automatic), |monitor| {
                 (monitor.signal.bits(), monitor.signal.sent_range())
             })
     }
 
     pub fn high_range(&self, output: &Output) -> Option<HighRange> {
-        self.monitors
-            .iter()
-            .find(|monitor| monitor.output == *output)?
-            .high_range
+        self.shown_on(output)?.high_range
+    }
+
+    pub fn promised(&self, output: &Output) -> Option<HighRange> {
+        self.shown_on(output)?.promised
+    }
+
+    pub fn carry(&mut self, output: &Output, carried: Carried) -> bool {
+        let changed = self
+            .monitor(output)
+            .is_some_and(|monitor| std::mem::replace(&mut monitor.carried, carried) != carried);
+        if changed {
+            self.apply_signal();
+        }
+        changed
     }
 
     pub fn apply_refresh(&mut self, output: &Output) -> Option<bool> {
         self.monitor(output)?.apply_refresh()
     }
 
-    pub fn follow_full_screen(
-        &mut self,
-        output: &Output,
-        full_screen: impl FnOnce() -> bool,
-    ) -> Option<bool> {
+    pub fn follow_full_screen(&mut self, output: &Output, full_screen: bool) -> Option<bool> {
         self.monitor(output)
             .filter(|monitor| monitor.varies_in_full_screen)?
-            .follow_full_screen(full_screen())
+            .follow_full_screen(full_screen)
     }
 
     pub fn apply_signal(&mut self) {
@@ -510,18 +517,27 @@ impl Drm {
             let range = displays.color_range_of(identity, &connector);
             monitor.signal.choose_range(&self.device, range);
             let depth = displays.color_depth_of(identity, &connector);
-            let hdr_peak = monitor
-                .hdr_peak
-                .filter(|_| displays.hdr_of(identity, &connector));
+            let fit = displays.image_fit_of(identity, &connector);
+            monitor.signal.choose_image_fit(&self.device, fit);
+            let Carried {
+                high_range,
+                hdr_of_game,
+                told_as_game,
+            } = monitor.carried;
+            monitor.signal.tell_game(&self.device, told_as_game);
+            let hdr = displays.hdr_of(identity, &connector).for_game(hdr_of_game);
+            let offered = monitor.hdr_peak.map(|peak| HighRange {
+                white: displays.sdr_brightness_of(identity, &connector),
+                peak,
+            });
+            monitor.promised = offered.filter(|_| hdr == Hdr::Automatic);
+            let hdr_peak = monitor.hdr_peak.filter(|_| hdr.shows(high_range));
             let depth = hdr_peak.map_or(depth, |_| Some(10));
             monitor.signal.choose_depth(&self.device, depth);
             monitor.high_range = monitor
                 .signal
                 .choose_hdr(&self.device, hdr_peak)
-                .map(|peak| HighRange {
-                    white: displays.sdr_brightness_of(identity, &connector),
-                    peak,
-                });
+                .and(offered);
             let code = match depth {
                 Some(10) => Fourcc::Xrgb2101010,
                 _ => monitor.format,

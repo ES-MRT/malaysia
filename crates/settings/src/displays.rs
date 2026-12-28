@@ -11,9 +11,9 @@ use bk::platform::Timers;
 use bk::prelude::*;
 use bk::views::feedback::Alert;
 use config::{
-    Accessibility, ColorRange, Displays, Layout, OWN_COLOR_PROFILE, Offer, RefreshRate, SATURATION,
-    SDR_BRIGHTNESS, SRGB_COLOR_PROFILE, TEMPERATURE, color_profile_choices, domain_path,
-    import_color_profile, offers,
+    Accessibility, ColorRange, Displays, Hdr, ImageFit, Layout, OWN_COLOR_PROFILE, Offer,
+    RefreshRate, SATURATION, SDR_BRIGHTNESS, SRGB_COLOR_PROFILE, TEMPERATURE,
+    color_profile_choices, domain_path, import_color_profile, offers,
 };
 use ctdesign::{SETTINGS, TABLE};
 use services::backlight::{self, Backlight};
@@ -22,7 +22,7 @@ use services::computer;
 use crate::accessibility::DisplayContrast;
 use crate::arrange::{Arrangement, Screen, current_layout, hint, main_at_origin, turned};
 use crate::controls::{
-    BLUE, LiveSwitch, between_symbols, done_sheet, saved, unavailable, use_synced, with_percent,
+    BLUE, between_symbols, done_sheet, saved, unavailable, use_synced, with_percent,
 };
 use crate::localize::tr;
 use crate::monitor::{Kind, Picture};
@@ -76,7 +76,9 @@ pub fn pane(
         tr!("saturation"),
         tr!("contrast"),
         tr!("sdr-brightness"),
+        tr!("hdr"),
         tr!("temperature"),
+        tr!("image-fit"),
         tr!("signal"),
     ]
     .into_iter()
@@ -210,61 +212,82 @@ fn display_form(
     let varies = choices
         .get(chosen)
         .is_some_and(|(rate, _)| *rate == RefreshRate::Variable);
-    let hdr = offer.hdr && stored.hdr_of(&offer.identity, display);
-    let mut motion = Section::new().row(Row::new(tr!("refresh-rate")).control(RefreshChoice {
-        display: offer.identity.clone(),
-        choices,
-        chosen,
-    }));
-    if offer.hdr {
-        motion = motion.row(
-            Row::new(tr!("hdr"))
-                .detail(tr!("hdr-note"))
-                .control(HdrSwitch {
+    let hdr = match offer.hdr {
+        true => stored.hdr_of(&offer.identity, display),
+        false => Hdr::Off,
+    };
+    let form = form
+        .section(
+            Section::new().row(
+                Row::new(tr!("color-profile")).control(
+                    ColorProfileChoice {
+                        display: offer.identity.clone(),
+                        own: offer.own_color_profile.clone(),
+                        chosen: stored
+                            .color_profile_of(&offer.identity, display)
+                            .unwrap_or_else(|| SRGB_COLOR_PROFILE.to_owned()),
+                    }
+                    .disabled(hdr == Hdr::On),
+                ),
+            ),
+        )
+        .section(
+            Section::new().row(Row::new(tr!("refresh-rate")).control(RefreshChoice {
+                display: offer.identity.clone(),
+                choices,
+                chosen,
+            })),
+        )
+        .section(
+            Section::new().row(
+                Row::new(tr!("rotation")).control(RotationChoice {
                     display: offer.identity.clone(),
-                    on: hdr,
+                    screens: arranged,
+                    chosen: ROTATIONS
+                        .iter()
+                        .position(|degrees| {
+                            Some(*degrees) == stored.rotation_of(&offer.identity, display)
+                        })
+                        .unwrap_or_default(),
                 }),
+            ),
         );
-    }
-    form.section(
-        Section::new().row(
-            Row::new(tr!("color-profile")).control(
-                ColorProfileChoice {
-                    display: offer.identity.clone(),
-                    own: offer.own_color_profile.clone(),
-                    chosen: stored
-                        .color_profile_of(&offer.identity, display)
-                        .unwrap_or_else(|| SRGB_COLOR_PROFILE.to_owned()),
-                }
-                .disabled(hdr),
+    let form =
+        match offer.hdr {
+            true => form.section(
+                Section::new().row(Row::new(tr!("hdr")).detail(tr!("hdr-note")).control(
+                    HdrChoice {
+                        display: offer.identity.clone(),
+                        chosen: hdr,
+                    },
+                )),
+            ),
+            false => form,
+        }
+        .section(
+            Section::new().row(
+                Row::new(tr!("temperature"))
+                    .detail(tr!("temperature-note"))
+                    .control(Temperature {
+                        display: offer.identity.clone(),
+                        temperature: stored.temperature_of(&offer.identity, display),
+                    }),
+            ),
+        );
+    match offer.image_fits.len() > 1 {
+        true => form.section(
+            Section::new().row(
+                Row::new(tr!("image-fit"))
+                    .detail(tr!("image-fit-note"))
+                    .control(ImageFitChoice {
+                        display: offer.identity.clone(),
+                        fits: offer.image_fits.clone(),
+                        chosen: stored.image_fit_of(&offer.identity, display),
+                    }),
             ),
         ),
-    )
-    .section(motion)
-    .section(
-        Section::new().row(
-            Row::new(tr!("rotation")).control(RotationChoice {
-                display: offer.identity.clone(),
-                screens: arranged,
-                chosen: ROTATIONS
-                    .iter()
-                    .position(|degrees| {
-                        Some(*degrees) == stored.rotation_of(&offer.identity, display)
-                    })
-                    .unwrap_or_default(),
-            }),
-        ),
-    )
-    .section(
-        Section::new().row(
-            Row::new(tr!("temperature"))
-                .detail(tr!("temperature-note"))
-                .control(Temperature {
-                    display: offer.identity.clone(),
-                    temperature: stored.temperature_of(&offer.identity, display),
-                }),
-        ),
-    )
+        false => form,
+    }
     .section(
         Section::new()
             .row(Row::value(tr!("signal"), signal(offer, varies)).detail(tr!("signal-note"))),
@@ -277,7 +300,7 @@ fn display_form(
 fn advanced_color(
     stored: &Displays,
     (display, offer): (&String, &Offer),
-    hdr: bool,
+    hdr: Hdr,
     contrast: f32,
 ) -> Section {
     let mut section = Section::new();
@@ -292,7 +315,7 @@ fn advanced_color(
                 }),
         );
     }
-    if offer.color_depths.len() > 1 && !hdr {
+    if offer.color_depths.len() > 1 && hdr != Hdr::On {
         section = section.row(Row::new(tr!("color-depth")).control(ColorDepthChoice {
             display: offer.identity.clone(),
             depths: offer.color_depths.clone(),
@@ -313,7 +336,7 @@ fn advanced_color(
                 .detail(tr!("contrast-note"))
                 .control(DisplayContrast(contrast)),
         );
-    match hdr {
+    match hdr != Hdr::Off {
         true => section.row(
             Row::new(tr!("sdr-brightness"))
                 .detail(tr!("sdr-brightness-note"))
@@ -964,30 +987,79 @@ impl Component for ColorDepthChoice {
 }
 
 #[derive(PartialEq)]
-struct HdrSwitch {
+struct HdrChoice {
     display: String,
-    on: bool,
+    chosen: Hdr,
 }
 
-impl Component for HdrSwitch {
+impl Component for HdrChoice {
     fn render_key(&self) -> DiffKey {
         DiffKey::from(&self.display)
     }
 
     fn render(&self) -> impl IntoElement {
         let display = self.display.clone();
-        let (mut selection, trial) = use_trial(usize::from(self.on), move |chosen| {
-            saved("HDR", Displays::store_hdr(&display, chosen == 1))
+        let (selection, trial) = use_trial(self.chosen as usize, move |chosen| {
+            saved("HDR", Displays::store_hdr(&display, Hdr::ALL[chosen]))
         });
-        let switch = LiveSwitch {
-            label: tr!("hdr").into(),
-            size: ControlSize::Mini,
-            on: *selection.read() == 1,
-            toggle: Callback::new(move |(on, _): (bool, State<bool>)| {
-                selection.set(usize::from(on))
-            }),
-        };
-        rect().child(switch).child(trial)
+        let popup = Hdr::ALL
+            .into_iter()
+            .fold(PopUpButton::new(tr!("hdr"), selection), |popup, hdr| {
+                popup.item(hdr_name(hdr))
+            });
+        rect().child(popup).child(trial)
+    }
+}
+
+pub fn hdr_name(hdr: Hdr) -> &'static str {
+    match hdr {
+        Hdr::Off => tr!("hdr-off"),
+        Hdr::On => tr!("hdr-on"),
+        Hdr::Automatic => tr!("hdr-automatic"),
+    }
+}
+
+#[derive(PartialEq)]
+struct ImageFitChoice {
+    display: String,
+    fits: Vec<ImageFit>,
+    chosen: ImageFit,
+}
+
+impl Component for ImageFitChoice {
+    fn render_key(&self) -> DiffKey {
+        DiffKey::from(&self.display)
+    }
+
+    fn render(&self) -> impl IntoElement {
+        let display = self.display.clone();
+        let offered: Vec<_> = ImageFit::ALL
+            .into_iter()
+            .filter(|(fit, _)| self.fits.contains(fit))
+            .collect();
+        let chosen = offered
+            .iter()
+            .position(|(fit, _)| *fit == self.chosen)
+            .unwrap_or_default();
+        let stored: Vec<_> = offered.iter().map(|(_, stored)| *stored).collect();
+        let (selection, trial) = use_trial(chosen, move |chosen| {
+            saved(
+                "the image fit",
+                Displays::store_image_fit(&display, stored[chosen]),
+            )
+        });
+        let popup = offered.into_iter().fold(
+            PopUpButton::new(tr!("image-fit"), selection),
+            |popup, (fit, _)| {
+                popup.item(match fit {
+                    ImageFit::Automatic => tr!("image-fit-automatic"),
+                    ImageFit::Fill => tr!("image-fit-fill"),
+                    ImageFit::Aspect => tr!("image-fit-aspect"),
+                    ImageFit::Center => tr!("image-fit-center"),
+                })
+            },
+        );
+        rect().child(popup).child(trial)
     }
 }
 
