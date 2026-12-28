@@ -302,32 +302,37 @@ impl State {
 
     pub fn advance_panels(&mut self, now: Duration) {
         let held = self.modal_motion_held();
+        let fades_at = Instant::now();
         let mut moving = false;
-        for window in self.desktops.iter().flat_map(Space::elements) {
-            if sheet_parent(window).is_none() || !shown(window.toplevel().unwrap().wl_surface()) {
-                continue;
-            }
-            let presenting = window.user_data().get_or_insert(|| Presenting {
-                started: now,
-                drawn: Cell::new(None),
-            });
-            let drawn = presented(is_alert(window), now.saturating_sub(presenting.started))
-                .filter(|_| !held);
-            presenting.drawn.set(drawn);
-            moving |= drawn.is_some();
-        }
-        let now = Instant::now();
         for desktop in &self.desktops {
+            let mut has_sheets = false;
             for window in desktop.elements() {
-                let under = under_foreign_sheet(desktop, window);
+                if sheet_parent(window).is_none() {
+                    continue;
+                }
+                has_sheets = true;
+                if !shown(window.toplevel().unwrap().wl_surface()) {
+                    continue;
+                }
+                let presenting = window.user_data().get_or_insert(|| Presenting {
+                    started: now,
+                    drawn: Cell::new(None),
+                });
+                let drawn = presented(is_alert(window), now.saturating_sub(presenting.started))
+                    .filter(|_| !held);
+                presenting.drawn.set(drawn);
+                moving |= drawn.is_some();
+            }
+            for window in desktop.elements() {
+                let under = has_sheets && under_foreign_sheet(desktop, window);
                 if !under && veiled(window) == 0.0 {
                     continue;
                 }
                 let veil = window.user_data().get_or_insert(|| Veil {
-                    fade: RefCell::new(FocusFade::resting(false, now)),
+                    fade: RefCell::new(FocusFade::resting(false, fades_at)),
                     drawn: Cell::new(0.0),
                 });
-                let drawn = veil.fade.borrow_mut().toward(under, now);
+                let drawn = veil.fade.borrow_mut().toward(under, fades_at);
                 veil.drawn.set(drawn);
                 moving |= drawn != f32::from(u8::from(under));
             }
