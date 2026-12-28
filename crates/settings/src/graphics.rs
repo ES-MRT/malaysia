@@ -38,6 +38,7 @@ const INTEL: [&[u8]; 3] = drawings!("intel");
 const NVIDIA: [&[u8]; 3] = drawings!("nvidia");
 const OTHER: [&[u8]; 3] = drawings!("other");
 const VIRTUAL: &[u8] = include_bytes!("cards/virtual.svg");
+const DRAWN_HEIGHT: f32 = 564.0;
 
 pub fn pane() -> Pane {
     let shared = Shared {
@@ -146,20 +147,36 @@ pub fn name(card: &Card, libraries: Option<&Libraries>) -> String {
     card.numbered(name)
 }
 
-pub fn drawing(card: &Card, [width, height]: [f32; 2]) -> Image {
-    let own = match card.brand {
+fn drawn(brand: Brand, kind: Kind) -> &'static [u8] {
+    let own = match brand {
         Brand::Amd => AMD,
         Brand::Intel => INTEL,
         Brand::Nvidia => NVIDIA,
         Brand::Other => OTHER,
     };
-    let drawing = match card.kind {
+    match kind {
         Kind::Integrated => own[0],
         Kind::Discrete => own[1],
         Kind::External => own[2],
         Kind::Virtual => VIRTUAL,
-    };
-    Image::data(drawing).frame(width, height)
+    }
+}
+
+fn drawn_width(kind: Kind) -> f32 {
+    match kind {
+        Kind::Integrated => 500.0,
+        Kind::Discrete => 752.0,
+        Kind::External => 654.0,
+        Kind::Virtual => 680.0,
+    }
+}
+
+pub fn drawing(card: &Card, [width, height]: [f32; 2]) -> Image {
+    Image::data(drawn(card.brand, card.kind)).frame(width, height)
+}
+
+fn fitted(kind: Kind, [width, height]: [f32; 2]) -> [f32; 2] {
+    [width.min(drawn_width(kind) * height / DRAWN_HEIGHT), height]
 }
 
 pub fn kind(card: &Card) -> &'static str {
@@ -181,7 +198,7 @@ pub fn heading(
         .width(Size::fill())
         .spacing(SPACE_4)
         .cross_align(Alignment::Center)
-        .child(drawing(card, SETTINGS_GRAPHICS_DRAWING))
+        .child(drawing(card, fitted(card.kind, SETTINGS_GRAPHICS_DRAWING)))
         .child(
             VStack::new()
                 .width(Size::flex(1.0))
@@ -310,4 +327,39 @@ fn live(shared: Shared, cards: &[Card], card: &Card, games: &GameMode) -> Elemen
             card: card.clone(),
         })
         .into_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_drawing_is_as_wide_as_its_heading_takes_it_to_be() {
+        let kinds = [
+            Kind::Integrated,
+            Kind::Discrete,
+            Kind::External,
+            Kind::Virtual,
+        ];
+        for brand in [Brand::Amd, Brand::Intel, Brand::Nvidia, Brand::Other] {
+            for kind in kinds {
+                let drawing = std::str::from_utf8(drawn(brand, kind)).unwrap();
+                let (_, canvas) = drawing.split_once("viewBox=\"").unwrap();
+                let canvas: Vec<f32> = canvas
+                    .split('"')
+                    .next()
+                    .unwrap()
+                    .split(' ')
+                    .map(|number| number.parse().unwrap())
+                    .collect();
+                assert_eq!(canvas[2..], [drawn_width(kind), DRAWN_HEIGHT]);
+            }
+        }
+    }
+
+    #[test]
+    fn a_heading_takes_its_drawing_without_empty_sides() {
+        assert_eq!(fitted(Kind::Integrated, [400.0, 282.0]), [250.0, 282.0]);
+        assert_eq!(fitted(Kind::Discrete, [300.0, 282.0]), [300.0, 282.0]);
+    }
 }
