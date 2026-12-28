@@ -10,10 +10,12 @@ use zbus::blocking::Connection;
 use zbus::zvariant::OwnedObjectPath;
 
 use crate::bus::{Feed, Live, Properties, call_authorized, follow, get, properties};
+use crate::groups;
 
 const ACCOUNTS: &str = "org.freedesktop.Accounts";
 const ACCOUNTS_PATH: &str = "/org/freedesktop/Accounts";
 const USER: &str = "org.freedesktop.Accounts.User";
+const NAMES_A_GROUP: &str = "a group has that account name";
 const ADMINISTRATOR: i32 = 1;
 const PASSWORD_NONE: i32 = 2;
 const PICTURE_LIMIT: u64 = 1 << 23;
@@ -130,6 +132,9 @@ pub fn create(
     password_hash: &str,
     hint: &str,
 ) -> zbus::Result<OwnedObjectPath> {
+    if groups::read().iter().any(|group| group.name == login) {
+        return Err(zbus::Error::Failure(NAMES_A_GROUP.to_owned()));
+    }
     let user: OwnedObjectPath = call_authorized(
         bus,
         ACCOUNTS,
@@ -138,7 +143,13 @@ pub fn create(
         "CreateUser",
         &(login, name, i32::from(administrator)),
     )?;
-    set_password(bus, &user, password_hash, hint)?;
+    if let Err(refused) = set_password(bus, &user, password_hash, hint) {
+        let mut users = read_users(bus).into_iter().flatten();
+        if let Some(made) = users.find(|made| made.path == user) {
+            let _ = delete(bus, made.id, false);
+        }
+        return Err(refused);
+    }
     Ok(user)
 }
 
@@ -272,8 +283,10 @@ pub enum Refusal {
 }
 
 pub fn refusal(error: &zbus::Error) -> Refusal {
-    let zbus::Error::MethodError(name, ..) = error else {
-        return Refusal::Other;
+    let name = match error {
+        zbus::Error::Failure(reason) if reason == NAMES_A_GROUP => return Refusal::LoginTaken,
+        zbus::Error::MethodError(name, ..) => name,
+        _ => return Refusal::Other,
     };
     match name
         .as_str()
@@ -288,6 +301,14 @@ pub fn refusal(error: &zbus::Error) -> Refusal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_account_name_a_group_already_has_reads_as_taken() {
+        let refused = zbus::Error::Failure(NAMES_A_GROUP.to_owned());
+        assert_eq!(refusal(&refused), Refusal::LoginTaken);
+        let other = zbus::Error::Failure("no answer".to_owned());
+        assert_eq!(refusal(&other), Refusal::Other);
+    }
 
     #[test]
     fn a_picture_copied_to_the_home_sets_aside_the_files_of_the_person_and_keeps_what_nix_declares()
