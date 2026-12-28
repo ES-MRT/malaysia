@@ -12,10 +12,11 @@ the top of the sidebar.
 |---|---|
 | [Personal Information](#personal-information) | Your picture, name, email, language and card. |
 | Sign-In & Security | Your [password and fingerprints](password.md), when the lock screen asks for the password, and logging in by itself. |
-| [Shell](#shell) | The program that reads what you type in the terminal. |
-| [Internet Accounts](#internet-accounts) | Mail, calendars, contacts and files from elsewhere. |
+| [Internet Accounts](#internet-accounts) | Mail, contacts, calendars and files from elsewhere. |
+| Family | The people who use this computer, in [Users & Groups](users-and-groups.md), with their time limits. |
 | Storage | What fills the disk; see [Storage](general.md#storage). |
-| Devices | This computer, which opens About, and an iPhone or iPad connected by cable. |
+| Devices | This computer, which opens About, and an iPhone or iPad connected by cable, which opens Fushi. |
+| Transfer Your Data to This Computer | Brings your files from a disk, a Windows PC, an iPhone or an iPad; see [Bring your files](../lock-and-login.md#bring-your-files). It shows only with Fushi. |
 | Log Out… | Closes your session. It asks first, as the system menu does. |
 
 ## Personal Information
@@ -34,37 +35,35 @@ the top of the sidebar.
 All of it is optional. The card is a file in your home folder that only you can
 read, and Settings shares it with nobody.
 
-## Shell
-
-It shows the shell you use, its version and its configuration file, and the ones
-installed.
-
-1. Click Shell.
-2. Choose one under Installed.
-
-The change counts the next time you log in. In NixOS, write it in the system
-configuration too, or the next update undoes it.
-
 ## Internet Accounts
 
-Each person has their own. The files of OneDrive, Nextcloud and WebDAV show in
-Fushi's sidebar.
+Each person has their own. A press on an account opens its page, with only what
+that service allows.
 
 ![Settings, Internet Accounts](../images/settings-internet-accounts.webp)
 
-1. Click Internet Accounts, then the type to add.
-2. Fill in the form. For Microsoft 365 your browser opens Microsoft's own page.
-3. Choose what the account is used for.
+1. Click Internet Accounts, then Add Account….
+2. Choose the service and sign in.
+3. Turn off what you do not want to use.
 
-| Type | What it brings |
-|---|---|
-| Mail Account | Mail, with its incoming and outgoing servers. |
-| Microsoft 365 | Mail, calendars, contacts and OneDrive files. |
-| Nextcloud | Calendars, contacts and files. With two-factor authentication, use an app password. |
-| Calendar, Contacts and Files Server | The same, from any CalDAV, CardDAV or WebDAV server. |
+| Service | What it brings | How you sign in |
+|---|---|---|
+| iCloud | Mail, contacts and calendars. iCloud Drive, Photos and Notes open on Apple's website, the only place where Apple offers them. | With an [app password](https://support.apple.com/102654), not your usual one. It needs two-factor authentication. |
+| Google | Gmail, contacts and calendars. Google Drive opens in the browser. | In a window of GNOME, which opens your browser. |
+| Outlook | Mail, contacts, calendars and OneDrive. | In your browser. |
+| Nextcloud | Contacts, calendars and files. | With your name and password. With two-factor authentication, use an app password. |
+| Other Mail Account | Mail, with its incoming and outgoing servers. | With your password. |
+| Other Server | Calendars, contacts and files, from any CalDAV, CardDAV or WebDAV server. | With your name and password. |
 
-Google Drive is not here, since GNOME's services dropped it. To remove an account,
-click it and choose Delete Account…: nothing is deleted from the server.
+The page of an account says how much mail is unread, and how many people and
+calendars it has. A number that the server does not give is left out. With files,
+it also shows the space in use, and Open in Fushi goes to them.
+
+Notify When Space Is Running Low warns when less than a tenth of the space of a
+service with files is free.
+
+To remove an account, open it and choose Delete Account…: nothing is deleted from
+the server.
 
 ## See also
 

@@ -174,6 +174,8 @@ ACCOUNT_PICTURE f32 settings-general.account-picture
 ACCOUNT_PICTURE_LARGE f32 settings-general.account-picture-large
 ACCOUNT_PICTURE_PAGE f32 settings-general.account-picture-page
 ACCOUNT_DEVICE [f32;2] settings-general.account-device
+ACCOUNT_SERVICE_ICON f32 settings-general.account-service-icon
+ACCOUNT_SERVICE_RADIUS f32 settings-general.account-service-radius
 PICTURE_FACE f32 settings-general.picture-face
 PICTURE_FACE_RING f32 settings-general.picture-face-ring
 PICTURE_FACE_PLUS f32 settings-general.picture-face-plus

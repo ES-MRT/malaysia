@@ -1,5 +1,6 @@
 mod accessibility;
 mod account;
+mod account_sign_in;
 mod animated;
 mod appearance;
 mod apps;
@@ -45,7 +46,6 @@ mod lock_preview;
 mod lock_scene;
 mod lock_screen;
 mod lock_wallpaper;
-mod login_shell;
 mod menu_bar;
 mod monitor;
 mod network;
@@ -87,6 +87,7 @@ use ctdesign::SETTINGS;
 use services::accounts;
 use services::bus::{Feed, use_live};
 use services::gamepads::use_gamepads;
+use services::google_window;
 use services::gpu::{opengl, power_limit};
 use services::pointers::use_pointers;
 use services::power;
@@ -102,6 +103,7 @@ fn main() -> Result<(), RunError> {
     let job = match arguments.next().as_deref() {
         Some(RENDER) => Some(render as fn(&[String]) -> i32),
         Some(opengl::ARGUMENT) => Some(opengl::print as fn(&[String]) -> i32),
+        Some(google_window::ARGUMENT) => Some(google_window::open as fn(&[String]) -> i32),
         Some(power_limit::ARGUMENT) => Some(power_limit::apply as fn(&[String]) -> i32),
         _ => None,
     };

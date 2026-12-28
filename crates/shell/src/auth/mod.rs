@@ -1,6 +1,7 @@
 mod ask;
 mod dialog;
 mod helper;
+mod low_space;
 mod network;
 mod network_offers;
 mod pairing;
@@ -150,6 +151,7 @@ fn each_time_it_runs(
 pub fn run() -> zbus::Result<()> {
     network::start();
     network_offers::start();
+    low_space::start();
     pairing::start();
     let bus = zbus::blocking::connection::Builder::system()?
         .serve_at(AGENT_PATH, Agent::default())?

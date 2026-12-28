@@ -3853,6 +3853,7 @@ dependencies = [
  "futures-util",
  "libc",
  "memmap2",
+ "roxmltree",
  "serde_json",
  "sha2",
  "torin",

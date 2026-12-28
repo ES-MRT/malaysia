@@ -165,7 +165,7 @@ mod tests {
             Some("settings/sound.md#sound-enhancements")
         );
         assert_eq!(
-            topic("account-shell"),
+            topic("account-security"),
             Some("settings/account.md#change-your-account-settings")
         );
         assert_eq!(topic("unknown"), None);

@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::process::Command;
 use std::rc::Rc;
 
@@ -14,11 +15,14 @@ use bk::sidebar::SymbolTile;
 use bk::styles::{MenuButtonStyle, SliderStyle, SymbolTileStyle};
 use bk::views::table::Visibility;
 use config::{MenuBar, wallpaper_miniature_path};
-use ctdesign::{ICON_PLATE, Rgba, SETTINGS, SPACE_2};
+use ctappearance::desktop_entry::DesktopEntry;
+use ctdesign::{BUTTON, ICON_PLATE, Rgba, SETTINGS, SPACE_2};
 use design::{SETTINGS_EQUALIZER_VALUE, SETTINGS_GRAPHICS_TILE};
 use people::{sheet_footer, spinner};
-use services::bus::{report, run_authorized};
-use torin::prelude::{Content, Position};
+use services::apps::entry;
+use services::bus::{report, run_authorized, run_in_background};
+use simple::launch::launch;
+use torin::prelude::{Content, Gaps, Position};
 use zbus::blocking::Connection;
 
 use crate::localize::tr;
@@ -50,10 +54,11 @@ pub fn app_icon(path: &std::path::Path) -> Rect {
         )
 }
 
+pub const FUSHI: &str = "org.malaysia.Fushi";
 pub const FIREWALL: &[u8] = include_bytes!("symbols/firewall.svg");
 pub const CONTACT_CARD: &[u8] = include_bytes!("symbols/contact-card.svg");
 pub const SHIELD: &[u8] = include_bytes!("symbols/shield.svg");
-pub const TERMINAL: &[u8] = include_bytes!("symbols/terminal.svg");
+pub const AT: &[u8] = include_bytes!("symbols/at.svg");
 pub const WIRED: &[u8] = include_bytes!("symbols/ethernet.svg");
 
 pub fn drawn_tile(drawing: &'static [u8], tint: Rgba) -> Element {
@@ -173,6 +178,57 @@ pub fn pane_form(view: impl IntoElement) -> Form {
             ..style
         })
         .section(Section::new().header(view))
+}
+
+pub fn beside_help(content: impl IntoElement) -> Section {
+    let line = BUTTON.height + FormStyle::tengen().section_spacing;
+    Section::new().header(
+        rect()
+            .width(Size::fill())
+            .margin(Gaps::new(0.0, 0.0, -line, 0.0))
+            .child(content),
+    )
+}
+
+pub fn before_help(content: impl IntoElement) -> Section {
+    beside_help(
+        HStack::new()
+            .width(Size::fill())
+            .child(Spacer::new())
+            .child(content)
+            .child(rect().width(Size::px(BUTTON.height + SPACE_2))),
+    )
+}
+
+pub fn open_address(address: String) {
+    spawn(async move { bk::portal::open_uri(&address, false).await });
+}
+
+pub fn open_app(
+    app: &DesktopEntry,
+    files: &[PathBuf],
+    token: impl Future<Output = Option<String>>,
+) -> std::io::Result<()> {
+    let token = zbus::block_on(token);
+    for mut process in launch(app, None, files, token.as_deref())? {
+        std::thread::spawn(move || process.wait());
+    }
+    Ok(())
+}
+
+pub fn open_in_fushi(files: Vec<PathBuf>) {
+    let token = bk::portal::activation_token(FUSHI);
+    run_in_background(
+        move || {
+            let fushi = entry(FUSHI).ok_or(std::io::ErrorKind::NotFound)?;
+            open_app(&fushi, &files, token)
+        },
+        |opened: std::io::Result<()>| {
+            if let Err(error) = opened {
+                eprintln!("Fushi did not open: {error}");
+            }
+        },
+    );
 }
 
 pub fn symbol(glyph: Symbol) -> Image {

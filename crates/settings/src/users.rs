@@ -14,7 +14,9 @@ use services::portrait::portrait;
 use services::{shells, time_limits};
 
 use crate::account::Account;
-use crate::controls::{BLUE, LiveSwitch, embedded, minutes, pane_form, time, time_field};
+use crate::controls::{
+    AT, BLUE, LiveSwitch, drawn_tile, embedded, minutes, pane_form, time, time_field,
+};
 use crate::groups::use_groups;
 use crate::internet_accounts;
 use crate::localize::tr;
@@ -169,7 +171,7 @@ impl Component for Users {
             Section::new().row(
                 Row::page(tr!("internet-accounts"), internet_accounts::ID)
                     .detail(tr!("users-internet-accounts-detail"))
-                    .symbol(Symbol::Envelope, BLUE),
+                    .icon(drawn_tile(AT, BLUE)),
             ),
         );
         let sheet = move |view: fn(Chosen, Sheets) -> Element| {

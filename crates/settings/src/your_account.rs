@@ -3,6 +3,7 @@ use bk::prelude::*;
 use design::{ACCOUNT_DEVICE, ACCOUNT_PICTURE_PAGE};
 use people::PicturePicker;
 use services::accounts::{self, User, own};
+use services::apps::entry;
 use services::bus::{Feed, Live, run_while_shown, system, use_live};
 use services::computer;
 use services::fprint::Reader;
@@ -14,11 +15,11 @@ use services::software_update::update_waiting;
 
 use crate::account::Account;
 use crate::controls::{
-    BLACK, BLUE, CONTACT_CARD, GRAY, SHIELD, TERMINAL, ask_shell, drawn_tile, embedded, pane_form,
+    AT, BLUE, CONTACT_CARD, FUSHI, GRAY, GREEN, SHIELD, ask_shell, beside_help, drawn_tile,
+    embedded, open_in_fushi, pane_form,
 };
 use crate::general::{ABOUT, SOFTWARE_UPDATE, STORAGE};
 use crate::localize::tr;
-use crate::login_shell::LoginShell;
 use crate::password::Password;
 use crate::personal::Personal;
 use crate::users::{OwnAutomaticLogin, picture_button};
@@ -27,7 +28,8 @@ use crate::{internet_accounts, lock_screen};
 const ID: &str = "account";
 const PERSONAL: &str = "account-personal";
 const SECURITY: &str = "account-security";
-const SHELL: &str = "account-shell";
+const FAMILY: &[u8] = include_bytes!("symbols/family.svg");
+const TRANSFER: &[u8] = include_bytes!("symbols/transfer.svg");
 const IPHONE: &[u8] = include_bytes!("symbols/iphone-device.svg");
 const IPAD: &[u8] = include_bytes!("symbols/ipad-device.svg");
 
@@ -64,16 +66,6 @@ pub fn pane(
         GRAY,
         pane_form(Security { users, reader }),
     ))
-    .page(
-        Pane::new(
-            SHELL,
-            tr!("shell"),
-            Symbol::ChevronLeftForwardSlashChevronRight,
-            BLACK,
-            pane_form(LoginShell { users }),
-        )
-        .topic(tr!("users-shell")),
-    )
     .page(internet_accounts::pane(internet))
 }
 
@@ -92,6 +84,7 @@ impl Component for YourAccount {
             devices.start(power::watch_cabled_apple_devices);
         });
         let update_waits = use_hook(update_waiting);
+        let has_fushi = use_hook(|| entry(FUSHI).is_some());
         let mut picturing = use_state(|| false);
         let own = own(self.users);
         let name = match &own {
@@ -119,8 +112,8 @@ impl Component for YourAccount {
             Feed::Ready(internet) => internet.accounts.iter().any(|account| account.attention),
             _ => false,
         };
-        let internet_row = Row::page(tr!("internet-accounts"), internet_accounts::ID)
-            .symbol(Symbol::Envelope, BLUE);
+        let internet_row =
+            Row::page(tr!("internet-accounts"), internet_accounts::ID).icon(drawn_tile(AT, BLUE));
         let internet_row = match needs_attention {
             true => internet_row
                 .detail(tr!("account-attention"))
@@ -143,9 +136,12 @@ impl Component for YourAccount {
             Section::titled(tr!("account-devices")).row(this_computer()),
             |section, device| {
                 let drawing = if device.is_tablet { IPAD } else { IPHONE };
+                let row = match has_fushi {
+                    true => Row::navigation(device.name, |_| open_in_fushi(Vec::new())),
+                    false => Row::new(device.name),
+                };
                 section.row(
-                    Row::new(device.name)
-                        .detail(tr!("account-device-cable"))
+                    row.detail(tr!("account-device-cable"))
                         .icon(device_drawing(drawing)),
                 )
             },
@@ -162,17 +158,33 @@ impl Component for YourAccount {
                     .row(
                         Row::page(tr!("sign-in-and-security"), SECURITY)
                             .icon(drawn_tile(SHIELD, GRAY)),
-                    )
-                    .row(Row::page(tr!("shell"), SHELL).icon(drawn_tile(TERMINAL, BLACK))),
+                    ),
             )
             .section(
                 Section::new()
                     .row(internet_row)
+                    .row(Row::page(tr!("family"), "users").icon(drawn_tile(FAMILY, GREEN))),
+            )
+            .section(
+                Section::new()
                     .row(Row::page(tr!("storage"), STORAGE).symbol(Symbol::InternalDrive, GRAY))
                     .row(update_row),
             )
-            .section(devices)
-            .section(Section::new().header(HStack::new().child(log_out).child(Spacer::new())));
+            .section(devices);
+        let form = match has_fushi {
+            true => form.section(
+                Section::new().row(
+                    Row::navigation(tr!("account-transfer"), |_| {
+                        ask_shell(&["greetings", "--transfer"])
+                    })
+                    .icon(drawn_tile(TRANSFER, GRAY)),
+                ),
+            ),
+            false => form,
+        }
+        .section(beside_help(
+            HStack::new().child(log_out).child(Spacer::new()),
+        ));
         rect()
             .width(Size::fill())
             .child(form)

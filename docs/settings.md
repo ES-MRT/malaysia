@@ -33,7 +33,7 @@ Each page says what every option does and ends with where to go next.
 
 | Settings | What you do there |
 |---|---|
-| [Your Account](settings/account.md) | Your details, shell, internet accounts and devices. |
+| [Your Account](settings/account.md) | Your details, family, internet accounts and devices. |
 | [Wi‑Fi](network.md#join-a-wifi-network) | Join a network, or share yours. |
 | [Bluetooth](network.md#pair-a-bluetooth-device) | Pair headphones, keyboards and phones. |
 | [Network](network.md#change-a-connection) | Change a connection, and the firewall. |
@@ -138,7 +138,7 @@ service the first time it shows, and follows its signals.
 
 | Pane | Works over |
 |---|---|
-| Your Account | AccountsService; `/etc/shells`; UPower for an iPhone or iPad. The card is `~/.local/share/malaysia/me.vcf`, a vCard 4.0 file of mode 0600. Settings keeps the properties it does not know, and the words another app wrote for the gender until you choose a different one. |
+| Your Account | AccountsService; UPower for an iPhone or iPad. The card is `~/.local/share/malaysia/me.vcf`, a vCard 4.0 file of mode 0600. Settings keeps the properties it does not know, and the words another app wrote for the gender until you choose a different one. |
 | Wi‑Fi, Bluetooth, Network, VPN | NetworkManager, BlueZ and firewalld; see [Network](network.md#how-it-is-built). |
 | Energy or Battery | UPower, for the level, its history and the charge limit, power-profiles-daemon and logind; the time the screen was on is in `screen-on.toml` of the data folder; UDisks2 for the disks (`ata-pm-standby`) and NetworkManager to wake over Ethernet (`802-3-ethernet.wake-on-lan` in every wired profile). |
 | Game Mode | power-profiles-daemon and [GameMode](https://github.com/FeralInteractive/gamemode); the user must be in the `gamemode` group. |
@@ -148,13 +148,15 @@ service the first time it shows, and follows its signals.
 | Privacy & Security | The desktop portal's permissions, and GeoClue, whose agent is `malaysia-prefsd`. |
 | Password | The system's `passwd`, and fprintd. |
 | Users & Groups | AccountsService, and `groupadd`, `gpasswd` and `groupdel` through `pkexec`. The time limits are in `/var/lib/malaysia/time-limits`, which only an administrator writes; the compositor counts the minutes with the screen on and unlocked, in `time-used.toml` of that user's data folder. |
-| Internet Accounts | GNOME Online Accounts, and GVfs for the files. |
+| Internet Accounts | GNOME Online Accounts, and GVfs for the files. An iCloud account is two of them, one of mail and one of CalDAV and CardDAV, shown as one. `curl` counts the mail, people and calendars and reads the space of OneDrive, with the password or the token in its standard input; `gio` reads the space of the others. |
 | Printers & Scanners | CUPS. |
 
 Outside NixOS, add `org.malaysia.Preferences` to the agent whitelist in
 `geoclue.conf`. For Microsoft 365, Settings uses the app id of GNOME Online
 Accounts and takes the answer on `org.gnome.OnlineAccounts.OAuth2`, the name
-GNOME's own handler has.
+GNOME's own handler has. For Google, `malaysia-settings google-account` opens the
+window of `libgoa-backend`, which has GNOME's own app id; without that library,
+Google is not offered.
 
 ### How the enhancements reach your ears
 

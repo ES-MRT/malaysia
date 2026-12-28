@@ -11,6 +11,7 @@ mod fluid_ink;
 mod focus;
 mod game_mode;
 mod haibara;
+mod internet_accounts;
 mod keyboard;
 mod lock_custom;
 mod lock_screen;
@@ -76,6 +77,7 @@ pub use game_mode::{
     store_game,
 };
 pub use haibara::{AppsLayout, Haibara};
+pub use internet_accounts::InternetAccounts;
 pub use keyboard::{
     INPUT_SOURCES, KeyLabels, Keyboard, ModifierKey, SwitchInputSource, apple_keyboard,
     input_devices, input_source_parts, kernel_sends_function_keys_first,

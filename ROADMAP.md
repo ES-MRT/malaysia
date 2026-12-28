@@ -1495,15 +1495,17 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   page says why; the time zone and the clock do change. Seen in the session
   machine.
 - Your Account: an iPhone or iPad is listed only when UPower reports it, and its
-  row opens nothing. The session language is kept in AccountsService and applies
+  row opens Fushi, not the device in it. Family opens Users & Groups; it has no
+  page of its own with the time used today. The session language is kept in AccountsService and applies
   only if the login screen uses it.
 - Previous System Versions tells how many there are, not their size, which Nix
   knows only after deleting. Clean Up… was tried with stand-ins, never on a real
   NixOS.
 - Internet Accounts: the sign-in to Microsoft 365 was tested with stand-ins for
   the browser, Microsoft and GNOME Online Accounts, not with a real account.
-  Google needs GNOME Online Accounts' own sign-in window (`libgoa-backend`),
-  which Malaysia does not open.
+  iCloud and Nextcloud were accepted by the real GNOME Online Accounts against
+  servers made for the test, not Apple's. No real account was signed in to
+  Google, whose space is not shown because GNOME Online Accounts does not give it.
 - Software Update checks, prepares, installs and goes back on NixOS, and
   updates Flatpak and Snap apps. It was seen in the box with stand-ins for
   `nix`, `flatpak` and `snap`, and has not yet run against a real NixOS update,

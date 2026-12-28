@@ -1,17 +1,9 @@
-use std::io::Read;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
-
-use ctappearance::xdg::{config_home, home};
+use std::path::Path;
 
 const LISTED: &str = "/etc/shells";
 const NIX_STORE: &str = "/nix/store";
-const ANSWER_LIMIT: Duration = Duration::from_secs(2);
-const LOOK_AGAIN: Duration = Duration::from_millis(10);
-const MOST_READ: usize = 512;
 
-pub fn listed(current: &str) -> Vec<String> {
+fn listed(current: &str) -> Vec<String> {
     all(
         &std::fs::read_to_string(LISTED).unwrap_or_default(),
         current,
@@ -49,63 +41,8 @@ fn one_for_each_name(mut shells: Vec<String>, current: &str) -> Vec<String> {
     shells
 }
 
-pub fn name(shell: &str) -> &str {
+fn name(shell: &str) -> &str {
     shell.rsplit('/').next().unwrap_or(shell)
-}
-
-pub fn version(shell: &str) -> Option<String> {
-    let mut asked = Command::new(shell)
-        .arg("--version")
-        .env("LC_ALL", "C")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let mut answer = asked.stdout.take()?;
-    let asked_at = Instant::now();
-    while asked.try_wait().ok()?.is_none() {
-        if asked_at.elapsed() >= ANSWER_LIMIT {
-            let _ = asked.kill();
-            let _ = asked.wait();
-            return None;
-        }
-        std::thread::sleep(LOOK_AGAIN);
-    }
-    let mut text = [0; MOST_READ];
-    let read = answer.read(&mut text).ok()?;
-    version_in(&String::from_utf8_lossy(&text[..read]))
-}
-
-fn version_in(answer: &str) -> Option<String> {
-    answer
-        .lines()
-        .next()?
-        .split_whitespace()
-        .map(|word| {
-            let word = word.strip_prefix('v').unwrap_or(word);
-            let end = word.find(|letter: char| !letter.is_ascii_digit() && letter != '.');
-            word[..end.unwrap_or(word.len())].trim_matches('.')
-        })
-        .find(|number| number.contains('.'))
-        .map(str::to_owned)
-}
-
-pub fn configuration(shell: &str) -> Option<PathBuf> {
-    match name(shell) {
-        "bash" => Some(home()?.join(".bashrc")),
-        "zsh" => Some(
-            std::env::var_os("ZDOTDIR")
-                .map(PathBuf::from)
-                .or_else(home)?
-                .join(".zshrc"),
-        ),
-        "fish" => Some(config_home()?.join("fish/config.fish")),
-        "nu" => Some(config_home()?.join("nushell/config.nu")),
-        "ksh" => Some(home()?.join(".kshrc")),
-        "tcsh" => Some(home()?.join(".tcshrc")),
-        _ => None,
-    }
 }
 
 #[cfg(test)]
@@ -134,23 +71,5 @@ mod tests {
                 "/opt/zsh"
             ]
         );
-    }
-
-    #[test]
-    fn the_version_is_the_first_dotted_number_a_shell_answers() {
-        for (answer, version) in [
-            (
-                "GNU bash, version 5.3.3(1)-release (x86_64-pc-linux-gnu)\nCopyright 2025",
-                Some("5.3.3"),
-            ),
-            ("zsh 5.9 (x86_64-unknown-linux-gnu)", Some("5.9")),
-            ("fish, version 4.2.1", Some("4.2.1")),
-            ("BusyBox v1.36.1 (2024) multi-call binary.", Some("1.36.1")),
-            ("0.108.0", Some("0.108.0")),
-            ("sh: 0: Illegal option --", None),
-            ("", None),
-        ] {
-            assert_eq!(version_in(answer).as_deref(), version, "{answer}");
-        }
     }
 }

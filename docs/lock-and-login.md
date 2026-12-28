@@ -70,6 +70,9 @@ turn it off.
 | Whose Files Are They? | Choose the person. It shows only when the disk has several accounts, or one that cannot be read. |
 | Choose What to Bring | Check the folders. Downloads starts unchecked. The bar compares what they weigh with the free space, and Continue waits until it fits. |
 
+Later, Settings › your name › Transfer Your Data to This Computer opens these
+steps again.
+
 The files go to your folders of the same kind, whatever language their names are
 in. A disk with no account goes to a folder with its name inside Documents, and
 the photos of an iPhone to one inside Pictures. The copy starts when Greetings

@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub use details::{Brake, Details, Link};
+pub(crate) use nvml::Library;
 pub use reader::{Reader, Reading, Share};
 pub use sensors::{Fan, Figures};
 

@@ -1,4 +1,3 @@
-use std::io;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, SystemTime};
@@ -7,18 +6,17 @@ use bk::menu::MenuItem;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::feedback::Alert;
-use ctappearance::desktop_entry::DesktopEntry;
 use services::apps::{app_id, entry};
 use services::bus::{Feed, Live, report, run, run_authorized, run_in_background};
 use services::nm::{self, Joined, Link, Nm, Vpn, WIREGUARD};
 use services::nm_profile::Settings;
 use services::poll::use_polled;
 use services::vpn::{self, SERVICE_PREFIX};
-use simple::launch::launch;
 use zbus::zvariant::OwnedObjectPath;
 
 use crate::controls::{
-    BLUE, LiveSwitch, action_menu, done_row, embedded, more, pane_form, reason, unavailable,
+    BLUE, LiveSwitch, action_menu, done_row, embedded, more, open_app, pane_form, reason,
+    unavailable,
 };
 use crate::localize::tr;
 use crate::network::status;
@@ -41,14 +39,6 @@ fn kind_name(kind: &str) -> String {
         Some(known) => known.name.to_owned(),
         None => kind.trim_start_matches(SERVICE_PREFIX).to_owned(),
     }
-}
-
-fn open(app: &DesktopEntry, token: impl Future<Output = Option<String>>) -> io::Result<()> {
-    let token = zbus::block_on(token);
-    for mut process in launch(app, None, &[], token.as_deref())? {
-        std::thread::spawn(move || process.wait());
-    }
-    Ok(())
 }
 
 #[derive(Clone, PartialEq)]
@@ -217,7 +207,7 @@ impl Component for Vpns {
                         let (name, app) = (app.name.clone(), app.clone());
                         let token = bk::portal::activation_token(app_id(&app.id));
                         run_in_background(
-                            move || open(&app, token),
+                            move || open_app(&app, &[], token),
                             move |result| {
                                 if let Err(error) = result {
                                     fail(name, error.to_string());

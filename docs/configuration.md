@@ -195,6 +195,12 @@ The compositor publishes what each display offers in
 | `apps`, `calculator`, `files`, `folders`, `actions`, `system-settings` | `true`, `false`: the results Haibara shows | `true` |
 | `apps-view` | `grid`, `list`: how the Apps view shows the apps | `grid` |
 
+### `internet-accounts`
+
+| Key | Values | Default |
+|---|---|---|
+| `space-notice` | `true`, `false`: notify when an account with files has less than a tenth of its space free | `true` |
+
 ### `keyboard`
 
 | Key | Values | Default |

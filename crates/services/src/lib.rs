@@ -1,3 +1,4 @@
+pub mod account_facts;
 pub mod accounts;
 pub mod apps;
 pub mod backlight;
@@ -16,6 +17,7 @@ pub mod fprint;
 pub mod gamepads;
 pub mod geoclue;
 pub mod goa;
+pub mod google_window;
 pub mod gpu;
 pub mod groups;
 pub mod hostname;

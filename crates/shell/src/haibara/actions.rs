@@ -75,8 +75,10 @@ const PANES: [(&str, Label); 65] = [
     ("account", || tr!("pane-account")),
     ("account-personal", || tr!("pane-personal-information")),
     ("account-security", || tr!("pane-sign-in-and-security")),
-    ("account-shell", || tr!("pane-login-shell")),
     ("internet-accounts", || tr!("pane-internet-accounts")),
+    ("internet-accounts-add", || {
+        tr!("pane-internet-accounts-add")
+    }),
     ("game-mode", || tr!("game-mode")),
     ("keyboard", || tr!("pane-keyboard")),
     ("mouse", || tr!("pane-mouse")),

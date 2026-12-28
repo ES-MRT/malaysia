@@ -1,40 +1,162 @@
 use std::path::PathBuf;
 
-use bk::buttons::MenuButton;
-use bk::menu::MenuItem;
 use bk::password::PasswordField;
-use bk::patterns::settings::Pane;
+use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
-use bk::views::feedback::{Alert, SheetButtons};
+use bk::progress::ProgressView;
+use bk::views::feedback::Alert;
+use config::{InternetAccounts, domain_path};
+use ctappearance::byte_count;
 use ctappearance::icon_theme::{self, Icons};
+use design::{ACCOUNT_SERVICE_ICON, ACCOUNT_SERVICE_RADIUS};
 use people::spinner;
-use services::bus::{Feed, Live, report, run_on, session};
-use services::goa::{
-    self, Account, Accounts, Checked, IMAP_SMTP, MICROSOFT, MailServers, NEXTCLOUD, NewAccount,
-    Service, WEBDAV,
-};
-use zeroize::Zeroizing;
+use services::account_facts::{self, Space};
+use services::apps::entry;
+use services::bus::{Feed, Live, report, run_on, run_while_shown, session};
+use services::goa::{self, Account, Accounts, Joined, Kind, Mailbox, Service};
+use torin::prelude::Content;
 
-use crate::controls::{BLUE, LiveSwitch, app_icon, embedded, pane_form, put_back, unavailable};
+use crate::account_sign_in::{Kinds, SignIn, browser_sign_in, problem};
+use crate::controls::{
+    BLUE, FUSHI, LiveSwitch, app_icon, before_help, beside_help, embedded, keep, open_address,
+    open_in_fushi, pane_form, put_back, secondary, trailing, unavailable, use_synced,
+};
 use crate::localize::tr;
+use crate::storage::dot;
 
 pub const ID: &str = "internet-accounts";
+const ACCOUNT: &str = "internet-accounts-account";
+const ADD: &str = "internet-accounts-add";
+pub const SIGN_IN: &str = "internet-accounts-sign-in";
 const ICON_PIXELS: u32 = 256;
-const WEB_SERVICES: [Service; 3] = [Service::Calendar, Service::Contacts, Service::Files];
+
+#[derive(Clone, Copy, PartialEq)]
+pub struct Shared {
+    accounts: Live<Accounts>,
+    chosen: State<Option<String>>,
+    pub adding: State<Kind>,
+}
+
+impl Shared {
+    fn joined(self) -> Vec<Joined> {
+        match &*self.accounts.feed.read() {
+            Feed::Ready(accounts) => goa::joined(&accounts.accounts),
+            _ => Vec::new(),
+        }
+    }
+
+    fn account(self) -> Option<Joined> {
+        let chosen = self.chosen.read();
+        self.joined()
+            .into_iter()
+            .find(|account| Some(account.id()) == chosen.as_deref())
+    }
+
+    pub fn accounts(self) -> Option<Accounts> {
+        match &*self.accounts.feed.read() {
+            Feed::Ready(accounts) => Some(accounts.clone()),
+            _ => None,
+        }
+    }
+}
 
 pub fn pane(accounts: Live<Accounts>) -> Pane {
+    let shared = Shared {
+        accounts,
+        chosen: use_state(|| None),
+        adding: use_state(|| Kind::Mail),
+    };
+    let account = shared.account().map_or(Kind::Other, |account| account.kind);
+    let reached_from_a_list = |id, title, form| Pane::new(id, title, Symbol::Envelope, BLUE, form);
     Pane::new(
         ID,
         tr!("internet-accounts"),
         Symbol::Envelope,
         BLUE,
-        pane_form(AccountList { accounts }),
+        pane_form(AccountList(shared)),
     )
-    .topic(tr!("add-account"))
+    .topic(tr!("account-space-notice"))
+    .page(reached_from_a_list(
+        ACCOUNT,
+        kind_name(account),
+        pane_form(AccountPage(shared)),
+    ))
+    .page(
+        Pane::new(
+            ADD,
+            tr!("add-account"),
+            Symbol::Envelope,
+            BLUE,
+            pane_form(Kinds(shared)),
+        )
+        .page(reached_from_a_list(
+            SIGN_IN,
+            kind_name(*shared.adding.read()),
+            pane_form(SignIn(shared)),
+        )),
+    )
 }
 
-fn service_name(service: Service) -> &'static str {
+pub fn kind_name(kind: Kind) -> &'static str {
+    match kind {
+        Kind::ICloud => "iCloud",
+        Kind::Google => "Google",
+        Kind::Microsoft => "Outlook",
+        Kind::Nextcloud => "Nextcloud",
+        Kind::Mail => tr!("account-provider-mail"),
+        Kind::Web => tr!("account-provider-web"),
+        Kind::Other => tr!("account-provider-other"),
+    }
+}
+
+pub fn drawing(bytes: &'static [u8], size: f32) -> Image {
+    Image::data(bytes).frame(size, size)
+}
+
+pub fn kind_drawing(kind: Kind) -> &'static [u8] {
+    match kind {
+        Kind::ICloud => include_bytes!("services/icloud.svg"),
+        Kind::Google => include_bytes!("services/google.svg"),
+        Kind::Microsoft => include_bytes!("services/outlook.svg"),
+        Kind::Nextcloud => include_bytes!("services/nextcloud.svg"),
+        Kind::Mail => include_bytes!("services/mail.svg"),
+        Kind::Web | Kind::Other => include_bytes!("services/server.svg"),
+    }
+}
+
+fn icon(account: &Joined) -> Element {
+    let themed = |name: &String| {
+        let theme = icon_theme::user_theme();
+        Icons::new(icon_theme::base_dirs()).find(&[name], ICON_PIXELS, 1, theme.as_deref())
+    };
+    let other = account.parts[0]
+        .icon
+        .as_ref()
+        .filter(|_| account.kind == Kind::Other)
+        .and_then(themed);
+    match other {
+        Some(path) => app_icon(&path).into_element(),
+        None => {
+            drawing(kind_drawing(account.kind), ctdesign::SETTINGS.form_row_icon).into_element()
+        }
+    }
+}
+
+fn service_drawing(kind: Kind, service: Service) -> &'static [u8] {
     match service {
+        Service::Mail if kind == Kind::Google => include_bytes!("services/gmail.svg"),
+        Service::Mail => include_bytes!("services/mail.svg"),
+        Service::Contacts => include_bytes!("services/contacts.svg"),
+        Service::Calendar => include_bytes!("services/calendars.svg"),
+        Service::Files => include_bytes!("services/files.svg"),
+        _ => include_bytes!("services/server.svg"),
+    }
+}
+
+pub fn service_name(kind: Kind, service: Service) -> &'static str {
+    match service {
+        Service::Mail if kind == Kind::Google => "Gmail",
+        Service::Files if kind == Kind::Microsoft => "OneDrive",
         Service::Mail => tr!("account-mail"),
         Service::Contacts => tr!("account-contacts"),
         Service::Calendar => tr!("account-calendars"),
@@ -46,591 +168,557 @@ fn service_name(service: Service) -> &'static str {
     }
 }
 
-fn provider_name(account: &Account) -> String {
-    match account.provider.as_str() {
-        IMAP_SMTP => tr!("account-provider-mail").to_owned(),
-        WEBDAV => tr!("account-provider-web").to_owned(),
-        _ => account.provider_name.clone(),
+fn has_space(account: &Joined) -> Option<&Account> {
+    account
+        .services()
+        .find(|(_, service, on)| *service == Service::Files && *on)
+        .map(|(part, ..)| part)
+}
+
+#[derive(PartialEq)]
+struct AccountList(Shared);
+
+impl Component for AccountList {
+    fn render(&self) -> impl IntoElement {
+        let shared = self.0;
+        let live = shared.accounts;
+        use_hook(move || live.start(goa::watch));
+        let link = PageLink::current();
+        match &*live.feed.read() {
+            Feed::Loading => return rect().into_element(),
+            Feed::Missing => return unavailable(tr!("accounts-unavailable")).into_element(),
+            Feed::Ready(_) => {}
+        }
+        let accounts = shared.joined();
+        if accounts.is_empty() {
+            return Kinds(shared).into_element();
+        }
+        let list = accounts.iter().fold(Section::new(), |section, account| {
+            let alone = accounts
+                .iter()
+                .filter(|other| other.kind == account.kind)
+                .count()
+                == 1;
+            let title = match account.kind {
+                Kind::Mail | Kind::Web | Kind::Other => account.address().to_owned(),
+                kind if alone => kind_name(kind).to_owned(),
+                kind => format!("{} ({})", kind_name(kind), account.address()),
+            };
+            let services: Vec<&str> = account
+                .services()
+                .filter(|(.., on)| *on)
+                .map(|(_, service, _)| service_name(account.kind, service))
+                .collect();
+            let detail = match (account.needs_attention(), services.is_empty()) {
+                (true, _) => tr!("account-attention").to_owned(),
+                (false, true) => tr!("account-inactive").to_owned(),
+                (false, false) => services.join(", "),
+            };
+            let id = account.id().to_owned();
+            let row = Row::navigation(title, move |_| {
+                let mut chosen = shared.chosen;
+                chosen.set(Some(id.clone()));
+                if let Some(link) = link {
+                    link.open(ACCOUNT);
+                }
+            })
+            .detail(detail)
+            .icon(icon(account));
+            section.row(match account.needs_attention() {
+                true => row.status(SystemColor::Red),
+                false => row,
+            })
+        });
+        let form = embedded(Form::new()).section(list.footer(tr!("accounts-own-footer")));
+        let form = match accounts.iter().any(|account| has_space(account).is_some()) {
+            true => form.section(Section::new().header(SpaceNotice)),
+            false => form,
+        };
+        form.section(before_help(
+            Button::new(tr!("add-account-button")).on_press(move |_| {
+                if let Some(link) = link {
+                    link.open(ADD);
+                }
+            }),
+        ))
+        .into_element()
     }
 }
 
-fn provider_icon(account: &Account) -> Option<PathBuf> {
-    let name = account.icon.as_deref()?;
-    let theme = icon_theme::user_theme();
-    Icons::new(icon_theme::base_dirs()).find(&[name], ICON_PIXELS, 1, theme.as_deref())
+#[derive(PartialEq)]
+struct SpaceNotice;
+
+impl Component for SpaceNotice {
+    fn render(&self) -> impl IntoElement {
+        let stored = bk::app::use_watched(
+            || vec![domain_path(InternetAccounts::DOMAIN)],
+            InternetAccounts::load,
+        );
+        let on = use_synced(stored.read().space_notice, |on| {
+            keep(InternetAccounts::DOMAIN, "space-notice", on)
+        });
+        embedded(Form::new())
+            .section(Section::new().row(Row::toggle(tr!("account-space-notice"), on)))
+    }
 }
 
-fn problem(result: zbus::Result<Checked>) -> Option<&'static str> {
-    match result {
-        Ok(Checked::Accepted) => None,
-        Ok(Checked::Refused) => Some(tr!("account-refused")),
-        Ok(Checked::Unreachable) => Some(tr!("account-unreachable")),
-        Ok(Checked::NoKeyring) => Some(tr!("account-no-keyring")),
-        Ok(Checked::Unanswered) => Some(tr!("account-unanswered")),
-        Err(error) => {
-            eprintln!("the account was not saved: {error}");
-            Some(tr!("account-not-saved"))
+#[derive(PartialEq)]
+struct AccountPage(Shared);
+
+impl Component for AccountPage {
+    fn render(&self) -> impl IntoElement {
+        match self.0.account() {
+            Some(account) => rect()
+                .key(account.id())
+                .width(Size::fill())
+                .child(OneAccount { account }),
+            None => rect().width(Size::fill()).child(AccountList(self.0)),
         }
     }
 }
 
 #[derive(PartialEq)]
-struct AccountList {
-    accounts: Live<Accounts>,
+struct OneAccount {
+    account: Joined,
 }
 
-impl Component for AccountList {
+impl Component for OneAccount {
     fn render(&self) -> impl IntoElement {
-        let live = self.accounts;
-        use_hook(move || live.start(goa::watch));
-        let mut shown = use_state(|| None::<Account>);
-        let mut showing = use_state(|| false);
-        let confirming = use_state(|| false);
-        let feed = live.feed.read().clone();
-        let accounts = match feed {
-            Feed::Loading => return rect().into_element(),
-            Feed::Missing => return unavailable(tr!("accounts-unavailable")).into_element(),
-            Feed::Ready(accounts) => accounts,
+        let account = self.account.clone();
+        let link = PageLink::current();
+        let mut confirming = use_state(|| false);
+        let kind = account.kind;
+        let person = account
+            .mail()
+            .map(|mail| mail.person.clone())
+            .filter(|person| !person.is_empty());
+        let names = VStack::new()
+            .cross_align(Alignment::Start)
+            .child(
+                Text::new(
+                    person
+                        .clone()
+                        .unwrap_or_else(|| account.address().to_owned()),
+                )
+                .font(HEADLINE),
+            )
+            .maybe_child(person.map(|_| secondary(account.address().to_owned()).font(FOOTNOTE)));
+        let mut form = embedded(Form::new()).section(
+            Section::new().child(
+                HStack::new()
+                    .width(Size::fill())
+                    .spacing(SPACE_3)
+                    .cross_align(Alignment::Center)
+                    .child(icon(&account))
+                    .child(names)
+                    .child(Spacer::new()),
+            ),
+        );
+        if account.needs_attention() {
+            form = form.section(Section::new().header(Renewal {
+                account: account.clone(),
+            }));
+        }
+        if let Some(part) = has_space(&account) {
+            form = form.section(Section::new().header(SpaceCard {
+                kind,
+                account: part.clone(),
+            }));
+        }
+        form = match (kind, account.mail()) {
+            (Kind::Mail, mailbox) => mail_sections(form, &account, mailbox),
+            _ if account.services().next().is_none() => form,
+            _ => form.section(Section::new().child(services_card(&account))),
         };
-        let section = match accounts.accounts.is_empty() {
-            true => Section::new().row(Row::new(tr!("no-accounts"))),
-            false => accounts
-                .accounts
-                .iter()
-                .fold(Section::new(), |section, account| {
-                    let picked = account.clone();
-                    let services: Vec<&str> = account
-                        .services
-                        .iter()
-                        .filter(|(_, on)| *on)
-                        .map(|(service, _)| service_name(*service))
-                        .collect();
-                    let detail = match (account.attention, services.is_empty()) {
-                        (true, _) => tr!("account-attention").to_owned(),
-                        (false, true) => tr!("account-inactive").to_owned(),
-                        (false, false) => services.join(", "),
-                    };
-                    let row = Row::navigation(account.name.clone(), move |_| {
-                        shown.set(Some(picked.clone()));
-                        showing.set(true);
-                    })
-                    .detail(detail);
-                    let row = match account.attention {
-                        true => row.status(SystemColor::Red),
-                        false => row,
-                    };
-                    section.row(match provider_icon(account) {
-                        Some(icon) => row.icon(app_icon(&icon)),
-                        None => row.symbol(provider_symbol(&account.provider), BLUE),
-                    })
-                }),
+        form = match kind {
+            Kind::ICloud => form.section(on_the_web(
+                Row::new(tr!("account-icloud-rest")).detail(tr!("account-icloud-rest-detail")),
+                tr!("account-open-icloud"),
+                "https://www.icloud.com/",
+            )),
+            Kind::Google => form.section(on_the_web(
+                Row::new("Google Drive").detail(tr!("account-drive-detail")),
+                tr!("account-open-in-browser"),
+                "https://drive.google.com/",
+            )),
+            _ => form,
         };
-        let known: Vec<Account> = accounts.accounts.clone();
-        let form = embedded(Form::new())
-            .section(section.footer(tr!("accounts-own-footer")))
-            .section(
-                Section::new().header(HStack::new().child(Spacer::new()).child(AddAccount {
-                    providers: accounts.providers.clone(),
-                    known: known.clone(),
-                })),
-            );
-        let form = match accounts.providers.is_empty() {
-            true => form,
-            false => {
-                let kinds = accounts.providers.iter().fold(
-                    Section::titled(tr!("account-kinds")),
-                    |section, provider| {
-                        section.row(Row::new(title(provider)).detail(what_it_has(provider)))
-                    },
-                );
-                form.section(kinds.footer(tr!("account-kinds-footer")))
-            }
-        };
+        if !account.parts.iter().any(|part| part.locked) {
+            form = form.section(beside_help(
+                HStack::new()
+                    .child(
+                        Button::new(tr!("delete-account")).on_press(move |_| confirming.set(true)),
+                    )
+                    .child(Spacer::new()),
+            ));
+        }
         rect()
             .width(Size::fill())
             .child(form)
-            .sheet(showing, move || {
-                let path = shown.peek().as_ref().map(|account| account.path.clone());
-                let Some(account) = known
-                    .iter()
-                    .find(|account| Some(&account.path) == path.as_ref())
-                else {
-                    return rect().into_element();
-                };
-                AccountSheet {
-                    account: account.clone(),
-                    showing,
-                    confirming,
-                }
-                .into_element()
-            })
             .alert(confirming, move || {
-                let account = shown.peek().clone();
-                let name = account
-                    .as_ref()
-                    .map(|account| account.name.clone())
-                    .unwrap_or_default();
+                let paths: Vec<_> = account.parts.iter().map(|part| part.path.clone()).collect();
                 Alert::new(
-                    tr!("delete-account-question", name = name),
+                    tr!(
+                        "delete-account-question",
+                        name = account.address().to_owned()
+                    ),
                     tr!("delete-account-detail"),
                 )
                 .confirm(tr!("delete-account-confirm"), move |_| {
-                    if let Some(account) = account.clone() {
-                        run_on(
-                            session,
-                            move |bus| goa::remove(bus, &account.path),
-                            report("Delete account"),
-                        );
+                    let paths = paths.clone();
+                    run_on(
+                        session,
+                        move |bus| paths.iter().try_for_each(|path| goa::remove(bus, path)),
+                        report("Delete account"),
+                    );
+                    if let Some(link) = link {
+                        link.open(ID);
                     }
                 })
                 .destructive()
             })
+    }
+}
+
+fn on_the_web(row: Row, label: &'static str, address: &'static str) -> Section {
+    Section::new()
+        .row(row.control(Button::new(label).on_press(move |_| open_address(address.to_owned()))))
+}
+
+fn service_switch(account: &Account, service: Service, name: &'static str, on: bool) -> LiveSwitch {
+    let path = account.path.clone();
+    LiveSwitch {
+        size: ControlSize::Mini,
+        label: name.into(),
+        on,
+        toggle: Callback::new(move |(on, shown): (bool, State<bool>)| {
+            let path = path.clone();
+            run_on(
+                session,
+                move |bus| goa::switch(bus, &path, service, on),
+                put_back(shown, on, "Account service"),
+            )
+        }),
+    }
+}
+
+fn mail_sections(form: Form, account: &Joined, mailbox: Option<&Mailbox>) -> Form {
+    let switches = account
+        .services()
+        .fold(Section::new(), |section, (part, service, on)| {
+            let name = service_name(account.kind, service);
+            section.row(
+                Row::new(name)
+                    .icon(drawing(
+                        service_drawing(account.kind, service),
+                        ctdesign::SETTINGS.form_row_icon,
+                    ))
+                    .control(service_switch(part, service, name, on)),
+            )
+        });
+    let form = form.section(switches);
+    let Some(mailbox) = mailbox else {
+        return form;
+    };
+    let servers = Section::new().row(Row::value(
+        tr!("account-incoming"),
+        mailbox.incoming.clone(),
+    ));
+    form.section(match mailbox.outgoing.is_empty() {
+        true => servers,
+        false => servers.row(Row::value(
+            tr!("account-outgoing"),
+            mailbox.outgoing.clone(),
+        )),
+    })
+}
+
+fn services_card(account: &Joined) -> impl IntoElement {
+    let kind = account.kind;
+    let cells: Vec<Element> = account
+        .services()
+        .map(|(part, service, on)| {
+            rect()
+                .key((service_name(kind, service), on))
+                .width(Size::flex(1.0))
+                .child(ServiceCell {
+                    kind,
+                    account: part.clone(),
+                    service,
+                    on,
+                })
+                .into_element()
+        })
+        .collect();
+    let columns = match cells.len() {
+        2 | 4 => 2,
+        _ => 3,
+    };
+    let state = match account.needs_attention() {
+        true => (SystemColor::Red, tr!("account-attention").to_owned()),
+        false => (
+            SystemColor::Green,
+            tr!("account-synced", service = kind_name(kind)),
+        ),
+    };
+    let title = HStack::new()
+        .spacing(SPACE_2)
+        .cross_align(Alignment::Center)
+        .child(dot(state.0))
+        .child(Text::new(state.1).font(HEADLINE));
+    let mut cells = cells.into_iter().peekable();
+    let rows = std::iter::from_fn(move || {
+        cells.peek()?;
+        let row = HStack::new()
+            .width(Size::fill())
+            .content(Content::flex())
+            .spacing(SPACE_2);
+        Some((0..columns).fold(row, |row, _| {
+            row.child(match cells.next() {
+                Some(cell) => cell,
+                None => rect().width(Size::flex(1.0)).into_element(),
+            })
+        }))
+    });
+    VStack::new()
+        .width(Size::fill())
+        .cross_align(Alignment::Start)
+        .spacing(SPACE_2)
+        .child(title)
+        .children(rows)
+}
+
+#[derive(PartialEq)]
+struct ServiceCell {
+    kind: Kind,
+    account: Account,
+    service: Service,
+    on: bool,
+}
+
+impl Component for ServiceCell {
+    fn render(&self) -> impl IntoElement {
+        let (service, on) = (self.service, self.on);
+        let mut count = use_state(|| None::<usize>);
+        let has_fushi = use_hook(|| entry(FUSHI).is_some());
+        let account = self.account.clone();
+        use_hook(move || {
+            if on && !account.attention {
+                run_while_shown(
+                    move || {
+                        let bus = session().ok()?;
+                        account_facts::count(&bus, &account, service)
+                    },
+                    move |counted| count.set(counted),
+                );
+            }
+        });
+        let detail = match (on, service, *count.read()) {
+            (false, ..) => tr!("account-service-off").to_owned(),
+            (_, Service::Files, _) if has_fushi => tr!("account-in-fushi").to_owned(),
+            (_, Service::Mail, Some(count)) => tr!("account-unread", count = count),
+            (_, Service::Contacts, Some(count)) => tr!("account-people", count = count),
+            (_, Service::Calendar, Some(count)) => tr!("account-calendar-count", count = count),
+            _ => tr!("account-service-on").to_owned(),
+        };
+        let name = service_name(self.kind, service);
+        HStack::new()
+            .width(Size::fill())
+            .content(Content::flex())
+            .padding(SPACE_2)
+            .spacing(SPACE_2)
+            .cross_align(Alignment::Center)
+            .corner_radius(ACCOUNT_SERVICE_RADIUS)
+            .background_style(ShapeStyle::Role(Role::ContentBackground))
+            .child(drawing(
+                service_drawing(self.kind, service),
+                ACCOUNT_SERVICE_ICON,
+            ))
+            .child(
+                VStack::new()
+                    .width(Size::flex(1.0))
+                    .cross_align(Alignment::Start)
+                    .child(Text::new(name))
+                    .child(secondary(detail).font(FOOTNOTE).line_limit(2)),
+            )
+            .child(service_switch(&self.account, service, name, on))
+    }
+}
+
+#[derive(PartialEq)]
+struct SpaceCard {
+    kind: Kind,
+    account: Account,
+}
+
+impl Component for SpaceCard {
+    fn render(&self) -> impl IntoElement {
+        let mut space = use_state(|| None::<Space>);
+        let mut folder = use_state(|| None::<PathBuf>);
+        let has_fushi = use_hook(|| entry(FUSHI).is_some());
+        let account = self.account.clone();
+        use_hook(move || {
+            if account.attention {
+                return;
+            }
+            let files = account.clone();
+            run_while_shown(
+                move || account_facts::space(&session().ok()?, &account),
+                move |read| space.set(read),
+            );
+            if has_fushi {
+                run_while_shown(
+                    move || account_facts::folder(&files),
+                    move |read| folder.set(read),
+                );
+            }
+        });
+        let manage = match self.kind {
+            Kind::Microsoft => Some("https://onedrive.live.com/?v=managestorage".to_owned()),
+            Kind::Nextcloud => self
+                .account
+                .address_of(Service::Files)
+                .and_then(settings_address),
+            _ => None,
+        };
+        let mut buttons: Vec<Element> = Vec::new();
+        if let Some(folder) = folder.read().clone() {
+            buttons.push(
+                Button::new(tr!("account-open-in-fushi"))
+                    .on_press(move |_| open_in_fushi(vec![folder.clone()]))
+                    .into_element(),
+            );
+        }
+        if let Some(page) = manage {
+            buttons.push(
+                Button::new(tr!("account-manage"))
+                    .on_press(move |_| open_address(page.clone()))
+                    .into_element(),
+            );
+        }
+        let shown = *space.read();
+        if shown.is_none() && buttons.is_empty() {
+            return rect().into_element();
+        }
+        let title = match shown {
+            Some(Space { used, size }) => {
+                let (used, size) = (byte_count(used), byte_count(size));
+                match self.kind {
+                    Kind::Microsoft => tr!("account-space-onedrive", used = used, size = size),
+                    _ => tr!("account-space", used = used, size = size),
+                }
+            }
+            None => service_name(self.kind, Service::Files).to_owned(),
+        };
+        let bar = shown.map(|space| {
+            ProgressView::determinate(title.clone(), space.used as f32 / space.size as f32)
+        });
+        let card = VStack::new()
+            .width(Size::fill())
+            .spacing(SPACE_2)
+            .child(
+                HStack::new()
+                    .width(Size::fill())
+                    .cross_align(Alignment::Center)
+                    .child(secondary(title))
+                    .child(Spacer::new())
+                    .child(trailing(buttons)),
+            )
+            .maybe_child(bar);
+        embedded(Form::new())
+            .section(Section::new().child(card))
             .into_element()
     }
 }
 
-fn provider_symbol(provider: &str) -> Symbol {
-    match provider {
-        IMAP_SMTP => Symbol::Envelope,
-        _ => Symbol::Globe,
-    }
+fn settings_address(files: &str) -> Option<String> {
+    let (_, address) = files.split_once("://")?;
+    let (server, _) = address.split_once("/remote.php")?;
+    let host = server.rsplit_once('@').map_or(server, |(_, host)| host);
+    Some(format!("https://{host}/index.php/settings/user"))
 }
 
 #[derive(PartialEq)]
-struct AccountSheet {
-    account: Account,
-    showing: State<bool>,
-    confirming: State<bool>,
+struct Renewal {
+    account: Joined,
 }
 
-impl Component for AccountSheet {
+impl Component for Renewal {
     fn render(&self) -> impl IntoElement {
-        let account = self.account.clone();
-        let (mut showing, mut confirming) = (self.showing, self.confirming);
         let password = use_state(PasswordField::default);
         let mut busy = use_state(|| false);
         let mut failed = use_state(|| None::<&'static str>);
-        let services = account
-            .services
-            .iter()
-            .fold(Section::new(), |section, (service, on)| {
-                let (path, service) = (account.path.clone(), *service);
-                section.row(Row::new(service_name(service)).control(LiveSwitch {
-                    size: ControlSize::Mini,
-                    label: service_name(service).into(),
-                    on: *on,
-                    toggle: Callback::new(move |(on, shown): (bool, State<bool>)| {
-                        let path = path.clone();
-                        run_on(
-                            session,
-                            move |bus| goa::switch(bus, &path, service, on),
-                            put_back(shown, on, "Account service"),
-                        )
-                    }),
-                }))
-            });
-        let mut form = embedded(Form::new());
-        if account.attention {
-            let renewed = account.clone();
-            form = form.section(match account.takes_password {
-                true => Section::new()
-                    .row(Row::new(tr!("account-password-needed")).status(SystemColor::Red))
-                    .row(
-                        Row::new(tr!("password"))
-                            .control(SecureField::new(password, tr!("account-required"))),
-                    )
-                    .row(match *busy.read() {
-                        true => Row::new(tr!("account-verifying"))
-                            .control(spinner(tr!("account-verifying"))),
-                        false => Row::button(tr!("account-sign-in"), move |_| {
-                            let mut password = password;
-                            let secret = password.write().take();
-                            password.write().reset();
-                            let Some(secret) = secret.filter(|secret| !secret.is_empty()) else {
-                                return;
-                            };
-                            busy.set(true);
-                            let account = renewed.clone();
-                            run_on(
-                                session,
-                                move |bus| goa::renew(bus, &account, secret),
-                                move |result| {
-                                    if busy.try_peek().is_some() {
-                                        busy.set(false);
-                                        failed.set(problem(result));
-                                    }
-                                },
-                            );
-                        }),
-                    }),
-                false if account.provider == MICROSOFT => Section::new()
-                    .row(Row::new(tr!("account-expired")).status(SystemColor::Red))
-                    .row(match *busy.read() {
-                        true => Row::new(tr!("account-in-browser"))
-                            .control(spinner(tr!("account-in-browser"))),
-                        false => Row::button(tr!("account-sign-in"), move |_| {
-                            busy.set(true);
-                            failed.set(None);
-                            run_on(session, goa::sign_in_to_microsoft, move |result| {
-                                if busy.try_peek().is_some() {
-                                    busy.set(false);
-                                    failed.set(problem(result));
-                                }
-                            });
-                        }),
-                    }),
-                false => Section::new()
-                    .row(Row::new(tr!("account-sign-in-elsewhere")).status(SystemColor::Red)),
-            });
-        }
-        if !account.services.is_empty() {
-            form = form.section(services);
-        }
-        let mut buttons = HStack::new()
-            .width(Size::fill())
-            .spacing(SPACE_2)
-            .cross_align(Alignment::Center);
-        if !account.locked {
-            buttons = buttons.child(Button::new(tr!("delete-account")).on_press(move |_| {
-                showing.set(false);
-                confirming.set(true);
-            }));
-        }
-        VStack::new()
-            .spacing(SPACE_3)
-            .child(Text::new(account.name.clone()).font(HEADLINE))
-            .child(
-                Text::new(provider_name(&account))
-                    .foreground_style(ShapeStyle::Role(Role::SecondaryLabel)),
-            )
-            .child(form)
-            .maybe_child((*failed.read()).map(Text::new))
-            .child(
-                buttons
-                    .child(Spacer::new())
-                    .child(Button::new(tr!("done")).on_press(move |_| showing.set(false))),
-            )
-    }
-}
-
-#[derive(PartialEq)]
-struct AddAccount {
-    providers: Vec<&'static str>,
-    known: Vec<Account>,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-struct Draft {
-    name: State<String>,
-    address: State<String>,
-    user: State<String>,
-    password: State<PasswordField>,
-    incoming: State<String>,
-    outgoing: State<String>,
-    security: [State<usize>; 2],
-    services: [State<bool>; 3],
-}
-
-impl Draft {
-    fn clear(mut self) {
-        for mut text in [
-            self.name,
-            self.address,
-            self.user,
-            self.incoming,
-            self.outgoing,
-        ] {
-            text.set(String::new());
-        }
-        self.password.write().reset();
-        self.security.iter_mut().for_each(|chosen| chosen.set(0));
-        self.services.iter_mut().for_each(|on| on.set(true));
-    }
-
-    fn complete(&self, provider: &str) -> bool {
-        let filled = |text: &State<String>| !text.read().trim().is_empty();
-        match provider {
-            IMAP_SMTP => filled(&self.address) && filled(&self.incoming),
-            WEBDAV => {
-                filled(&self.address)
-                    && filled(&self.user)
-                    && self.services.iter().any(|on| *on.read())
+        let account = self.account.clone();
+        let takes_password = account.parts.iter().any(|part| part.takes_password);
+        let done = move |result| {
+            if busy.try_peek().is_some() {
+                busy.set(false);
+                failed.set(problem(result));
             }
-            MICROSOFT => true,
-            _ => filled(&self.address) && filled(&self.user),
-        }
-    }
-
-    fn account(
-        &self,
-        provider: &'static str,
-        password: Zeroizing<String>,
-    ) -> Result<NewAccount, &'static str> {
-        let text = |text: &State<String>| text.peek().trim().to_owned();
-        let (address, user) = (text(&self.address), text(&self.user));
-        if provider == IMAP_SMTP {
-            let email = address
-                .split_once('@')
-                .is_some_and(|(name, host)| !name.is_empty() && host_name(host));
-            let (incoming, outgoing) = (text(&self.incoming), text(&self.outgoing));
-            if !email {
-                return Err(tr!("account-bad-email"));
-            }
-            if !host_name(&incoming) || !(outgoing.is_empty() || host_name(&outgoing)) {
-                return Err(tr!("account-bad-server"));
-            }
-            let servers = MailServers {
-                name: &text(&self.name),
-                user: if user.is_empty() { &address } else { &user },
-                incoming: &incoming,
-                incoming_starttls: *self.security[0].peek() == 1,
-                outgoing: &outgoing,
-                outgoing_starttls: *self.security[1].peek() == 1,
-            };
-            return Ok(NewAccount {
-                provider,
-                identity: address.clone(),
-                name: address.clone(),
-                password,
-                details: goa::mail_details(&address, &servers),
-            });
-        }
-        let address = goa::secure_address(&address).ok_or(tr!("account-bad-server"))?;
-        let host = address.split('/').nth(2).unwrap_or_default();
-        let services: Vec<Service> = WEB_SERVICES
-            .into_iter()
-            .zip(self.services)
-            .filter(|(_, on)| *on.peek())
-            .map(|(service, _)| service)
-            .collect();
-        Ok(NewAccount {
-            provider,
-            name: match user.contains('@') {
-                true => user.clone(),
-                false => format!("{user}@{host}"),
-            },
-            identity: user,
-            password,
-            details: match provider {
-                NEXTCLOUD => goa::nextcloud_details(&address),
-                _ => goa::web_details(&address, &services),
-            },
+        };
+        let waiting = match takes_password {
+            true => tr!("account-verifying"),
+            false => tr!("account-in-browser"),
+        };
+        let kind = account.kind;
+        let id = account.id().to_owned();
+        let sign_in = match *busy.read() {
+            true => Row::new(waiting).control(spinner(waiting)),
+            false => Row::button(tr!("account-sign-in"), move |_| {
+                failed.set(None);
+                if !takes_password {
+                    busy.set(true);
+                    return browser_sign_in(kind, Some(id.clone()), done);
+                }
+                let mut password = password;
+                let secret = password.write().take();
+                password.write().reset();
+                let Some(secret) = secret.filter(|secret| !secret.is_empty()) else {
+                    return failed.set(Some(tr!("account-password-missing")));
+                };
+                busy.set(true);
+                let account = account.clone();
+                run_on(
+                    session,
+                    move |bus| goa::renew_all(bus, &account, secret),
+                    done,
+                );
+            }),
+        };
+        let section = Section::new();
+        let section = match (takes_password, kind) {
+            (true, _) => section
+                .row(Row::new(tr!("account-password-needed")).status(SystemColor::Red))
+                .row(
+                    Row::new(tr!("password"))
+                        .control(SecureField::new(password, tr!("account-required"))),
+                )
+                .row(sign_in),
+            (false, Kind::Microsoft | Kind::Google) => section
+                .row(
+                    Row::new(tr!("account-expired", service = kind_name(kind)))
+                        .status(SystemColor::Red),
+                )
+                .row(sign_in),
+            _ => section.row(Row::new(tr!("account-sign-in-elsewhere")).status(SystemColor::Red)),
+        };
+        embedded(Form::new()).section(match *failed.read() {
+            Some(message) => section.footer(message),
+            None => section,
         })
     }
 }
 
-fn host_name(host: &str) -> bool {
-    !host.is_empty() && !host.contains(|c: char| c.is_whitespace() || "/@?#".contains(c))
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-fn title(provider: &str) -> &'static str {
-    match provider {
-        IMAP_SMTP => tr!("account-provider-mail"),
-        MICROSOFT => tr!("account-provider-microsoft"),
-        NEXTCLOUD => tr!("account-provider-nextcloud"),
-        _ => tr!("account-provider-web"),
-    }
-}
-
-fn what_it_has(provider: &str) -> &'static str {
-    match provider {
-        IMAP_SMTP => tr!("account-kind-mail"),
-        MICROSOFT => tr!("account-kind-microsoft"),
-        _ => tr!("account-kind-cloud"),
-    }
-}
-
-impl Component for AddAccount {
-    fn render(&self) -> impl IntoElement {
-        let draft = Draft {
-            name: use_state(String::new),
-            address: use_state(String::new),
-            user: use_state(String::new),
-            password: use_state(PasswordField::default),
-            incoming: use_state(String::new),
-            outgoing: use_state(String::new),
-            security: [use_state(|| 0), use_state(|| 0)],
-            services: [use_state(|| true), use_state(|| true), use_state(|| true)],
-        };
-        let mut chosen = use_state(|| IMAP_SMTP);
-        let mut adding = use_state(|| false);
-        let mut busy = use_state(|| false);
-        let mut failed = use_state(|| None::<&'static str>);
-        if self.providers.is_empty() {
-            return rect().into_element();
-        }
-        let providers = self.providers.clone();
-        let items = providers
-            .iter()
-            .map(|provider| MenuItem::action(*provider, title(provider)))
-            .collect();
-        let known = self.known.clone();
-        rect()
-            .child(
-                MenuButton::new(tr!("add-account"), items)
-                    .label_style(bk::buttons::LabelStyle::TitleAndIcon)
-                    .disabled(*busy.read())
-                    .on_activate(move |id: String| {
-                        if let Some(provider) = providers.iter().find(|known| **known == id) {
-                            draft.clear();
-                            failed.set(None);
-                            chosen.set(provider);
-                            adding.set(true);
-                        }
-                    }),
-            )
-            .sheet(adding, move || {
-                let provider = *chosen.read();
-                let known = known.clone();
-                let finish = move |result| {
-                    if busy.try_peek().is_none() {
-                        return;
-                    }
-                    busy.set(false);
-                    let message = problem(result);
-                    adding.set(message.is_some() && *adding.peek());
-                    failed.set(message);
-                };
-                let add = move |_| {
-                    if provider == MICROSOFT {
-                        failed.set(None);
-                        busy.set(true);
-                        return run_on(session, goa::sign_in_to_microsoft, finish);
-                    }
-                    let mut password = draft.password;
-                    let secret = password.write().take();
-                    password.write().reset();
-                    let Some(secret) = secret.filter(|secret| !secret.is_empty()) else {
-                        return failed.set(Some(tr!("account-password-missing")));
-                    };
-                    let account = match draft.account(provider, secret) {
-                        Ok(account) => account,
-                        Err(message) => return failed.set(Some(message)),
-                    };
-                    if known.iter().any(|known| {
-                        known.provider == provider
-                            && known.identity == account.identity
-                            && known.name == account.name
-                    }) {
-                        return failed.set(Some(tr!("account-exists")));
-                    }
-                    failed.set(None);
-                    busy.set(true);
-                    run_on(session, move |bus| goa::add(bus, account), finish);
-                };
-                let working = *busy.read();
-                VStack::new()
-                    .spacing(SPACE_3)
-                    .child(Text::new(title(provider)).font(HEADLINE))
-                    .child(draft_form(provider, draft))
-                    .maybe_child((*failed.read()).map(Text::new))
-                    .child(
-                        SheetButtons::new(
-                            tr!("cancel"),
-                            move |_| {
-                                goa::stop_waiting();
-                                draft.clear();
-                                adding.set(false);
-                            },
-                            tr!("account-sign-in"),
-                            add,
-                        )
-                        .confirm_disabled(working || !draft.complete(provider))
-                        .leading(match working {
-                            true => spinner(match provider {
-                                MICROSOFT => tr!("account-in-browser"),
-                                _ => tr!("account-verifying"),
-                            })
-                            .into_element(),
-                            false => rect().into_element(),
-                        }),
-                    )
-                    .into_element()
-            })
-            .into_element()
-    }
-}
-
-fn draft_form(provider: &str, draft: Draft) -> Form {
-    let field = |label: &'static str, value: State<String>, placeholder: &'static str| {
-        Row::new(label).control(TextField::new(value, placeholder).autocorrection_disabled(true))
-    };
-    if provider == MICROSOFT {
-        return embedded(Form::new())
-            .section(Section::new().row(Row::new(tr!("account-microsoft-detail"))));
-    }
-    let password = Row::new(tr!("password"))
-        .control(SecureField::new(draft.password, tr!("account-required")));
-    if provider == IMAP_SMTP {
-        let security = |chosen| {
-            Row::new(tr!("account-security")).control(
-                PopUpButton::new(tr!("account-security"), chosen)
-                    .item(tr!("account-tls"))
-                    .item(tr!("account-starttls")),
-            )
-        };
-        return embedded(Form::new())
-            .section(
-                Section::new()
-                    .row(field(
-                        tr!("account-full-name"),
-                        draft.name,
-                        tr!("account-optional"),
-                    ))
-                    .row(field(
-                        tr!("account-email"),
-                        draft.address,
-                        tr!("account-email-example"),
-                    ))
-                    .row(password)
-                    .row(field(
-                        tr!("account-user-name"),
-                        draft.user,
-                        tr!("account-same-as-email"),
-                    )),
-            )
-            .section(
-                Section::new()
-                    .row(field(
-                        tr!("account-incoming"),
-                        draft.incoming,
-                        tr!("account-incoming-example"),
-                    ))
-                    .row(security(draft.security[0])),
-            )
-            .section(
-                Section::new()
-                    .row(field(
-                        tr!("account-outgoing"),
-                        draft.outgoing,
-                        tr!("account-optional"),
-                    ))
-                    .row(security(draft.security[1])),
-            );
-    }
-    let section = Section::new()
-        .row(field(
-            tr!("account-server"),
-            draft.address,
-            tr!("account-server-example"),
-        ))
-        .row(field(
-            tr!("account-user-name"),
-            draft.user,
-            tr!("account-required"),
-        ))
-        .row(password);
-    match provider {
-        NEXTCLOUD => embedded(Form::new()).section(section.footer(tr!("account-app-password"))),
-        _ => embedded(Form::new()).section(section).section(
-            WEB_SERVICES.into_iter().zip(draft.services).fold(
-                Section::new(),
-                |section, (service, on)| {
-                    let name = service_name(service);
-                    section
-                        .row(Row::new(name).control(Switch::new(name, on).size(ControlSize::Mini)))
-                },
-            ),
-        ),
+    #[test]
+    fn a_nextcloud_is_managed_in_its_own_page_without_the_name_of_the_person() {
+        assert_eq!(
+            settings_address("davs://ana@lab.example.org/cloud/remote.php/webdav").as_deref(),
+            Some("https://lab.example.org/cloud/index.php/settings/user")
+        );
+        assert_eq!(settings_address("davs://ana@lab.example.org/files"), None);
     }
 }
