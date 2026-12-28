@@ -23,14 +23,35 @@ These change how every game looks.
 | Option | What it does |
 |---|---|
 | On-screen information | Writes the frames per second in a corner, alone or with the use and temperature of the graphics card. |
-| Frame limit | Keeps a game from drawing more frames than you need, for less heat and noise. |
 | Scaling | Enlarges a game with a lower resolution than the display. Integer repeats each pixel, for pixel art, with black around it. Smooth and sharp is for the rest. |
-| Instant replay | Keeps the last 30 seconds with their sound in memory. |
+| Instant replay | Keeps the last of what you played, with its sound, in memory. |
+| Replay length | 15 seconds, 30 seconds, 1 minute or 2 minutes. It shows with Instant replay on. |
 
-To save a replay, press Shift+Super+6, or choose Save the Last 30 Seconds in the
-Game Mode menu. The replay is of the display the game is on. The menu offers it
+To save a replay, press Shift+Super+6, or choose Save the Last 30 Seconds, or the
+length you chose, in the Game Mode menu. The replay is of the display the game is on. The menu offers it
 while the last seconds are kept: the stop item of the menu bar ends the replay
 until you enter the game again.
+
+A longer replay takes more memory, about this much:
+
+| Display | 30 seconds | 2 minutes |
+|---|---|---|
+| 1920 × 1080 | 33 MB | 127 MB |
+| 2560 × 1440 | 59 MB | 225 MB |
+| 3840 × 2160 | 133 MB | 506 MB |
+
+## Frames
+
+Fewer frames mean less heat, less noise and more battery.
+
+| Option | What it does |
+|---|---|
+| Frame limit | The most frames a second a game draws. |
+| On battery | A lower limit while there is no power. It shows on a computer with a battery. The Same leaves the limit of the game. |
+| In the background | The limit of a game that stays open while you use another window, also when it is not in full screen. |
+
+The limits in the background and on battery are for the games in the Games list
+that have Game Mode on.
 
 ## Change one game
 

@@ -94,6 +94,7 @@ pub fn watch_power(handle: &LoopHandle<'static, State>, lid: &mut Lid) -> zbus::
                 state.lid.on_power = on_power;
                 state.judge_lid(UNDOCKED_GRACE);
                 state.watch_idle();
+                state.limit_games();
             }
         })
         .map_err(|error| zbus::Error::Failure(error.to_string()))?;

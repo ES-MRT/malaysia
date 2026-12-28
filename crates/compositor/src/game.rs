@@ -5,9 +5,11 @@ use std::time::Duration;
 use config::{GameMode, GameOverlay, GameScaling};
 use smithay::backend::renderer::utils::with_renderer_surface_state;
 use smithay::output::Output;
+use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as ToplevelState;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Buffer, Logical, Physical, Point, Rectangle, Size};
 use smithay::wayland::compositor::{BufferAssignment, SurfaceAttributes, get_parent, with_states};
+use smithay::wayland::shell::xdg::XdgToplevelSurfaceRoleAttributes;
 
 use crate::displays::output_geometry;
 use crate::effects::{GameLook, app_id, with_text};
@@ -21,6 +23,7 @@ const COUNTED: Duration = Duration::from_secs(1);
 pub struct Game {
     settings: GameMode,
     playing: Option<Playing>,
+    background_interval: Option<Duration>,
     frames: u32,
     counted_at: Duration,
     card: String,
@@ -37,6 +40,18 @@ struct LastSlot(Cell<Duration>);
 
 fn next_slot(last: Duration, now: Duration, interval: Duration) -> Duration {
     (last + interval).max(now.saturating_sub(interval / 2))
+}
+
+fn interval(limit: u32) -> Option<Duration> {
+    (limit > 0).then(|| Duration::from_secs(1) / limit)
+}
+
+fn app_id_behind(window: &XdgToplevelSurfaceRoleAttributes) -> Option<&str> {
+    let in_front = window
+        .last_acked
+        .as_ref()
+        .is_some_and(|configure| configure.state.states.contains(ToplevelState::Activated));
+    app_id(window).filter(|_| !in_front)
 }
 
 pub fn fits(source: Size<f64, Buffer>, screen: Size<i32, Physical>) -> bool {
@@ -87,6 +102,7 @@ impl Game {
         Game {
             settings: GameMode::load(),
             playing: None,
+            background_interval: None,
             frames: 0,
             counted_at: Duration::ZERO,
             card: String::new(),
@@ -95,14 +111,22 @@ impl Game {
     }
 
     pub fn slot(&mut self, surface: &WlSurface) -> Option<Duration> {
-        let playing = self.playing.as_ref()?;
+        let front = self.playing.as_ref();
+        if front.is_none() && self.background_interval.is_none() {
+            return None;
+        }
         let mut root = surface.clone();
         while let Some(parent) = get_parent(&root) {
             root = parent;
         }
-        if root != playing.surface {
-            return None;
-        }
+        let front = front.filter(|playing| playing.surface == root);
+        let in_front = front.is_some();
+        let interval = match front {
+            Some(playing) => playing.interval,
+            None => Some(self.background_interval.filter(|_| {
+                with_text(&root, app_id_behind, |id| self.settings.is_known_game(id)) == Some(true)
+            })?),
+        };
         with_states(surface, |states| {
             let mut attributes = states.cached_state.get::<SurfaceAttributes>();
             if !matches!(
@@ -111,8 +135,8 @@ impl Game {
             ) {
                 return None;
             }
-            self.frames += 1;
-            let interval = playing.interval?;
+            self.frames += u32::from(in_front);
+            let interval = interval?;
             let now = monotonic_now();
             let last = &states.data_map.get_or_insert(LastSlot::default).0;
             last.set(next_slot(last.get(), now, interval));
@@ -140,9 +164,19 @@ impl Game {
 impl State {
     pub fn reload_game(&mut self) {
         self.game.settings = GameMode::load();
+        self.limit_games();
+    }
+
+    pub fn limit_games(&mut self) {
+        let limit = self.game.settings.background_limit(self.on_battery());
+        self.game.background_interval = interval(limit);
         self.game.playing = None;
         self.backend.renderer_and_effects().1.game.take();
         self.needs_redraw = true;
+    }
+
+    fn on_battery(&self) -> bool {
+        self.lid.has_battery && !self.lid.on_power
     }
 
     pub fn show_card_figures(&mut self, card: String) {
@@ -160,14 +194,14 @@ impl State {
             return;
         }
         let settings = &self.game.settings;
+        let on_battery = self.on_battery();
         let found = surface.and_then(|surface| {
             with_text(surface, app_id, |id| {
                 let game = settings.games.get(id)?;
-                let limit = settings.frame_limit_of(id);
                 Some((
                     Playing {
                         surface: surface.clone(),
-                        interval: (limit > 0).then(|| Duration::from_secs(1) / limit),
+                        interval: interval(settings.front_limit(id, on_battery)),
                     },
                     GameLook {
                         surface: surface.clone(),

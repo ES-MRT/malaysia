@@ -16,8 +16,11 @@ pub struct GameMode {
     pub pause_indexing: bool,
     pub overlay: GameOverlay,
     pub frame_limit: u32,
+    pub battery_frame_limit: u32,
+    pub background_frame_limit: u32,
     pub scaling: GameScaling,
     pub instant_replay: bool,
+    pub replay_seconds: u32,
     pub graphics_card: String,
     pub active: bool,
     pub silenced: bool,
@@ -103,8 +106,11 @@ impl Default for GameMode {
             pause_indexing: true,
             overlay: GameOverlay::None,
             frame_limit: 0,
+            battery_frame_limit: 0,
+            background_frame_limit: 0,
             scaling: GameScaling::None,
             instant_replay: false,
+            replay_seconds: 30,
             graphics_card: GameMode::AUTOMATIC_CARD.to_owned(),
             active: false,
             silenced: false,
@@ -180,6 +186,9 @@ impl Sharpness {
 impl GameMode {
     pub const AUTOMATIC_CARD: &str = "automatic";
     pub const FRAME_LIMITS: [u32; 5] = [0, 30, 60, 120, 144];
+    pub const BATTERY_FRAME_LIMITS: [u32; 4] = [0, 30, 40, 60];
+    pub const BACKGROUND_FRAME_LIMITS: [u32; 5] = [0, 10, 20, 30, 60];
+    pub const REPLAY_LENGTHS: [u32; 4] = [15, 30, 60, 120];
 
     pub const SETTINGS: &[Setting] = &[
         Setting::new(
@@ -213,6 +222,16 @@ impl GameMode {
             "The most frames per second a game may show in Game Mode; 0 is no limit.",
         ),
         Setting::new(
+            "battery-frame-limit",
+            ValueKind::Integer(0, 1000),
+            "The most frames per second a game may show without power, when it is lower than its own limit; 0 adds no limit.",
+        ),
+        Setting::new(
+            "background-frame-limit",
+            ValueKind::Integer(0, 1000),
+            "The most frames per second a game may show while another window is in front; 0 is no limit.",
+        ),
+        Setting::new(
             "scaling",
             ValueKind::Choice(&["none", "whole", "sharp"]),
             "How Game Mode enlarges a game drawn smaller than the display: none leaves it to the game, whole uses exact multiples, sharp smooths and sharpens it.",
@@ -220,7 +239,12 @@ impl GameMode {
         Setting::new(
             "instant-replay",
             ValueKind::Switch,
-            "Game Mode keeps the last 30 seconds of the game in memory, to save them on request.",
+            "Game Mode keeps the last seconds of the game in memory, to save them on request.",
+        ),
+        Setting::new(
+            "replay-seconds",
+            ValueKind::Integer(5, 120),
+            "How many of the last seconds of the game instant-replay keeps; more seconds take more memory.",
         ),
         Setting::new(
             "graphics-card",
@@ -266,6 +290,30 @@ impl GameMode {
             .unwrap_or(self.frame_limit)
     }
 
+    pub fn front_limit(&self, game: &str, on_battery: bool) -> u32 {
+        self.with_battery(self.frame_limit_of(game), on_battery)
+    }
+
+    pub fn background_limit(&self, on_battery: bool) -> u32 {
+        match self.mode {
+            GameModeChoice::Off => 0,
+            _ => self.with_battery(self.background_frame_limit, on_battery),
+        }
+    }
+
+    pub fn is_known_game(&self, app_id: &str) -> bool {
+        self.games.get(app_id).is_some_and(|game| game.on)
+    }
+
+    fn with_battery(&self, limit: u32, on_battery: bool) -> u32 {
+        match (limit, self.battery_frame_limit) {
+            (limit, 0) => limit,
+            (limit, _) if !on_battery => limit,
+            (0, battery) => battery,
+            (limit, battery) => limit.min(battery),
+        }
+    }
+
     pub fn pauses_indexing(&self) -> bool {
         self.active && self.pause_indexing
     }
@@ -294,5 +342,21 @@ mod tests {
         assert_eq!(runs(&settings), [false, true, true, true]);
         settings.mode = GameModeChoice::Off;
         assert_eq!(runs(&settings), [false; 4]);
+    }
+
+    #[test]
+    fn without_power_a_game_takes_the_lower_of_its_limit_and_the_one_of_the_battery() {
+        let mut settings: GameMode = crate::tolerant(
+            "battery-frame-limit = 40\n[games.quake]\nframe-limit = 30\n[games.chess]\nframe-limit = 144"
+                .parse()
+                .unwrap(),
+        );
+        let limits = |settings: &GameMode, on_battery| {
+            ["quake", "chess", "new"].map(|game| settings.front_limit(game, on_battery))
+        };
+        assert_eq!(limits(&settings, false), [30, 144, 0]);
+        assert_eq!(limits(&settings, true), [30, 40, 40]);
+        settings.battery_frame_limit = 0;
+        assert_eq!(limits(&settings, true), [30, 144, 0]);
     }
 }

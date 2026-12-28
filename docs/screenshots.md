@@ -25,7 +25,7 @@ Add Ctrl to any of them to copy the picture instead of saving it.
 | Space, before that drag | Pick the window under the pointer instead. A click takes it alone with its shadow, or without the shadow with Alt held. |
 | Alt+Print, Ctrl+Alt+Print | Pick a window at once, to save or to copy it. |
 | Shift+Super+5, Print | Open the toolbar. |
-| Shift+Super+6 | Save the last 30 seconds of the game, with [Instant replay](settings/game-mode.md) on. |
+| Shift+Super+6 | Save the replay of the game, with [Instant replay](settings/game-mode.md) on. |
 
 ### Use the toolbar
 
@@ -176,9 +176,9 @@ sequenceDiagram
   Opus track. Silence fills the time the microphone gave nothing.
 - **The end.** SIGTERM, SIGINT and the end of its capture all finish the file.
 - **Instant replay.** With [Instant replay](settings/game-mode.md) on, the
-  toolbar's process runs the recorder with `--replay 30` on the display of the
-  game. It keeps the last 30 seconds in memory and writes them when `SaveReplay`
-  on `org.malaysia.Screenshot` asks. A clip is at most two seconds longer, also
+  toolbar's process runs the recorder with `--replay` and the seconds chosen, on
+  the display of the game. It keeps them in memory and writes them when
+  `SaveReplay` on `org.malaysia.Screenshot` asks. A clip is at most two seconds longer, also
   after a still screen, and older sound is dropped as it comes. When a lock, an
   unplugged display or a failed save ends the recorder, it starts again within
   two seconds on the display the game is on by then; after the stop item of the

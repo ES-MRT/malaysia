@@ -1442,7 +1442,20 @@ game-scaling-none = Ninguno
 game-scaling-whole = Entero
 game-scaling-sharp = Suave con nitidez
 game-replay = Repetición instantánea
-game-replay-detail = Guarda los últimos 30 segundos cuando lo pidas.
+game-replay-detail = Guarda lo último que jugaste cuando lo pidas.
+game-replay-length = Duración de la repetición
+game-replay-length-detail = Más tiempo ocupa más memoria: 2 minutos en 4K, unos 500 MB.
+game-replay-seconds = { $seconds ->
+    [60] 1 minuto
+    [120] 2 minutos
+   *[other] { $seconds } segundos
+}
+game-frames = Fotogramas
+game-battery-limit = Con batería
+game-battery-limit-detail = Un límite más bajo cuando no hay corriente.
+game-same-limit = El mismo
+game-background-limit = En segundo plano
+game-background-limit-detail = Cuando el juego sigue abierto y usas otra ventana.
 game-options = Opciones
 game-vertical-sync = Sincronización vertical
 game-sync-automatic = Automática
@@ -1564,7 +1577,7 @@ shortcut-copy-screen = Copiar imagen de la pantalla en el portapapeles
 shortcut-save-selection = Guardar imagen del área seleccionada como archivo
 shortcut-copy-selection = Copiar imagen del área seleccionada en el portapapeles
 shortcut-capture-tool = Opciones de captura de pantalla y grabación
-shortcut-save-replay = Guardar los últimos 30 segundos del juego
+shortcut-save-replay = Guardar la repetición del juego
 shortcut-search = Mostrar la búsqueda de Haibara
 shortcut-accessibility-shortcuts = Atajos de accesibilidad
 shortcut-toggle-zoom = Activar o desactivar zoom

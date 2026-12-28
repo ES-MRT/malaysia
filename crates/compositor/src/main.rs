@@ -450,6 +450,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             tracing::warn!(%error, "the power source is not followed");
         }
     }
+    state.limit_games();
     state.watch_screen_on();
     state.apply_input_sources();
     state.watch_idle();

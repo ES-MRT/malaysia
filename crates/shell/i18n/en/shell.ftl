@@ -1132,7 +1132,11 @@ pane-login-shell = Shell
 pane-internet-accounts = Internet Accounts
 game-mode = Game Mode
 game-mode-settings = Game Mode Settings…
-game-mode-save-replay = Save the Last 30 Seconds
+game-mode-save-replay = { $seconds ->
+    [60] Save the Last Minute
+    [120] Save the Last 2 Minutes
+   *[other] Save the Last { $seconds } Seconds
+}
 game-mode-reason = Playing a game
 indicator-do-not-disturb-on = Do Not Disturb: On
 indicator-do-not-disturb-off = Do Not Disturb: Off

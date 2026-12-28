@@ -30,6 +30,8 @@ pub fn pane(profiles: Live<Profiles>) -> Pane {
     .topic(tr!("game-mode-silence"))
     .topic(tr!("game-overlay"))
     .topic(tr!("game-frame-limit"))
+    .topic(tr!("game-battery-limit"))
+    .topic(tr!("game-background-limit"))
     .topic(tr!("game-scaling"))
     .topic(tr!("game-replay"))
     .topic(tr!("game-mode-games"))
@@ -136,7 +138,6 @@ impl Component for Options {
                 )
                 .row(None),
             )
-            .row(frame_limit(None, settings.frame_limit).row(None))
             .row(
                 Choice::new(
                     None,
@@ -158,6 +159,47 @@ impl Component for Options {
                 tr!("game-replay-detail"),
                 settings.instant_replay,
             ));
+        let picture = match settings.instant_replay {
+            true => picture.row(
+                Choice::counted(
+                    None,
+                    "replay-seconds",
+                    tr!("game-replay-length"),
+                    &GameMode::REPLAY_LENGTHS,
+                    settings.replay_seconds,
+                    |seconds| tr!("game-replay-seconds", seconds = seconds),
+                )
+                .row(Some(tr!("game-replay-length-detail"))),
+            ),
+            false => picture,
+        };
+        let frames = Section::titled(tr!("game-frames"))
+            .row(frame_limit(None, settings.frame_limit).row(None));
+        let frames = match config::has_battery() {
+            true => frames.row(
+                Choice::counted(
+                    None,
+                    "battery-frame-limit",
+                    tr!("game-battery-limit"),
+                    &GameMode::BATTERY_FRAME_LIMITS,
+                    settings.battery_frame_limit,
+                    |limit| limit_name(limit, tr!("game-same-limit")),
+                )
+                .row(Some(tr!("game-battery-limit-detail"))),
+            ),
+            false => frames,
+        }
+        .row(
+            Choice::counted(
+                None,
+                "background-frame-limit",
+                tr!("game-background-limit"),
+                &GameMode::BACKGROUND_FRAME_LIMITS,
+                settings.background_frame_limit,
+                |limit| limit_name(limit, tr!("game-no-limit")),
+            )
+            .row(Some(tr!("game-background-limit-detail"))),
+        );
         embedded(Form::new())
             .section(
                 Section::new()
@@ -185,6 +227,7 @@ impl Component for Options {
             )
             .section(options)
             .section(picture)
+            .section(frames)
             .section(games)
     }
 }
@@ -262,28 +305,20 @@ fn game_options(id: &str, game: &Game, settings: &GameMode) -> Vec<Row> {
 }
 
 fn frame_limit(game: Option<&str>, chosen: u32) -> Choice {
-    let mut limits = GameMode::FRAME_LIMITS.to_vec();
-    if !limits.contains(&chosen) {
-        limits.push(chosen);
-    }
-    Choice {
-        game: game.map(str::to_owned),
-        key: "frame-limit",
-        label: tr!("game-frame-limit"),
-        chosen: limits
-            .iter()
-            .position(|limit| *limit == chosen)
-            .unwrap_or_default(),
-        choices: limits
-            .into_iter()
-            .map(|limit| {
-                let label = match limit {
-                    0 => tr!("game-no-limit").to_owned(),
-                    limit => limit.to_string(),
-                };
-                (i64::from(limit).into(), label)
-            })
-            .collect(),
+    Choice::counted(
+        game,
+        "frame-limit",
+        tr!("game-frame-limit"),
+        &GameMode::FRAME_LIMITS,
+        chosen,
+        |limit| limit_name(limit, tr!("game-no-limit")),
+    )
+}
+
+fn limit_name(limit: u32, none: &str) -> String {
+    match limit {
+        0 => none.to_owned(),
+        limit => limit.to_string(),
     }
 }
 
@@ -317,6 +352,29 @@ impl Choice {
                 .iter()
                 .position(|(choice, _)| *choice == chosen)
                 .unwrap_or_default(),
+        }
+    }
+
+    fn counted(
+        game: Option<&str>,
+        key: &'static str,
+        label: &'static str,
+        offered: &[u32],
+        chosen: u32,
+        name: fn(u32) -> String,
+    ) -> Choice {
+        let own = (!offered.contains(&chosen)).then_some(chosen);
+        let counts = || offered.iter().copied().chain(own);
+        Choice {
+            game: game.map(str::to_owned),
+            key,
+            label,
+            chosen: counts()
+                .position(|count| count == chosen)
+                .unwrap_or_default(),
+            choices: counts()
+                .map(|count| (i64::from(count).into(), name(count)))
+                .collect(),
         }
     }
 

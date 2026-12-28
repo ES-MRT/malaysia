@@ -430,6 +430,7 @@ impl Film {
         if keyframe {
             self.keyframe_at = presented;
         }
+        packet.shrink_to_fit();
         self.held = Some(Held {
             packet,
             keyframe,

@@ -5,13 +5,13 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
+use config::GameMode;
 use zbus::object_server::SignalEmitter;
 
 use super::{
     Call, Calls, PATH, call, capture, connection, disk_filled, recorder, tell_of_failed_recording,
 };
 
-const SECONDS: &str = "30";
 const RETRY: Duration = Duration::from_secs(2);
 
 struct Kept {
@@ -103,8 +103,9 @@ fn in_turn<T>(turn: u32, change: impl FnOnce(&mut Kept) -> T) -> Option<T> {
 
 async fn start() -> zbus::Result<Child> {
     let display: String = capture("FocusedDisplay", &()).await?.body().deserialize()?;
+    let seconds = GameMode::load().replay_seconds.to_string();
     let started = recorder()
-        .args(["--display", &display, "--replay", SECONDS])
+        .args(["--display", &display, "--replay", &seconds])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn();
