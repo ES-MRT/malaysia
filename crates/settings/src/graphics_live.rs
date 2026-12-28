@@ -237,12 +237,22 @@ fn usage_chart(usage: f32, history: &[f64]) -> impl IntoElement {
         return view;
     }
     view.child(
-        Chart::new(title, MarkKind::Area)
-            .series(Series::new(title, history.to_vec()))
-            .interpolation(Interpolation::Monotone)
-            .y_domain(0.0, f64::from(FULL))
-            .unit(" %")
-            .height(SETTINGS_USAGE_CHART_HEIGHT),
+        rect()
+            .width(Size::fill())
+            .height(Size::px(SETTINGS_USAGE_CHART_HEIGHT))
+            .overflow(Overflow::Clip)
+            .child(
+                Chart::new(title, MarkKind::Area)
+                    .series(Series::new(title, history.to_vec()))
+                    .interpolation(Interpolation::Monotone)
+                    .y_domain(0.0, f64::from(FULL))
+                    .unit(" %")
+                    .height(SETTINGS_USAGE_CHART_HEIGHT)
+                    .style(|style| ChartStyle {
+                        animation: Animation::None,
+                        ..style
+                    }),
+            ),
     )
     .child(line(
         caption(tr!("graphics-seconds-ago", seconds = seconds)).into_element(),

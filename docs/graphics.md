@@ -13,7 +13,7 @@ AMD, Intel and NVIDIA cards, and with any other that the kernel lists.
 Open Settings › Graphics. It is read once a second while the pane is on screen,
 and not at all when it is closed or hidden.
 
-- **Card Usage** has the last 60 seconds.
+- **Card Usage** has the last 60 seconds and moves one step each second.
 - **Temperature, Power, Fan, Memory and Frequency** show only when the card gives
   them. An integrated card has no fan and no memory of its own.
 - **Programs That Use It Most** lists up to five of your programs, from 1 %.
