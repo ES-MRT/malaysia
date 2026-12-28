@@ -11,6 +11,7 @@ mod notices;
 mod portal;
 mod power;
 mod solar;
+mod thumbnails;
 
 use std::cell::Cell;
 use std::error::Error;
@@ -1024,11 +1025,9 @@ fn chosen(fallback: Option<&Path>, spot: &WallpaperSpot) -> Chosen {
 
 fn make_all_thumbnails(gpu: &Gpu) {
     let selection = config::Wallpaper::load();
-    let (shaders, files): (Vec<PathBuf>, Vec<PathBuf>) = selection
-        .gallery()
-        .into_iter()
-        .partition(|file| config::is_shader(file));
-    let wallpapers = shaders.iter().map(|file| (file, false));
+    let mut shown = selection.gallery();
+    let shaders = shown.iter().filter(|file| config::is_shader(file));
+    let wallpapers = shaders.map(|file| (file, false));
     let overlays = config::shaders();
     let mut made = false;
     for (shader, overlay) in wallpapers.chain(overlays.iter().map(|file| (file, true))) {
@@ -1039,7 +1038,11 @@ fn make_all_thumbnails(gpu: &Gpu) {
             }
         }
     }
-    make_thumbnails(files, made);
+    shown.extend(overlays);
+    let collections = selection.collections.iter();
+    let folders = collections.flat_map(|collection| &collection.folders);
+    let mut folders = folders.chain(&selection.folders);
+    make_thumbnails(shown, made, folders.all(|folder| folder.is_dir()));
 }
 
 fn make_shader_thumbnail(gpu: &Gpu, file: &Path, overlay: bool) -> Result<bool, Box<dyn Error>> {
@@ -1076,13 +1079,13 @@ fn open_shader(gpu: &mut Gpu, path: &Path) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn make_thumbnails(files: Vec<PathBuf>, mut made: bool) {
+fn make_thumbnails(shown: Vec<PathBuf>, mut made: bool, all_listed: bool) {
     let spawned = std::thread::Builder::new()
         .name("wallpaper thumbnails".into())
         .spawn(move || {
             let _pass = ONE_PASS_AT_A_TIME.lock();
-            for file in files {
-                match make_thumbnail(&file) {
+            for file in shown.iter().filter(|file| !config::is_shader(file)) {
+                match make_thumbnail(file) {
                     Ok(made_one) => made |= made_one,
                     Err(error) => {
                         tracing::warn!(file = %file.display(), %error, "the wallpaper has no thumbnail")
@@ -1094,6 +1097,12 @@ fn make_thumbnails(files: Vec<PathBuf>, mut made: bool) {
                 && let Err(error) = ctappearance::replace_file(&path, b"", 0o644)
             {
                 tracing::warn!(%error, "Settings shows the new thumbnails when it opens again");
+            }
+            let made_path = config::thumbnails_made_path().filter(|_| all_listed);
+            if let Some(folder) = made_path.as_deref().and_then(Path::parent)
+                && let Err(error) = thumbnails::forget_others(folder, &shown)
+            {
+                tracing::warn!(%error, "thumbnails of wallpapers that are gone stay on the disk");
             }
         });
     if let Err(error) = spawned {

@@ -677,6 +677,9 @@ Custom Framing.
 The list of wallpapers is read for them when it starts and each time the
 settings have rested for 0.4 seconds, so dragging a slider does not read it on
 every step.
+The ones of a picture that was deleted, changed or taken out of the list are
+deleted then. While a folder of the list is missing, such as a disk that is not
+plugged in, none is deleted.
 
 The wallpaper shown is also written small to
 `$XDG_RUNTIME_DIR/malaysia/wallpaper.png`, for Appearance and for a display in
