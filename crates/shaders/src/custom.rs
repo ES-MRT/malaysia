@@ -311,6 +311,7 @@ mod tests {
     use super::*;
 
     const GUIDE: &str = include_str!("../../../docs/shaders.md");
+    const SUN: &str = include_str!("../../../docs/shaders/Sun.frag");
 
     #[test]
     fn the_shaders_of_the_guide_compile_and_their_frame_is_as_large_as_the_values_written() {
@@ -324,7 +325,7 @@ mod tests {
             examples.iter().filter(|example| remembers(example)).count(),
             1
         );
-        for example in &examples {
+        for example in examples.iter().chain([&SUN]) {
             let mains = [IMAGE_MAIN, MEMORY_MAIN];
             let program = declared(example, &ShaderOptions::new()).0;
             for main in &mains[..1 + usize::from(remembers(example))] {
@@ -344,5 +345,12 @@ mod tests {
                 assert_eq!(spans.max(), Some(size_of::<[f32; FRAME_VALUES]>()));
             }
         }
+    }
+
+    #[test]
+    fn every_marked_constant_of_the_sun_is_read_as_an_option() {
+        let marked = SUN.lines().filter(|line| line.contains("// option:"));
+        let options = declared(SUN, &ShaderOptions::new()).1;
+        assert_eq!(options.len(), marked.count());
     }
 }
