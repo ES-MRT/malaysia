@@ -2,6 +2,7 @@ mod camera;
 mod characters;
 mod faces;
 mod feedback;
+pub mod look;
 mod new_account;
 mod picture;
 mod localize {

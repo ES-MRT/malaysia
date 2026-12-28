@@ -22,7 +22,7 @@ use design::{
     GREETINGS_ACCESS_TILE_SHADOW, GREETINGS_ACCESS_TILE_SHADOW_BLUR, GREETINGS_ACCESS_TILE_SYMBOL,
     GREETINGS_ACCESS_TILE_SYMBOL_TOP, GREETINGS_AGE_SYMBOL, GREETINGS_ARROW,
     GREETINGS_ARROW_BOTTOM, GREETINGS_ARROW_INSET, GREETINGS_BACK_CHEVRON, GREETINGS_BUTTON_GAP,
-    GREETINGS_BUTTON_HEIGHT, GREETINGS_BUTTON_WIDTH, GREETINGS_COLUMN_SYMBOL,
+    GREETINGS_BUTTON_HEIGHT, GREETINGS_BUTTON_WIDTH, GREETINGS_COLORS_TOP, GREETINGS_COLUMN_SYMBOL,
     GREETINGS_COLUMN_SYMBOL_TOP, GREETINGS_COLUMN_TITLE_GAP, GREETINGS_COLUMN_TITLE_TOP,
     GREETINGS_COLUMN_WIDTH, GREETINGS_CONTENT_GAP, GREETINGS_GLASS_BAR, GREETINGS_GLASS_FOOTER,
     GREETINGS_GLASS_FOOTER_INSET, GREETINGS_GLASS_FOOTER_TOP, GREETINGS_GLASS_GROUPS,
@@ -68,12 +68,14 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 };
 
 mod account;
+mod colors;
 mod handwriting;
 mod person;
 mod region;
 mod wifi;
 
 use account::{Fields, NewAccount, nixos_of, simulated_user, use_new_account};
+use colors::{Colors, ColorsStep, use_colors};
 use handwriting::Handwriting;
 use person::NO_ADDRESS;
 use region::{Place, use_place};
@@ -163,6 +165,7 @@ enum Step {
     AccountReady,
     Terms,
     Look,
+    Colors,
     Location,
     TimeZone,
     Assistant,
@@ -415,6 +418,7 @@ struct Choices {
     pointer_size: State<f32>,
     scheme: State<usize>,
     first_scheme: usize,
+    colors: Colors,
     place: Place,
     transfer: State<usize>,
     location: State<bool>,
@@ -460,6 +464,7 @@ fn use_choices(preview: bool, simulate: bool) -> Choices {
         pointer_size: use_state(|| accessibility.pointer_size),
         scheme: use_state(|| first_scheme),
         first_scheme,
+        colors: use_colors(&appearance),
         place: use_place(simulate),
         transfer: use_state(|| 0),
         location: use_state(|| Privacy::load().location_services),
@@ -506,6 +511,9 @@ impl Choices {
         if self.preview && *scheme.peek() != self.first_scheme {
             scheme.set(self.first_scheme);
             self.store_scheme();
+        }
+        if self.preview {
+            self.colors.put_back();
         }
     }
 
@@ -592,6 +600,7 @@ impl Choices {
             | Step::Privacy
             | Step::NewAccount
             | Step::AccountReady
+            | Step::Colors
             | Step::Welcome => {}
         }
     }
@@ -632,6 +641,7 @@ impl App for Greetings {
             Step::AccountReady,
             Step::Terms,
             Step::Look,
+            Step::Colors,
             Step::Location,
             Step::TimeZone,
             Step::Assistant,
@@ -643,7 +653,9 @@ impl App for Greetings {
             Step::Wifi => wifi_shown,
             Step::Account => own(users).is_some(),
             Step::Country => self.asks_country,
-            Step::Keyboard | Step::NewAccount | Step::AccountReady => *shown == current,
+            Step::Keyboard | Step::NewAccount | Step::AccountReady | Step::Colors => {
+                *shown == current
+            }
             _ => true,
         })
         .collect();
@@ -1076,6 +1088,11 @@ fn card(
                 tr!("greetings-look"),
                 Some(tr!("greetings-look-detail")),
             ),
+            Step::Colors => (
+                None,
+                tr!("greetings-colors"),
+                Some(tr!("greetings-colors-detail")),
+            ),
             Step::Address => (
                 None,
                 tr!("greetings-address"),
@@ -1150,6 +1167,10 @@ fn card(
         Step::Keyboard => region::keyboards(choices.place).into_element(),
         Step::Wifi => Networks { wifi }.into_element(),
         Step::Look => Look { choices }.into_element(),
+        Step::Colors => ColorsStep {
+            colors: choices.colors,
+        }
+        .into_element(),
         Step::Terms => terms().into_element(),
         Step::TimeZone => TimeZones { choices }.into_element(),
         Step::Glass => GlassStep {
@@ -1235,6 +1256,18 @@ fn card(
                     .on_press(move |_| {
                         let mut steps = steps;
                         steps.set(Step::Keyboard)
+                    }),
+            )
+            .into_element(),
+        ),
+        Step::Look => Some(
+            on_glass(
+                FOOTER[0],
+                capsule(tr!("greetings-look-customize"))
+                    .width(Size::auto())
+                    .on_press(move |_| {
+                        let mut steps = steps;
+                        steps.set(Step::Colors)
                     }),
             )
             .into_element(),
@@ -1519,6 +1552,7 @@ fn card(
                 .width(
                     if language
                         || step == Step::Look
+                        || step == Step::Colors
                         || step == Step::TimeZone
                         || (step == Step::Accessibility && category.is_none())
                     {
@@ -1527,7 +1561,16 @@ fn card(
                         Size::px(column)
                     },
                 )
-                .margin(Gaps::new(GREETINGS_CONTENT_GAP, 0.0, 0.0, 0.0))
+                .margin(match step {
+                    Step::Colors => Gaps::new(
+                        GREETINGS_COLORS_TOP,
+                        0.0,
+                        GREETINGS_NEXT_INSET + GREETINGS_BUTTON_HEIGHT + ctdesign::SPACE_2,
+                        0.0,
+                    ),
+                    _ => Gaps::new(GREETINGS_CONTENT_GAP, 0.0, 0.0, 0.0),
+                })
+                .maybe(step == Step::Colors, |content| content.height(Size::fill()))
                 .child(content),
         )
         .maybe_child(

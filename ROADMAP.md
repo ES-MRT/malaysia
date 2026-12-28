@@ -937,7 +937,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Accessibility's
   Motor and Hearing screens have no setting, and Vision and Cognitive are
   laid out as a form, not yet as macOS's own screens. A preview that is
-  killed on the look step leaves the chosen look. The Assistant step
+  killed on the look or the colors step leaves what was chosen there. The Assistant step
   only turns on `agent-control`; which apps the AI apps may use is chosen in
   Settings › Assistant.
 - Greetings: what Other Network Options holds in macOS 27 was not seen, so its
@@ -1984,7 +1984,9 @@ scale, on a rotated output, or in the NixOS machine check.
   `greetings-done` exists, are not checked: the box has no NetworkManager and
   no systemd session. The time zone list and `SetTimezone`
   are not seen either: the box has no systemd-timedated, so the step shows
-  that the time zone cannot be changed.
+  that the time zone cannot be changed. Choose Your Colors was seen at
+  1366×768 in light and dark, in both languages, and with a text size of 1.3,
+  where its rows scroll; it was not seen on a real GPU.
 - Menu bar (steps 61, 62, 65, 66, 70): keyboard in an open menu, hover between
   titles, light, headers, badges and the minimized mark, the 180 ms delay and
   slide timing, clicks through the hidden bar's place, a bar menu kept open in

@@ -26,7 +26,7 @@ and the round button at the top left goes back.
 | 10. Age Range | Press Child, Teenager or Adult. It is only kept for now, with your user details. |
 | 11. Your Account | See the account you are in and choose its picture: a character, or the plus for your own. On NixOS it also says what your configuration declares. From here you can [create another account](#create-another-account). |
 | 12. Terms and Conditions | Read Malaysia's license, the MIT one. Agree asks again in an alert; Disagree goes back. |
-| 13. Personalize Your Look | Choose Light, Dark or Auto. The whole system changes at once. |
+| 13. Personalize Your Look | Choose Light, Dark or Auto. The whole system changes at once. Customize More opens [Choose Your Colors](#choose-your-colors). |
 | 14. Location Services | Turn it on or not. Continue without it asks again in an alert. |
 | 15. Select Your Time Zone | Choose a zone in the list, or the automatic switch, which is only kept for now. A new zone asks for an administrator. |
 | 16. Assistant | Decide whether AI apps may control Malaysia. Set Up Later changes nothing. |
@@ -34,6 +34,22 @@ and the round button at the top left goes back.
 | 18. Welcome | Press Get Started. The desktop fades in. |
 
 Everything here can be changed later in [Settings](settings.md).
+
+### Choose your colors
+
+This screen shows only if you press Customize More in Personalize Your Look. A
+small desktop at the top shows each choice as you make it, and the whole system
+changes too.
+
+| Row | What you choose |
+|---|---|
+| Color | The color of buttons, switches and selections. |
+| Window controls | The three round buttons of a window: standard, or in the accent or the wallpaper color. |
+| Tint windows with | The wallpaper color, the accent color, or nothing with the switch off. The wallpaper color shows only in the dark look. |
+| Icon & widget style | Default, Dark, Clear or Tinted, which uses your color. The last three also have a tone: light, dark or automatic. |
+
+The rows are those of Settings › Appearance, which has more: a color of your own,
+how strong the tint is and where it goes.
 
 ### Create another account
 
@@ -353,7 +369,7 @@ flowchart LR
 | Term of Address, Age Range | `address` and `age-range` in `person.domain` |
 | Your Account | the picture in AccountsService and `~/.face`, as Settings saves it |
 | Accessibility | `appearance.domain`, and the pointer size in `accessibility.domain` |
-| Look | `appearance.domain` |
+| Look, Choose Your Colors | `appearance.domain`, as each choice is made |
 | Location | `location-services` in `privacy.domain` |
 | Assistant | `agent-control` in `privacy.domain`; each app is allowed in Settings › Assistant |
 | Liquid Glass | `NSGlassTintAmount` in `appearance.domain` |
@@ -364,6 +380,9 @@ flowchart LR
   blurred wallpaper, with Liquid Glass capsules at its bottom. Terms has no
   round back button. The three looks are small desktops with a window and a
   Dock; Auto is both halves.
+- **Choose Your Colors** is drawn with the theme's own colors: the windows take
+  the tint, and the Dock's icons the style, that the real ones take. Its rows are
+  `crates/people/src/look.rs`, which Settings › Appearance shows too.
 - **On NixOS** the declared users are read from `/var/lib/nixos/declarative-users`
   or userborn's list, and Home Manager from its profile or its system service.
   Nothing there is written, and a `~/.face` that links to the Nix store is left
@@ -388,7 +407,7 @@ flowchart LR
 
 `malaysia-shell greetings --preview` shows every step, Wi‑Fi included, and can
 be run again and again. It joins no network, leaves no mark and writes no
-setting but the look, which it puts back when it ends. Join and Continue go
+setting but the look and the colors, which it puts back when it ends. Join and Continue go
 on to the next step.
 
 The account step saves no picture, and Create Account goes on without creating

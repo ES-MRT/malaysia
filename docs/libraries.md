@@ -71,7 +71,7 @@ implies: `compositor`, `shell`, `settings`, `wallpaper` and `shaders` also use
 | `record` | Frames in, MP4 out. | `malaysia-record` |
 | `darling` | The bridge to macOS apps. | `malaysia-darling` |
 | `services` | What the system's services say: Wi-Fi, Bluetooth, power, users, sound, printers. | |
-| `people` | A person's account as both Greetings and Settings show it: the picture picker, the characters, and the password and name of a new account. | |
+| `people` | A person's account as both Greetings and Settings show it: the picture picker, the characters, and the password and name of a new account; and the rows that choose a look: color, window controls, tint and icon style. | |
 | `tools` | What every tool provider for AI apps is built on: the `org.malaysia.Tools1` D-Bus object, its tool tables and the MCP results. | `malaysia-mcp`, `malaysia-accessibility` |
 | `config` | The desktop's settings, their defaults and how they are read. | |
 | `design` | The desktop's own design values (`tokens.json`): menu bar, Dock, Haibara, notifications, Spaces, Control Center and the window manager's motion. App values stay in `ctdesign`. | |

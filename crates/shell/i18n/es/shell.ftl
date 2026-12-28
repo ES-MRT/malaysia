@@ -893,6 +893,9 @@ greetings-look-detail =
     Selecciona un aspecto para el Dock, los menús, los botones y las ventanas.
 
     Puedes cambiarlo más tarde en Configuración del Sistema.
+greetings-look-customize = Personalizar más
+greetings-colors = Elige tus colores
+greetings-colors-detail = Así se verán tus ventanas, botones e iconos.
 greetings-light = Claro
 greetings-dark = Oscuro
 greetings-auto = Automático
