@@ -192,7 +192,8 @@ leaves alone a `/usr` mounted read-only. Checking runs as you:
 
 - Flatpak: `flatpak remote-ls --updates` and `flatpak update --noninteractive`.
   `malaysia-prefsd` runs the second one for the daily update, and keeps when in
-  `~/.cache/malaysia/software-update/flatpaks-updated`.
+  `~/.cache/malaysia/software-update/flatpaks-updated`. After an update that
+  fails it waits twice as long before the next try, up to a day.
 - Snap: snapd's own [REST interface](https://snapcraft.io/docs/snapd-rest-api) on
   `/run/snapd.socket`. `find?select=refresh` lists the updates, a `refresh`
   without names starts them, which respects holds, and `changes` follows them.

@@ -58,8 +58,9 @@ pub fn keep_updated() {
     let Some(last) = cache(LAST) else {
         return;
     };
+    let mut wait = LOOK_AGAIN;
     loop {
-        std::thread::sleep(LOOK_AGAIN);
+        std::thread::sleep(wait);
         let updated_today = std::fs::metadata(&last)
             .and_then(|last| last.modified())
             .is_ok_and(|last| last.elapsed().is_ok_and(|elapsed| elapsed < DAY));
@@ -76,9 +77,17 @@ pub fn keep_updated() {
                 .and_then(|()| std::fs::write(&last, ""))
                 .map_err(told)
         });
+        wait = wait_after(wait, updated.is_ok());
         if let Err(failure) = updated {
             eprintln!("the Flatpak apps were not updated: {failure:?}");
         }
+    }
+}
+
+fn wait_after(waited: Duration, updated: bool) -> Duration {
+    match updated {
+        true => LOOK_AGAIN,
+        false => (waited * 2).min(DAY),
     }
 }
 
@@ -114,6 +123,14 @@ fn bytes(size: &str) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_update_waits_twice_as_long_up_to_a_day_and_a_good_one_starts_over() {
+        assert_eq!(wait_after(LOOK_AGAIN, false), LOOK_AGAIN * 2);
+        assert_eq!(wait_after(DAY - LOOK_AGAIN, false), DAY);
+        assert_eq!(wait_after(DAY, false), DAY);
+        assert_eq!(wait_after(DAY, true), LOOK_AGAIN);
+    }
 
     #[test]
     fn an_update_keeps_an_empty_version_and_its_size_in_bytes() {
