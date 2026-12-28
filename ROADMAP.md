@@ -104,10 +104,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   signal turned on, off and refused in tests, against a stand-in for the connector.
   It cuts what is brighter than the display instead of compressing it as KWin
   does, and does not read HDR from DisplayID, as some laptop panels say it. HDR in
-  Automatic was tested as logic only: the change when a game starts was not seen on
-  a real display, and it may go black more than once, as depth, color space and
-  metadata are set one by one. mpv with its own defaults does not turn it on. Fit
-  the picture needs a driver with `scaling mode`: no real one was seen to change. RGB range and color depth
+  Automatic was seen on the box's virtual display with a simulated connector, whose
+  properties only note what they are told: they change once when a video or a game
+  with HDR starts and once when it ends, and not when the menu bar comes down. A
+  real display may still go black more than once each time, as depth, color space
+  and metadata are set one by one. mpv with its own defaults does not turn it on. Fit
+  the picture needs a driver with `scaling mode`: the simulated connector got each
+  choice, and no real one was seen to change. RGB range and color depth
   need a GPU whose driver has `Broadcast RGB` and `max bpc`: neither the change
   on a real display nor the 10-bit picture was seen. The brightness of a monitor
   over DDC/CI was tried only against a stand-in for the monitor's end of the
@@ -1481,16 +1484,18 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Graphics: the figures, the drivers' names, the power limit (AMD through hwmon,
   NVIDIA through `nvidia-smi`, until a restart) and the crash dump are not
   verified on AMD, Intel or NVIDIA hardware, nor with a hybrid laptop's card
-  asleep. Several cards were seen simulated in the box: no game has yet run on
-  the card chosen for it, and no real external card was connected. Between two
+  asleep. Several cards were seen simulated in the box, where three test
+  apps opened from the Dock were each told the card chosen for it: no game has yet
+  run on that card, and no real external card was connected. Between two
   NVIDIA cards, OpenGL games always use the first.
 - Game Mode: no skipping of color filters for direct scanout. A faster response
   that shows torn frames is left out until Smithay can flip without waiting
   ([1325](https://github.com/Smithay/smithay/pull/1325),
   [1948](https://github.com/Smithay/smithay/pull/1948)), so Vertical sync off gives
   whole frames without waiting (`mailbox`), not torn ones. Tell the television was
-  tested against a stand-in for the connector: no television was seen to answer. The
-  limit on battery was not seen on a computer with a battery. The frame limit,
+  seen to mark a simulated connector while a game is open and to clear it after: no
+  television was seen to answer. The limit on battery was seen with a simulated
+  battery, 30 frames a second without power and about 60 with it, not on a laptop. The frame limit,
   scaling, sharpness and figures were seen with a test program nested, not with a
   real game or on a real GPU. Turning Game Mode off in the middle of a game was
   seen nested with a terminal as the game: its sharpening leaves at once. The
