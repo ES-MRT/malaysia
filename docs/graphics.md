@@ -83,9 +83,10 @@ limit could not be changed, the page says so and the mode stays as it was.
 **What Holds It Back Now** says whether the card runs slower because of its power
 limit, of heat or of another limit of its own. It is normal in games.
 
-Malaysia does not change the fan's speed: nothing could promise that the fan goes
-back to automatic if Malaysia stops or the computer hangs, and a card without its
-fan can be damaged.
+Malaysia does not change the fan's speed, and no menu for it shows: nothing could
+promise that the fan goes back to automatic if Malaysia stops or the computer
+hangs, and a card without its fan can be damaged.
+[Its rows exist only in a simulation](#the-fan-is-only-simulated).
 
 ### Empty the shader cache
 
@@ -235,3 +236,53 @@ writes. The compositor starts to follow the setting when it is running.
 | Compositor | `session.log` and `session.log.old`, which hold this session and the previous one |
 | Shell, wallpaper and services | The user's journal, `malaysia-*` and `haibarad` |
 | Crash dump | `devcoredump`, or `error` on `i915`, when the kernel kept one |
+
+### What shows on each computer
+
+Nothing is asked and nothing is set up: each part looks for its own source, and
+shows only when the card answers.
+
+| Part | Shows when |
+|---|---|
+| Each figure and each row of More Data | Its source gives a value |
+| Card Mode | AMD: `power1_cap_min` and `power1_cap_max` leave a range, and `malaysia-settings` belongs to root. NVIDIA: NVML gives the range, and `nvidia-smi` is installed |
+| Quiet, Balanced, Maximum | The mode gives other watts than the rest |
+| What Holds It Back Now | The driver tells its reasons |
+| Fan menu | Never in a normal build |
+
+### The fan is only simulated
+
+The rows of the fan are drawn and can be tried, but they are not in what is
+installed. They need the Cargo feature `simulated-fan`, which is off, and which
+neither the flake nor any other build turns on. Without it the card's fan mode is
+read as none, so the menu cannot show, and a change answers that it is not
+supported.
+
+With it, the mode is a word in `$XDG_RUNTIME_DIR/malaysia/simulated-fan`:
+`automatic`, `quiet`, `cool`, or `refuses`, which makes every change fail. Without
+the file there is no menu either. No path of a card is written in any case.
+
+```sh
+cargo run -p settings --features simulated-fan
+```
+
+For the menu to reach a real card, something that runs as root and outlives
+Settings has to give the fan back to the card: after a crash or a kill, when it
+stops answering, before a suspend and after it. Malaysia only asks an
+administrator for one write at a time.
+
+### Seen only in a simulation
+
+The page was drawn with made-up cards: an AMD, an NVIDIA and an Intel one, a card
+at rest, one without data and two cards together. A private mount namespace puts
+another `/sys/class/drm` and `/proc` in front of the program, a stand-in
+`libnvidia-ml.so.1` answers for NVIDIA and a stand-in `pkexec` for the
+administrator, so nothing reaches a real card.
+
+These wait for real computers:
+
+- That each driver gives the figures, reasons and connection as its documentation
+  says, mostly `gpu_metrics` on AMD and the throttle reasons of `xe`.
+- That a power limit is accepted, and that the card goes back to its own after a
+  restart.
+- That a card at rest stays asleep while the page is open.

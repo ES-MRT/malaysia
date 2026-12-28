@@ -1,5 +1,6 @@
 pub mod clients;
 mod details;
+pub mod fan_mode;
 pub mod games;
 pub mod libraries;
 pub mod logs;

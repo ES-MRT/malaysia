@@ -1519,10 +1519,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   names, the card modes (AMD through hwmon, NVIDIA through `nvidia-smi`, until a
   restart) and the crash dump are not verified on AMD, Intel or NVIDIA hardware,
   nor with a hybrid laptop's card asleep. The fan is not changed: nothing can
-  promise its return to automatic. Several cards were seen simulated in the box,
-  where three test apps opened from the Dock were each told the card chosen for
-  it: no game has yet run on that card, and no real external card was connected.
-  Between two
+  promise its return to automatic, so its menu exists only in
+  [a simulation](docs/graphics.md#the-fan-is-only-simulated). Several cards were
+  seen simulated in the box, where three test apps opened from the Dock were each
+  told the card chosen for it: no game has yet run on that card, and no real
+  external card was connected. Between two
   NVIDIA cards, OpenGL games always use the first.
 - Game Mode: no skipping of color filters for direct scanout. Fast response,
   which shows torn frames, is ready in Settings and hidden: its row waits for a

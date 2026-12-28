@@ -5,7 +5,7 @@ use bk::charts::{Chart, Interpolation, MarkKind, Series};
 use bk::prelude::*;
 use config::{MenuBar, domain_path};
 use ctdesign::CHART;
-use design::SETTINGS_USAGE_CHART_HEIGHT;
+use design::{SETTINGS_GRAPHICS_AXIS, SETTINGS_USAGE_CHART_HEIGHT};
 use services::gpu::clients::DESKTOP;
 use services::gpu::{Card, Details, Kind, Reader, Reading, Share, power_limit};
 use services::poll::use_polled_while_drawn;
@@ -147,6 +147,7 @@ impl Component for Live {
         let read = shown.as_ref().filter(|_| !at_rest);
         let details = read.map(|shown| shown.reading.details).unwrap_or_default();
         let limit = figures.limit.filter(|_| can_limit && !at_rest);
+        let fan = details.fan_mode.filter(|_| figures.fan.is_some());
         let more = more_data(&details).into_iter().chain(options);
         let more: Vec<Section> = more.collect();
         VStack::new()
@@ -154,10 +155,13 @@ impl Component for Live {
             .spacing(FormStyle::tengen().section_spacing)
             .child(embedded(form))
             .maybe_child(
-                (limit.is_some() || details.brake.is_some()).then(|| Performance {
-                    card: card.clone(),
-                    limit,
-                    brake: details.brake,
+                (limit.is_some() || fan.is_some() || details.brake.is_some()).then(|| {
+                    Performance {
+                        card: card.clone(),
+                        limit,
+                        fan,
+                        brake: details.brake,
+                    }
                 }),
             )
             .maybe_child(
@@ -279,6 +283,7 @@ fn chart(known: &Known, history: &[f64]) -> VStack {
             .height(SETTINGS_USAGE_CHART_HEIGHT)
             .style(|style| ChartStyle {
                 animation: Animation::None,
+                axis_width: SETTINGS_GRAPHICS_AXIS,
                 ..style
             });
         match known.most {

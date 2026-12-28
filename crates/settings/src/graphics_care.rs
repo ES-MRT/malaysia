@@ -2,11 +2,13 @@ use bk::prelude::*;
 use bk::views::feedback::Alert;
 use ctappearance::byte_count;
 use services::bus::run_while_shown;
+use services::gpu::fan_mode::FanMode;
 use services::gpu::power_limit::{self, PowerLimit, PowerMode};
 use services::gpu::{Brake, Card, shader_cache};
 use services::groups::refused;
 
 use crate::controls::{embedded, secondary, use_synced};
+use crate::graphics_fan::CardFan;
 use crate::graphics_live::EVERY;
 use crate::localize::tr;
 
@@ -14,6 +16,7 @@ use crate::localize::tr;
 pub struct Performance {
     pub card: Card,
     pub limit: Option<PowerLimit>,
+    pub fan: Option<FanMode>,
     pub brake: Option<Brake>,
 }
 
@@ -22,6 +25,12 @@ impl Component for Performance {
         let asked = use_state(|| None::<u32>);
         let failed = use_state(|| false);
         let customizes = use_state(|| false);
+        let (fan_asked, fan_failed) = (use_state(|| None), use_state(|| false));
+        let fan = self.fan.map(|now| CardFan {
+            now,
+            asked: fan_asked,
+            failed: fan_failed,
+        });
         let limit = self.limit.map(|limit| CardMode {
             card: self.card.clone(),
             limit,
@@ -39,21 +48,31 @@ impl Component for Performance {
                         false => tr!("graphics-brake-power-usual"),
                     }),
                 Brake::Heat => Row::value(tr!("graphics-brake"), tr!("graphics-brake-heat"))
-                    .detail(match is_offered(PowerMode::Quiet) {
-                        true => tr!("graphics-brake-heat-note"),
-                        false => tr!("graphics-brake-heat-usual"),
+                    .detail(match (is_offered(PowerMode::Quiet), self.fan.is_some()) {
+                        (true, true) => tr!("graphics-brake-heat-fan-note"),
+                        (true, false) => tr!("graphics-brake-heat-note"),
+                        (false, _) => tr!("graphics-brake-heat-usual"),
                     }),
                 Brake::Other => Row::value(tr!("graphics-brake"), tr!("graphics-brake-other")),
             });
-        let rows: Vec<Row> = limit.iter().flat_map(CardMode::rows).chain(brake).collect();
+        let rows: Vec<Row> = limit
+            .iter()
+            .flat_map(CardMode::rows)
+            .chain(fan.as_ref().map(CardFan::row))
+            .chain(brake)
+            .collect();
         let section = rows
             .into_iter()
             .fold(Section::titled(tr!("graphics-performance")), Section::row);
-        let section = match limit.map(|limit| limit.note()) {
-            Some(note) => section.footer(note),
-            None => section,
-        };
-        embedded(Form::new().section(section))
+        let notes = [
+            limit.map(|limit| limit.note()),
+            fan.and_then(|fan| fan.note()),
+        ];
+        let note = notes.into_iter().flatten().collect::<Vec<_>>().join(" ");
+        embedded(Form::new().section(match note.is_empty() {
+            true => section,
+            false => section.footer(note),
+        }))
     }
 }
 

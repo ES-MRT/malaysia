@@ -28,6 +28,7 @@ mod graphics;
 mod graphics_cards;
 mod graphics_care;
 mod graphics_driver;
+mod graphics_fan;
 mod graphics_figures;
 mod graphics_live;
 mod graphics_logs;

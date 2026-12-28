@@ -206,6 +206,7 @@ SETTINGS_GRAPHICS_TILE Rgba settings-general.graphics-tile
 SETTINGS_GRAPHICS_DRAWING [f32;2] settings-general.graphics-drawing
 SETTINGS_GRAPHICS_LIST_DRAWING [f32;2] settings-general.graphics-list-drawing
 SETTINGS_GRAPHICS_LIMIT f32 settings-general.graphics-limit
+SETTINGS_GRAPHICS_AXIS f32 settings-general.graphics-axis
 SETTINGS_GRAPHICS_FIGURE_RADIUS f32 settings-general.graphics-figure-radius
 SETTINGS_EQUALIZER_FADER f32 settings-general.equalizer-fader
 SETTINGS_EQUALIZER_BAND f32 settings-general.equalizer-band

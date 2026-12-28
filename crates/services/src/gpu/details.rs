@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use super::fan_mode::{self, FanMode};
 use super::sensors::{hwmon, number};
 use super::{Brand, Card, Kind, entries, name_of, text};
 
@@ -26,6 +27,7 @@ pub struct Details {
     pub video: Option<f32>,
     pub link: Option<Link>,
     pub brake: Option<Brake>,
+    pub fan_mode: Option<FanMode>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -69,6 +71,7 @@ pub fn read(card: &Card) -> Details {
             Brand::Intel => intel_brake(card),
             Brand::Nvidia | Brand::Other => None,
         },
+        fan_mode: fan_mode::read(),
     }
 }
 
