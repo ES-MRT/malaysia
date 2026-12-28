@@ -249,7 +249,11 @@ fn secret(field: State<PasswordField>, label: &'static str) -> Element {
                         .top((GREETINGS_ACCOUNT_FIELD_HEIGHT - line) / 2.0),
                 )
                 .interactive(Interactive::No)
-                .child(Text::new(label).foreground_style(ShapeStyle::Role(Role::SecondaryLabel)))
+                .child(bk::style::text(
+                    label,
+                    ctdesign::BODY,
+                    Palette::current().secondary_label,
+                ))
         }))
         .into_element()
 }
