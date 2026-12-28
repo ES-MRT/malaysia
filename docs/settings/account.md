@@ -57,10 +57,12 @@ that service allows.
 
 The page of an account says how much mail is unread, and how many people and
 calendars it has. A number that the server does not give is left out. With files,
-it also shows the space in use, and Open in Fushi goes to them.
+it also shows the space in use, and Open in Fushi goes to them. Google shows the
+space that Gmail tells, and iCloud none, since Apple does not tell it. When a
+service does not answer, its page says so.
 
 Notify When Space Is Running Low warns when less than a tenth of the space of a
-service with files is free.
+service is free.
 
 To remove an account, open it and choose Delete Account…: nothing is deleted from
 the server.

@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use zbus::connection::Builder;
@@ -17,6 +18,8 @@ const PERSON: &str = "ana";
 const HOST: &str = "example.org";
 const SIGNING_IN: Duration = Duration::from_secs(3);
 
+const STATE: &str = "LAB_STATE";
+
 struct Manager;
 
 struct Account {
@@ -24,7 +27,9 @@ struct Account {
     provider: String,
     identity: String,
     name: String,
-    contacts_disabled: bool,
+    brings: &'static str,
+    disabled: String,
+    attention: bool,
 }
 
 struct Mail {
@@ -67,41 +72,45 @@ impl Manager {
         let mut kept: Vec<_> = credentials.into_keys().chain(details.into_keys()).collect();
         kept.sort();
         println!("AddAccount {provider} {identity} {name} {kept:?}");
-        if provider != MICROSOFT {
-            return Err(Error::NotSupported(provider.into()));
-        }
-        let path = format!("{GOA_PATH}/Accounts/account_1");
-        let uri = format!("onedrive://{identity}/");
-        server.at(&*path, Files { uri }).await?;
-        let account = Account {
-            id: "account_1".into(),
-            provider: MICROSOFT.into(),
-            identity,
-            name,
-            contacts_disabled: false,
+        static ADDED: AtomicUsize = AtomicUsize::new(1);
+        let brings = match provider {
+            "imap_smtp" => "m",
+            "webdav" => "ck",
+            "owncloud" => "ckf",
+            "google" => "mck",
+            MICROSOFT => "mckf",
+            _ => return Err(Error::NotSupported(provider.into())),
         };
-        server.at(&*path, account).await?;
-        OwnedObjectPath::try_from(path).map_err(|error| Error::Failed(error.to_string()))
+        let id = format!("account_{}", ADDED.fetch_add(1, Ordering::Relaxed));
+        serve(server, id, provider, (identity, name), brings, "").await
     }
+}
+
+fn is(state: &str) -> bool {
+    std::env::var(STATE).is_ok_and(|set| set == state)
 }
 
 #[zbus::interface(name = "org.gnome.OnlineAccounts.Account")]
 impl Account {
-    fn ensure_credentials(&self) -> i32 {
+    fn ensure_credentials(&self) -> Result<i32> {
         println!("EnsureCredentials {}", self.identity);
-        3600
+        match is("offline") {
+            true => Err(Error::Failed("the lab has no network".into())),
+            false => Ok(3600),
+        }
     }
 
-    fn remove(&self, #[zbus(connection)] bus: &Connection) {
+    async fn remove(
+        &self,
+        #[zbus(connection)] bus: &Connection,
+        #[zbus(header)] header: zbus::message::Header<'_>,
+    ) {
         println!("Remove {}", self.identity);
         let bus = bus.clone();
+        let path = header.path().map(|path| path.to_owned());
         std::thread::spawn(move || {
-            async_io::block_on(async {
-                let path = format!("{GOA_PATH}/Accounts/account_1");
-                let server = bus.object_server();
-                let _ = server.remove::<Files, _>(&*path).await;
-                let _ = server.remove::<Account, _>(&*path).await;
-            })
+            let server = bus.object_server();
+            path.map(|path| async_io::block_on(server.remove::<Account, _>(path)))
         });
     }
 
@@ -121,8 +130,48 @@ impl Account {
     }
 
     #[zbus(property)]
+    fn attention_needed(&self) -> bool {
+        self.attention
+    }
+
+    #[zbus(property)]
+    fn mail_disabled(&self) -> bool {
+        self.disabled.contains('m')
+    }
+
+    #[zbus(property)]
+    fn set_mail_disabled(&mut self, off: bool, #[zbus(connection)] bus: &Connection) {
+        self.switch('m', off, bus);
+    }
+
+    #[zbus(property)]
     fn contacts_disabled(&self) -> bool {
-        self.contacts_disabled
+        self.disabled.contains('c')
+    }
+
+    #[zbus(property)]
+    fn set_contacts_disabled(&mut self, off: bool, #[zbus(connection)] bus: &Connection) {
+        self.switch('c', off, bus);
+    }
+
+    #[zbus(property)]
+    fn calendar_disabled(&self) -> bool {
+        self.disabled.contains('k')
+    }
+
+    #[zbus(property)]
+    fn set_calendar_disabled(&mut self, off: bool, #[zbus(connection)] bus: &Connection) {
+        self.switch('k', off, bus);
+    }
+
+    #[zbus(property)]
+    fn files_disabled(&self) -> bool {
+        self.disabled.contains('f')
+    }
+
+    #[zbus(property)]
+    fn set_files_disabled(&mut self, off: bool, #[zbus(connection)] bus: &Connection) {
+        self.switch('f', off, bus);
     }
 
     #[zbus(property)]
@@ -133,6 +182,37 @@ impl Account {
     #[zbus(property)]
     fn presentation_identity(&self) -> &str {
         &self.name
+    }
+}
+
+impl Account {
+    fn switch(&mut self, service: char, off: bool, bus: &Connection) {
+        self.disabled.retain(|kept| kept != service);
+        if off {
+            self.disabled.push(service);
+        }
+        let (id, provider, disabled) = (
+            self.id.clone(),
+            self.provider.clone(),
+            self.disabled.clone(),
+        );
+        let (person, brings, bus) = (
+            (self.identity.clone(), self.name.clone()),
+            self.brings,
+            bus.clone(),
+        );
+        std::thread::spawn(move || {
+            async_io::block_on(async {
+                let path = format!("{GOA_PATH}/Accounts/{id}");
+                let server = bus.object_server();
+                let _ = server.remove::<Mail, _>(&*path).await;
+                let _ = server.remove::<Contacts, _>(&*path).await;
+                let _ = server.remove::<Calendar, _>(&*path).await;
+                let _ = server.remove::<Files, _>(&*path).await;
+                let _ = server.remove::<Account, _>(&*path).await;
+                serve(server, id, &provider, person, brings, &disabled).await
+            })
+        });
     }
 }
 
@@ -202,60 +282,75 @@ impl OAuth2Based {
     }
 }
 
-async fn fill(server: &ObjectServer) -> zbus::Result<()> {
-    for (id, provider, name, host, services) in [
-        (
-            "a",
-            "imap_smtp",
-            "iCloud (ana@icloud.example.org)",
-            "icloud",
-            "m",
-        ),
-        (
-            "b",
-            "webdav",
-            "iCloud (ana@icloud.example.org)",
-            "icloud",
-            "ck",
-        ),
-        ("c", "google", "ana@gmail.example.org", "gmail", "mk"),
-        ("d", MICROSOFT, "ana@outlook.example.org", "outlook", "mckf"),
-        ("e", "owncloud", "ana@nube.example.org", "nube", "ckf"),
-        ("f", "imap_smtp", "ana@correo.example.org", "correo", "m"),
+async fn serve(
+    server: &ObjectServer,
+    id: String,
+    provider: &str,
+    (identity, name): (String, String),
+    brings: &'static str,
+    disabled: &str,
+) -> Result<OwnedObjectPath> {
+    let path = format!("{GOA_PATH}/Accounts/{id}");
+    let address = name
+        .trim_start_matches("iCloud (")
+        .trim_end_matches(')')
+        .to_owned();
+    let host = address.rsplit('@').next().unwrap_or_default();
+    let uri = format!("https://{host}/dav/");
+    let is_microsoft = provider == MICROSOFT;
+    let has = |service| brings.contains(service) && !disabled.contains(service);
+    if has('c') {
+        server.at(&*path, Contacts { uri: uri.clone() }).await?;
+    }
+    if has('k') {
+        server.at(&*path, Calendar { uri }).await?;
+    }
+    if has('f') {
+        let uri = match is_microsoft {
+            true => format!("onedrive://{identity}/"),
+            false => format!("davs://{address}/remote.php/webdav"),
+        };
+        server.at(&*path, Files { uri }).await?;
+    }
+    if has('m') {
+        server.at(&*path, Mail { address }).await?;
+    }
+    match is_microsoft || provider == "google" {
+        true => server.at(&*path, OAuth2Based).await?,
+        false => server.at(&*path, PasswordBased).await?,
+    };
+    let account = Account {
+        attention: is("expired") && id.ends_with(|end: char| end.is_alphabetic()),
+        id,
+        provider: provider.to_owned(),
+        identity,
+        name,
+        brings,
+        disabled: disabled.to_owned(),
+    };
+    server.at(&*path, account).await?;
+    OwnedObjectPath::try_from(path).map_err(|error| Error::Failed(error.to_string()))
+}
+
+async fn fill(server: &ObjectServer) -> Result<()> {
+    for (id, provider, name, brings, disabled) in [
+        ("a", "imap_smtp", "iCloud (ana@icloud.example.org)", "m", ""),
+        ("b", "webdav", "iCloud (ana@icloud.example.org)", "ck", ""),
+        ("c", "google", "ana@gmail.example.org", "mck", "c"),
+        ("d", MICROSOFT, "ana@outlook.example.org", "mckf", ""),
+        ("e", "owncloud", "ana@nube.example.org", "ckf", ""),
+        ("f", "imap_smtp", "ana@correo.example.org", "m", ""),
     ] {
-        let path = format!("{GOA_PATH}/Accounts/account_{id}");
-        let uri = format!("https://{host}.example.org/dav/");
-        let is_microsoft = provider == MICROSOFT;
-        let takes_token = is_microsoft || provider == "google";
-        if services.contains('m') {
-            let address = format!("ana@{host}.example.org");
-            server.at(&*path, Mail { address }).await?;
-        }
-        if services.contains('c') {
-            server.at(&*path, Contacts { uri: uri.clone() }).await?;
-        }
-        if services.contains('k') {
-            server.at(&*path, Calendar { uri: uri.clone() }).await?;
-        }
-        if services.contains('f') {
-            let uri = match is_microsoft {
-                true => "onedrive://ana@outlook.example.org/".to_owned(),
-                false => "davs://ana@nube.example.org/remote.php/webdav".to_owned(),
-            };
-            server.at(&*path, Files { uri }).await?;
-        }
-        match takes_token {
-            true => server.at(&*path, OAuth2Based).await?,
-            false => server.at(&*path, PasswordBased).await?,
-        };
-        let account = Account {
-            id: format!("account_{id}"),
-            provider: provider.to_owned(),
-            identity: format!("ana@{host}.example.org"),
-            name: name.to_owned(),
-            contacts_disabled: provider == "google",
-        };
-        server.at(&*path, account).await?;
+        let person = (name.to_owned(), name.to_owned());
+        serve(
+            server,
+            format!("account_{id}"),
+            provider,
+            person,
+            brings,
+            disabled,
+        )
+        .await?;
     }
     Ok(())
 }
@@ -324,8 +419,12 @@ fn responses(count: usize, kind: &str) -> String {
 fn facts() {
     let mut asked = String::new();
     let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut asked);
+    if is("offline") {
+        std::process::exit(6);
+    }
     if !asked.contains("lab-password") && !asked.contains("lab-access") {
-        std::process::exit(67);
+        print!("\n401");
+        return;
     }
     let url = asked
         .split_once("url = \"")
@@ -339,9 +438,17 @@ fn facts() {
         () => (3, 0, 0),
     };
     let answer = match () {
+        () if asked.contains("GETQUOTAROOT") => {
+            "* QUOTAROOT INBOX \"\"\n* QUOTA \"\" (STORAGE 6054688 14648438)\n0".to_owned()
+        }
         () if has("imaps://") => format!("* STATUS INBOX (UNSEEN {unread})\n0"),
         () if has("/drive") => {
-            r#"{"quota":{"used":3100000000,"total":5000000000}}"#.to_owned() + "\n200"
+            let used = if is("full") {
+                "4900000000"
+            } else {
+                "3100000000"
+            };
+            format!(r#"{{"quota":{{"used":{used},"total":5000000000}}}}"#) + "\n200"
         }
         () if has("mailFolders") => r#"{"unreadItemCount":5}"#.to_owned() + "\n200",
         () if has("me/contacts") => r#"{"@odata.count":86,"value":[]}"#.to_owned() + "\n200",
@@ -383,7 +490,15 @@ fn facts() {
 
 fn gvfs(arguments: &[String]) -> zbus::Result<()> {
     if arguments[1] == "info" {
-        println!("local path: /tmp\nfilesystem::size: 50000000000\nfilesystem::used: 12400000000");
+        if is("offline") {
+            std::process::exit(2);
+        }
+        let used = if is("full") {
+            "50000000000"
+        } else {
+            "12400000000"
+        };
+        println!("local path: /tmp\nfilesystem::size: 50000000000\nfilesystem::used: {used}");
         return Ok(());
     }
     let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();

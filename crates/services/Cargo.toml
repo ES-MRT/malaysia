@@ -26,3 +26,7 @@ zeroize = "1"
 
 [features]
 simulated-fan = []
+
+[[example]]
+name = "goa_backend"
+crate-type = ["cdylib"]

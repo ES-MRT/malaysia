@@ -1504,8 +1504,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Internet Accounts: the sign-in to Microsoft 365 was tested with stand-ins for
   the browser, Microsoft and GNOME Online Accounts, not with a real account.
   iCloud and Nextcloud were accepted by the real GNOME Online Accounts against
-  servers made for the test, not Apple's. No real account was signed in to
-  Google, whose space is not shown because GNOME Online Accounts does not give it.
+  servers made for the test, not Apple's. Google was simulated from its button to
+  the added account. Not verified, for lack of real accounts: that Apple accepts
+  the app password, GNOME's window of Google with a person in it, the space that
+  Gmail tells, and the counts of Microsoft Graph.
 - Software Update checks, prepares, installs and goes back on NixOS, and
   updates Flatpak and Snap apps. It was seen in the box with stand-ins for
   `nix`, `flatpak` and `snap`, and has not yet run against a real NixOS update,

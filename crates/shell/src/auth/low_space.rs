@@ -2,9 +2,9 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use config::InternetAccounts;
-use services::account_facts::space;
+use services::account_facts::{has_space, space};
 use services::bus::session;
-use services::goa::{self, Service};
+use services::goa;
 
 use crate::localize::tr;
 use crate::menubar::control_center::notify;
@@ -31,7 +31,7 @@ pub fn start() {
 fn look(told: &mut HashSet<String>) -> zbus::Result<()> {
     let bus = session()?;
     for account in goa::accounts(&bus)? {
-        if account.address_of(Service::Files).is_none() || account.attention {
+        if !has_space(&account) || account.attention {
             continue;
         }
         let Some(space) = space(&bus, &account) else {

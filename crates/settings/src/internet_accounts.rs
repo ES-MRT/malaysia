@@ -14,12 +14,12 @@ use services::account_facts::{self, Space};
 use services::apps::entry;
 use services::bus::{Feed, Live, report, run_on, run_while_shown, session};
 use services::goa::{self, Account, Accounts, Joined, Kind, Mailbox, Service};
-use torin::prelude::Content;
+use torin::prelude::{Content, Gaps};
 
 use crate::account_sign_in::{Kinds, SignIn, browser_sign_in, problem};
 use crate::controls::{
-    BLUE, FUSHI, LiveSwitch, app_icon, before_help, beside_help, embedded, keep, open_address,
-    open_in_fushi, pane_form, put_back, secondary, trailing, unavailable, use_synced,
+    BLUE, FUSHI, LiveSwitch, app_icon, as_wide_as_a_card, before_help, beside_help, embedded, keep,
+    open_address, open_in_fushi, pane_form, put_back, secondary, trailing, unavailable, use_synced,
 };
 use crate::localize::tr;
 use crate::storage::dot;
@@ -168,11 +168,11 @@ pub fn service_name(kind: Kind, service: Service) -> &'static str {
     }
 }
 
-fn has_space(account: &Joined) -> Option<&Account> {
+fn with_space(account: &Joined) -> Option<&Account> {
     account
-        .services()
-        .find(|(_, service, on)| *service == Service::Files && *on)
-        .map(|(part, ..)| part)
+        .parts
+        .iter()
+        .find(|part| account_facts::has_space(part))
 }
 
 #[derive(PartialEq)]
@@ -230,8 +230,8 @@ impl Component for AccountList {
             })
         });
         let form = embedded(Form::new()).section(list.footer(tr!("accounts-own-footer")));
-        let form = match accounts.iter().any(|account| has_space(account).is_some()) {
-            true => form.section(Section::new().header(SpaceNotice)),
+        let form = match accounts.iter().any(|account| with_space(account).is_some()) {
+            true => form.section(as_wide_as_a_card(SpaceNotice, 0.0)),
             false => form,
         };
         form.section(before_help(
@@ -315,20 +315,28 @@ impl Component for OneAccount {
             ),
         );
         if account.needs_attention() {
-            form = form.section(Section::new().header(Renewal {
-                account: account.clone(),
-            }));
+            form = form.section(as_wide_as_a_card(
+                Renewal {
+                    account: account.clone(),
+                },
+                0.0,
+            ));
         }
-        if let Some(part) = has_space(&account) {
-            form = form.section(Section::new().header(SpaceCard {
-                kind,
-                account: part.clone(),
-            }));
+        if let Some(part) = with_space(&account) {
+            form = form.section(as_wide_as_a_card(
+                SpaceCard {
+                    kind,
+                    account: part.clone(),
+                },
+                -FormStyle::tengen().section_spacing,
+            ));
         }
         form = match (kind, account.mail()) {
             (Kind::Mail, mailbox) => mail_sections(form, &account, mailbox),
             _ if account.services().next().is_none() => form,
-            _ => form.section(Section::new().child(services_card(&account))),
+            _ => form.section(Section::new().child(ServicesCard {
+                account: account.clone(),
+            })),
         };
         form = match kind {
             Kind::ICloud => form.section(on_the_web(
@@ -433,7 +441,18 @@ fn mail_sections(form: Form, account: &Joined, mailbox: Option<&Mailbox>) -> For
     })
 }
 
-fn services_card(account: &Joined) -> impl IntoElement {
+#[derive(PartialEq)]
+struct ServicesCard {
+    account: Joined,
+}
+
+impl Component for ServicesCard {
+    fn render(&self) -> impl IntoElement {
+        services_card(&self.account, use_state(|| false))
+    }
+}
+
+fn services_card(account: &Joined, unanswered: State<bool>) -> impl IntoElement {
     let kind = account.kind;
     let cells: Vec<Element> = account
         .services()
@@ -446,6 +465,7 @@ fn services_card(account: &Joined) -> impl IntoElement {
                     account: part.clone(),
                     service,
                     on,
+                    unanswered,
                 })
                 .into_element()
         })
@@ -454,9 +474,13 @@ fn services_card(account: &Joined) -> impl IntoElement {
         2 | 4 => 2,
         _ => 3,
     };
-    let state = match account.needs_attention() {
-        true => (SystemColor::Red, tr!("account-attention").to_owned()),
-        false => (
+    let state = match (account.needs_attention(), *unanswered.read()) {
+        (true, _) => (SystemColor::Red, tr!("account-attention").to_owned()),
+        (false, true) => (
+            SystemColor::Orange,
+            tr!("account-no-answer", service = kind_name(kind)),
+        ),
+        (false, false) => (
             SystemColor::Green,
             tr!("account-synced", service = kind_name(kind)),
         ),
@@ -494,6 +518,7 @@ struct ServiceCell {
     account: Account,
     service: Service,
     on: bool,
+    unanswered: State<bool>,
 }
 
 impl Component for ServiceCell {
@@ -502,20 +527,28 @@ impl Component for ServiceCell {
         let mut count = use_state(|| None::<usize>);
         let has_fushi = use_hook(|| entry(FUSHI).is_some());
         let account = self.account.clone();
+        let mut unanswered = self.unanswered;
         use_hook(move || {
             if on && !account.attention {
                 run_while_shown(
                     move || {
-                        let bus = session().ok()?;
+                        let bus = session().map_err(std::io::Error::other)?;
                         account_facts::count(&bus, &account, service)
                     },
-                    move |counted| count.set(counted),
+                    move |counted: std::io::Result<_>| match counted {
+                        Ok(counted) => count.set(counted),
+                        Err(_) => unanswered.set(true),
+                    },
                 );
             }
         });
         let detail = match (on, service, *count.read()) {
             (false, ..) => tr!("account-service-off").to_owned(),
-            (_, Service::Files, _) if has_fushi => tr!("account-in-fushi").to_owned(),
+            (_, Service::Files, _) if has_fushi => match self.kind {
+                Kind::Microsoft => tr!("account-in-fushi-sidebar"),
+                _ => tr!("account-in-fushi"),
+            }
+            .to_owned(),
             (_, Service::Mail, Some(count)) => tr!("account-unread", count = count),
             (_, Service::Contacts, Some(count)) => tr!("account-people", count = count),
             (_, Service::Calendar, Some(count)) => tr!("account-calendar-count", count = count),
@@ -575,12 +608,17 @@ impl Component for SpaceCard {
         });
         let manage = match self.kind {
             Kind::Microsoft => Some("https://onedrive.live.com/?v=managestorage".to_owned()),
+            Kind::Google => Some("https://one.google.com/storage".to_owned()),
             Kind::Nextcloud => self
                 .account
                 .address_of(Service::Files)
                 .and_then(settings_address),
             _ => None,
         };
+        let shown = *space.read();
+        if shown.is_none() && folder.read().is_none() {
+            return rect().into_element();
+        }
         let mut buttons: Vec<Element> = Vec::new();
         if let Some(folder) = folder.read().clone() {
             buttons.push(
@@ -596,10 +634,6 @@ impl Component for SpaceCard {
                     .into_element(),
             );
         }
-        let shown = *space.read();
-        if shown.is_none() && buttons.is_empty() {
-            return rect().into_element();
-        }
         let title = match shown {
             Some(Space { used, size }) => {
                 let (used, size) = (byte_count(used), byte_count(size));
@@ -611,10 +645,22 @@ impl Component for SpaceCard {
             None => service_name(self.kind, Service::Files).to_owned(),
         };
         let bar = shown.map(|space| {
-            ProgressView::determinate(title.clone(), space.used as f32 / space.size as f32)
+            let bar =
+                ProgressView::determinate(title.clone(), space.used as f32 / space.size as f32);
+            match space.is_low() {
+                true => bar.style(|style| ProgressViewStyle {
+                    fill: StateValue::new(ShapeStyle::System(SystemColor::Red)),
+                    ..style
+                }),
+                false => bar,
+            }
         });
+        let warning = shown
+            .filter(|space| space.is_low())
+            .map(|_| secondary(tr!("account-space-low")).font(FOOTNOTE));
         let card = VStack::new()
             .width(Size::fill())
+            .cross_align(Alignment::Start)
             .spacing(SPACE_2)
             .child(
                 HStack::new()
@@ -624,9 +670,13 @@ impl Component for SpaceCard {
                     .child(Spacer::new())
                     .child(trailing(buttons)),
             )
-            .maybe_child(bar);
-        embedded(Form::new())
-            .section(Section::new().child(card))
+            .maybe_child(bar)
+            .maybe_child(warning);
+        let spacing = FormStyle::tengen().section_spacing;
+        rect()
+            .width(Size::fill())
+            .padding(Gaps::new(0.0, 0.0, spacing, 0.0))
+            .child(embedded(Form::new()).section(Section::new().child(card)))
             .into_element()
     }
 }

@@ -46,7 +46,15 @@ pub fn accepts(address: &str, user: &str, password: &Zeroizing<String>) -> Check
     }
 }
 
+pub fn has_space(account: &Account) -> bool {
+    account.address_of(Service::Files).is_some()
+        || account.provider == GOOGLE && account.mail.is_some()
+}
+
 pub fn space(bus: &Connection, account: &Account) -> Option<Space> {
+    if account.provider == GOOGLE {
+        return quota(&ask_mailbox(bus, account, "GETQUOTAROOT INBOX").ok()?);
+    }
     if account.provider == MICROSOFT {
         let quota = &graph(bus, account, "drive?$select=quota").ok()?["quota"];
         return space_of(quota["used"].as_u64()?, quota["total"].as_u64()?);
@@ -100,16 +108,16 @@ fn attribute<'a>(told: &'a str, key: &str) -> Option<&'a str> {
     Some(line.trim())
 }
 
-pub fn count(bus: &Connection, account: &Account, service: Service) -> Option<usize> {
+pub fn count(bus: &Connection, account: &Account, service: Service) -> io::Result<Option<usize>> {
     let counted = match (account.provider.as_str(), service) {
         (MICROSOFT, _) => count_in_graph(bus, account, service),
         (_, Service::Mail) => unread(bus, account),
         (_, Service::Calendar | Service::Contacts) => count_in_dav(bus, account, service),
-        _ => return None,
+        _ => return Ok(None),
     };
     counted
+        .map(Some)
         .inspect_err(|error| eprintln!("{service:?} was not counted: {error}"))
-        .ok()
 }
 
 fn missing(what: &str) -> io::Error {
@@ -152,6 +160,15 @@ fn secret(bus: &Connection, account: &Account) -> io::Result<Secret> {
 }
 
 fn unread(bus: &Connection, account: &Account) -> io::Result<usize> {
+    let answer = ask_mailbox(bus, account, "STATUS INBOX (UNSEEN)")?;
+    unseen(&answer).ok_or_else(|| missing("unread count"))
+}
+
+fn ask_mailbox(
+    bus: &Connection,
+    account: &Account,
+    request: &str,
+) -> io::Result<Zeroizing<String>> {
     let mailbox = account.mail.as_ref().ok_or_else(|| missing("mailbox"))?;
     let scheme = match mailbox.incoming_ssl {
         true => "imaps",
@@ -167,9 +184,9 @@ fn unread(bus: &Connection, account: &Account) -> io::Result<usize> {
     };
     let (_, answer) = server.ask(
         &format!("{scheme}://{}/", mailbox.incoming),
-        &[("request", "STATUS INBOX (UNSEEN)")],
+        &[("request", request)],
     )?;
-    unseen(&answer).ok_or_else(|| missing("unread count"))
+    Ok(answer)
 }
 
 fn unseen(answer: &str) -> Option<usize> {
@@ -204,6 +221,13 @@ fn count_in_dav(bus: &Connection, account: &Account, service: Service) -> io::Re
         let cards = server.listed(&reached(&home, book)?)?;
         Ok(people + entries(&cards)?)
     })
+}
+
+fn quota(answer: &str) -> Option<Space> {
+    let (_, rest) = answer.split_once("(STORAGE ")?;
+    let mut kibibytes = rest.split_once(')')?.0.split(' ').map(str::parse::<u64>);
+    let mut bytes = || kibibytes.next()?.ok()?.checked_mul(1024);
+    space_of(bytes()?, bytes()?)
 }
 
 struct Server<'a> {
@@ -435,6 +459,14 @@ mod tests {
     fn what_the_tools_tell_is_read_as_they_write_it() {
         assert_eq!(unseen("* STATUS INBOX (UNSEEN 12)\r\n"), Some(12));
         assert_eq!(unseen("* STATUS INBOX (MESSAGES 3)\r\n"), None);
+        assert_eq!(
+            quota("* QUOTAROOT INBOX \"\"\r\n* QUOTA \"\" (STORAGE 6 15)\r\n"),
+            Some(Space {
+                used: 6 * 1024,
+                size: 15 * 1024
+            })
+        );
+        assert_eq!(quota("* QUOTAROOT INBOX\r\n"), None);
         let told =
             "uri: davs://lab/\nlocal path: /run/user/1/gvfs/dav:host=lab\n  filesystem::size: 50\n";
         assert_eq!(attribute(told, "filesystem::size:"), Some("50"));

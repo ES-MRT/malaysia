@@ -148,7 +148,7 @@ service the first time it shows, and follows its signals.
 | Privacy & Security | The desktop portal's permissions, and GeoClue, whose agent is `malaysia-prefsd`. |
 | Password | The system's `passwd`, and fprintd. |
 | Users & Groups | AccountsService, and `groupadd`, `gpasswd` and `groupdel` through `pkexec`. The time limits are in `/var/lib/malaysia/time-limits`, which only an administrator writes; the compositor counts the minutes with the screen on and unlocked, in `time-used.toml` of that user's data folder. |
-| Internet Accounts | GNOME Online Accounts, and GVfs for the files. An iCloud account is two of them, one of mail and one of CalDAV and CardDAV, shown as one. `curl` counts the mail, people and calendars and reads the space of OneDrive, with the password or the token in its standard input; `gio` reads the space of the others. |
+| Internet Accounts | GNOME Online Accounts, and GVfs for the files. An iCloud account is two of them, one of mail and one of CalDAV and CardDAV, shown as one. `curl` counts the mail, people and calendars and reads the space of OneDrive, with the password or the token in its standard input; `gio` reads the space of Nextcloud and WebDAV, and Gmail tells that of Google. |
 | Printers & Scanners | CUPS. |
 
 Outside NixOS, add `org.malaysia.Preferences` to the agent whitelist in
@@ -157,6 +157,45 @@ Accounts and takes the answer on `org.gnome.OnlineAccounts.OAuth2`, the name
 GNOME's own handler has. For Google, `malaysia-settings google-account` opens the
 window of `libgoa-backend`, which has GNOME's own app id; without that library,
 Google is not offered.
+
+### What Internet Accounts can offer
+
+Each thing is looked for when the page opens, and shows only if it is there:
+
+| What | How it is known |
+|---|---|
+| A service to add | GNOME Online Accounts answers `IsSupportedProvider`. Google also needs `libgoa-backend` to load. |
+| Mail, contacts, calendars, files | The account has that interface, or its `…Disabled` property. |
+| Unread mail, people, calendars | The server answers IMAP, CalDAV, CardDAV or Microsoft Graph. If one does not, the page says that the service did not answer. |
+| Space in use | `gio` or Microsoft Graph gives a size. For Google, Gmail announces the IMAP extension [QUOTA](https://www.rfc-editor.org/rfc/rfc9208); iCloud's server does not. |
+| Open in Fushi, Transfer Your Data | Fushi is installed. |
+
+Not offered, because there is no official way: iCloud Drive, Photos and Notes,
+which Apple has only on its website and its own systems; and the files of Google
+Drive, which GNOME Online Accounts no longer asks permission for. Google and
+Microsoft know the app by an OAuth identifier, and Malaysia has registered none.
+For Google, GNOME's library uses its own. For Microsoft, whose sign-in Malaysia
+does without that library, `crates/services/src/microsoft.rs` uses the one of
+GNOME Online Accounts, which keeps the account and renews it.
+
+### Try Internet Accounts without an account
+
+This serves a simulated GNOME Online Accounts with an account of each service, on
+a private bus. The same program answers as `curl` and `gio`, and `goa_backend`
+stands for GNOME's window of Google. They are examples: no package has them.
+
+```sh
+cargo build -p settings && cargo build -p services --example online_accounts --example goa_backend
+mkdir -p /tmp/lab && cp target/debug/examples/online_accounts /tmp/lab/curl
+cp target/debug/examples/online_accounts /tmp/lab/gio
+cp target/debug/examples/libgoa_backend.so /tmp/lab/libgoa-backend-1.0.so.2
+PATH=/tmp/lab:$PATH LD_LIBRARY_PATH=/tmp/lab:$LD_LIBRARY_PATH dbus-run-session -- sh -c \
+  'target/debug/examples/online_accounts --filled & sleep 1; target/debug/malaysia-settings x-malaysia-settings:internet-accounts'
+```
+
+Without `--filled` there are no accounts yet. The password is `lab-password`; any
+other is refused. `LAB_STATE` chooses what goes wrong: `expired`, the sign-in ran
+out; `offline`, no server answers; `full`, there is no space left.
 
 ### How the enhancements reach your ears
 

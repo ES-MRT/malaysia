@@ -180,14 +180,19 @@ pub fn pane_form(view: impl IntoElement) -> Form {
         .section(Section::new().header(view))
 }
 
-pub fn beside_help(content: impl IntoElement) -> Section {
-    let line = BUTTON.height + FormStyle::tengen().section_spacing;
+pub fn as_wide_as_a_card(content: impl IntoElement, below: f32) -> Section {
+    let [_, right, _, left] = FormStyle::tengen().header_padding;
     Section::new().header(
         rect()
             .width(Size::fill())
-            .margin(Gaps::new(0.0, 0.0, -line, 0.0))
+            .margin(Gaps::new(0.0, -right, below, -left))
             .child(content),
     )
+}
+
+pub fn beside_help(content: impl IntoElement) -> Section {
+    let line = BUTTON.height + FormStyle::tengen().section_spacing;
+    as_wide_as_a_card(content, -line)
 }
 
 pub fn before_help(content: impl IntoElement) -> Section {
