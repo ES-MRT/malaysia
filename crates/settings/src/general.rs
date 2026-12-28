@@ -195,7 +195,7 @@ fn graphics_names() -> String {
     names.join(" + ")
 }
 
-fn started_label(seconds: i64) -> String {
+pub fn started_label(seconds: i64) -> String {
     let local = local_time(seconds);
     let date = CivilDate {
         year: local.tm_year + 1900,

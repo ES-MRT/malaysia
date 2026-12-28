@@ -5,7 +5,6 @@ use services::gpu::libraries::{Libraries, Support};
 
 use crate::controls::{copied_row, embedded, secondary, unavailable};
 use crate::graphics::{Shared, heading, name};
-use crate::graphics_logs::ExportLogs;
 use crate::localize::tr;
 
 #[derive(PartialEq)]
@@ -50,7 +49,7 @@ impl Component for Driver {
                     .footer(tr!("graphics-how-to-add-note")),
             ),
         };
-        embedded(form.section(Section::new().header(ExportLogs { cards: vec![card] })))
+        embedded(form)
     }
 }
 

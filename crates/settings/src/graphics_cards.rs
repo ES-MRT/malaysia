@@ -13,7 +13,7 @@ use crate::apps::ListedApp;
 use crate::controls::{embedded, keep, use_synced};
 use crate::graphics::{Shared, drawing, kind, name};
 use crate::graphics_live::{listed, percent, programs};
-use crate::graphics_logs::ExportLogs;
+use crate::graphics_logs::LogsSection;
 use crate::localize::tr;
 
 const EVERY: Duration = Duration::from_secs(1);
@@ -221,10 +221,7 @@ impl Component for ManyCards {
             let name = name.strip_prefix(brand).unwrap_or(&name).trim_start();
             (app, format!("{name} · {}", percent(usage)))
         });
-        let form = match programs(tr!("graphics-programs-many"), used) {
-            Some(programs) => Form::new().section(programs),
-            None => Form::new(),
-        };
+        let programs = programs(tr!("graphics-programs-many"), used);
         VStack::new()
             .width(Size::fill())
             .spacing(FormStyle::tengen().section_spacing)
@@ -233,8 +230,9 @@ impl Component for ManyCards {
                 shared: self.shared,
                 cards: self.cards.clone(),
             })
-            .child(embedded(form.section(Section::new().header(ExportLogs {
+            .maybe_child(programs.map(|programs| embedded(Form::new().section(programs))))
+            .child(LogsSection {
                 cards: self.cards.clone(),
-            }))))
+            })
     }
 }

@@ -26,7 +26,9 @@ mod game_mode;
 mod general;
 mod graphics;
 mod graphics_cards;
+mod graphics_care;
 mod graphics_driver;
+mod graphics_figures;
 mod graphics_live;
 mod graphics_logs;
 mod groups;
@@ -105,6 +107,7 @@ fn main() -> Result<(), RunError> {
     if let Some(job) = job {
         std::process::exit(job(&arguments.collect::<Vec<_>>()));
     }
+    config::follow_logs_setting();
     let instance = match bk::app::launch(APP_ID) {
         Ok(Launch::Forwarded) => return Ok(()),
         Ok(Launch::Primary(instance)) => Some(instance),

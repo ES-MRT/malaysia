@@ -56,7 +56,9 @@ pub fn pane() -> Pane {
     )
     .topic(tr!("graphics-which-card"))
     .topic(tr!("graphics-usage"))
-    .topic(tr!("graphics-power-limit"))
+    .topic(tr!("graphics-mode"))
+    .topic(tr!("graphics-cache"))
+    .topic(tr!("logs-keep"))
     .topic(tr!("graphics-export"))
     .page(Pane::new(
         CARD,

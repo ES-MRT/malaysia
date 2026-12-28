@@ -3,51 +3,48 @@ use std::time::{Duration, Instant};
 use bk::app::use_watched;
 use bk::charts::{Chart, Interpolation, MarkKind, Series};
 use bk::prelude::*;
-use bk::progress::ProgressView;
-use bk::views::feedback::Alert;
 use config::{MenuBar, domain_path};
 use ctdesign::CHART;
-use design::{SETTINGS_GRAPHICS_BAR, SETTINGS_GRAPHICS_VALUE, SETTINGS_USAGE_CHART_HEIGHT};
-use services::bus::run_while_shown;
+use design::SETTINGS_USAGE_CHART_HEIGHT;
 use services::gpu::clients::DESKTOP;
-use services::gpu::power_limit::{self, PowerLimit};
-use services::gpu::{Card, Fan, Figures, Kind, Reader, Reading, Share};
-use services::groups::refused;
+use services::gpu::{Card, Details, Kind, Reader, Reading, Share, power_limit};
 use services::poll::use_polled_while_drawn;
+use torin::prelude::Content;
 
 use crate::apps::{ListedApp, app_row, named};
-use crate::controls::{INDIGO, StoredSwitch, embedded, secondary, trailing, use_synced};
+use crate::controls::{INDIGO, StoredSwitch, embedded, secondary};
 use crate::graphics::{heading, kind};
 use crate::graphics_cards::described;
-use crate::graphics_logs::ExportLogs;
+use crate::graphics_care::{Performance, ShaderCache};
+use crate::graphics_figures::{Figure, FigureTile, Known, gigabytes, known};
+use crate::graphics_logs::LogsSection;
 use crate::localize::tr;
 
-const EVERY: Duration = Duration::from_secs(1);
+pub const EVERY: Duration = Duration::from_secs(1);
 const HISTORY: usize = 61;
 const LONGEST_GAP: Duration = Duration::from_secs(3);
-const HOTTEST: f32 = 100.0;
-const FULL: f32 = 100.0;
-const GIB: f64 = 1_073_741_824.0;
+const TILES_IN_A_ROW: usize = 3;
 const CHART_OVERHANG: f32 = CHART.point_size / 2.0 + CHART.rule_width;
 
 #[derive(Clone, PartialEq)]
 struct Shown {
     reading: Reading,
-    history: Vec<f64>,
+    history: [Vec<f64>; Figure::COUNT],
     programs: Vec<(Option<ListedApp>, f32)>,
 }
 
 fn follow(card: Card) -> impl FnMut() -> Shown + Send {
     let mut reader = Reader::new(card, true);
-    let mut history = Vec::new();
+    let kind = reader.kind();
+    let mut history = [const { Vec::new() }; Figure::COUNT];
     let mut last = Instant::now();
     move || {
         let reading = reader.read();
-        history = remembered(
-            std::mem::take(&mut history),
-            reading.figures.usage,
-            last.elapsed(),
-        );
+        let known = known(kind, &reading);
+        for (figure, history) in Figure::ALL.into_iter().zip(&mut history) {
+            let now = known.iter().find(|known| known.figure == figure);
+            remember(history, now.map(|known| known.value), last.elapsed());
+        }
         last = Instant::now();
         Shown {
             history: history.clone(),
@@ -80,17 +77,13 @@ pub fn programs(
     }))
 }
 
-fn remembered(mut history: Vec<f64>, usage: Option<f32>, gap: Duration) -> Vec<f64> {
-    if gap > LONGEST_GAP {
+fn remember(history: &mut Vec<f64>, value: Option<f64>, gap: Duration) {
+    if gap > LONGEST_GAP || value.is_none() {
         history.clear();
     }
-    let Some(usage) = usage else {
-        return Vec::new();
-    };
-    history.push(f64::from(usage.round()));
+    history.extend(value);
     let extra = history.len().saturating_sub(HISTORY);
     history.drain(..extra);
-    history
 }
 
 #[derive(PartialEq)]
@@ -108,6 +101,7 @@ impl Component for Live {
         let followed = card.clone();
         let shown = use_polled_while_drawn(EVERY, follow(followed));
         let bar = use_watched(|| vec![domain_path("menubar")], MenuBar::load);
+        let chosen = use_state(|| Figure::Usage);
         let can_limit = use_hook(|| power_limit::can_set(card));
         let shown = shown.read().clone();
         let figures = shown
@@ -121,10 +115,7 @@ impl Component for Live {
             (Kind::Integrated | Kind::Virtual, _) | (_, None) => kind(card).to_owned(),
             (_, Some(memory)) => tr!(
                 "graphics-memory-size",
-                size = tr!(
-                    "gigabytes",
-                    size = format!("{:.0}", (memory as f64 / GIB).round())
-                )
+                size = tr!("gigabytes", size = format!("{:.0}", gigabytes(memory)))
             ),
         };
         let note = match self.among_others {
@@ -141,7 +132,7 @@ impl Component for Live {
         let form = Form::new().section(header);
         let form = match &shown {
             Some(_) if at_rest => form.section(Section::new().footer(tr!("graphics-at-rest-note"))),
-            Some(shown) => self.data(form, &figures, shown),
+            Some(shown) => self.data(form, shown, chosen),
             None => form,
         };
         let menu_bar = self.among_others.is_none().then(|| {
@@ -152,53 +143,83 @@ impl Component for Live {
                 on: bar.read().graphics,
             })
         });
-        let limit = figures.limit.filter(|_| can_limit).map(|limit| {
-            Row::new(tr!("graphics-power-limit"))
-                .detail(tr!(
-                    "graphics-power-limit-note",
-                    watts = format!("{:.0}", limit.usual)
-                ))
-                .control(LimitSlider {
+        let options = menu_bar.map(|row| Section::titled(tr!("graphics-options")).row(row));
+        let read = shown.as_ref().filter(|_| !at_rest);
+        let details = read.map(|shown| shown.reading.details).unwrap_or_default();
+        let limit = figures.limit.filter(|_| can_limit && !at_rest);
+        let more = more_data(&details).into_iter().chain(options);
+        let more: Vec<Section> = more.collect();
+        VStack::new()
+            .width(Size::fill())
+            .spacing(FormStyle::tengen().section_spacing)
+            .child(embedded(form))
+            .maybe_child(
+                (limit.is_some() || details.brake.is_some()).then(|| Performance {
                     card: card.clone(),
                     limit,
-                })
-        });
-        let options: Vec<Row> = menu_bar.into_iter().chain(limit).collect();
-        let form = match options.is_empty() {
-            true => form,
-            false => form.section(
-                options
-                    .into_iter()
-                    .fold(Section::titled(tr!("graphics-options")), Section::row),
-            ),
-        };
-        embedded(form.section(Section::new().header(ExportLogs {
-            cards: vec![card.clone()],
-        })))
+                    brake: details.brake,
+                }),
+            )
+            .maybe_child(
+                (!more.is_empty())
+                    .then(|| embedded(more.into_iter().fold(Form::new(), Form::section))),
+            )
+            .child(ShaderCache)
+            .child(LogsSection {
+                cards: vec![card.clone()],
+            })
     }
 }
 
+fn more_data(details: &Details) -> Option<Section> {
+    let heat = |heat: f32| format!("{heat:.0} °C");
+    let rows: Vec<Row> = [
+        (tr!("graphics-hot-spot"), details.hot_spot.map(heat)),
+        (tr!("graphics-memory-heat"), details.memory_heat.map(heat)),
+        (tr!("graphics-hardware-video"), details.video.map(percent)),
+        (
+            tr!("graphics-connection"),
+            details
+                .link
+                .map(|link| format!("PCIe {} × {}", link.generation, link.lanes)),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(title, value)| Some(Row::value(title, value?)))
+    .collect();
+    (!rows.is_empty()).then(|| {
+        rows.into_iter()
+            .fold(Section::titled(tr!("graphics-more-data")), Section::row)
+    })
+}
+
 impl Live {
-    fn data(&self, form: Form, figures: &Figures, shown: &Shown) -> Form {
-        let mut rows = rows(self.card.kind, figures);
-        if self.in_software {
-            rows.push(Row::value(
-                tr!("graphics-acceleration"),
-                tr!("graphics-in-software"),
-            ));
-        }
-        let form = match (figures.usage, rows.is_empty()) {
-            (None, true) => {
-                return form.section(Section::new().footer(tr!("graphics-no-data")));
-            }
-            (usage, _) => {
-                let section = match usage {
-                    Some(usage) => Section::new().child(usage_chart(usage, &shown.history)),
-                    None => Section::new(),
-                };
-                form.section(rows.into_iter().fold(section, Section::row))
+    fn data(&self, form: Form, shown: &Shown, chosen: State<Figure>) -> Form {
+        let known = known(self.card.kind, &shown.reading);
+        let in_software = self
+            .in_software
+            .then(|| Row::value(tr!("graphics-acceleration"), tr!("graphics-in-software")));
+        let form = match known.first() {
+            None => form.section(Section::new().footer(tr!("graphics-no-data"))),
+            Some(first) => {
+                let wanted = *chosen.read();
+                let drawn = known.iter().find(|known| known.figure == wanted);
+                let drawn = drawn.unwrap_or(first);
+                let history = &shown.history[drawn.figure as usize];
+                form.section(
+                    Section::new().child(
+                        VStack::new()
+                            .width(Size::fill())
+                            .spacing(SPACE_3)
+                            .child(chart(drawn, history))
+                            .child(tiles(&known, drawn.figure, chosen)),
+                    ),
+                )
             }
         };
+        let form = in_software
+            .into_iter()
+            .fold(form, |form, row| form.section(Section::new().row(row)));
         let used = shown.programs.iter().cloned();
         let used = used.map(|(app, usage)| (app, percent(usage)));
         match programs(tr!("graphics-programs"), used) {
@@ -212,13 +233,36 @@ pub fn percent(value: f32) -> String {
     tr!("percent", value = format!("{value:.0}"))
 }
 
-fn gigabytes(bytes: u64) -> String {
-    format!("{:.1}", bytes as f64 / GIB)
+fn tiles(known: &[Known], drawn: Figure, chosen: State<Figure>) -> VStack {
+    let rows = known.chunks(TILES_IN_A_ROW).map(|row| {
+        let tiles = row.iter().map(|known| {
+            FigureTile {
+                known: known.clone(),
+                is_drawn: known.figure == drawn,
+                chosen,
+            }
+            .into_element()
+        });
+        let empty = TILES_IN_A_ROW - row.len();
+        let empty = (0..empty).map(|_| rect().width(Size::flex(1.0)).into_element());
+        HStack::new()
+            .width(Size::fill())
+            .content(Content::flex())
+            .spacing(SPACE_2)
+            .children(tiles.chain(empty).collect::<Vec<_>>())
+            .into_element()
+    });
+    VStack::new()
+        .width(Size::fill())
+        .spacing(SPACE_2)
+        .children(rows.collect::<Vec<_>>())
 }
 
-fn usage_chart(usage: f32, history: &[f64]) -> impl IntoElement {
-    let title = tr!("graphics-usage");
-    let seconds = history.len() - 1;
+fn chart(known: &Known, history: &[f64]) -> VStack {
+    let title = match known.figure {
+        Figure::Usage => tr!("graphics-usage"),
+        figure => figure.name(),
+    };
     let caption = |text: String| secondary(text).font(CAPTION);
     let line = |first: Element, last: Element| {
         HStack::new()
@@ -227,169 +271,47 @@ fn usage_chart(usage: f32, history: &[f64]) -> impl IntoElement {
             .child(Spacer::new())
             .child(last)
     };
-    let view = VStack::new()
+    let plot = (history.len() > 1).then(|| {
+        let plot = Chart::new(title, MarkKind::Area)
+            .series(Series::new(title, history.to_vec()))
+            .interpolation(Interpolation::Monotone)
+            .unit(known.unit)
+            .height(SETTINGS_USAGE_CHART_HEIGHT)
+            .style(|style| ChartStyle {
+                animation: Animation::None,
+                ..style
+            });
+        match known.most {
+            Some(most) => plot.y_domain(0.0, history.iter().copied().fold(most, f64::max)),
+            None => plot,
+        }
+    });
+    VStack::new()
         .width(Size::fill())
         .cross_align(Alignment::Start)
         .spacing(SPACE_2)
         .child(line(
             Text::new(title).into_element(),
-            Text::new(percent(usage)).font(HEADLINE).into_element(),
-        ));
-    if history.len() < 2 {
-        return view;
-    }
-    view.child(
-        rect()
-            .width(Size::fill())
-            .height(Size::px(SETTINGS_USAGE_CHART_HEIGHT + 2.0 * CHART_OVERHANG))
-            .margin(-CHART_OVERHANG)
-            .padding(CHART_OVERHANG)
-            .overflow(Overflow::Clip)
-            .child(
-                Chart::new(title, MarkKind::Area)
-                    .series(Series::new(title, history.to_vec()))
-                    .interpolation(Interpolation::Monotone)
-                    .y_domain(0.0, f64::from(FULL))
-                    .unit(" %")
-                    .height(SETTINGS_USAGE_CHART_HEIGHT)
-                    .style(|style| ChartStyle {
-                        animation: Animation::None,
-                        ..style
-                    }),
-            ),
-    )
-    .child(line(
-        caption(tr!("graphics-seconds-ago", seconds = seconds)).into_element(),
-        caption(tr!("graphics-now").to_owned()).into_element(),
-    ))
-}
-
-fn rows(kind: Kind, figures: &Figures) -> Vec<Row> {
-    let row = |title: &'static str, share: Option<f32>, value: String| {
-        let bar = share.map(|share| {
+            Text::new(known.shown.clone()).font(HEADLINE).into_element(),
+        ))
+        .child(
             rect()
-                .width(Size::px(SETTINGS_GRAPHICS_BAR))
-                .child(ProgressView::determinate(title, share))
-                .into_element()
-        });
-        let value = secondary(value)
-            .text_align(TextAlign::End)
-            .width(Size::px(SETTINGS_GRAPHICS_VALUE))
-            .into_element();
-        Row::new(title).control(trailing(bar.into_iter().chain([value]).collect()))
-    };
-    let of = |now: String, most: Option<String>, unit: &str| match most {
-        Some(most) => tr!("graphics-of", now = now, most = most, unit = unit),
-        None => format!("{now} {unit}"),
-    };
-    let share = |now: f32, most: Option<f32>| most.map(|most| now / most);
-    let whole = |value: f32| format!("{value:.0}");
-    let mut rows = Vec::new();
-    if let Some(heat) = figures.temperature {
-        rows.push(row(
-            tr!("graphics-temperature"),
-            Some(heat / HOTTEST),
-            format!("{} °C", whole(heat)),
-        ));
-    }
-    if let Some(power) = figures.power {
-        rows.push(row(
-            tr!("graphics-power"),
-            share(power, figures.most_power),
-            of(whole(power), figures.most_power.map(whole), "W"),
-        ));
-    }
-    match figures.fan {
-        Some(Fan::Turns { now, most }) => rows.push(row(
-            tr!("graphics-fan"),
-            share(now as f32, most.map(|most| most as f32)),
-            tr!("graphics-turns", turns = now),
-        )),
-        Some(Fan::Percent(speed)) => rows.push(row(
-            tr!("graphics-fan"),
-            Some(speed as f32 / FULL),
-            percent(speed as f32),
-        )),
-        None => {}
-    }
-    if let Some(memory) = figures.memory {
-        rows.push(match (kind, figures.most_memory) {
-            (Kind::Integrated, _) => Row::value(
-                tr!("memory"),
-                tr!(
-                    "graphics-shared-memory",
-                    size = tr!("gigabytes", size = gigabytes(memory))
-                ),
-            ),
-            (_, most) => row(
-                tr!("memory"),
-                most.map(|most| memory as f32 / most as f32),
-                of(gigabytes(memory), most.map(gigabytes), "GB"),
-            ),
-        });
-    }
-    if let Some(now) = figures.frequency {
-        let most = figures.most_frequency.filter(|most| *most > 0);
-        rows.push(row(
-            tr!("graphics-frequency"),
-            share(now as f32, most.map(|most| most as f32)),
-            of(now.to_string(), most.map(|most| most.to_string()), "MHz"),
-        ));
-    }
-    rows
-}
-
-#[derive(PartialEq)]
-struct LimitSlider {
-    card: Card,
-    limit: PowerLimit,
-}
-
-impl Component for LimitSlider {
-    fn render(&self) -> impl IntoElement {
-        let limit = self.limit;
-        let mut asked = use_state(|| None::<f32>);
-        let mut failed = use_state(|| false);
-        if asked.peek().is_some_and(|asked| asked == limit.now.round()) {
-            asked.set(None);
-        }
-        let current = asked.read().unwrap_or(limit.now);
-        let card = self.card.clone();
-        let shown = use_synced(current, move |wanted: f32| {
-            let mut asked = asked;
-            let (card, watts) = (card.clone(), wanted.round());
-            if watts == limit.now.round() {
-                return Ok(());
-            }
-            asked.set(Some(watts));
-            run_while_shown(
-                move || power_limit::set(&card, watts as u32),
-                move |changed| {
-                    if let Err(error) = changed {
-                        asked.set(None);
-                        failed.set(!refused(&error));
-                        eprintln!("the power limit was not changed: {error}");
-                    }
-                },
-            );
-            Ok(())
-        });
-        HStack::new()
-            .spacing(SPACE_2)
-            .cross_align(Alignment::Center)
-            .child(
-                rect().width(Size::px(SETTINGS_GRAPHICS_BAR)).child(
-                    Slider::new(tr!("graphics-power-limit"), shown)
-                        .range(limit.least.ceil()..=limit.most.floor())
-                        .continuous(false)
-                        .disabled(asked.read().is_some()),
-                ),
-            )
-            .child(secondary(format!("{:.0} W", *shown.read())))
-            .alert(failed, move || {
-                Alert::new(tr!("graphics-power-limit-failed"), "").single_button()
-            })
-    }
+                .key(title)
+                .width(Size::fill())
+                .height(Size::px(SETTINGS_USAGE_CHART_HEIGHT + 2.0 * CHART_OVERHANG))
+                .margin(-CHART_OVERHANG)
+                .padding(CHART_OVERHANG)
+                .overflow(Overflow::Clip)
+                .maybe_child(plot),
+        )
+        .child(line(
+            caption(tr!(
+                "graphics-seconds-ago",
+                seconds = history.len().saturating_sub(1)
+            ))
+            .into_element(),
+            caption(tr!("graphics-now").to_owned()).into_element(),
+        ))
 }
 
 #[cfg(test)]
@@ -401,11 +323,12 @@ mod tests {
         let second = Duration::from_secs(1);
         let mut history = Vec::new();
         for usage in 0..80 {
-            history = remembered(history, Some(usage as f32), second);
+            remember(&mut history, Some(f64::from(usage)), second);
         }
         assert_eq!((history.len(), history[0]), (HISTORY, 19.0));
-        let after = remembered(history.clone(), Some(7.0), Duration::from_secs(40));
-        assert_eq!(after, [7.0]);
-        assert!(remembered(history, None, second).is_empty());
+        remember(&mut history, Some(7.0), Duration::from_secs(40));
+        assert_eq!(history, [7.0]);
+        remember(&mut history, None, second);
+        assert!(history.is_empty());
     }
 }

@@ -1,7 +1,10 @@
 use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
 
+use bk::app::use_watched;
 use bk::prelude::*;
 use bk::views::feedback::SheetButtons;
+use config::{Logs, domain_path, store};
 use ctappearance::xdg;
 use people::sheet_footer;
 use services::bus::run_while_shown;
@@ -10,28 +13,62 @@ use services::gpu::logs::{self, Period, Request};
 use services::groups::refused;
 
 use crate::controls::{embedded, secondary, use_synced};
+use crate::general::started_label;
 use crate::localize::tr;
 
 #[derive(PartialEq)]
-pub struct ExportLogs {
+pub struct LogsSection {
     pub cards: Vec<Card>,
 }
 
-impl Component for ExportLogs {
+impl Component for LogsSection {
     fn render(&self) -> impl IntoElement {
+        let stored = use_watched(|| vec![domain_path(Logs::DOMAIN)], Logs::load);
+        let Logs { keep, since } = *stored.read();
         let mut open = use_state(|| false);
         let cards = self.cards.clone();
-        HStack::new()
-            .width(Size::fill())
-            .child(Spacer::new())
-            .child(Button::new(tr!("graphics-export-ellipsis")).on_press(move |_| open.set(true)))
+        let kept = use_synced(keep, |keep| {
+            if keep {
+                let since = SystemTime::now().duration_since(UNIX_EPOCH);
+                let since = since.map_or(0, |since| since.as_secs().cast_signed());
+                store(Logs::DOMAIN, "since", since)?;
+            }
+            store(Logs::DOMAIN, "keep", keep)
+        });
+        let (keep_note, export_note) = match keep {
+            true => (tr!("logs-keep-on"), tr!("logs-export-on")),
+            false => (tr!("logs-keep-off"), tr!("logs-export-off")),
+        };
+        let export = HStack::new()
+            .child(Button::new(tr!("logs-export-ellipsis")).on_press(move |_| open.set(true)))
             .sheet(open, move || {
                 ExportSheet {
                     cards: cards.clone(),
+                    keeps_logs: keep,
                     open,
                 }
                 .into_element()
-            })
+            });
+        let section = Section::titled(tr!("logs")).row(
+            Row::new(tr!("logs-keep"))
+                .detail(keep_note)
+                .control(Switch::new(tr!("logs-keep"), kept).size(ControlSize::Mini)),
+        );
+        let section = match keep && since > 0 {
+            true => section.row(Row::value(tr!("logs-since"), started_label(since))),
+            false => section,
+        };
+        embedded(
+            Form::new().section(
+                section
+                    .row(
+                        Row::new(tr!("graphics-export"))
+                            .detail(export_note)
+                            .control(export),
+                    )
+                    .footer(tr!("logs-note")),
+            ),
+        )
     }
 }
 
@@ -52,6 +89,7 @@ fn own_folders() -> Vec<(String, PathBuf)> {
 #[derive(PartialEq)]
 struct ExportSheet {
     cards: Vec<Card>,
+    keeps_logs: bool,
     open: State<bool>,
 }
 
@@ -59,6 +97,7 @@ impl Component for ExportSheet {
     fn render(&self) -> impl IntoElement {
         let mut open = self.open;
         let cards = self.cards.clone();
+        let keeps_logs = self.keeps_logs;
         let period = use_state(|| 0usize);
         let (kernel, malaysia, dump) =
             (use_state(|| true), use_state(|| true), use_state(|| false));
@@ -124,11 +163,16 @@ impl Component for ExportSheet {
                     .detail(tr!("graphics-include-kernel-denied"))
                     .control(secondary(tr!("graphics-unavailable"))),
             })
-            .row(toggle(
-                tr!("graphics-include-malaysia"),
-                tr!("graphics-include-malaysia-note"),
-                malaysia,
-            ));
+            .row(match keeps_logs {
+                true => toggle(
+                    tr!("graphics-include-malaysia"),
+                    tr!("graphics-include-malaysia-note"),
+                    malaysia,
+                ),
+                false => Row::new(tr!("graphics-include-malaysia"))
+                    .detail(tr!("graphics-include-malaysia-off"))
+                    .control(secondary(tr!("logs-off"))),
+            });
         let include = match has_dump {
             true => include.row(toggle(
                 tr!("graphics-include-dump"),
@@ -157,7 +201,7 @@ impl Component for ExportSheet {
                 folder: wanted.clone(),
                 period: Period::ALL[*period.peek()],
                 kernel: reads_kernel && *kernel.peek(),
-                malaysia: *malaysia.peek(),
+                malaysia: keeps_logs && *malaysia.peek(),
                 crash_dump: has_dump && *dump.peek(),
             };
             let cards = cards.clone();

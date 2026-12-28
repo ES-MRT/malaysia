@@ -52,7 +52,7 @@ Each page says what every option does and ends with where to go next.
 | [Wallpaper](wallpaper.md) | Pictures, videos, Fluid Ink, the Solar System and effects. |
 | [Assistant](settings/assistant.md) | What AI apps may do. |
 | [Haibara](haibara.md#choose-what-it-finds) | What search shows and which folders it leaves out. |
-| [Graphics](graphics.md) | The card's use, its driver and its logs. |
+| [Graphics](graphics.md) | The card's use, power and driver, the shader cache and the logs. |
 | [Displays](displays.md) | Resolution, arrangement, color and Night Shift. |
 | [Game Mode](settings/game-mode.md) | What happens while a game fills the screen. |
 

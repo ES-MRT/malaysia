@@ -1,7 +1,8 @@
 # Graphics
 
 See what your graphics card is doing, whether its driver and libraries are
-complete, and save its logs when something fails. Settings › Graphics works with
+complete, choose how much power it may use, and save the logs when something
+fails. Settings › Graphics works with
 AMD, Intel and NVIDIA cards, and with any other that the kernel lists.
 
 ![Settings, Graphics](images/settings-graphics.webp)
@@ -13,9 +14,13 @@ AMD, Intel and NVIDIA cards, and with any other that the kernel lists.
 Open Settings › Graphics. It is read once a second while the pane is on screen,
 and not at all when it is closed or hidden.
 
-- **Card Usage** has the last 60 seconds and moves one step each second.
-- **Temperature, Power, Fan, Memory and Frequency** show only when the card gives
-  them. An integrated card has no fan and no memory of its own.
+- **The chart** has the last 60 seconds and moves one step each second.
+- **Usage, Temperature, Power, Fan, Memory and Frequency** are below it. Click one
+  and the chart changes to it. Only those that the card gives show: an integrated
+  card has no fan and no memory of its own.
+- **More Data** has the hottest point, the memory's temperature, how much the card
+  works on video, and its connection to the computer. A card that saves energy may
+  slow its connection down until it has work.
 - **Programs That Use It Most** lists up to five of your programs, from 1 %.
 
 With two cards, click one in the list to see its data below. With three or more,
@@ -59,17 +64,54 @@ Turn on Show in Menu Bar, here or in Settings › Menu Bar. The
 With two or more cards, choose here which one: **The busiest one**, one of them, or
 Don't show.
 
-### Lower the card's power
+### Choose how much power the card may use
 
-Drag Power Limit and give an administrator's password. Less power gives less heat
-and noise, and less speed in games. The limit lasts until the computer restarts.
+Choose a Card Mode and give an administrator's password. It lasts until the
+computer restarts, and then the card is Balanced again.
 
-The row shows only when the card accepts a limit: many AMD cards, and NVIDIA
-cards with NVIDIA's driver.
+| Mode | What it does |
+|---|---|
+| Quiet | 70 % of the card's own limit, or the least it accepts. Less heat and noise, and games a little slower |
+| Balanced | The card's own limit |
+| Maximum | The most the card accepts. More heat and noise, and games a little faster |
+| Custom | You drag the limit |
+
+A mode that would change nothing does not show. The menu shows only when the card
+accepts a limit: many AMD cards, and NVIDIA cards with NVIDIA's driver. If the
+limit could not be changed, the page says so and the mode stays as it was.
+
+**What Holds It Back Now** says whether the card runs slower because of its power
+limit, of heat or of another limit of its own. It is normal in games.
+
+Malaysia does not change the fan's speed: nothing could promise that the fan goes
+back to automatic if Malaysia stops or the computer hangs, and a card without its
+fan can be damaged.
+
+### Empty the shader cache
+
+Games keep in it the shaders that they already prepared, to load faster. If a game
+looks wrong after a driver update, click Empty… in Shader Cache. Games create it
+again and may stutter the first time. Steam's own cache is not touched.
+
+### Keep Malaysia's logs
+
+Malaysia keeps no logs until you turn on Keep Logs. When something fails, turn it
+on, repeat what you were doing and export. The setting is one for the whole
+desktop, not for each card, and takes effect at once.
+
+Turning it off empties the log of the session. What the shell and the services
+already wrote is in the system journal, which deletes it with time as it does with
+everything else; the export leaves it out while Keep Logs is off. After an update
+from a version that always kept logs, Keep Logs is off too.
+
+A desktop that fails to start is the exception: what the compositor says until it
+is running is always written, so that
+[a failed start](install-nixos.md#if-it-does-not-start) can be looked at.
 
 ### Export the logs
 
-1. Click Export Logs….
+1. Click Export…. With Keep Logs off, the file has the state of the card and the
+   system's messages, without Malaysia's logs.
 2. Choose the period, the folder and what to include.
 3. Click Export. The folder opens with the new file,
    `malaysia-graphics-<date>-<time>.txt`.
@@ -113,6 +155,19 @@ another card.
 | NVIDIA | NVML, which its driver brings, opened only while it is read |
 | `nouveau` and the others | What hwmon and `fdinfo` give |
 
+| Detail | AMD | Intel | NVIDIA |
+|---|---|---|---|
+| Hottest point, memory's temperature | hwmon's sensors labelled `junction` and `mem` | `vram`, with `xe` | Not given |
+| Hardware video | `fdinfo`'s video engines | The same | NVML's encoder or decoder, the busier one |
+| Connection | `current_link_speed` and `current_link_width` in sysfs | The same | The same |
+| What holds it back | `indep_throttle_status` of `gpu_metrics`, versions 1.3 and 2.2 to 2.4 | The throttle reasons of `i915` or `xe` | NVML's clock event reasons |
+
+- Many cards carry PCIe ports of their own, and the link inside the card says
+  nothing of the slot. Where there are two of the card's maker right above it, the
+  outer one is read.
+- Heat is told before power when both hold the card back. NVIDIA's general
+  slowdown without its cause shows nothing, because it is not always heat.
+
 - Programs come from the `drm-engine-*` counters of `/proc/<pid>/fdinfo`, counting
   each `drm-client-id` once. NVIDIA's come from NVML. Only your own programs can
   be read, so on Intel the usage is theirs.
@@ -154,6 +209,23 @@ the folders of NixOS and of the other distributions.
 
 AMD's row shows only when `malaysia-settings` belongs to root and nobody else can
 write it, as in an installed system.
+
+### Where the shader cache is
+
+Only the content of these folders is deleted, never what a link points to, and a
+folder that is a link is left alone:
+
+- Mesa's `mesa_shader_cache`, `mesa_shader_cache_db` and `mesa_shader_cache_sf`, in
+  `$MESA_SHADER_CACHE_DIR` or else `~/.cache`.
+- NVIDIA's `~/.cache/nvidia/GLCache` and the older `~/.nv/GLCache`.
+
+### How the logs are turned off
+
+With `keep` of the [`logs` domain](configuration.md#logs) off, each program of
+Malaysia sends its output to `/dev/null`, and takes it back when `keep` turns on.
+It does so only where the output is the journal or `session.log`: in a terminal,
+or with [`RUST_LOG`](configuration.md#environment-variables) set, it always
+writes. The compositor starts to follow the setting when it is running.
 
 ### What the logs hold
 
