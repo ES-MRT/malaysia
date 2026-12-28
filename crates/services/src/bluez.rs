@@ -1,3 +1,7 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{LazyLock, Mutex, PoisonError};
+
 use freya_core::prelude::Bytes;
 use futures_channel::mpsc::UnboundedSender;
 use zbus::blocking::Connection;
@@ -29,8 +33,13 @@ impl Device {
             "audio-card" => "audio-speakers",
             kind => kind,
         };
+        static READ: LazyLock<Mutex<HashMap<PathBuf, Option<Bytes>>>> =
+            LazyLock::new(Mutex::default);
         let icon = themed_icon(&format!("{kind}-symbolic"))?;
-        std::fs::read(icon).ok().map(Bytes::from)
+        let mut read = READ.lock().unwrap_or_else(PoisonError::into_inner);
+        read.entry(icon)
+            .or_insert_with_key(|icon| std::fs::read(icon).ok().map(Bytes::from))
+            .clone()
     }
 }
 
