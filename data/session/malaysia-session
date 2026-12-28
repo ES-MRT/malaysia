@@ -5,6 +5,19 @@ if systemctl --user -q is-active graphical-session.target; then
     echo "malaysia-session: another graphical session of this user is running" >&2
     exit 1
 fi
+setup=/var/lib/malaysia-setup
+state="${XDG_STATE_HOME:-$HOME/.local/state}/malaysia"
+config="${XDG_CONFIG_HOME:-$HOME/.config}/malaysia"
+take_first_choices() {
+    (umask 077 && mkdir -p "$state" "$config") || return
+    for choices in "$setup"/.config/malaysia/*.domain; do
+        [ ! -e "$choices" ] || [ -e "$config/${choices##*/}" ] || cp "$choices" "$config" || return
+    done
+    rm -f "$state/greetings-done" && touch "$state/first-account"
+}
+if [ ! -e "$state/first-account" ] && [ "$(cat "$setup/account" 2>/dev/null)" = "$(id -un)" ]; then
+    take_first_choices || echo "malaysia-session: the choices made before the account were not kept" >&2
+fi
 unset WAYLAND_DISPLAY DISPLAY
 export XDG_CURRENT_DESKTOP=malaysia:X-Malaysia XDG_SESSION_DESKTOP=malaysia XDG_SESSION_TYPE=wayland
 export XDG_CONFIG_DIRS="$out/share/malaysia/config:${XDG_CONFIG_DIRS:-/etc/xdg}"
@@ -16,6 +29,7 @@ log="$XDG_RUNTIME_DIR/malaysia/session.log"
 [ ! -e "$log" ] || mv -f "$log" "$log.old"
 activation="WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE XDG_CONFIG_DIRS GDK_DEBUG GTK_USE_PORTAL QT_QPA_PLATFORMTHEME"
 [ -z "${MALAYSIA_WALLPAPER:-}" ] || activation="$activation MALAYSIA_WALLPAPER"
+[ -z "${GREETD_SOCK:-}" ] || activation="$activation GREETD_SOCK"
 snaps=/var/lib/snapd/desktop
 if [ -d "$snaps/applications" ]; then
     case ":${XDG_DATA_DIRS:=/usr/local/share:/usr/share}:" in

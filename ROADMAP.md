@@ -942,8 +942,14 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Settings › Assistant.
 - Greetings: what Other Network Options holds in macOS 27 was not seen, so its
   sheet is Malaysia's own; a company network asks for no user name there, only
-  in Settings › Wi-Fi; Transfer Your Data only opens Fushi at the end. Not
-  checked: joining a real network, and a real NixOS.
+  in Settings › Wi-Fi. Not checked: joining a real network, and a real NixOS.
+- Greetings on a computer with no account: a keyboard chosen there is given to
+  systemd-localed for the login screen, which NixOS refuses, so there the login
+  screen keeps the declared one. A device that asks for a code types it in the
+  pairing alert.
+- Transfer Your Data: encrypted disks are not opened, apps of dnf, apt and
+  pacman are not listed, and a package name taken from an old NixOS may not
+  exist in the new one.
 - The password hint typed in Greetings is kept by AccountsService, but neither
   the lock screen nor the authentication alert shows it, and Settings › Users &
   Groups has no field for it. The age range of `person.domain` is kept and
@@ -953,10 +959,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   reveal desktop, Spaces options (rearrange by use, switch on activate,
   group by app, separate Spaces per display), close windows when quitting an
   app, and tabs when opening documents.
-- A first-boot mode, as a project of its own: create the first account of a
-  computer that has none (AccountsService `CreateUser`, or systemd-homed with
-  LUKS for FileVault's part), and Screen Time on malcontent. Greetings runs
-  after login, so it only adds a second account.
+- Left from the first-boot mode: an encrypted home (systemd-homed with LUKS, for
+  FileVault's part) and Screen Time on malcontent.
 - Each shell process looks up a theme icon once and keeps the answer, so an
   icon theme or icon installed while it runs shows after it restarts.
 - Menu bar status items: no Personal Hotspot section; the clock has no
@@ -1987,6 +1991,16 @@ scale, on a rotated output, or in the NixOS machine check.
   that the time zone cannot be changed. Choose Your Colors was seen at
   1366×768 in light and dark, in both languages, and with a text size of 1.3,
   where its rows scroll; it was not seen on a real GPU.
+- Greetings for each person: the four routes were walked in the box with
+  `--preview --simulate --as=`, the computer with no account in light and dark,
+  both languages and the largest text. Transfer Your Data was seen there with
+  an invented Linux, NixOS and Windows disk and an invented iPhone, and the
+  window that lists the NixOS lines and the apps with an invented file. The
+  first account's service was booted on NixOS arm64 virtual machines, with GDM,
+  SDDM, LightDM and greetd as the login screen, with a stand-in that makes
+  Greetings' own calls to AccountsService and greetd. Not checked: Greetings
+  itself in that boot, the network permission, x86_64, a real computer, another
+  distribution, a real disk through UDisks2 and polkit, and a real iPhone.
 - Menu bar (steps 61, 62, 65, 66, 70): keyboard in an open menu, hover between
   titles, light, headers, badges and the minimized mark, the 180 ms delay and
   slide timing, clicks through the hidden bar's place, a bar menu kept open in

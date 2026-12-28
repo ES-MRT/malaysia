@@ -1,3 +1,4 @@
+use std::io;
 use std::time::Duration;
 
 use config::SoftwareUpdate;
@@ -7,12 +8,21 @@ use crate::cups::output;
 use crate::groups::on_path;
 
 const FLATPAK: &str = "flatpak";
+const FLATHUB: &str = "flathub";
+const FLATHUB_FILE: &str = "https://dl.flathub.org/repo/flathub.flatpakrepo";
+const INSTALL: [&str; 5] = [
+    "install",
+    "--user",
+    "--noninteractive",
+    "--or-update",
+    FLATHUB,
+];
 const LAST: &str = "flatpaks-updated";
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 const LOOK_AGAIN: Duration = Duration::from_secs(30 * 60);
 const UNITS: [(&str, f64); 4] = [("kB", 1e3), ("MB", 1e6), ("GB", 1e9), ("TB", 1e12)];
 
-pub(super) fn is_installed() -> bool {
+pub fn is_installed() -> bool {
     on_path(FLATPAK)
 }
 
@@ -27,6 +37,21 @@ pub(super) fn update_all() -> Result<(), Failure> {
     output(FLATPAK, &["update", "--noninteractive"])
         .map(drop)
         .map_err(told)
+}
+
+pub fn install_apps(apps: &[String]) -> io::Result<()> {
+    output(
+        FLATPAK,
+        &[
+            "remote-add",
+            "--user",
+            "--if-not-exists",
+            FLATHUB,
+            FLATHUB_FILE,
+        ],
+    )?;
+    let apps: Vec<&str> = apps.iter().map(String::as_str).collect();
+    output(FLATPAK, &[&INSTALL[..], &apps].concat()).map(drop)
 }
 
 pub fn keep_updated() {

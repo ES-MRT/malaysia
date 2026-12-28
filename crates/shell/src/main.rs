@@ -30,6 +30,7 @@ mod power_alert;
 mod print;
 mod print_center;
 mod printers;
+mod restore;
 mod screenshot;
 mod switcher;
 mod thumbnails;
@@ -95,6 +96,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("login-items") => Ok(login_items::run()?),
         Some("media-keys") => Ok(media_keys::run()?),
         Some("notifications") => Ok(notifications::run()?),
+        Some("restore") => Ok(restore::run()?),
         Some("screenshot") => match std::env::args().nth(2).as_deref() {
             Some("--open") => Ok(screenshot::open()?),
             _ => Ok(screenshot::run()?),
@@ -136,7 +138,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => Err("usage: malaysia-shell agent-alert <app-id> <client> <action> <details>".into()),
         },
         _ => Err(
-            "usage: malaysia-shell menubar|dock|auth|haibara [--apps|--toggle]|notifications|about|about-app|accessibility-shortcuts|force-quit|greetings [--preview]|power|print|print-center|agent-alert|media-keys|screenshot [--open]|switcher|tools|tray-item|widgets [--edit]".into(),
+            "usage: malaysia-shell menubar|dock|auth|haibara [--apps|--toggle]|notifications|about|about-app|accessibility-shortcuts|force-quit|greetings [--preview]|power|print|print-center|agent-alert|media-keys|restore|screenshot [--open]|switcher|tools|tray-item|widgets [--edit]".into(),
         ),
     }
 }

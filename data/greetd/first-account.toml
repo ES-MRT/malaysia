@@ -1,0 +1,11 @@
+[terminal]
+vt = 7
+
+[general]
+service = "malaysia-first-account"
+runfile = "/run/malaysia-first-account.run"
+
+[default_session]
+service = "malaysia-first-account"
+user = "malaysia-setup"
+command = "@libexecdir@/malaysia-first-account @bindir@/malaysia-session"

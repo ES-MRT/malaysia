@@ -961,6 +961,8 @@ ABOUT_PANEL_COPYRIGHT_LINE_GAP f32 shell.about-panel.copyright-line-gap
 ACCESSIBILITY_SHORTCUTS_WIDTH u32 shell.accessibility-shortcuts.width
 ACCESSIBILITY_SHORTCUTS_HEIGHT u32 shell.accessibility-shortcuts.height
 ACCESSIBILITY_SHORTCUTS_PADDING f32 shell.accessibility-shortcuts.padding
+RESTORE_WIDTH u32 shell.restore.width
+RESTORE_HEIGHT u32 shell.restore.height
 FORCE_QUIT_WIDTH u32 shell.force-quit.width
 FORCE_QUIT_HEIGHT u32 shell.force-quit.height
 FORCE_QUIT_PADDING f32 shell.force-quit.padding
@@ -1084,7 +1086,6 @@ GREETINGS_TUBE_BEND f32 shell.greetings.tube-bend
 GREETINGS_TUBE_GAIN f32 shell.greetings.tube-gain
 GREETINGS_TUBE_LIFT f32 shell.greetings.tube-lift
 GREETINGS_START_WEIGHT u16 shell.greetings.start-weight
-GREETINGS_START_INK Rgba shell.greetings.start-ink
 GREETINGS_SYMBOL_INK Rgba shell.greetings.symbol-ink
 GREETINGS_THUMBNAIL_WIDTH f32 shell.greetings.thumbnail-width
 GREETINGS_THUMBNAIL_HEIGHT f32 shell.greetings.thumbnail-height
@@ -1132,6 +1133,7 @@ GREETINGS_THUMBNAIL_DARK_ROW Rgba shell.greetings.thumbnail-dark-row
 GREETINGS_THUMBNAIL_DARK_DOCK Rgba shell.greetings.thumbnail-dark-dock
 GREETINGS_THUMBNAIL_DARK_ICON Rgba shell.greetings.thumbnail-dark-icon
 GREETINGS_TIME_ZONE_LIST_HEIGHT f32 shell.greetings.time-zone-list-height
+GREETINGS_SOURCE_ROW_HEIGHT f32 shell.greetings.source-row-height
 GREETINGS_TIME_ZONE_WIDTH f32 shell.greetings.time-zone-width
 GREETINGS_COLORS_TOP f32 shell.greetings.colors-top
 GREETINGS_COLORS_PREVIEW_HEIGHT f32 shell.greetings.colors-preview-height

@@ -1,5 +1,6 @@
 use std::ffi::{CString, OsString};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use ctappearance::mounts::unescape;
@@ -9,6 +10,7 @@ use crate::computer::volume_label;
 const BLOCK_DEVICES: &str = "/sys/class/block";
 const SYSTEM_MOUNTS: [&str; 3] = ["/boot", "/efi", "/nix/store"];
 const MOST_LAYERS: u8 = 8;
+const DISK_BLOCK: u64 = 512;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Volume {
@@ -61,7 +63,27 @@ fn mounted(mounts: &str) -> Vec<(String, PathBuf)> {
     found
 }
 
-fn space(mount_point: &Path) -> Option<(u64, u64)> {
+pub fn folder_size(folder: &Path, device: u64) -> u64 {
+    let mut waiting = vec![folder.to_owned()];
+    let mut bytes = 0;
+    while let Some(folder) = waiting.pop() {
+        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            let Ok(metadata) = entry.metadata() else {
+                continue;
+            };
+            if metadata.dev() != device {
+                continue;
+            }
+            bytes += metadata.blocks() * DISK_BLOCK / metadata.nlink().max(1);
+            if metadata.is_dir() {
+                waiting.push(entry.path());
+            }
+        }
+    }
+    bytes
+}
+
+pub fn space(mount_point: &Path) -> Option<(u64, u64)> {
     let path = CString::new(mount_point.as_os_str().as_bytes()).ok()?;
     let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
     let read = unsafe { libc::statvfs(path.as_ptr(), &mut stat) } == 0;

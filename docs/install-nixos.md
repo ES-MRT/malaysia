@@ -87,6 +87,21 @@ The first time, [Greetings](lock-and-login.md#greetings) asks for the language,
 the look and a few more things. Then the desktop appears. [Daily
 use](daily-use.md) is a good next page.
 
+### A computer with no account
+
+If your configuration declares no person, Greetings opens when the computer
+starts and [creates the first account](lock-and-login.md#set-up-a-computer-that-has-no-account).
+It works by itself, and leaves the lines that declare the account for you to
+add. To leave it out:
+
+```nix
+programs.malaysia.firstAccount.enable = false;
+```
+
+With `users.mutableUsers = false`, NixOS lets nobody create an account outside
+the configuration. Then this is off, and building the system with no person
+declared shows a warning with the lines to add.
+
 ## Update
 
 From the desktop, use [Software Update](software-update.md). From a terminal:

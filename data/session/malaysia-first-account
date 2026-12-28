@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+setup=/var/lib/malaysia-setup
+bus=org.freedesktop.Accounts
+accounts="$bus /org/freedesktop/Accounts $bus"
+half_made() {
+    [ -s "$setup/account" ] || return
+    user=$(busctl call $accounts FindUserByName s "$(cat "$setup/account")" | cut -d '"' -f 2)
+    [ -n "$user" ] && [ "$(busctl get-property $bus "$user" $bus.User Locked)" = "b true" ]
+}
+busctl call $accounts ListCachedUsers >/dev/null
+no_users=$(busctl get-property $accounts HasNoUsers)
+if [ "$no_users" = "b false" ] && ! half_made; then
+    touch "$setup/done"
+    exit 1
+fi
+udevadm settle --timeout=10 || true
+[ "$(loginctl show-seat seat0 --property=CanGraphical --value)" = yes ]
+exec "$@"

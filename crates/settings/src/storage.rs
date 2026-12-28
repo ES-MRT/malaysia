@@ -1,5 +1,5 @@
 use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bk::prelude::*;
 use bk::views::feedback::Alert;
@@ -9,13 +9,12 @@ use people::spinner;
 use services::bus::run_while_shown;
 use services::groups::refused;
 use services::system_versions::{self, Versions, ranges};
-use services::volumes::{Volume, volumes};
+use services::volumes::{Volume, folder_size, volumes};
 
 use crate::controls::{embedded, secondary, trailing};
 use crate::localize::tr;
 
 const SMALLEST_LISTED: u64 = 1_000_000;
-const DISK_BLOCK: u64 = 512;
 const FOLDERS: [(&str, SystemColor); 5] = [
     ("DOCUMENTS", SystemColor::Orange),
     ("DOWNLOAD", SystemColor::Cyan),
@@ -51,26 +50,6 @@ fn title(folder: &str) -> &'static str {
         TRASH => tr!("trash"),
         _ => tr!("system-and-others"),
     }
-}
-
-fn folder_size(folder: &Path, device: u64) -> u64 {
-    let mut waiting = vec![folder.to_owned()];
-    let mut bytes = 0;
-    while let Some(folder) = waiting.pop() {
-        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
-            let Ok(metadata) = entry.metadata() else {
-                continue;
-            };
-            if metadata.dev() != device {
-                continue;
-            }
-            bytes += metadata.blocks() * DISK_BLOCK / metadata.nlink().max(1);
-            if metadata.is_dir() {
-                waiting.push(entry.path());
-            }
-        }
-    }
-    bytes
 }
 
 fn home_parts() -> Vec<Part> {

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Restore Apps
+Name[es]=Recuperar apps
+Exec=malaysia-shell restore
+Icon=computer
+NoDisplay=true
+OnlyShowIn=X-Malaysia;

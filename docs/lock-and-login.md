@@ -17,7 +17,7 @@ and the round button at the top left goes back.
 | 1. Hello | Nothing yet: the word is written in several languages over the wallpaper, which moves until you go on and then [stays still](wallpaper.md#keep-a-scene-you-like). |
 | 2. Language | Choose Español or English. Greetings starts again in that language. |
 | 3. Country or Region | Choose it in the list, which leads with the one of the system or of your time zone. It needs an administrator. On NixOS this step does not show, as the configuration holds it. |
-| 4. Transfer Your Data | Set up as new, or copy files: then Fushi, the file manager, opens at the end. On NixOS it says that the configuration restores the system and the apps. |
+| 4. Transfer Your Data | Say where your files are, or set up as new. [Bring your files](#bring-your-files) tells the steps that follow. It shows only with Fushi, the file manager, which copies them at the end. |
 | 5. Languages and Keyboard | See the language, the region and the keyboard Malaysia found. Choose Another Keyboard opens the list. On NixOS it says that the configuration includes the region, or shows the line to add. |
 | 6. Term of Address | Choose whether Malaysia speaks to you in the feminine, the masculine or the neutral. The Welcome screen uses it, in Spanish. Set Up Later is the neutral. |
 | 7. Accessibility | Open Vision for text size, contrast, transparency and pointer size, or Cognitive to reduce motion. Not Now goes on. Motor and Hearing have no setting yet. |
@@ -28,12 +28,66 @@ and the round button at the top left goes back.
 | 12. Terms and Conditions | Read Malaysia's license, the MIT one. Agree asks again in an alert; Disagree goes back. |
 | 13. Personalize Your Look | Choose Light, Dark or Auto. The whole system changes at once. Customize More opens [Choose Your Colors](#choose-your-colors). |
 | 14. Location Services | Turn it on or not. Continue without it asks again in an alert. |
-| 15. Select Your Time Zone | Choose a zone in the list, or the automatic switch, which is only kept for now. A new zone asks for an administrator. |
+| 15. Select Your Time Zone | Choose a zone in the list, or the automatic switch, which is only kept for now. A new zone asks for an administrator. On NixOS it does not show when the configuration declares the zone. |
 | 16. Assistant | Decide whether AI apps may control Malaysia. Set Up Later changes nothing. |
-| 17. Liquid Glass | Slide from clear to tinted, over a live preview. Accessibility goes back to its step. |
+| 17. Liquid Glass | Slide from clear to tinted, over a live preview. Accessibility opens its step and returns here. |
 | 18. Welcome | Press Get Started. The desktop fades in. |
 
 Everything here can be changed later in [Settings](settings.md).
+
+A person who gets an account on a computer already in use sees the same steps
+without the country and the time zone, which belong to the computer.
+
+### Set up a computer that has no account
+
+When a computer starts with no account, Greetings opens before the login screen
+and asks in two parts.
+
+1. First, what belongs to the computer: the language, the country, the keyboard,
+   Accessibility, the Wi‑Fi and the time zone. If it finds no keyboard or no
+   mouse, it starts by looking for them over Bluetooth.
+2. Then Create Your Account. This account can administer the computer. If a
+   folder with that name is left from another installation, you choose whether to
+   use it, with its files, or to take another name.
+3. Continue logs in to the new account by itself, and the rest of the steps
+   follow there: Transfer Your Data, how Malaysia speaks to you, your age range,
+   the look, the assistant and Liquid Glass. If it cannot log in, a button takes
+   you to the login screen and the steps follow after your password.
+
+If the first account is for a child or a teenager, Greetings warns that it can
+change the whole computer. On NixOS, Your Account shows the lines that declare
+the account. What you chose before the account existed is copied to it.
+
+[Install on NixOS](install-nixos.md#a-computer-with-no-account) tells how to
+turn it off.
+
+### Bring your files
+
+| Step | What you do |
+|---|---|
+| Transfer Your Data | Choose a computer with Linux, a backup or a disk; a Windows PC; an iPhone or iPad; or set up as new. |
+| Choose Where From | Connect the disk or the phone and choose it. Disks are opened only for reading. An iPhone has to be unlocked and trust the computer. |
+| Whose Files Are They? | Choose the person. It shows only when the disk has several accounts, or one that cannot be read. |
+| Choose What to Bring | Check the folders. Downloads starts unchecked. The bar compares what they weigh with the free space, and Continue waits until it fits. |
+
+The files go to your folders of the same kind, whatever language their names are
+in. A disk with no account goes to a folder with its name inside Documents, and
+the photos of an iPhone to one inside Pictures. The copy starts when Greetings
+ends, in Fushi, which never replaces a file without asking.
+
+The configuration of an old NixOS or Home Manager comes too, to Documents ›
+Previous Configuration. It is a guide: it does not replace the new one.
+
+### Your apps and your NixOS lines
+
+At the end of the copy, a notification opens one last window.
+
+- **On NixOS** it shows the lines to add to `configuration.nix` and `home.nix`:
+  the region and the account, when they are not declared, and the apps of the old
+  NixOS disk, each in the file where it was. Copy the Lines copies them.
+  Malaysia does not write your configuration.
+- **With Flatpak** it lists the Flatpak apps of the old disk and installs the
+  ones you leave checked.
 
 ### Choose your colors
 
@@ -347,6 +401,8 @@ flowchart LR
   greetings -->|"SetTimezone"| timedate["systemd-timedated"]
   greetings -->|"picture, new account"| accounts["AccountsService"]
   greetings -->|"Get Started"| done["greetings-done"]
+  greetings -->|"plan"| fushi["fushi --bring"]
+  fushi -->|"notification"| restore["malaysia-shell restore"]
   done -->|"malaysia-desktop.path"| desktop["Dock, notifications,<br/>widgets and the rest"]
 ```
 
@@ -375,6 +431,33 @@ flowchart LR
 | Liquid Glass | `NSGlassTintAmount` in `appearance.domain` |
 | Terms, automatic time zone | `license_accepted` and `automatic_time_zone` in `greetings.domain`; nothing reads them yet |
 
+- **The steps** are chosen in `route.rs`, from who opens Greetings: the user that
+  sets up a computer with no account, that account at its first login, another
+  person whose account came later, or anyone else.
+- **The first account.** `malaysia-first-account.service` starts greetd, a login
+  service, before the login screen while there is no account. It opens a Malaysia
+  session as `malaysia-setup`, a system user with no password whose home is
+  `/var/lib/malaysia-setup`. Greetings writes the new login in its `account` file,
+  creates it through AccountsService and gives the password to greetd over
+  `GREETD_SOCK`, so the keyring opens too. The password stays in memory and is
+  erased after that. `malaysia-session` copies the `.domain` files the new home
+  lacks the first time it logs in. A polkit rule lets `malaysia-setup` create
+  accounts and set the region, the keyboard, the time zone and the network, only
+  in its own session, where the lock screen does not start, as that user has no
+  password to unlock with. The service runs on VT 7 at boot or when started by
+  hand, never from `nixos-rebuild switch`, and is skipped without graphics. It
+  runs again while the account has no password yet, and writes
+  `/var/lib/malaysia-setup/done` once a finished account exists; without that
+  file the next boot checks again. Another distribution installs greetd, runs
+  sysusers and tmpfiles, and enables the unit.
+- **Bringing files.** `old_disk.rs` finds the people, their folders and the old
+  configuration, and follows a link only inside that disk. Greetings mounts it
+  read-only through UDisks and writes a plan with the UUID of the disk and the
+  folders; Fushi copies it.
+- **The apps of an old NixOS** are the ones with an icon in its last profile whose
+  package is also written in its `.nix` files, so no dependency is listed.
+- **The last window** is `crates/shell/src/restore.rs`. It reads
+  `$XDG_STATE_HOME/malaysia/restore.json`, which Greetings writes at the end.
 - **Hello** is one joined stroke per word, as macOS writes it.
 - **After Language** the step is a left-aligned column on a white card over the
   blurred wallpaper, with Liquid Glass capsules at its bottom. Terms has no
@@ -414,19 +497,26 @@ The account step saves no picture, and Create Account goes on without creating
 one. With `--simulate` too, it shows a made-up account on NixOS, lists made-up
 networks, finds Location Services
 available and offers a short list of time zones, so those steps can be seen
-where NetworkManager, GeoClue or timedated are missing. In tests, the wallpaper
-behind it is passed with `MALAYSIA_WALLPAPER`.
+where NetworkManager, GeoClue or timedated are missing. `--as=setup`,
+`--as=owner`, `--as=installer` and `--as=newcomer` choose whose steps to see. In
+tests, the wallpaper behind it is passed with `MALAYSIA_WALLPAPER`.
 
 ## Limits
 
-- Greetings runs after login, when the account exists. So Apple Account, iCloud,
-  Siri, Analytics, Updates, Screen Time and FileVault have no step, and the first
-  account of a computer is not created here.
+- Apple Account, iCloud, Siri, Analytics, Updates, Screen Time and FileVault have
+  no step.
 - Nothing in Malaysia reads the age range yet, and the password hint is kept but
   the lock screen does not show it.
 - The keyboard list is the system's or yours: what is printed on the keys cannot
   be detected. There is no dictation, so Languages and Keyboard has no row for it.
-- Transfer Your Data copies nothing by itself.
+- Transfer Your Data does not open encrypted disks or the disk of a recent Mac,
+  and from an iPhone it brings only photos and videos.
+- Apps installed with dnf, apt or pacman are not listed, as their names change
+  from one distribution to another.
 - A fingerprint does not unlock, and a second factor is not asked.
+- A computer whose accounts come from a network directory may look as if it had
+  none, and AccountsService does not list an account whose shell is not in
+  `/etc/shells`. There, turn `programs.malaysia.firstAccount.enable` off or mask
+  the unit.
 
 The rest is in [ROADMAP.md](../ROADMAP.md#session-hardware-and-output).

@@ -5,6 +5,7 @@ use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::feedback::{Alert, SheetButtons};
 use config::TimeLimits;
+use ctdesign::FOOTNOTE;
 use design::{ACCOUNT_PICTURE, ACCOUNT_PICTURE_LARGE};
 use people::{PicturePicker, agreed, hash, login_for, login_is_valid, sheet_footer, told, typed};
 use services::accounts::{self, User, own_id};
@@ -78,6 +79,7 @@ impl Component for Users {
         let live = self.users;
         use_hook(move || live.start(accounts::watch));
         let automatic = use_hook(accounts::automatic_login_supported);
+        let fixed = use_hook(services::nixos::fixes_users);
         let mut chosen = use_state(|| None::<Chosen>);
         let mut adding = use_state(|| false);
         let mut sheets = Sheets {
@@ -143,7 +145,15 @@ impl Component for Users {
         let add = HStack::new()
             .child(Spacer::new())
             .maybe_child(grouping.then(|| groups.add_button()))
-            .child(Button::new(tr!("users-add")).on_press(move |_| adding.set(true)));
+            .child(match fixed {
+                true => Text::new(tr!("users-fixed"))
+                    .font(FOOTNOTE)
+                    .foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
+                    .into_element(),
+                false => Button::new(tr!("users-add"))
+                    .on_press(move |_| adding.set(true))
+                    .into_element(),
+            });
         let mut form = embedded(Form::new()).section(list);
         if let Some(shared) = groups.section(&users).filter(|_| grouping) {
             form = form.section(shared);

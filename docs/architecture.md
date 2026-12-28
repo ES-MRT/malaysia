@@ -140,6 +140,7 @@ and each runs as a process of its own.
 | `accessibility-shortcuts` | The [window with a switch for each accessibility feature](accessibility.md#turn-features-on-and-off-anywhere). |
 | `about`, `about-app <app-id>`, `force-quit`, `power restart\|shut-down\|log-out` | [About, Force Quit and the power alerts](system-windows.md). |
 | `auth` | The [authentication agent](system-windows.md#password-requests), polkit's agent for the session. It runs `authenticate` for each request. |
+| `restore` | The [last window of Greetings](lock-and-login.md#your-apps-and-your-nixos-lines): the lines for NixOS, or the apps to install again. |
 | `print <file> <title>`, `print-center [queue]` | The [print dialog and the print jobs](system-windows.md#printing). |
 | `tools` | The [tool providers](ai-tools.md#providers) of the shell and the system. |
 | `agent-alert <app-id> <client> <action> <details>` | The alert that asks you before an AI app does something; see [permissions](ai-tools.md#permissions). |

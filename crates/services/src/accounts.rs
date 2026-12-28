@@ -53,7 +53,7 @@ pub fn own_id() -> Option<u32> {
     std::fs::metadata("/proc/self").map(|own| own.uid()).ok()
 }
 
-fn read_users(bus: &Connection) -> zbus::Result<Vec<User>> {
+pub fn read_users(bus: &Connection) -> zbus::Result<Vec<User>> {
     let paths: Vec<OwnedObjectPath> = bus
         .call_method(
             Some(ACCOUNTS),
@@ -246,6 +246,10 @@ fn set_aside(face: &Path) -> io::Result<()> {
 
 pub fn set_automatic_login(bus: &Connection, user: &OwnedObjectPath, on: bool) -> zbus::Result<()> {
     change(bus, user, "SetAutomaticLogin", &(on,))
+}
+
+pub fn has_login_screen() -> bool {
+    Path::new(DISPLAY_MANAGER).exists()
 }
 
 pub fn automatic_login_supported() -> bool {

@@ -8,6 +8,7 @@ use design::{
     GREETINGS_ACCOUNT_FIELD_WIDTH, GREETINGS_ACCOUNT_FIELDS_TOP, GREETINGS_ACCOUNT_PASSWORDS_GAP,
     GREETINGS_ACCOUNT_PASSWORDS_TOP,
 };
+use freya_core::prelude::Bytes;
 use people::{Face, Faces, agreed, hash, login_for, login_is_valid, told, typed};
 use services::accounts::{self, User, own_id};
 use services::bus::run_authorized;
@@ -15,7 +16,11 @@ use services::nixos::{self, Nixos};
 use torin::prelude::{Gaps, Position};
 
 use super::Choices;
+use super::old_disk::System;
+use super::route::Route;
+use super::setup::{self, Setup};
 use crate::localize::tr;
+use crate::restore::{AccountFile, Restore};
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct NewAccount {
@@ -60,7 +65,7 @@ impl NewAccount {
         self.failed.set(None);
     }
 
-    pub fn create(mut self, preview: bool, done: impl FnOnce() + 'static) {
+    pub fn create(mut self, preview: bool, first: Option<Setup>, done: impl FnOnce() + 'static) {
         let Some(secret) = agreed(self.secret, self.verify) else {
             return self.failed.set(Some(tr!("greetings-new-account-mismatch")));
         };
@@ -73,23 +78,30 @@ impl NewAccount {
         let hint = self.hint.peek().trim().to_owned();
         let administrator = *self.administrator.peek();
         let face = self.face.peek().clone();
+        let keeps_home = first.map(|setup| *setup.keeps_home.peek());
         self.busy.set(true);
         run_authorized(
             move |bus| {
                 let hash = hash(&secret)
                     .ok_or_else(|| zbus::Error::Failure("libcrypt gave no hash".into()))?;
-                let user = accounts::create(bus, &login, &name, administrator, &hash, &hint)?;
+                let user = match keeps_home {
+                    Some(keeps) => setup::create(bus, &login, &name, &hash, &hint, keeps)?,
+                    None => accounts::create(bus, &login, &name, administrator, &hash, &hint)?,
+                };
                 if let Some(picture) = face.picture()
                     && let Err(error) = accounts::set_picture(bus, &user, &picture)
                 {
                     eprintln!("the new account has no picture: {error}");
                 }
-                Ok(())
+                Ok(secret)
             },
             move |created| {
                 self.busy.set(false);
                 match created {
-                    Ok(()) => {
+                    Ok(secret) => {
+                        if let Some(setup) = first {
+                            setup.keep(secret);
+                        }
                         self.secret.set(PasswordField::default());
                         self.verify.set(PasswordField::default());
                         done()
@@ -119,11 +131,12 @@ pub fn simulated_user() -> User {
     }
 }
 
-pub fn nixos_of(user: &User, simulate: bool) -> Option<Nixos> {
-    match simulate {
+pub fn nixos_of(user: &User, choices: Choices) -> Option<Nixos> {
+    match choices.simulate {
         true => Some(Nixos {
-            declares_user: true,
+            declares_user: choices.route != Route::Owner,
             home_manager: true,
+            home_manager_is_apart: false,
             fixes_users: false,
         }),
         false => nixos::read(user),
@@ -137,7 +150,22 @@ fn note(text: &'static str) -> Text {
         .width(Size::fill())
 }
 
+fn person(face: Face, picture: Option<Bytes>, name: String, kind: String) -> impl IntoElement {
+    HStack::new()
+        .cross_align(Alignment::Center)
+        .spacing(SPACE_3)
+        .child(face.view(picture, &name, ACCOUNT_PICTURE_LARGE))
+        .child(
+            VStack::new()
+                .cross_align(Alignment::Start)
+                .child(Text::new(name).font(HEADLINE))
+                .child(Text::new(kind).foreground_style(ShapeStyle::Role(Role::SecondaryLabel))),
+        )
+}
+
 pub fn own_account(choices: Choices, user: User, nixos: Option<Nixos>) -> impl IntoElement {
+    let is_owner = choices.route == Route::Owner;
+    let undeclared = is_owner && nixos.is_some_and(|nixos| !nixos.declares_user);
     let kind = match user.administrator {
         true => tr!("greetings-account-administrator"),
         false => tr!("greetings-account-standard"),
@@ -174,27 +202,18 @@ pub fn own_account(choices: Choices, user: User, nixos: Option<Nixos>) -> impl I
         .width(Size::fill())
         .cross_align(Alignment::Start)
         .spacing(SPACE_3)
-        .child(
-            HStack::new()
-                .cross_align(Alignment::Center)
-                .spacing(SPACE_3)
-                .child(face.view(user.picture.clone(), &user.name, ACCOUNT_PICTURE_LARGE))
-                .child(
-                    VStack::new()
-                        .cross_align(Alignment::Start)
-                        .child(Text::new(user.name.clone()).font(HEADLINE))
-                        .child(
-                            Text::new(format!("{} · {kind}", user.login))
-                                .foreground_style(ShapeStyle::Role(Role::SecondaryLabel)),
-                        ),
-                ),
-        )
-        .child(Text::new(tr!("greetings-account-picture")))
-        .child(Faces {
+        .child(person(
+            face,
+            user.picture.clone(),
+            user.name.clone(),
+            format!("{} · {kind}", user.login),
+        ))
+        .maybe_child((!is_owner).then(|| Text::new(tr!("greetings-account-picture"))))
+        .maybe_child((!is_owner).then_some(Faces {
             face: choices.face,
             name: user.name,
             picking: choices.picking,
-        })
+        }))
         .child(
             Form::new()
                 .style(|style| FormStyle {
@@ -203,12 +222,17 @@ pub fn own_account(choices: Choices, user: User, nixos: Option<Nixos>) -> impl I
                 })
                 .section(section),
         )
+        .maybe_child(undeclared.then(|| Text::new(tr!("greetings-created-declare"))))
+        .maybe_child(
+            undeclared.then(|| Text::new(declaration(&user.login, user.administrator)).font(MONO)),
+        )
 }
 
 #[derive(PartialEq)]
 pub struct Fields {
     pub account: NewAccount,
     pub picking: State<bool>,
+    pub asks_role: bool,
 }
 
 fn secret(field: State<PasswordField>, label: &'static str) -> Element {
@@ -294,10 +318,12 @@ impl Component for Fields {
                             )),
                     )
                     .child(TextField::new(hint, tr!("greetings-new-account-hint")))
-                    .child(Checkbox::new(
-                        tr!("greetings-new-account-administrator"),
-                        self.account.administrator,
-                    ))
+                    .maybe_child(self.asks_role.then(|| {
+                        Checkbox::new(
+                            tr!("greetings-new-account-administrator"),
+                            self.account.administrator,
+                        )
+                    }))
                     .maybe_child(failed.map(|failed| {
                         Text::new(failed).foreground_style(ShapeStyle::System(SystemColor::Red))
                     })),
@@ -317,28 +343,78 @@ fn declaration(login: &str, administrator: bool) -> String {
     format!("users.users.\"{login}\" = {{\n  isNormalUser = true;{groups}\n}};")
 }
 
-pub fn created(account: NewAccount, nixos: bool) -> impl IntoElement {
-    let (name, login) = (account.name.read().clone(), account.login());
-    let shown = match name.trim() {
-        "" => login.clone(),
+fn shown_name(account: NewAccount) -> String {
+    match account.name.read().trim() {
+        "" => account.login(),
         name => name.to_owned(),
-    };
+    }
+}
+
+pub fn created(account: NewAccount, nixos: bool) -> impl IntoElement {
     let administrator = *account.administrator.read();
-    let face = account.face.read().clone();
+    let declared = nixos.then(|| declaration(&account.login(), administrator));
     VStack::new()
         .width(Size::fill())
         .cross_align(Alignment::Start)
         .spacing(SPACE_3)
-        .child(
-            HStack::new()
-                .cross_align(Alignment::Center)
-                .spacing(SPACE_3)
-                .child(face.view(None, &shown, ACCOUNT_PICTURE_LARGE))
-                .child(Text::new(shown).font(HEADLINE)),
-        )
+        .child(person(
+            account.face.read().clone(),
+            None,
+            shown_name(account),
+            account.login(),
+        ))
         .maybe_child(nixos.then(|| Text::new(tr!("greetings-created-declare"))))
-        .maybe_child(nixos.then(|| Text::new(declaration(&login, administrator)).font(MONO)))
+        .maybe_child(declared.map(|declared| Text::new(declared).font(MONO)))
         .child(note(tr!("greetings-created-delete")))
+}
+
+pub fn first_ready(account: NewAccount, setup: Setup, nixos: bool) -> impl IntoElement {
+    VStack::new()
+        .width(Size::fill())
+        .cross_align(Alignment::Start)
+        .spacing(SPACE_3)
+        .child(person(
+            account.face.read().clone(),
+            None,
+            shown_name(account),
+            format!(
+                "{} · {}",
+                account.login(),
+                tr!("greetings-account-administrator")
+            ),
+        ))
+        .maybe_child((*setup.keeps_home.read()).then(|| note(tr!("greetings-first-ready-home"))))
+        .maybe_child(nixos.then(|| note(tr!("greetings-first-ready-nixos"))))
+}
+
+fn packages(option: &str, names: &[String]) -> Option<String> {
+    (!names.is_empty()).then(|| format!("{option} = with pkgs; [\n  {}\n];", names.join("\n  ")))
+}
+
+pub fn lines(user: &User, nixos: Nixos, region: Option<String>, old: System) -> Restore {
+    let account = (!nixos.declares_user).then(|| declaration(&user.login, user.administrator));
+    let (account_file, option) = match (nixos.home_manager, nixos.home_manager_is_apart) {
+        (true, true) => (AccountFile::HomeApart, "home.packages".to_owned()),
+        (true, false) => (AccountFile::Home, "home.packages".to_owned()),
+        (false, _) => (
+            AccountFile::System,
+            format!("users.users.\"{}\".packages", user.login),
+        ),
+    };
+    Restore {
+        system: [
+            region,
+            account,
+            packages("environment.systemPackages", &old.system_apps),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
+        account: packages(&option, &old.account_apps),
+        account_file,
+        flatpaks: old.flatpaks,
+        ..Restore::default()
+    }
 }
 
 #[cfg(test)]
@@ -354,6 +430,43 @@ mod tests {
         assert_eq!(
             declaration("ana", false),
             "users.users.\"ana\" = {\n  isNormalUser = true;\n};"
+        );
+    }
+
+    #[test]
+    fn each_app_goes_to_the_file_where_the_account_keeps_its_own() {
+        let old = System {
+            system_apps: vec!["gimp".to_owned()],
+            account_apps: vec!["telegram-desktop".to_owned(), "vlc".to_owned()],
+            ..System::default()
+        };
+        let nixos = Nixos {
+            declares_user: true,
+            home_manager: false,
+            home_manager_is_apart: false,
+            fixes_users: false,
+        };
+        let user = simulated_user();
+        let given = lines(&user, nixos, None, old.clone());
+        assert_eq!(
+            given.system,
+            ["environment.systemPackages = with pkgs; [\n  gimp\n];"]
+        );
+        assert_eq!(
+            given.account.as_deref(),
+            Some("users.users.\"ana\".packages = with pkgs; [\n  telegram-desktop\n  vlc\n];")
+        );
+        let apart = Nixos {
+            home_manager: true,
+            home_manager_is_apart: true,
+            ..nixos
+        };
+        let given = lines(&user, apart, None, old);
+        assert_eq!(given.account_file, AccountFile::HomeApart);
+        assert!(
+            given
+                .account
+                .is_some_and(|lines| lines.starts_with("home.packages"))
         );
     }
 }

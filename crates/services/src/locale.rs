@@ -135,6 +135,17 @@ pub fn set_region(bus: &Connection, locale: &str) -> zbus::Result<()> {
     call_authorized(bus, LOCALED, PATH, LOCALED, "SetLocale", &(variables, true))
 }
 
+pub fn set_keyboard(bus: &Connection, layout: &str, variant: &str) -> zbus::Result<()> {
+    call_authorized(
+        bus,
+        LOCALED,
+        PATH,
+        LOCALED,
+        "SetX11Keyboard",
+        &(layout, "", variant, "", true, true),
+    )
+}
+
 fn with_region(variables: Vec<String>, locale: &str) -> Vec<String> {
     let is_format = |variable: &String| {
         FORMATS

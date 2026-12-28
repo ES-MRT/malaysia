@@ -1,6 +1,8 @@
 use std::borrow::Cow;
+use std::io;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
+use std::process::Command;
 use std::time::Duration;
 
 use bk::app::Shortcut;
@@ -14,7 +16,7 @@ use bk::styles::{ChoiceCardsStyle, SheetStyle, SliderStyle};
 use bk::theme::use_appearance;
 use bk::views::feedback::Alert;
 use config::{Accessibility, Address, AgeRange, POINTER_SIZE, Person, Privacy};
-use ctappearance::{ColorScheme, load_appearance};
+use ctappearance::{ColorScheme, load_appearance, replace_file};
 use ctdesign::{Rgba, TEXT_SIZES};
 use design::{
     DESKTOP_BACKGROUND, GREETINGS_ACCESS_TILE, GREETINGS_ACCESS_TILE_FONT,
@@ -34,15 +36,15 @@ use design::{
     GREETINGS_HELLO_LOWER, GREETINGS_HELLO_WORD_MS, GREETINGS_HELLO_WRITE_MS,
     GREETINGS_HELLO_X_HEIGHT, GREETINGS_HELLO_ZOOM, GREETINGS_HELLO_ZOOM_MS, GREETINGS_LIST_HEIGHT,
     GREETINGS_LIST_WIDTH, GREETINGS_NEXT_INSET, GREETINGS_RADIUS, GREETINGS_START_BOTTOM,
-    GREETINGS_START_HEIGHT, GREETINGS_START_INK, GREETINGS_START_PADDING_X, GREETINGS_START_WEIGHT,
-    GREETINGS_SYMBOL, GREETINGS_SYMBOL_INK, GREETINGS_SYMBOL_TOP, GREETINGS_TERMS_HEIGHT,
-    GREETINGS_TERMS_INDENT, GREETINGS_THUMBNAIL_CAPTION_GAP, GREETINGS_THUMBNAIL_CLOSE,
-    GREETINGS_THUMBNAIL_DARK_CONTENT, GREETINGS_THUMBNAIL_DARK_DOCK, GREETINGS_THUMBNAIL_DARK_ICON,
-    GREETINGS_THUMBNAIL_DARK_ROW, GREETINGS_THUMBNAIL_DARK_SIDEBAR, GREETINGS_THUMBNAIL_DOCK,
-    GREETINGS_THUMBNAIL_DOCK_GAP, GREETINGS_THUMBNAIL_DOCK_INSET, GREETINGS_THUMBNAIL_DOCK_RADIUS,
-    GREETINGS_THUMBNAIL_GAP, GREETINGS_THUMBNAIL_HALF_INSET, GREETINGS_THUMBNAIL_HEIGHT,
-    GREETINGS_THUMBNAIL_ICON, GREETINGS_THUMBNAIL_ICON_PITCH, GREETINGS_THUMBNAIL_ICON_RADIUS,
-    GREETINGS_THUMBNAIL_LIGHT, GREETINGS_THUMBNAIL_LIGHT_CONTENT, GREETINGS_THUMBNAIL_LIGHT_DOCK,
+    GREETINGS_START_HEIGHT, GREETINGS_START_PADDING_X, GREETINGS_START_WEIGHT, GREETINGS_SYMBOL,
+    GREETINGS_SYMBOL_INK, GREETINGS_SYMBOL_TOP, GREETINGS_TERMS_HEIGHT, GREETINGS_TERMS_INDENT,
+    GREETINGS_THUMBNAIL_CAPTION_GAP, GREETINGS_THUMBNAIL_CLOSE, GREETINGS_THUMBNAIL_DARK_CONTENT,
+    GREETINGS_THUMBNAIL_DARK_DOCK, GREETINGS_THUMBNAIL_DARK_ICON, GREETINGS_THUMBNAIL_DARK_ROW,
+    GREETINGS_THUMBNAIL_DARK_SIDEBAR, GREETINGS_THUMBNAIL_DOCK, GREETINGS_THUMBNAIL_DOCK_GAP,
+    GREETINGS_THUMBNAIL_DOCK_INSET, GREETINGS_THUMBNAIL_DOCK_RADIUS, GREETINGS_THUMBNAIL_GAP,
+    GREETINGS_THUMBNAIL_HALF_INSET, GREETINGS_THUMBNAIL_HEIGHT, GREETINGS_THUMBNAIL_ICON,
+    GREETINGS_THUMBNAIL_ICON_PITCH, GREETINGS_THUMBNAIL_ICON_RADIUS, GREETINGS_THUMBNAIL_LIGHT,
+    GREETINGS_THUMBNAIL_LIGHT_CONTENT, GREETINGS_THUMBNAIL_LIGHT_DOCK,
     GREETINGS_THUMBNAIL_LIGHT_ICON, GREETINGS_THUMBNAIL_LIGHT_INSET,
     GREETINGS_THUMBNAIL_LIGHT_PITCH, GREETINGS_THUMBNAIL_LIGHT_ROW,
     GREETINGS_THUMBNAIL_LIGHT_SIDEBAR, GREETINGS_THUMBNAIL_MINIMIZE, GREETINGS_THUMBNAIL_ROW,
@@ -57,7 +59,7 @@ use design::{
 use freya_core::elements::image::ImageHandle;
 use freya_core::integration::AppComponent;
 use people::{Face, PicturePicker, Saving, save_picture, spinner};
-use services::accounts::{self, User, own};
+use services::accounts::{self, User, has_login_screen, own};
 use services::bus::{Feed, Live, use_live};
 use services::computer::runs_nixos;
 use services::timedate;
@@ -70,22 +72,32 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 mod account;
 mod colors;
 mod handwriting;
+mod old_disk;
+mod pairing;
 mod person;
 mod region;
+mod route;
+mod setup;
+mod transfer;
 mod wifi;
 
 use account::{Fields, NewAccount, nixos_of, simulated_user, use_new_account};
 use colors::{Colors, ColorsStep, use_colors};
 use handwriting::Handwriting;
+use pairing::Pairing;
 use person::NO_ADDRESS;
 use region::{Place, use_place};
+use route::{Facts, Route, Step, after, before};
+use setup::{Home, Setup, use_setup};
+use transfer::{Transfer, use_transfer};
 use wifi::{Asked, JoinSheet, Networks, Wifi, use_wifi};
 
-use crate::apps::{App as InstalledApp, FUSHI};
+use crate::apps::FUSHI;
 use crate::layer::{self, Strip, StripHandle};
 use crate::localize::tr;
 use crate::lock::wallpaper_picture;
 use crate::power::{Power, run_in_background};
+use crate::restore::{self, Restore};
 
 const HELLOS: [(&str, &str); 15] = [
     ("hello", "en"),
@@ -109,7 +121,9 @@ pub const NAME: &str = "org.malaysia.Greetings";
 const PREVIEW: &str = "--preview";
 const AFTER_LANGUAGE: &str = "--after-language";
 const SIMULATE: &str = "--simulate";
-const BRINGS_FILES: usize = 1;
+const AS: &str = "--as=";
+const PLAN: &str = "malaysia/bring.json";
+const OWNER_ONLY: u32 = 0o600;
 const SIMULATED_ZONES: [&str; 6] = [
     "America/Mexico_City",
     "America/New_York",
@@ -147,44 +161,32 @@ fn category_text(index: usize) -> (&'static str, &'static str) {
 }
 const LICENSE: &str = include_str!("../../../../LICENSE");
 
-#[derive(Clone, Copy, PartialEq)]
-enum Step {
-    Hello,
-    Language,
-    Country,
-    Transfer,
-    Languages,
-    Keyboard,
-    Address,
-    Accessibility,
-    Wifi,
-    Privacy,
-    Age,
-    Account,
-    NewAccount,
-    AccountReady,
-    Terms,
-    Look,
-    Colors,
-    Location,
-    TimeZone,
-    Assistant,
-    Glass,
-    Welcome,
-}
-
 pub fn run(arguments: &[String]) -> Result<(), RunError> {
     let preview = arguments.iter().any(|argument| argument == PREVIEW);
     let simulate = preview && arguments.iter().any(|argument| argument == SIMULATE);
     if !preview && done_mark().exists() {
         return Ok(());
     }
-    let asks_country = simulate || !runs_nixos() && !services::locale::installed().is_empty();
-    let first = match arguments.iter().any(|argument| argument == AFTER_LANGUAGE) {
-        true if asks_country => Step::Country,
-        true => Step::Transfer,
-        false => Step::Hello,
+    let named = arguments
+        .iter()
+        .find_map(|argument| Route::named(argument.strip_prefix(AS)?))
+        .filter(|_| preview);
+    let nixos = runs_nixos();
+    let route = named.unwrap_or_else(route::detect);
+    let kept_home = route == Route::Owner && setup::kept_home();
+    let facts = Facts {
+        route,
+        nixos: simulate || nixos,
+        unpaired: simulate || pairing::is_needed(),
+        asks_country: simulate || !nixos && !services::locale::installed().is_empty(),
+        asks_time_zone: simulate || !(nixos && services::nixos::declares_time_zone()),
+        copier: (simulate || transfer::fushi().is_some()) && !kept_home,
+        wifi_needed: false,
+        account_known: false,
+        copies: true,
+        asks_whose: false,
     };
+    let first = facts.first(arguments.iter().any(|argument| argument == AFTER_LANGUAGE));
     let owned =
         async_io::block_on(async { bk::extension::connection().await?.request_name(NAME).await });
     if let Err(error) = owned {
@@ -204,7 +206,7 @@ pub fn run(arguments: &[String]) -> Result<(), RunError> {
         AppComponent::new(Greetings {
             preview,
             simulate,
-            asks_country,
+            facts,
             first,
             strip,
         })
@@ -215,8 +217,8 @@ fn done_mark() -> PathBuf {
     crate::state_home().join("malaysia/greetings-done")
 }
 
-fn finish(preview: bool, brings_files: bool) -> ! {
-    if !preview {
+fn finish(choices: Choices) -> ! {
+    if !choices.preview {
         let mark = done_mark();
         let marked = mark
             .parent()
@@ -225,30 +227,46 @@ fn finish(preview: bool, brings_files: bool) -> ! {
         if let Err(error) = marked {
             eprintln!("greetings could not mark {}: {error}", mark.display());
         }
-    }
-    if let Some(fushi) = InstalledApp::find(FUSHI).filter(|_| brings_files && !preview)
-        && let Err(error) = simple::launch::launch(&fushi.entry, None, &[], None)
-    {
-        eprintln!("greetings did not open Fushi: {error}");
+        if let Err(error) = leave(choices.restore(), choices.transfer) {
+            eprintln!("greetings did not start what comes after it: {error}");
+        }
     }
     std::process::exit(0)
 }
 
-fn restart_in(language: &str, preview: bool, simulate: bool) {
+fn leave(restore: Restore, transfer: Transfer) -> io::Result<()> {
+    let then = match restore.gives_lines() {
+        true => Some(tr!("restore-see-lines")),
+        false => (!restore.is_empty()).then(|| tr!("restore-install-apps")),
+    };
+    if then.is_some() {
+        restore.store()?;
+    }
+    if let Some(plan) = transfer.plan(then) {
+        let file = crate::state_home().join(PLAN);
+        replace_file(&file, &serde_json::to_vec(&plan)?, OWNER_ONLY)?;
+        let mut fushi = transfer::fushi().ok_or(io::ErrorKind::NotFound)?;
+        simple::launch::spawn(fushi.arg("--bring").arg(file), FUSHI, None)?;
+    } else if then.is_some() {
+        let mut window = Command::new(std::env::current_exe()?);
+        simple::launch::spawn(window.arg("restore"), restore::APP_ID, None)?;
+    }
+    Ok(())
+}
+
+fn restart_in(language: &str) {
     let failed = std::env::current_exe().map_or_else(
         |error| error,
         |exe| {
-            let mut command = std::process::Command::new(exe);
-            command
-                .args(["greetings", AFTER_LANGUAGE])
-                .env("LC_ALL", language);
-            if preview {
-                command.arg(PREVIEW);
-            }
-            if simulate {
-                command.arg(SIMULATE);
-            }
-            command.exec()
+            Command::new(exe)
+                .args(
+                    std::env::args_os()
+                        .skip(1)
+                        .filter(|each| each != AFTER_LANGUAGE),
+                )
+                .arg(AFTER_LANGUAGE)
+                .env("LC_ALL", language)
+                .exec()
         },
     );
     eprintln!("greetings did not restart: {failed}");
@@ -264,14 +282,14 @@ fn store(domain: &str, key: &str, value: impl Into<config::StoredValue>) {
 struct Greetings {
     preview: bool,
     simulate: bool,
-    asks_country: bool,
+    facts: Facts,
     first: Step,
     strip: StripHandle,
 }
 
 pub(crate) const MASK: Rgba = Rgba::rgba8(255, 255, 255, ctdesign::GLASS_MASK_ALPHA);
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Glassed(State<[[i32; 4]; SLOTS]>);
 
 const SLOTS: usize = 11;
@@ -397,7 +415,7 @@ fn start(button: Button, glassed: Glassed) -> impl IntoElement {
             height: GREETINGS_START_HEIGHT,
             padding_x: GREETINGS_START_PADDING_X,
             background: StateValue::new(ShapeStyle::Clear),
-            label: StateValue::new(ShapeStyle::Color(GREETINGS_START_INK)),
+            label: StateValue::new(ShapeStyle::Role(Role::Label)),
             border: None,
             font: Font {
                 weight: GREETINGS_START_WEIGHT,
@@ -420,7 +438,10 @@ struct Choices {
     first_scheme: usize,
     colors: Colors,
     place: Place,
-    transfer: State<usize>,
+    route: Route,
+    transfer: Transfer,
+    setup: Setup,
+    returns_to_glass: State<bool>,
     location: State<bool>,
     location_available: bool,
     preview: bool,
@@ -439,7 +460,7 @@ struct Choices {
     new_account: NewAccount,
 }
 
-fn use_choices(preview: bool, simulate: bool) -> Choices {
+fn use_choices(preview: bool, simulate: bool, route: Route) -> Choices {
     let (appearance, accessibility) = use_hook(|| (load_appearance(), Accessibility::load()));
     let language = LANGUAGES
         .iter()
@@ -466,7 +487,10 @@ fn use_choices(preview: bool, simulate: bool) -> Choices {
         first_scheme,
         colors: use_colors(&appearance),
         place: use_place(simulate),
-        transfer: use_state(|| 0),
+        route,
+        transfer: use_transfer(simulate),
+        setup: use_setup(),
+        returns_to_glass: use_state(|| false),
         location: use_state(|| Privacy::load().location_services),
         location_available: use_hook(move || simulate || services::geoclue::available()),
         preview,
@@ -489,6 +513,22 @@ fn use_choices(preview: bool, simulate: bool) -> Choices {
 impl Choices {
     fn language_code(self) -> &'static str {
         LANGUAGES[self.language.peek().first().copied().unwrap_or_default()].0
+    }
+
+    fn restore(self) -> Restore {
+        let old = self.transfer.old_system();
+        let nixos = own(self.users).and_then(|user| Some((nixos_of(&user, self)?, user)));
+        Restore {
+            source: self.transfer.title_of_source(),
+            keeps_old_configuration: self.transfer.keeps_old_configuration(),
+            ..match nixos {
+                Some((nixos, user)) => account::lines(&user, nixos, self.place.missing_line(), old),
+                None => Restore {
+                    flatpaks: old.flatpaks,
+                    ..Restore::default()
+                },
+            }
+        }
     }
 
     fn shown(self) {
@@ -592,9 +632,16 @@ impl Choices {
                 }
             }
             Step::Country => self.place.keep_region(),
-            Step::Keyboard => self.place.keep_source(),
+            Step::Keyboard => self.place.keep_source(self.route == Route::Setup),
             Step::Hello => store("wallpaper", "paused", true),
-            Step::Transfer
+            Step::Pairing
+            | Step::Transfer
+            | Step::Source
+            | Step::Whose
+            | Step::Bring
+            | Step::FirstAccount
+            | Step::FirstReady
+            | Step::Opening
             | Step::Languages
             | Step::Wifi
             | Step::Privacy
@@ -610,7 +657,7 @@ impl App for Greetings {
     fn render(&self) -> impl IntoElement {
         let preview = self.preview;
         let step = use_state(|| self.first);
-        let choices = use_choices(self.preview, self.simulate);
+        let choices = use_choices(self.preview, self.simulate, self.facts.route);
         choices.shown();
         let asking = use_state(|| false);
         let wifi = use_wifi(preview);
@@ -623,53 +670,25 @@ impl App for Greetings {
             false => users.start(accounts::watch),
         }
         let current = *step.read();
-        let wifi_shown = current == Step::Wifi || wifi.needed();
-        let order: Vec<Step> = [
-            Step::Hello,
-            Step::Language,
-            Step::Country,
-            Step::Transfer,
-            Step::Languages,
-            Step::Keyboard,
-            Step::Address,
-            Step::Accessibility,
-            Step::Wifi,
-            Step::Privacy,
-            Step::Age,
-            Step::Account,
-            Step::NewAccount,
-            Step::AccountReady,
-            Step::Terms,
-            Step::Look,
-            Step::Colors,
-            Step::Location,
-            Step::TimeZone,
-            Step::Assistant,
-            Step::Glass,
-            Step::Welcome,
-        ]
-        .into_iter()
-        .filter(|shown| match shown {
-            Step::Wifi => wifi_shown,
-            Step::Account => own(users).is_some(),
-            Step::Country => self.asks_country,
-            Step::Keyboard | Step::NewAccount | Step::AccountReady | Step::Colors => {
-                *shown == current
-            }
-            _ => true,
-        })
-        .collect();
-        let at = order
-            .iter()
-            .position(|shown| *shown == current)
-            .unwrap_or_default();
-        let next = order.get(at + 1).copied();
-        let back = at
-            .checked_sub(1)
-            .map(|before| order[before])
-            .filter(|before| *before != Step::Hello);
+        let order = Facts {
+            wifi_needed: wifi.needed(),
+            account_known: own(users).is_some(),
+            copies: choices.transfer.copies(),
+            asks_whose: choices.transfer.asks_whose(),
+            ..self.facts
+        }
+        .order(current);
+        let (next, back) = match current == Step::Accessibility && *choices.returns_to_glass.read()
+        {
+            true => (Some(Step::Glass), Some(Step::Glass)),
+            false => (after(&order, current), before(&order, current)),
+        };
+        let show = move |next: Step| {
+            let (mut step, mut returns) = (step, choices.returns_to_glass);
+            returns.set_if_modified(false);
+            step.set(next)
+        };
         let advance = move || {
-            let mut step = step;
             if !preview {
                 choices.apply(current);
             }
@@ -677,11 +696,9 @@ impl App for Greetings {
                 choices.put_back_preview();
             }
             match (current, next) {
-                (Step::Language, _) => {
-                    restart_in(choices.language_code(), preview, choices.simulate)
-                }
-                (_, Some(next)) => step.set(next),
-                (_, None) => finish(preview, *choices.transfer.peek() == BRINGS_FILES),
+                (Step::Language, _) => restart_in(choices.language_code()),
+                (_, Some(next)) => show(next),
+                (_, None) => finish(choices),
             }
         };
         let mut screen = use_state(|| (0, 0));
@@ -703,7 +720,7 @@ impl App for Greetings {
             };
             let line_width = match *step.read() {
                 Step::Hello => GREETINGS_HELLO_LINE_WIDTH,
-                Step::Welcome => GREETINGS_WELCOME_LINE_WIDTH,
+                Step::Welcome | Step::Opening => GREETINGS_WELCOME_LINE_WIDTH,
                 step => {
                     let bar = (GREETINGS_GLASS_BAR / 2.0).round() as u32;
                     let button = (GREETINGS_BUTTON_HEIGHT / 2.0).round() as u32;
@@ -747,9 +764,9 @@ impl App for Greetings {
             }
         });
         let painted = bk::animation::use_animated_opacity(
-            match current {
-                Step::Hello | Step::Welcome => 0.0,
-                _ => 1.0,
+            match current.fills_the_screen() {
+                true => 0.0,
+                false => 1.0,
             },
             Animation::Ease {
                 duration_ms: ctdesign::DURATION_SLOW_MS,
@@ -763,7 +780,7 @@ impl App for Greetings {
         }
         let paper = use_hook(|| std::rc::Rc::new(std::cell::Cell::new(None)));
         let laid_card = glassed.read()[CARD];
-        let laid = (!matches!(current, Step::Hello | Step::Welcome) && laid_card[2] > 0)
+        let laid = (!current.fills_the_screen() && laid_card[2] > 0)
             .then(|| (laid_card, Palette::current().content_background));
         if paper.replace(laid) != laid {
             match laid.and_then(|(card, fill)| card_pixels(card, fill)) {
@@ -787,10 +804,20 @@ impl App for Greetings {
                 }
             })
             .child(match current {
-                Step::Hello => hello(advance, Glassed(glassed)).into_element(),
+                Step::Hello => Hello {
+                    advance: Callback::new(move |()| advance()),
+                    glassed: Glassed(glassed),
+                }
+                .into_element(),
                 Step::Welcome => {
                     welcome(advance, Glassed(glassed), *choices.address.peek()).into_element()
                 }
+                Step::Opening => Opening {
+                    steps: step,
+                    choices,
+                    glassed: Glassed(glassed),
+                }
+                .into_element(),
                 _ => rect()
                     .on_sized(Glassed(glassed).measure(CARD, 1.0, 0.0))
                     .child(card(
@@ -799,12 +826,7 @@ impl App for Greetings {
                         wifi,
                         preview,
                         asking,
-                        back.map(|back| {
-                            move || {
-                                let mut step = step;
-                                step.set(back)
-                            }
-                        }),
+                        back.map(|back| move || show(back)),
                         advance,
                     ))
                     .into_element(),
@@ -812,68 +834,68 @@ impl App for Greetings {
     }
 }
 
-fn hello(advance: impl Fn() + 'static, glassed: Glassed) -> impl IntoElement {
-    let count = use_state(|| 0usize);
-    use_hook(move || {
-        Timers::get().every(Duration::from_millis(GREETINGS_HELLO_WORD_MS), move || {
-            let mut count = count;
-            let next = *count.peek() + 1;
-            count.set(next);
+#[derive(PartialEq)]
+struct Hello {
+    advance: Callback<(), ()>,
+    glassed: Glassed,
+}
+
+impl Component for Hello {
+    fn render(&self) -> impl IntoElement {
+        let (advance, glassed) = (self.advance.clone(), self.glassed);
+        let (mut count, mut label) = (use_state(|| 0usize), use_state(|| 0usize));
+        use_hook(move || {
+            let lead = Duration::from_millis(GREETINGS_HELLO_LABEL_LEAD_MS);
+            let word = Duration::from_millis(GREETINGS_HELLO_WORD_MS);
+            spawn(async move {
+                loop {
+                    async_io::Timer::after(word - lead).await;
+                    *label.write() += 1;
+                    async_io::Timer::after(lead).await;
+                    *count.write() += 1;
+                }
+            })
         });
-    });
-    let labels = use_hook(|| {
-        HELLOS.map(|(_, language)| {
-            i18n_embed_fl::fl!(crate::localize::in_language(language), "greetings-continue")
-        })
-    });
-    let label = use_state(|| 0usize);
-    use_hook(move || {
-        let lead = Duration::from_millis(GREETINGS_HELLO_WORD_MS - GREETINGS_HELLO_LABEL_LEAD_MS);
-        let timers = Timers::get();
-        timers.clone().after(lead, move || {
-            let step = move || {
-                let mut label = label;
-                let next = *label.peek() + 1;
-                label.set(next);
-            };
-            step();
-            timers.every(Duration::from_millis(GREETINGS_HELLO_WORD_MS), step);
+        let labels = use_hook(|| {
+            HELLOS.map(|(_, language)| {
+                i18n_embed_fl::fl!(crate::localize::in_language(language), "greetings-continue")
+            })
         });
-    });
-    let label = labels[*label.read() % HELLOS.len()].clone();
-    let count = *count.read();
-    let first = count == 0;
-    VStack::new()
-        .width(Size::fill())
-        .height(Size::fill())
-        .cross_align(Alignment::Center)
-        .child(Spacer::new())
-        .child(
-            rect()
-                .key(count)
-                .padding(Gaps::new(GREETINGS_HELLO_LOWER, 0.0, 0.0, 0.0))
-                .child(Written {
-                    text: HELLOS[count % HELLOS.len()].0,
-                    previous: count
-                        .checked_sub(1)
-                        .map(|before| HELLOS[before % HELLOS.len()].0),
-                    x_height: GREETINGS_HELLO_X_HEIGHT,
-                    line_width: GREETINGS_HELLO_LINE_WIDTH,
-                    delay_ms: 0,
-                    slot: 0,
-                    duration_ms: match first {
-                        true => GREETINGS_HELLO_WRITE_MS,
-                        false => GREETINGS_HELLO_CHANGE_MS,
-                    },
-                    zoom: first,
-                }),
-        )
-        .child(Spacer::new())
-        .child(start(
-            Button::new(label).on_press(move |_| advance()),
-            glassed,
-        ))
-        .padding(Gaps::new(0.0, 0.0, GREETINGS_START_BOTTOM, 0.0))
+        let label = labels[*label.read() % HELLOS.len()].clone();
+        let count = *count.read();
+        let first = count == 0;
+        VStack::new()
+            .width(Size::fill())
+            .height(Size::fill())
+            .cross_align(Alignment::Center)
+            .child(Spacer::new())
+            .child(
+                rect()
+                    .key(count)
+                    .padding(Gaps::new(GREETINGS_HELLO_LOWER, 0.0, 0.0, 0.0))
+                    .child(Written {
+                        text: HELLOS[count % HELLOS.len()].0,
+                        previous: count
+                            .checked_sub(1)
+                            .map(|before| HELLOS[before % HELLOS.len()].0),
+                        x_height: GREETINGS_HELLO_X_HEIGHT,
+                        line_width: GREETINGS_HELLO_LINE_WIDTH,
+                        delay_ms: 0,
+                        slot: 0,
+                        duration_ms: match first {
+                            true => GREETINGS_HELLO_WRITE_MS,
+                            false => GREETINGS_HELLO_CHANGE_MS,
+                        },
+                        zoom: first,
+                    }),
+            )
+            .child(Spacer::new())
+            .child(start(
+                Button::new(label).on_press(move |_| advance.call(())),
+                glassed,
+            ))
+            .padding(Gaps::new(0.0, 0.0, GREETINGS_START_BOTTOM, 0.0))
+    }
 }
 
 fn welcome(advance: impl Fn() + 'static, glassed: Glassed, address: usize) -> impl IntoElement {
@@ -922,6 +944,42 @@ fn welcome(advance: impl Fn() + 'static, glassed: Glassed, address: usize) -> im
             glassed,
         ))
         .padding(Gaps::new(0.0, 0.0, GREETINGS_START_BOTTOM, 0.0))
+}
+
+#[derive(PartialEq)]
+struct Opening {
+    steps: State<Step>,
+    choices: Choices,
+    glassed: Glassed,
+}
+
+impl Component for Opening {
+    fn render(&self) -> impl IntoElement {
+        let (steps, choices, glassed) = (self.steps, self.choices, self.glassed);
+        use_hook(move || {
+            let login = choices.new_account.login();
+            choices.setup.enter(login, choices.preview, move || {
+                let mut steps = steps;
+                steps.set(Step::FirstReady)
+            })
+        });
+        VStack::new()
+            .width(Size::fill())
+            .height(Size::fill())
+            .cross_align(Alignment::Center)
+            .child(Spacer::new())
+            .child(start(
+                Button::new(tr!("greetings-opening")).label(|| {
+                    HStack::new()
+                        .cross_align(Alignment::Center)
+                        .spacing(ctdesign::SPACE_2)
+                        .child(spinner(tr!("greetings-opening")))
+                        .child(Text::new(tr!("greetings-opening")))
+                }),
+                glassed,
+            ))
+            .child(Spacer::new())
+    }
 }
 
 #[derive(PartialEq)]
@@ -1027,17 +1085,55 @@ fn card(
         let mut category = choices.category;
         category.set(None)
     };
+    let show = move |next: Step| {
+        let mut steps = steps;
+        steps.set(next)
+    };
+    let ask = move || {
+        let mut asking = asking;
+        asking.set(true)
+    };
     let new_account = choices.new_account;
     let busy = new_account.busy;
+    let (transfer, setup) = (choices.transfer, choices.setup);
+    let is_owner = choices.route == Route::Owner;
+    let refused = *setup.refused.read();
+    let from_glass = *choices.returns_to_glass.read();
     let asked = wifi.asked.read().clone();
     let own = own(choices.users);
     let nixos = own
         .as_ref()
         .filter(|_| matches!(step, Step::Account | Step::NewAccount | Step::AccountReady))
-        .and_then(|user| nixos_of(user, choices.simulate));
+        .and_then(|user| nixos_of(user, choices));
     let (symbol, title, detail) = match (step, category) {
         (_, Some(index)) => (None, category_text(index).0, Some(category_text(index).1)),
         (step, None) => match step {
+            Step::Pairing => (
+                Some(Symbol::Bluetooth),
+                tr!("greetings-pairing"),
+                Some(tr!("greetings-pairing-detail")),
+            ),
+            Step::Source => (
+                None,
+                tr!("greetings-source"),
+                Some(transfer::source_detail(transfer)),
+            ),
+            Step::Whose => (None, tr!("greetings-whose"), None),
+            Step::Bring => (None, tr!("greetings-bring"), None),
+            Step::FirstAccount => (
+                None,
+                tr!("greetings-first-account"),
+                Some(tr!("greetings-first-account-detail")),
+            ),
+            Step::FirstReady => (
+                None,
+                tr!("greetings-created"),
+                Some(match (refused, has_login_screen()) {
+                    (false, _) => tr!("greetings-first-ready-detail"),
+                    (true, true) => tr!("greetings-first-ready-login-screen"),
+                    (true, false) => tr!("greetings-first-ready-console"),
+                }),
+            ),
             Step::Language => (None, tr!("greetings-language"), None),
             Step::Terms => (
                 None,
@@ -1108,6 +1204,7 @@ fn card(
                 tr!("greetings-account"),
                 Some(match nixos {
                     Some(nixos) if nixos.declares_user => tr!("greetings-account-nixos"),
+                    _ if is_owner => tr!("greetings-account-undeclared"),
                     _ => tr!("greetings-account-detail"),
                 }),
             ),
@@ -1127,7 +1224,7 @@ fn card(
                 Some(_) => (None, tr!("greetings-created-temporary"), None),
                 None => (None, tr!("greetings-created"), None),
             },
-            Step::Welcome | Step::Hello => (None, "", None),
+            Step::Welcome | Step::Hello | Step::Opening => (None, "", None),
         },
     };
     let detail = match step {
@@ -1135,6 +1232,8 @@ fn card(
             "greetings-created-detail",
             login = new_account.login()
         ))),
+        Step::Whose => Some(Cow::from(transfer::whose_detail(transfer))),
+        Step::Bring => Some(Cow::from(transfer::bring_detail(transfer))),
         _ => detail.map(Cow::from),
     };
     let content = match step {
@@ -1160,7 +1259,21 @@ fn card(
             None => categories(choices).into_element(),
         },
         Step::Country => region::countries(choices.place).into_element(),
-        Step::Transfer => region::transfer(choices.transfer, choices.place.nixos).into_element(),
+        Step::Pairing => Pairing {
+            simulate: choices.simulate,
+            found: Callback::new({
+                let advance = advance.clone();
+                move |()| advance()
+            }),
+        }
+        .into_element(),
+        Step::Transfer => transfer::question(transfer, choices.place.nixos).into_element(),
+        Step::Source => transfer::Sources { transfer }.into_element(),
+        Step::Whose => transfer::people(transfer).into_element(),
+        Step::Bring => transfer::parts(transfer).into_element(),
+        Step::FirstReady => {
+            account::first_ready(new_account, setup, choices.place.nixos).into_element()
+        }
         Step::Languages => {
             region::languages(choices.place, LANGUAGES[choices.language.peek()[0]].1).into_element()
         }
@@ -1215,21 +1328,29 @@ fn card(
             move |age| {
                 let mut chosen = choices.age;
                 chosen.set(age);
-                advance()
+                match is_owner && age != AgeRange::Adult {
+                    true => ask(),
+                    false => advance(),
+                }
             }
         })
         .into_element(),
         Step::Account => match own.clone() {
+            Some(user) if is_owner => ScrollView::new()
+                .expanded()
+                .child(account::own_account(choices, user, nixos))
+                .into_element(),
             Some(user) => account::own_account(choices, user, nixos).into_element(),
             None => rect().into_element(),
         },
-        Step::NewAccount => Fields {
+        Step::NewAccount | Step::FirstAccount => Fields {
             account: new_account,
             picking: choices.picking,
+            asks_role: step == Step::NewAccount,
         }
         .into_element(),
         Step::AccountReady => account::created(new_account, nixos.is_some()).into_element(),
-        Step::Privacy | Step::Welcome | Step::Hello => rect().into_element(),
+        Step::Privacy | Step::Welcome | Step::Hello | Step::Opening => rect().into_element(),
     };
     let leading = match step {
         Step::Address => Some(
@@ -1253,10 +1374,7 @@ fn card(
                 FOOTER[0],
                 capsule(tr!("greetings-languages-customize"))
                     .width(Size::auto())
-                    .on_press(move |_| {
-                        let mut steps = steps;
-                        steps.set(Step::Keyboard)
-                    }),
+                    .on_press(move |_| show(Step::Keyboard)),
             )
             .into_element(),
         ),
@@ -1265,10 +1383,7 @@ fn card(
                 FOOTER[0],
                 capsule(tr!("greetings-look-customize"))
                     .width(Size::auto())
-                    .on_press(move |_| {
-                        let mut steps = steps;
-                        steps.set(Step::Colors)
-                    }),
+                    .on_press(move |_| show(Step::Colors)),
             )
             .into_element(),
         ),
@@ -1285,7 +1400,7 @@ fn card(
             )
             .into_element(),
         ),
-        Step::Account if nixos.is_none_or(|nixos| !nixos.fixes_users) => Some(
+        Step::Account if !is_owner && nixos.is_none_or(|nixos| !nixos.fixes_users) => Some(
             on_glass(
                 FOOTER[0],
                 capsule(match nixos {
@@ -1297,21 +1412,18 @@ fn card(
                 .on_press(move |_| {
                     new_account.begin(nixos.is_some());
                     match nixos {
-                        Some(_) => {
-                            let mut asking = asking;
-                            asking.set(true)
-                        }
-                        None => {
-                            let mut steps = steps;
-                            steps.set(Step::NewAccount)
-                        }
+                        Some(_) => ask(),
+                        None => show(Step::NewAccount),
                     }
                 }),
             )
             .into_element(),
         ),
-        Step::NewAccount if *busy.read() => {
+        Step::NewAccount | Step::FirstAccount if *busy.read() => {
             Some(spinner(tr!("greetings-new-account-creating")).into_element())
+        }
+        Step::Source | Step::Whose if *transfer.busy.read() => {
+            Some(spinner(tr!("greetings-source-opening")).into_element())
         }
         Step::AccountReady => Some(
             on_glass(
@@ -1331,10 +1443,7 @@ fn card(
                 FOOTER[0],
                 capsule(tr!("greetings-set-up-later"))
                     .width(Size::auto())
-                    .on_press(move |_| {
-                        let mut steps = steps;
-                        steps.set(Step::Glass)
-                    }),
+                    .on_press(move |_| show(Step::Glass)),
             )
             .into_element(),
         ),
@@ -1342,8 +1451,9 @@ fn card(
             on_glass(
                 FOOTER[0],
                 capsule(tr!("greetings-accessibility")).on_press(move |_| {
-                    let mut steps = steps;
-                    steps.set(Step::Accessibility)
+                    let mut returns = choices.returns_to_glass;
+                    returns.set(true);
+                    show(Step::Accessibility)
                 }),
             )
             .into_element(),
@@ -1359,7 +1469,12 @@ fn card(
                     Some(_) => {
                         capsule(tr!("greetings-continue")).on_press(move |_| close_category())
                     }
-                    None => capsule(tr!("greetings-not-now")).on_press({
+                    None => capsule(match from_glass {
+                        true => tr!("greetings-return-to-glass"),
+                        false => tr!("greetings-not-now"),
+                    })
+                    .maybe(from_glass, |button| button.width(Size::auto()))
+                    .on_press({
                         let advance = advance.clone();
                         move |_| advance()
                     }),
@@ -1384,10 +1499,7 @@ fn card(
                     capsule(tr!("greetings-agree"))
                         .disabled(*asking.read())
                         .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
-                        .on_press(move |_| {
-                            let mut asking = asking;
-                            asking.set(true)
-                        }),
+                        .on_press(move |_| ask()),
                 ))
                 .into_element(),
         ),
@@ -1414,10 +1526,54 @@ fn card(
                     .disabled(*busy.read() || !new_account.ready())
                     .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
                     .on_press(move |_| {
-                        new_account.create(preview, move || {
-                            let mut steps = steps;
-                            steps.set(Step::AccountReady)
-                        })
+                        new_account.create(preview, None, move || show(Step::AccountReady))
+                    }),
+            )
+            .into_element(),
+        ),
+        Step::FirstAccount => Some(
+            on_glass(
+                FOOTER[1],
+                capsule(tr!("greetings-new-account-create"))
+                    .disabled(*busy.read() || *asking.read() || !new_account.ready())
+                    .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
+                    .on_press(move |_| match setup::home_of(&new_account.login()) {
+                        Home::Free => new_account.create(
+                            preview,
+                            Some(setup.keeping_home(false)),
+                            move || show(Step::FirstReady),
+                        ),
+                        found => {
+                            let mut found_home = setup.found_home;
+                            found_home.set(found);
+                            ask()
+                        }
+                    }),
+            )
+            .into_element(),
+        ),
+        Step::Source | Step::Whose | Step::Bring => Some(
+            on_glass(
+                FOOTER[1],
+                capsule(tr!("greetings-continue"))
+                    .disabled(!match step {
+                        Step::Source => transfer.source_is_ready(),
+                        Step::Whose => transfer.person_is_ready(),
+                        _ => transfer.parts_are_ready(),
+                    })
+                    .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
+                    .on_press({
+                        let advance = advance.clone();
+                        move |_| match step {
+                            Step::Source => transfer.open(move |asks_whose| {
+                                show(match asks_whose {
+                                    true => Step::Whose,
+                                    false => Step::Bring,
+                                })
+                            }),
+                            Step::Whose => transfer.gather(move || show(Step::Bring)),
+                            _ => advance(),
+                        }
                     }),
             )
             .into_element(),
@@ -1426,14 +1582,20 @@ fn card(
             on_glass(
                 FOOTER[1],
                 capsule(match step {
-                    Step::Account => tr!("greetings-account-use"),
+                    Step::Account if !is_owner => tr!("greetings-account-use"),
                     Step::AccountReady => tr!("greetings-created-stay"),
+                    Step::FirstReady if refused => match has_login_screen() {
+                        true => tr!("greetings-first-ready-to-login-screen"),
+                        false => tr!("greetings-first-ready-to-console"),
+                    },
                     _ => tr!("greetings-continue"),
                 })
-                .width(match step {
-                    Step::Account | Step::AccountReady => Size::auto(),
-                    _ => Size::px(GREETINGS_BUTTON_WIDTH),
-                })
+                .maybe(
+                    step == Step::AccountReady
+                        || step == Step::Account && !is_owner
+                        || step == Step::FirstReady && refused,
+                    |button| button.width(Size::auto()),
+                )
                 .disabled(
                     *asking.read()
                         || asked.is_some()
@@ -1444,10 +1606,8 @@ fn card(
                 .on_press({
                     let advance = advance.clone();
                     move |_| match step {
-                        Step::Location if !*choices.location.peek() => {
-                            let mut asking = asking;
-                            asking.set(true)
-                        }
+                        Step::Location if !*choices.location.peek() => ask(),
+                        Step::FirstReady if refused => run_in_background(Power::LogOut),
                         Step::Wifi => wifi.proceed(Callback::new({
                             let advance = advance.clone();
                             move |()| advance()
@@ -1460,6 +1620,8 @@ fn card(
         ),
     };
     let language = step == Step::Language;
+    let fills_the_card =
+        matches!(step, Step::Colors | Step::Bring) || step == Step::Account && is_owner;
     let symbol = match (step, symbol) {
         (Step::Language | Step::Country | Step::Languages, _) => {
             Some(Image::data(GLOBE).rendering_mode(TemplateRenderingMode::Template))
@@ -1561,16 +1723,16 @@ fn card(
                         Size::px(column)
                     },
                 )
-                .margin(match step {
-                    Step::Colors => Gaps::new(
+                .margin(match fills_the_card {
+                    true => Gaps::new(
                         GREETINGS_COLORS_TOP,
                         0.0,
                         GREETINGS_NEXT_INSET + GREETINGS_BUTTON_HEIGHT + ctdesign::SPACE_2,
                         0.0,
                     ),
-                    _ => Gaps::new(GREETINGS_CONTENT_GAP, 0.0, 0.0, 0.0),
+                    false => Gaps::new(GREETINGS_CONTENT_GAP, 0.0, 0.0, 0.0),
                 })
-                .maybe(step == Step::Colors, |content| content.height(Size::fill()))
+                .maybe(fills_the_card, |content| content.height(Size::fill()))
                 .child(content),
         )
         .maybe_child(
@@ -1584,7 +1746,7 @@ fn card(
                     .child(on_glass(
                         BACK,
                         Button::new(tr!("greetings-back"))
-                            .disabled(*busy.read())
+                            .disabled(*busy.read() || *transfer.busy.read())
                             .style(|style| glass_button(style.glass().circular()))
                             .label(move || {
                                 Image::system(Symbol::ChevronLeft)
@@ -1657,6 +1819,22 @@ fn card(
             }))
         }))
         .alert(asking, move || {
+            if step == Step::Age {
+                return Alert::new(tr!("greetings-minor"), tr!("greetings-minor-detail"))
+                    .confirm(tr!("greetings-minor-choose"), |_| {})
+                    .single_button()
+                    .add_button(tr!("greetings-minor-go-on"), {
+                        let advance = advance.clone();
+                        move |_| advance()
+                    });
+            }
+            if step == Step::FirstAccount {
+                return setup.folder_alert(&new_account.login(), move |_| {
+                    new_account.create(preview, Some(setup.keeping_home(true)), move || {
+                        show(Step::FirstReady)
+                    })
+                });
+            }
             let (title, detail, confirm) = match step {
                 Step::Terms => (tr!("greetings-terms-confirm"), "", tr!("greetings-agree")),
                 Step::Account => (
@@ -1673,10 +1851,7 @@ fn card(
             let alert = Alert::new(title, detail).confirm(confirm, {
                 let advance = advance.clone();
                 move |_| match step {
-                    Step::Account => {
-                        let mut steps = steps;
-                        steps.set(Step::NewAccount)
-                    }
+                    Step::Account => show(Step::NewAccount),
                     _ => advance(),
                 }
             });
@@ -1738,7 +1913,9 @@ fn glass_button(style: ButtonStyle) -> ButtonStyle {
 fn capsule(label: &'static str) -> Button {
     Button::new(label)
         .style(|style| glass_button(style.glass()))
-        .width(Size::px(GREETINGS_BUTTON_WIDTH))
+        .width(Size::px(
+            GREETINGS_BUTTON_WIDTH * bk::theme::resolved().text_size / TEXT_SIZES[0],
+        ))
 }
 
 fn terms() -> impl IntoElement {

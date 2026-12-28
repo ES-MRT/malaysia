@@ -1,0 +1,23 @@
+[Unit]
+Description=Malaysia's first account
+DefaultDependencies=no
+Requires=sysinit.target
+Wants=systemd-logind.service systemd-user-sessions.service
+After=sysinit.target basic.target systemd-logind.service systemd-user-sessions.service
+Before=display-manager.service shutdown.target
+Conflicts=shutdown.target
+ConditionPathExists=!/var/lib/malaysia-setup/done
+
+[Service]
+Type=oneshot
+ExecCondition=@libexecdir@/malaysia-first-account
+ExecStartPre=-/usr/bin/env plymouth quit --retain-splash
+ExecStart=/usr/bin/env greetd --config @datadir@/malaysia/first-account.toml
+ExecStopPost=/usr/bin/env busctl call org.freedesktop.login1 /org/freedesktop/login1/seat/seat0 org.freedesktop.login1.Seat SwitchTo u 1
+IgnoreSIGPIPE=no
+SendSIGHUP=yes
+KeyringMode=shared
+TimeoutStopSec=30s
+
+[Install]
+WantedBy=multi-user.target

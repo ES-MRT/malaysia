@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 
 pub use build::cancel;
 pub use changes::{Change, GLIBC, KERNEL, MESA, NVIDIA, SYSTEMD};
-pub use flatpak::keep_updated;
+pub use flatpak::{install_apps, is_installed as has_flatpak, keep_updated};
 pub use packages::Family;
 pub use restart::{Finished, finished};
 

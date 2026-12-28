@@ -1245,6 +1245,7 @@ users-administrator = Administración
 users-standard = Estándar
 users-info = Información sobre { $name }
 users-add = Agregar usuario…
+users-fixed = Las cuentas de este equipo están fijas en NixOS. Agrégalas en la configuración.
 users-add-title = Agregar usuario
 users-new-account = Nueva cuenta
 users-full-name = Nombre completo

@@ -11,7 +11,7 @@
     flake = false;
   };
   inputs.fushi = {
-    url = "github:ES-MRT/fushi/cb44a0ede2db2878ee462422404fe844ea9d78c7";
+    url = "github:ES-MRT/fushi/7f4e9edfbadb578e153468b1524775b22a236934";
     inputs.nixpkgs.follows = "nixpkgs";
     inputs.crane.follows = "crane";
   };
@@ -160,7 +160,7 @@
             });
             postInstall = ''
               install -Dm644 crates/compositor/org.malaysia.Expansion.desktop -t $out/share/applications
-              install -Dm644 crates/shell/org.malaysia.Apps.desktop crates/shell/org.malaysia.About.desktop crates/shell/org.malaysia.AccessibilityShortcuts.desktop crates/shell/org.malaysia.ForceQuit.desktop crates/shell/org.malaysia.Haibara.desktop crates/shell/org.malaysia.Print.desktop crates/shell/org.malaysia.PrintCenter.desktop crates/shell/org.malaysia.Screenshot.desktop crates/shell/org.malaysia.Shell.desktop crates/shell/org.malaysia.System.desktop crates/settings/org.malaysia.Settings.desktop crates/tools/org.malaysia.Accessibility.desktop -t $out/share/applications
+              install -Dm644 crates/shell/org.malaysia.Apps.desktop crates/shell/org.malaysia.About.desktop crates/shell/org.malaysia.AccessibilityShortcuts.desktop crates/shell/org.malaysia.ForceQuit.desktop crates/shell/org.malaysia.Haibara.desktop crates/shell/org.malaysia.Print.desktop crates/shell/org.malaysia.PrintCenter.desktop crates/shell/org.malaysia.Restore.desktop crates/shell/org.malaysia.Screenshot.desktop crates/shell/org.malaysia.Shell.desktop crates/shell/org.malaysia.System.desktop crates/settings/org.malaysia.Settings.desktop crates/tools/org.malaysia.Accessibility.desktop -t $out/share/applications
               cp -r data/icons $out/share/icons
               install -Dm644 data/pixmaps/faces/* -t $out/share/pixmaps/faces
               install -Dm644 data/portal/malaysia.portal data/portal/malaysia-compositor.portal data/portal/malaysia-prefsd.portal data/portal/malaysia-print.portal -t $out/share/xdg-desktop-portal/portals
@@ -170,10 +170,19 @@
               install -Dm644 data/surround/* -t $out/share/malaysia/surround
               install -Dm644 data/characters/* -t $out/share/malaysia/characters
               install -Dm644 data/systemd/user/* -t $out/lib/systemd/user
+              install -Dm644 data/systemd/system/* -t $out/lib/systemd/system
               install -Dm644 data/udev/* -t $out/lib/udev/rules.d
-              substituteInPlace $out/share/dbus-1/services/* $out/lib/systemd/user/*.service \
-                --subst-var-by bindir $out/bin
+              install -Dm644 data/greetd/* -t $out/share/malaysia
+              install -Dm644 data/pam.d/* -t $out/lib/pam.d
+              install -Dm644 data/polkit-1/rules.d/* -t $out/share/polkit-1/rules.d
+              install -Dm644 data/sysusers.d/* -t $out/lib/sysusers.d
+              install -Dm644 data/tmpfiles.d/* -t $out/lib/tmpfiles.d
+              substituteInPlace $out/share/dbus-1/services/* $out/lib/systemd/user/*.service $out/lib/systemd/system/* $out/share/malaysia/first-account.toml \
+                --subst-var-by bindir $out/bin \
+                --subst-var-by libexecdir $out/libexec \
+                --subst-var-by datadir $out/share
               install -Dm755 data/session/malaysia-session -t $out/bin
+              install -Dm755 data/session/malaysia-first-account -t $out/libexec
               install -Dm644 data/session/gtk-4.0/settings.ini -t $out/share/malaysia/config/gtk-4.0
               install -Dm644 data/wayland-sessions/malaysia.desktop -t $out/share/wayland-sessions
             '';
@@ -214,6 +223,10 @@
             enable = lib.mkEnableOption "the Malaysia desktop session";
             fushi.package = optionalPackage fushi.packages.${pkgs.stdenv.hostPlatform.system}.default;
             iconTheme.package = optionalPackage (iconTheme pkgs);
+            firstAccount.enable = lib.mkEnableOption "creating the first account when the computer starts with none" // {
+              default = config.users.mutableUsers;
+              defaultText = lib.literalExpression "config.users.mutableUsers";
+            };
           };
           config = lib.mkIf cfg.enable {
             services.displayManager.sessionPackages = [ malaysia ];
@@ -292,7 +305,35 @@
                 assertion = lib.versionAtLeast config.security.polkit.package.version "127";
                 message = "Malaysia's polkit agent needs polkit 127 or later, which serves /run/polkit/agent-helper.socket.";
               }
+              {
+                assertion = cfg.firstAccount.enable -> config.users.mutableUsers;
+                message = "programs.malaysia.firstAccount.enable needs users.mutableUsers, as NixOS creates no account while it runs without it.";
+              }
             ];
+            warnings = lib.optional (!config.users.mutableUsers && !lib.any (user: user.isNormalUser) (lib.attrValues config.users.users)) ''
+              Malaysia is enabled, no normal account is declared and users.mutableUsers is false.
+              No account can be created when the computer starts. Declare one:
+
+                users.users.ana = {
+                  isNormalUser = true;
+                  extraGroups = [ "wheel" ];
+                  hashedPasswordFile = "/path/to/the/file";
+                };
+            '';
+            users.users.malaysia-setup = lib.mkIf cfg.firstAccount.enable {
+              isSystemUser = true;
+              group = "malaysia-setup";
+              home = "/var/lib/malaysia-setup";
+            };
+            users.groups.malaysia-setup = lib.mkIf cfg.firstAccount.enable { };
+            systemd.tmpfiles.packages = lib.optional cfg.firstAccount.enable malaysia;
+            systemd.services.malaysia-first-account = {
+              wantedBy = lib.optional cfg.firstAccount.enable "multi-user.target";
+              path = [ pkgs.greetd ] ++ lib.optional config.boot.plymouth.enable config.boot.plymouth.package;
+              restartIfChanged = false;
+              unitConfig.ConditionPathExists = "!/run/nixos/start-list";
+            };
+            environment.etc."pam.d/malaysia-first-account".source = "${malaysia}/lib/pam.d/malaysia-first-account";
             services.accounts-daemon.enable = true;
             security.pam.services.malaysia-lock.fprintAuth = lib.mkDefault false;
             environment.sessionVariables = {
@@ -847,6 +888,168 @@
                   print(machine.execute("cat /run/user/1000/malaysia/session.log")[1])
             '';
           };
+          first-account =
+            let
+              password = "first-account-test";
+              malaysia = {
+                imports = [ self.nixosModules.default ];
+                programs.malaysia.enable = true;
+              };
+              fixed = nixpkgs.lib.nixosSystem {
+                modules = [
+                  malaysia
+                  {
+                    nixpkgs.hostPlatform = system;
+                    users.mutableUsers = false;
+                  }
+                ];
+              };
+              standIn = pkgs.writers.writePython3 "first-account-stand-in" { flakeIgnore = [ "E501" ]; } ''
+                import json
+                import os
+                import pathlib
+                import socket
+                import struct
+                import subprocess
+
+                ACCOUNTS = "org.freedesktop.Accounts"
+                setup = pathlib.Path.home()
+                account = setup / "account"
+
+
+                def call(*arguments):
+                    return subprocess.run(["busctl", "--allow-interactive-authorization=no", "call", *arguments], check=True, capture_output=True, text=True).stdout
+
+
+                def ask(**request):
+                    body = json.dumps(request).encode()
+                    greetd.sendall(struct.pack("=I", len(body)) + body)
+                    size, = struct.unpack("=I", greetd.recv(4, socket.MSG_WAITALL))
+                    return json.loads(greetd.recv(size, socket.MSG_WAITALL))
+
+
+                try:
+                    call("org.freedesktop.hostname1", "/org/freedesktop/hostname1", "org.freedesktop.hostname1", "SetStaticHostname", "sb", "taken", "false")
+                    raise SystemExit("the rule allows more than its list")
+                except subprocess.CalledProcessError:
+                    pass
+                if not account.exists():
+                    for choice in ("new", "kept"):
+                        (setup / f".config/malaysia/{choice}.domain").write_text("from = \"setup\"\n")
+                    account.write_text("ana")
+                    call(ACCOUNTS, "/org/freedesktop/Accounts", ACCOUNTS, "CreateUser", "ssi", "ana", "Ana", "1")
+                else:
+                    user = call(ACCOUNTS, "/org/freedesktop/Accounts", ACCOUNTS, "FindUserByName", "s", account.read_text()).split('"')[1]
+                    digest = subprocess.run(["${pkgs.mkpasswd}/bin/mkpasswd", "${password}"], check=True, capture_output=True, text=True).stdout.strip()
+                    call(ACCOUNTS, user, f"{ACCOUNTS}.User", "SetPassword", "ss", digest, "")
+                    greetd = socket.socket(socket.AF_UNIX)
+                    greetd.connect(os.environ["GREETD_SOCK"])
+                    answer = ask(type="create_session", username="ana")
+                    while answer["type"] == "auth_message":
+                        secret = answer["auth_message_type"] == "secret"
+                        answer = ask(type="post_auth_message_response", response="${password}" if secret else None)
+                    assert answer["type"] == "success", answer
+                    answer = ask(type="start_session", cmd=["malaysia-session"], env=[])
+                    assert answer["type"] == "success", answer
+                call("org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "TerminateSession", "s", "auto")
+              '';
+              computer = {
+                virtualisation.qemu.options = [
+                  "-vga none"
+                  "-device virtio-gpu-pci"
+                ];
+                virtualisation.memorySize = 2048;
+              };
+            in
+            assert nixpkgs.lib.any (nixpkgs.lib.hasInfix "no normal account is declared") fixed.config.warnings;
+            assert fixed.config.systemd.services.malaysia-first-account.wantedBy == [ ];
+            pkgs.testers.runNixOSTest {
+              name = "malaysia-first-account";
+              nodes.empty = {
+                imports = [
+                  malaysia
+                  computer
+                ];
+                services.displayManager.gdm.enable = true;
+                systemd.user.services.first-account-stand-in = {
+                  wantedBy = [ "graphical-session.target" ];
+                  unitConfig.ConditionUser = "malaysia-setup";
+                  serviceConfig.ExecStart = standIn;
+                };
+              };
+              nodes.declared = {
+                imports = [
+                  malaysia
+                  computer
+                ];
+                users.users.alice.isNormalUser = true;
+              };
+              nodes.switched = {
+                imports = [ computer ];
+                system.switch.enable = true;
+                specialisation.malaysia.configuration = malaysia;
+              };
+              testScript = ''
+                service = "malaysia-first-account.service"
+                session = "/run/user/$(id -u %s)/malaysia/session.log"
+
+
+                def state(machine):
+                    return machine.succeed(f"systemctl show -p ActiveState --value {service}").strip()
+
+
+                try:
+                    empty.wait_until_succeeds("test -s /var/lib/malaysia-setup/account", timeout=900)
+                    empty.wait_for_unit("multi-user.target", timeout=300)
+                    empty.wait_for_unit("display-manager.service", timeout=600)
+                    empty.succeed("passwd -S ana | grep -q '^ana L '")
+                    empty.fail("test -e /var/lib/malaysia-setup/done")
+                    empty.succeed("install -d -o ana /home/ana/.config/malaysia /home/ana/.local/state/malaysia")
+                    empty.succeed("echo 'from = \"ana\"' >/home/ana/.config/malaysia/kept.domain; touch /home/ana/.local/state/malaysia/greetings-done; chown -R ana /home/ana/.config /home/ana/.local")
+                    empty.shutdown()
+
+                    empty.wait_until_succeeds(f"grep -q listening {session % 'ana'}", timeout=900)
+                    assert state(empty) == "activating"
+                    empty.wait_for_unit("multi-user.target", timeout=300)
+                    empty.fail("systemctl is-active display-manager.service")
+                    empty.succeed("grep -q setup /home/ana/.config/malaysia/new.domain")
+                    empty.succeed("grep -q ana /home/ana/.config/malaysia/kept.domain")
+                    empty.succeed("test -e /home/ana/.local/state/malaysia/first-account")
+                    empty.fail("test -e /home/ana/.local/state/malaysia/greetings-done")
+                    empty.wait_until_succeeds("su - ana -c 'XDG_RUNTIME_DIR=/run/user/$(id -u) busctl --user get-property org.freedesktop.secrets /org/freedesktop/secrets/collection/login org.freedesktop.Secret.Collection Locked' | grep -qx 'b false'", timeout=120)
+                    empty.wait_until_fails("pgrep -u malaysia-setup", timeout=120)
+                    empty.fail("runuser -u malaysia-setup -- busctl --allow-interactive-authorization=no call org.freedesktop.Accounts /org/freedesktop/Accounts org.freedesktop.Accounts CreateUser ssi eve Eve 1")
+                    empty.sleep(20)
+                    empty.screenshot("first-session")
+                    empty.succeed("loginctl terminate-session $(loginctl list-sessions --no-legend | awk '$3 == \"ana\" && $4 == \"seat0\" {print $1; exit}')")
+                    empty.wait_for_unit("display-manager.service", timeout=300)
+                    empty.succeed("test -e /var/lib/malaysia-setup/done")
+                    assert state(empty) == "inactive"
+                    empty.sleep(30)
+                    empty.screenshot("login-screen")
+                    empty.shutdown()
+
+                    empty.wait_for_unit("display-manager.service", timeout=900)
+                    empty.succeed(f"systemctl show -p ConditionResult --value {service} | grep -qx no")
+                    empty.fail("pgrep -u malaysia-setup")
+                finally:
+                    print(empty.execute(f"journalctl -b -u {service}; cat {session % 'malaysia-setup'} {session % 'ana'}")[1])
+                empty.shutdown()
+
+                declared.wait_for_unit("multi-user.target", timeout=900)
+                declared.wait_until_succeeds("test -e /var/lib/malaysia-setup/done", timeout=120)
+                assert state(declared) == "inactive"
+                declared.wait_for_unit("getty@tty1.service")
+                assert declared.succeed("fgconsole").strip() == "1"
+                declared.shutdown()
+
+                switched.wait_for_unit("multi-user.target", timeout=900)
+                switched.succeed("/run/current-system/specialisation/malaysia/bin/switch-to-configuration test")
+                assert state(switched) == "inactive"
+                switched.succeed(f"systemctl start --no-block {service}")
+                switched.wait_until_succeeds(f"grep -q listening {session % 'malaysia-setup'}", timeout=300)
+              '';
+            };
         }
       );
 

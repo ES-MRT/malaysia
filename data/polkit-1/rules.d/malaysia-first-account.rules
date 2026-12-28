@@ -1,0 +1,11 @@
+polkit.addRule(function(action, subject) {
+    var allowed = [
+        "org.freedesktop.accounts.user-administration",
+        "org.freedesktop.locale1.set-keyboard",
+        "org.freedesktop.locale1.set-locale",
+        "org.freedesktop.timedate1.set-timezone",
+        "org.freedesktop.NetworkManager.settings.modify.system"
+    ];
+    if (subject.user == "malaysia-setup" && subject.local && subject.active && allowed.indexOf(action.id) >= 0)
+        return polkit.Result.YES;
+});

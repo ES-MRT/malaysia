@@ -127,12 +127,18 @@ pub use wifi::{AskToJoinNetworks, Wifi};
 use std::collections::BTreeMap;
 use std::io;
 use std::ops::RangeInclusive;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use ctappearance::config_dir;
 use ctappearance::preferences::{self, read as table};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
+
+pub const SETUP_HOME: &str = "/var/lib/malaysia-setup";
+
+pub fn sets_up_the_first_account() -> bool {
+    ctappearance::xdg::home().is_some_and(|home| home == Path::new(SETUP_HOME))
+}
 
 pub fn store(domain: &str, key: &str, value: impl Into<toml::Value>) -> io::Result<()> {
     store_at(domain, &[key], value.into())

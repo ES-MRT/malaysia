@@ -155,6 +155,12 @@ impl Lock {
 
 impl State {
     pub fn lock_session(&mut self) {
+        if config::sets_up_the_first_account() {
+            for locked in self.lock.before_sleep.drain(..) {
+                _ = locked.send(());
+            }
+            return;
+        }
         if !self.lock.owned() {
             self.lock.start_client();
         }

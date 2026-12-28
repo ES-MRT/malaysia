@@ -1,6 +1,5 @@
 use bk::prelude::*;
 use config::{INPUT_SOURCES, Keyboard, input_source_parts};
-use ctdesign::SPACE_3;
 use design::{GREETINGS_COLUMN_WIDTH, GREETINGS_WIFI_LIST_HEIGHT, GREETINGS_WIFI_ROW_HEIGHT};
 use services::bus::{Feed, Live, detach, system, use_live};
 use services::computer::runs_nixos;
@@ -163,13 +162,24 @@ impl Place {
         }
     }
 
-    pub fn keep_source(self) {
+    pub fn missing_line(self) -> Option<String> {
+        self.found().declaration
+    }
+
+    pub fn keep_source(self, for_everyone: bool) {
         let found = self.found();
         let Some(index) = self.source.peek().first().copied() else {
             return;
         };
         let chosen = &found.sources[index].id;
         if found.in_use.first() != Some(chosen) {
+            if for_everyone {
+                let chosen = chosen.clone();
+                detach(move |bus| {
+                    let (layout, variant) = input_source_parts(&chosen);
+                    locale::set_keyboard(bus, layout, variant)
+                });
+            }
             let others = found.in_use.iter().filter(|each| *each != chosen);
             let sources: Vec<String> = std::iter::once(chosen).chain(others).cloned().collect();
             store(
@@ -238,24 +248,6 @@ pub fn languages(place: Place, language: &'static str) -> impl IntoElement {
             ..style
         })
         .section(section)
-}
-
-pub fn transfer(chosen: State<usize>, nixos: bool) -> impl IntoElement {
-    VStack::new()
-        .width(Size::fill())
-        .cross_align(Alignment::Start)
-        .spacing(SPACE_3)
-        .child(Text::new(tr!("greetings-transfer-question")))
-        .child(
-            bk::choices::RadioGroup::new(tr!("greetings-transfer"), chosen)
-                .option(tr!("greetings-transfer-new"))
-                .option(tr!("greetings-transfer-files")),
-        )
-        .maybe_child(nixos.then(|| {
-            Text::new(tr!("greetings-transfer-nixos"))
-                .foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
-                .width(Size::fill())
-        }))
 }
 
 #[cfg(test)]
