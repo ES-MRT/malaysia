@@ -368,6 +368,7 @@ impl State {
                 map_outputs(desktop, &self.frames);
             }
         }
+        self.wallpaper_changed = true;
         self.publish_places();
         for output in ended {
             self.rescale(&output, self.chosen_scale(&output));

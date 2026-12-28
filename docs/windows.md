@@ -327,10 +327,16 @@ color at the chosen strength, by the rule the kit's own sidebar and GTK's follow
 The app shifts its window, toolbar, content and form cards one step towards it,
 as macOS's desktop tinting does.
 
+- With several displays the wallpaper of each one is read, placed as the
+  displays are: a window takes the color of the display it is on, and a window
+  across two takes the color of what it covers of each. What hangs past a
+  display, where there is no other, does not count.
 - Under a wallpaper that keeps moving, Fluid Ink or a shader, the color is the
   wallpaper's stored dominant one for every window, so the windows are not
   redrawn several times a second. Three seconds of change in a row count as
-  moving, and a second of rest brings the color under each window back.
+  moving, and a second of rest brings the color under each window back. While
+  it moves the wallpaper is not read again; a moving wallpaper on one display
+  gives the dominant color to the windows of every display.
 - The compositor's own title bar on other apps (Qt, foot) takes the same toolbar
   color from the wallpaper behind its window. GTK and Qt apps get theirs through
   [the portal](portals.md).

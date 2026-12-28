@@ -596,7 +596,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   other; an effect with no material or style draws nothing. The blending mode
   is ignored. A region with its own radius is not cut to the window corner.
 - Wallpaper tint: its amount is BarrierKit's `WALLPAPER_TINTING`; no capture
-  of a Mac window over a colored wallpaper has measured macOS's.
+  of a Mac window over a colored wallpaper has measured macOS's. With two
+  displays the tint was seen only nested, with a second display that is not
+  shown: a window dragged across takes the other wallpaper's color, in dark and
+  light, at scale 1 and 1.25. Not seen on two real monitors, nor with displays
+  of different scale.
   Thumbnails show only the regions of the window's own surface.
 - A region turns from solid to blur only when Expansion or the full-screen
   growth ends. Any client may ask for effects. Each region is its own capture,

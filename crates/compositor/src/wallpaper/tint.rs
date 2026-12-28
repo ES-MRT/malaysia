@@ -10,13 +10,15 @@ use smithay::backend::renderer::element::surface::{
 use smithay::backend::renderer::gles::{GlesError, GlesMapping, GlesRenderer, GlesTexture};
 use smithay::backend::renderer::utils::draw_render_elements;
 use smithay::backend::renderer::{Bind, Color32F, ExportMem, Frame, Offscreen, Renderer, Texture};
-use smithay::desktop::{LayerMap, Space, layer_map_for_output};
+use smithay::desktop::{Space, layer_map_for_output};
+use smithay::output::Output;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{DisplayHandle, Resource};
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size, Transform};
 
 use super::wallpapers;
+use crate::displays::output_geometry;
 use crate::protocols::focus::send_wallpaper;
 use crate::spring::REDUCED_MOTION;
 use crate::state::State;
@@ -30,6 +32,7 @@ const BEHIND_PATH: &str = "/org/malaysia/WindowTint";
 const BEHIND_INTERFACE: &str = "org.malaysia.WindowTint1";
 
 pub struct Sample {
+    origin: Point<i32, Logical>,
     width: i32,
     height: i32,
     rgba: Vec<u8>,
@@ -45,6 +48,23 @@ pub struct Sample {
 pub struct Reading {
     texture: Option<GlesTexture>,
     mapping: Option<GlesMapping>,
+    origin: Point<i32, Logical>,
+    restless: u8,
+}
+
+#[derive(Debug, PartialEq)]
+enum Look {
+    Keep,
+    Read,
+    Renew,
+}
+
+fn look(changed: bool, fresh: bool, restless: bool) -> Look {
+    match (fresh, changed, restless) {
+        (true, ..) | (false, false, false) => Look::Keep,
+        (false, true, true) => Look::Renew,
+        (false, true, false) | (false, false, true) => Look::Read,
+    }
 }
 
 struct Tinted {
@@ -103,49 +123,57 @@ fn average(rgba: &[u8], width: i32, height: i32, frame: Rectangle<i32, Logical>)
     let top = frame.loc.y.div_euclid(POINTS_PER_TEXEL).clamp(0, height);
     let right = texels(frame.loc.x + frame.size.w).clamp(left, width);
     let bottom = texels(frame.loc.y + frame.size.h).clamp(top, height);
-    let count = ((right - left) * (bottom - top)) as u32;
-    if count == 0 {
-        return None;
-    }
+    let mut count = 0;
     let mut sums = [0u32; 3];
     for row in top..bottom {
         let start = ((row * width + left) * 4) as usize;
         let end = ((row * width + right) * 4) as usize;
         for texel in rgba[start..end].as_chunks::<4>().0 {
+            if texel[3] == 0 {
+                continue;
+            }
+            count += 1;
             for (sum, &channel) in sums.iter_mut().zip(texel) {
                 *sum += u32::from(channel);
             }
         }
     }
+    if count == 0 {
+        return None;
+    }
     let [red, green, blue] = sums.map(|sum| (sum + count / 2) / count);
     Some(red << 16 | green << 8 | blue)
 }
 
-fn read(
+fn read<'a>(
     renderer: &mut GlesRenderer,
-    layers: &LayerMap,
+    displays: impl Iterator<Item = &'a Output>,
+    all: Rectangle<i32, Logical>,
     desktop: Option<u32>,
-    output: Size<i32, Logical>,
     kept: &mut Option<GlesTexture>,
 ) -> Result<Option<GlesMapping>, GlesError> {
     let scale = 1.0 / f64::from(POINTS_PER_TEXEL);
-    let elements: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = wallpapers(layers, desktop)
-        .flat_map(|(surface, geometry)| {
-            let location: Point<i32, Physical> = geometry.loc.to_physical_precise_round(scale);
-            render_elements_from_surface_tree(
+    let mut elements: Vec<WaylandSurfaceRenderElement<GlesRenderer>> = Vec::new();
+    for display in displays {
+        let layers = layer_map_for_output(display);
+        let origin = output_geometry(display).loc - all.loc;
+        for (surface, geometry) in wallpapers(&layers, desktop) {
+            let location: Point<i32, Physical> =
+                (origin + geometry.loc).to_physical_precise_round(scale);
+            elements.extend(render_elements_from_surface_tree(
                 renderer,
                 surface,
                 location,
                 scale,
                 1.0,
                 Kind::Unspecified,
-            )
-        })
-        .collect();
+            ));
+        }
+    }
     if elements.is_empty() {
         return Ok(None);
     }
-    let (width, height) = (texels(output.w), texels(output.h));
+    let (width, height) = (texels(all.size.w), texels(all.size.h));
     let texture = match kept
         .take()
         .filter(|kept| kept.size() == Size::from((width, height)))
@@ -161,7 +189,7 @@ fn read(
         Size::from((width, height)),
         Transform::Normal,
     )?;
-    frame.clear(Color32F::BLACK, &[whole])?;
+    frame.clear(Color32F::TRANSPARENT, &[whole])?;
     draw_render_elements::<GlesRenderer, _, _>(&mut frame, scale, &elements, &[whole])?;
     drop(frame.finish()?);
     renderer
@@ -176,6 +204,7 @@ fn read(
 fn sample(renderer: &mut GlesRenderer, mapping: &GlesMapping) -> Result<Sample, GlesError> {
     let size = mapping.size();
     Ok(Sample {
+        origin: Point::default(),
         width: size.w,
         height: size.h,
         rgba: renderer.map_texture(mapping)?.to_vec(),
@@ -200,48 +229,84 @@ impl State {
             match sample(self.backend.renderer(), &mapping) {
                 Ok(sample) => {
                     let stale = self.wallpaper_sample.take();
-                    let restless = stale
-                        .as_ref()
-                        .filter(|stale| stale.resample_timed)
-                        .map_or(0, |stale| stale.restless.saturating_add(1));
                     let mut tinted = stale.map_or_else(Vec::new, |stale| stale.tinted);
                     tinted.iter_mut().for_each(|tinted| tinted.frame = None);
                     self.wallpaper_sample = Some(Sample {
                         tinted,
-                        restless,
+                        origin: self.wallpaper_reading.origin,
+                        restless: self.wallpaper_reading.restless,
                         ..sample
                     });
                 }
                 Err(error) => tracing::warn!(%error, "wallpaper sample failed"),
             }
         }
-        let fresh = |sample: &Sample| sample.taken.elapsed() < SAMPLE_INTERVAL;
-        if self.wallpaper_changed && !self.wallpaper_sample.as_ref().is_some_and(fresh) {
-            self.wallpaper_changed = false;
-            let output = self.desktops[self.current_desktop]
-                .output_geometry(&self.output)
-                .map_or_else(Size::default, |geometry| geometry.size);
-            let layers = layer_map_for_output(&self.output);
-            let reading = &mut self.wallpaper_reading;
-            match read(
-                self.backend.renderer(),
-                &layers,
-                self.shown_desktop,
-                output,
-                &mut reading.texture,
-            ) {
-                Ok(Some(mapping)) => {
-                    reading.mapping = Some(mapping);
-                    self.needs_redraw = true;
+        let (fresh, restless, changed_while_fresh) =
+            self.wallpaper_sample
+                .as_ref()
+                .map_or((false, 0, false), |sample| {
+                    (
+                        sample.taken.elapsed() < SAMPLE_INTERVAL,
+                        sample.restless,
+                        sample.resample_timed,
+                    )
+                });
+        let changed = self.wallpaper_changed;
+        match look(changed, fresh, restless >= RESTLESS_SAMPLES) {
+            Look::Keep => {}
+            Look::Renew => {
+                self.wallpaper_changed = false;
+                if let Some(sample) = &mut self.wallpaper_sample {
+                    sample.taken = Instant::now();
+                    sample.resample_timed = false;
+                    sample
+                        .tinted
+                        .iter_mut()
+                        .for_each(|tinted| tinted.frame = None);
                 }
-                Ok(None) => self.wallpaper_sample = None,
-                Err(error) => tracing::warn!(%error, "wallpaper sample failed"),
+            }
+            Look::Read => {
+                self.wallpaper_changed = false;
+                let mirrors = &self.mirrors;
+                let displays = self
+                    .frames
+                    .iter()
+                    .map(|frames| &frames.output)
+                    .filter(|display| !mirrors.iter().any(|(mirror, _)| mirror == *display));
+                let all = displays
+                    .clone()
+                    .map(output_geometry)
+                    .reduce(|all, display| all.merge(display))
+                    .unwrap_or_default();
+                let reading = &mut self.wallpaper_reading;
+                match read(
+                    self.backend.renderer(),
+                    displays,
+                    all,
+                    self.shown_desktop,
+                    &mut reading.texture,
+                ) {
+                    Ok(Some(mapping)) => {
+                        reading.mapping = Some(mapping);
+                        reading.origin = all.loc;
+                        reading.restless = match changed && changed_while_fresh {
+                            true => restless.saturating_add(1),
+                            false => 0,
+                        };
+                        self.needs_redraw = true;
+                    }
+                    Ok(None) => self.wallpaper_sample = None,
+                    Err(error) => tracing::warn!(%error, "wallpaper sample failed"),
+                }
             }
         }
         let Some(sample) = &mut self.wallpaper_sample else {
             return;
         };
-        if self.wallpaper_changed && !std::mem::replace(&mut sample.resample_timed, true) {
+        let restless = sample.restless >= RESTLESS_SAMPLES;
+        if (self.wallpaper_changed || restless)
+            && !std::mem::replace(&mut sample.resample_timed, true)
+        {
             let stale_in = SAMPLE_INTERVAL.saturating_sub(sample.taken.elapsed());
             let resample = Timer::from_duration(stale_in);
             if let Err(error) = self.loop_handle.insert_source(resample, |_, _, state| {
@@ -251,14 +316,6 @@ impl State {
                 tracing::warn!(%error, "wallpaper resample timer failed");
             }
         }
-        if sample.restless >= RESTLESS_SAMPLES && !sample.resample_timed && !fresh(sample) {
-            sample.restless = 0;
-            sample
-                .tinted
-                .iter_mut()
-                .for_each(|tinted| tinted.frame = None);
-        }
-        let restless = sample.restless >= RESTLESS_SAMPLES;
         let steady = LazyCell::new(|| {
             restless
                 .then(ctappearance::load_dominant)
@@ -299,8 +356,9 @@ impl State {
             let moved = tinted.frame != Some(frame);
             if moved {
                 tinted.frame = Some(frame);
+                let behind = Rectangle::new(frame.loc - sample.origin, frame.size);
                 let target =
-                    steady.or_else(|| average(&sample.rgba, sample.width, sample.height, frame));
+                    steady.or_else(|| average(&sample.rgba, sample.width, sample.height, behind));
                 if target != tinted.target
                     && let (Some(rgb), Some(toplevel)) = (target, window.toplevel())
                 {
@@ -394,5 +452,25 @@ mod tests {
         assert_eq!(average(&rgba, 2, 2, frame(0, 33)), Some(0x141E28));
         assert_eq!(average(&rgba, 2, 2, frame(-40, 60)), Some(0x0A141E));
         assert_eq!(average(&rgba, 2, 2, frame(64, 10)), None);
+    }
+
+    #[test]
+    fn a_window_reaching_past_its_display_is_tinted_by_the_wallpaper_it_covers_alone() {
+        let rgba = [[10, 20, 30, 255], [0, 0, 0, 0], [200, 200, 200, 255]].concat();
+        let frame = |x, width| Rectangle::new((x, 0).into(), (width, 10).into());
+        assert_eq!(average(&rgba, 3, 1, frame(0, 64)), Some(0x0A141E));
+        assert_eq!(average(&rgba, 3, 1, frame(0, 96)), Some(0x696E73));
+        assert_eq!(average(&rgba, 3, 1, frame(32, 32)), None);
+    }
+
+    #[test]
+    fn a_moving_wallpaper_is_not_read_again_until_it_rests() {
+        let (changed, fresh, restless) = (true, true, true);
+        assert_eq!(look(changed, !fresh, !restless), Look::Read);
+        assert_eq!(look(changed, fresh, !restless), Look::Keep);
+        assert_eq!(look(!changed, !fresh, !restless), Look::Keep);
+        assert_eq!(look(changed, !fresh, restless), Look::Renew);
+        assert_eq!(look(changed, fresh, restless), Look::Keep);
+        assert_eq!(look(!changed, !fresh, restless), Look::Read);
     }
 }
