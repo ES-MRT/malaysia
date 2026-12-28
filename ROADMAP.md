@@ -1420,7 +1420,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   sleep.
 - Time limits of a user: only the user's own compositor counts and locks, so
   someone who opens a text session or deletes `time-used.toml` gets past the daily
-  limit; the limit itself they cannot change. An administrator has no limits.
+  limit; the limit itself they cannot change. A count they make unreadable or
+  unwritable locks the screen; that was seen in tests only. An administrator has
+  no limits.
 - Users & Groups has no guest user, since only LightDM offers one and
   AccountsService cannot turn it on, and no sharing-only accounts. A password
   reset leaves that user's login keyring on the old one. Advanced Options only

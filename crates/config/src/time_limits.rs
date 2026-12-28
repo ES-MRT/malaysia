@@ -70,11 +70,15 @@ fn used_path() -> PathBuf {
     ctappearance::data_dir().join("time-used.toml")
 }
 
+fn used_on(day: &str, count: io::Result<String>) -> u64 {
+    days_in(count).map_or(u64::MAX, |days| {
+        let used = days.get(day).and_then(|day| day.get(USED));
+        used.copied().unwrap_or_default()
+    })
+}
+
 pub fn minutes_left() -> Option<u16> {
-    let used = days_in(std::fs::read_to_string(used_path()))
-        .ok()
-        .and_then(|days| days.get(&today())?.get(USED).copied())
-        .unwrap_or_default();
+    let used = used_on(&today(), std::fs::read_to_string(used_path()));
     own().left(used, local_minute().0)
 }
 
@@ -103,6 +107,30 @@ mod tests {
         assert_eq!(limits.left(0, 23 * 60), Some(0));
         assert_eq!(limits.left(3 * 3600, 15 * 60), Some(0));
         assert_eq!(TimeLimits::default().left(u64::MAX, 0), None);
+    }
+
+    #[test]
+    fn a_count_that_cannot_be_read_leaves_no_time_and_a_missing_one_leaves_it_all() {
+        let limits = TimeLimits {
+            daily_minutes: Some(120),
+            ..TimeLimits::default()
+        };
+        let left = |limits: TimeLimits, count| limits.left(used_on("2026-12-28", count), 12 * 60);
+        let counted = "[2026-12-28]\nsession = 1800\n".to_owned();
+        assert_eq!(left(limits, Ok(counted)), Some(90));
+        assert_eq!(left(limits, Err(io::ErrorKind::NotFound.into())), Some(120));
+        for unreadable in [
+            Err(io::ErrorKind::PermissionDenied.into()),
+            Err(io::ErrorKind::IsADirectory.into()),
+            Ok("[2026-12-28]\nsession = -5\n".to_owned()),
+        ] {
+            assert_eq!(left(limits, unreadable), Some(0));
+        }
+        let unlimited = TimeLimits::default();
+        assert_eq!(
+            left(unlimited, Err(io::ErrorKind::PermissionDenied.into())),
+            None
+        );
     }
 
     #[test]

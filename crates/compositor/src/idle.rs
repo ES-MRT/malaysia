@@ -1,3 +1,4 @@
+use std::io;
 use std::iter::successors;
 use std::time::{Duration, Instant};
 
@@ -52,6 +53,10 @@ impl Idle {
 fn sleeps_when_idle(energy: &Energy, has_battery: bool, on_power: bool) -> bool {
     let on_battery = has_battery && !on_power;
     on_battery || !energy.prevent_sleep_on_adapter
+}
+
+fn time_is_up(spent: &io::Result<Option<u16>>) -> bool {
+    !matches!(spent, Ok(left) if *left != Some(0))
 }
 
 fn settle(holds: &mut Vec<Hold>, request: Request) {
@@ -183,10 +188,12 @@ impl State {
         if self.lock.locked() || self.display_asleep() {
             return;
         }
-        match config::spend(SCREEN_ON_STEP.as_secs()) {
-            Ok(Some(0)) => self.lock_session(),
-            Ok(_) => {}
-            Err(error) => tracing::warn!(%error, "the time used was not saved"),
+        let spent = config::spend(SCREEN_ON_STEP.as_secs());
+        if let Err(error) = &spent {
+            tracing::warn!(%error, "the time used was not saved");
+        }
+        if time_is_up(&spent) {
+            self.lock_session();
         }
     }
 
@@ -289,6 +296,14 @@ mod tests {
         assert_eq!(sleeps(&energy), [true, false, false, false]);
         energy.prevent_sleep_on_adapter = false;
         assert_eq!(sleeps(&energy), [true; 4]);
+    }
+
+    #[test]
+    fn the_session_locks_when_the_time_is_up_or_its_count_cannot_be_saved() {
+        assert!(time_is_up(&Ok(Some(0))));
+        assert!(time_is_up(&Err(io::ErrorKind::PermissionDenied.into())));
+        assert!(!time_is_up(&Ok(Some(1))));
+        assert!(!time_is_up(&Ok(None)));
     }
 
     #[test]
