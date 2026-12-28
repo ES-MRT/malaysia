@@ -168,7 +168,9 @@ impl Card {
     }
 
     pub fn set_gender(&mut self, gender: Option<Gender>) {
-        self.set(GENDER, gender.map(|gender| gender.code().to_owned()));
+        if gender != self.gender() {
+            self.set(GENDER, gender.map(|gender| gender.code().to_owned()));
+        }
     }
 
     pub fn address(&self) -> [String; 5] {
@@ -320,6 +322,21 @@ mod tests {
         assert_eq!(read.birthday(), Some((1990, 2, 9)));
         assert_eq!(read.gender(), Some(Gender::Other));
         assert_eq!(read.address(), address);
+    }
+
+    #[test]
+    fn saving_the_same_gender_keeps_its_own_words_and_another_choice_replaces_them() {
+        let mut written = card("GENDER:O;no binario\r\n");
+        written.set_gender(Some(Gender::Other));
+        assert_eq!(written.written_gender().as_deref(), Some("no binario"));
+        written.set_gender(Some(Gender::Female));
+        assert_eq!(
+            (written.gender(), written.written_gender()),
+            (Some(Gender::Female), None)
+        );
+        let mut only_words = card("GENDER:;fluido\r\n");
+        only_words.set_gender(None);
+        assert_eq!(only_words.written_gender().as_deref(), Some("fluido"));
     }
 
     #[test]

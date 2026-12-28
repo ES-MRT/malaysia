@@ -138,7 +138,7 @@ service the first time it shows, and follows its signals.
 
 | Pane | Works over |
 |---|---|
-| Your Account | AccountsService; `/etc/shells`; UPower for an iPhone or iPad. The card is `~/.local/share/malaysia/me.vcf`, a vCard 4.0 file of mode 0600. Settings keeps the properties it does not know. |
+| Your Account | AccountsService; `/etc/shells`; UPower for an iPhone or iPad. The card is `~/.local/share/malaysia/me.vcf`, a vCard 4.0 file of mode 0600. Settings keeps the properties it does not know, and the words another app wrote for the gender until you choose a different one. |
 | Wi‑Fi, Bluetooth, Network, VPN | NetworkManager, BlueZ and firewalld; see [Network](network.md#how-it-is-built). |
 | Energy or Battery | UPower, for the level, its history and the charge limit, power-profiles-daemon and logind; the time the screen was on is in `screen-on.toml` of the data folder; UDisks2 for the disks (`ata-pm-standby`) and NetworkManager to wake over Ethernet (`802-3-ethernet.wake-on-lan` in every wired profile). |
 | Game Mode | power-profiles-daemon and [GameMode](https://github.com/FeralInteractive/gamemode); the user must be in the `gamemode` group. |
