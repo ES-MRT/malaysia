@@ -117,7 +117,16 @@ struct OwnBar {
     expires_at: Duration,
 }
 
-pub fn windows_span_the_bar(desktop: &Space<Window>, output: &Output, layers: &LayerMap) -> bool {
+pub fn wallpaper_shaded(
+    expansion: &Expansion,
+    desktop: &Space<Window>,
+    output: &Output,
+    layers: &LayerMap,
+) -> bool {
+    !expansion.open && !expansion.revealed && windows_span_the_bar(desktop, output, layers)
+}
+
+fn windows_span_the_bar(desktop: &Space<Window>, output: &Output, layers: &LayerMap) -> bool {
     let zone = layers.non_exclusive_zone();
     let frames = || {
         desktop
@@ -642,9 +651,12 @@ impl State {
 
     fn advance_shade(&mut self, now: Duration) {
         let desktop = &self.desktops[self.current_desktop];
-        let shaded = !self.expansion.open
-            && !self.expansion.revealed
-            && windows_span_the_bar(desktop, &self.output, &layer_map_for_output(&self.output));
+        let shaded = wallpaper_shaded(
+            &self.expansion,
+            desktop,
+            &self.output,
+            &layer_map_for_output(&self.output),
+        );
         let reveal = &mut self.bar_reveal;
         let target = f64::from(u8::from(shaded));
         if reveal.shade_desktop != self.current_desktop {

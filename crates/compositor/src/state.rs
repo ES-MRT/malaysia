@@ -55,7 +55,7 @@ use crate::effects::{
 };
 use crate::frames::{Frames, mapped_windows, monotonic_now, scanout};
 use crate::layers::{
-    BarReveal, LOCK_EDITOR, ShellShown, push_desktop, push_shell, shell_layer, windows_span_the_bar,
+    BarReveal, LOCK_EDITOR, ShellShown, push_desktop, push_shell, shell_layer, wallpaper_shaded,
 };
 use crate::mouse_keys::MouseKeys;
 use crate::pacing::Pacing;
@@ -478,7 +478,9 @@ pub fn elements(
         }
         let shade = match index == current {
             true => shade,
-            false => f32::from(u8::from(windows_span_the_bar(desktop, output, layers))),
+            false => f32::from(u8::from(wallpaper_shaded(
+                expansion, desktop, output, layers,
+            ))),
         };
         let area = Rectangle::new((x, 0).into(), (width, height).into());
         if index == current {

@@ -257,7 +257,9 @@ An app can be slow, and the bar must not wait for it.
   while the Dock stays in place.
 - While windows cover the whole width under the bar (tiled side by side, or one
   that fills the screen), the compositor darkens the whole wallpaper by half, as
-  macOS 27.3 does, and a clear bar shows it.
+  macOS 27.3 does, and a clear bar shows it. Mission Control and Show Desktop
+  lift the darkening, also on the Desktop that slides away while Mission Control is
+  open.
 
 ### Status items
 
