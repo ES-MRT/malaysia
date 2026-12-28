@@ -317,7 +317,7 @@ fn trailing_element(trailing: &Trailing, ink: ctdesign::Rgba) -> Option<Element>
                 .child(text(format!("{level}%"), CALLOUT, ink))
                 .child(
                     Glyph::Battery(
-                        super::battery::svg(f64::from(*level), ink, ink, false, false)
+                        super::battery::svg(f64::from(*level), ink, ink, None, false)
                             .into_bytes()
                             .into(),
                     )

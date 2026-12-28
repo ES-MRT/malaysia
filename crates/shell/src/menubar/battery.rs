@@ -4,15 +4,14 @@ use bk::style::Palette;
 use config::{AppliesOn, Energy};
 use ctdesign::{ACCENT_SWATCHES, Rgba};
 use design::{
-    MENUBAR_BATTERY_BODY_HEIGHT, MENUBAR_BATTERY_BODY_WIDTH, MENUBAR_BATTERY_BOLT_GAP,
-    MENUBAR_BATTERY_DIGIT_HEIGHT, MENUBAR_BATTERY_DIGIT_PITCH, MENUBAR_BATTERY_HUNDRED_GAP,
-    MENUBAR_BATTERY_HUNDRED_HEIGHT, MENUBAR_BATTERY_LEVEL_MIN, MENUBAR_BATTERY_LOW,
-    MENUBAR_BATTERY_TRACK,
+    MENUBAR_BATTERY_BADGE_RING, MENUBAR_BATTERY_BADGE_SCALE, MENUBAR_BATTERY_BODY_HEIGHT,
+    MENUBAR_BATTERY_BODY_WIDTH, MENUBAR_BATTERY_BOLT_GAP, MENUBAR_BATTERY_DIGIT_HEIGHT,
+    MENUBAR_BATTERY_DIGIT_PITCH, MENUBAR_BATTERY_HUNDRED_GAP, MENUBAR_BATTERY_HUNDRED_HEIGHT,
+    MENUBAR_BATTERY_LEVEL_MIN, MENUBAR_BATTERY_LOW, MENUBAR_BATTERY_OUTLINE,
+    MENUBAR_BATTERY_RADIUS, MENUBAR_BATTERY_TRACK,
 };
 use services::bus::{Feed, report, run};
-use services::power::{
-    self, Battery, CHARGING, FULLY_CHARGED, POWER_SAVER, Profiles, Supply, TimeLeft,
-};
+use services::power::{self, Battery, CHARGING, POWER_SAVER, Profiles, Supply, TimeLeft};
 
 use super::power_source::CHARGED;
 use super::status_menu::Row;
@@ -24,7 +23,7 @@ const LOW_POWER: Rgba = ACCENT_SWATCHES[5].1;
 const BODY: &str = "M4 0h16a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4z";
 const NUB: &str = "M25 4h.6a1.4 1.4 0 0 1 1.4 1.4v1.2a1.4 1.4 0 0 1-1.4 1.4H25z";
 
-struct Glyph {
+pub(super) struct Glyph {
     width: f32,
     height: f32,
     gap: f32,
@@ -62,6 +61,15 @@ static BOLT: Glyph = Glyph {
     x0: 3.27,
     y0: 0.14,
     rest: "q.1-.14 .26-.1q.25 .05 .19 .3l-.63 2.79h1.79q.08 0 .14 .05q.1 .07 .12 .16q.01 .08-.06 .19l-3.2 4.5q-.1 .13-.26 .09q-.12-.02-.17-.1q-.05-.07-.02-.19l.63-2.8h-1.78q-.08 0-.15-.05q-.1-.07-.12-.16q-.01-.08 .06-.18z",
+};
+
+static PLUG: Glyph = Glyph {
+    width: 5.2,
+    height: 8.25,
+    gap: MENUBAR_BATTERY_BOLT_GAP,
+    x0: 0.6,
+    y0: 2.3,
+    rest: "h.5v-1.85a.45 .45 0 0 1 .9 0v1.85h1.2v-1.85a.45 .45 0 0 1 .9 0v1.85h.5a.4 .4 0 0 1 .4 .4v1.5a2.4 2.4 0 0 1-1.85 2.34v1.16a.55 .55 0 0 1-1.1 0v-1.16a2.4 2.4 0 0 1-1.85-2.34v-1.5a.4 .4 0 0 1 .4-.4z",
 };
 
 static HUNDRED_ONE: Glyph = hundred(
@@ -135,47 +143,91 @@ pub(super) fn svg(
     percent: f64,
     ink: Rgba,
     fill: Rgba,
-    charging: bool,
+    badge: Option<&'static Glyph>,
     show_percentage: bool,
 ) -> String {
     let percent = percent.round().clamp(0.0, 100.0) as u8;
+    let drawing = match show_percentage {
+        true => numbered(percent, ink, fill, badge),
+        false => outlined(percent, ink, fill, badge),
+    };
+    format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 27 12">{drawing}</svg>"#)
+}
+
+fn numbered(percent: u8, ink: Rgba, fill: Rgba, badge: Option<&'static Glyph>) -> String {
     let track = rgba(Rgba {
         a: ink.a * MENUBAR_BATTERY_TRACK,
         ..ink
     });
     let fill = rgba(fill);
-    let level =
-        (f32::from(percent) / 100.0 * MENUBAR_BATTERY_BODY_WIDTH).max(MENUBAR_BATTERY_LEVEL_MIN);
-    let body = format!("{BODY}{}", knockout(percent, charging, show_percentage));
+    let level = level(percent, MENUBAR_BATTERY_BODY_WIDTH);
+    let body = format!("{BODY}{}", knockout(percent, badge));
     format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 27 12"><defs><clipPath id="level"><rect width="{level:.2}" height="12"/></clipPath><clipPath id="rest"><rect x="{level:.2}" width="27" height="12"/></clipPath></defs><path d="{body}" fill-rule="evenodd" fill="{fill}" clip-path="url(#level)"/><path d="{body}" fill-rule="evenodd" fill="{track}" clip-path="url(#rest)"/><path d="{NUB}" fill="{track}"/></svg>"#
+        r#"<defs><clipPath id="level"><rect width="{level:.2}" height="12"/></clipPath><clipPath id="rest"><rect x="{level:.2}" width="27" height="12"/></clipPath></defs><path d="{body}" fill-rule="evenodd" fill="{fill}" clip-path="url(#level)"/><path d="{body}" fill-rule="evenodd" fill="{track}" clip-path="url(#rest)"/><path d="{NUB}" fill="{track}"/>"#
     )
 }
 
-fn glyphs(percent: u8, charging: bool, show_percentage: bool) -> ([&'static Glyph; 4], usize) {
-    let mut glyphs = [&BOLT; 4];
-    let count = match (show_percentage, percent) {
-        (false, _) => 0,
-        (true, 0..=9) => {
+fn outlined(percent: u8, ink: Rgba, fill: Rgba, badge: Option<&'static Glyph>) -> String {
+    let opacity = ink.a;
+    let (ink, fill) = (rgba(Rgba { a: 1.0, ..ink }), rgba(Rgba { a: 1.0, ..fill }));
+    let edge = MENUBAR_BATTERY_OUTLINE / 2.0;
+    let level = MENUBAR_BATTERY_OUTLINE
+        + level(
+            percent,
+            MENUBAR_BATTERY_BODY_WIDTH - 2.0 * MENUBAR_BATTERY_OUTLINE,
+        );
+    let shell = format!(
+        r#"x="{edge}" y="{edge}" width="{}" height="{}" rx="{}""#,
+        MENUBAR_BATTERY_BODY_WIDTH - MENUBAR_BATTERY_OUTLINE,
+        MENUBAR_BATTERY_BODY_HEIGHT - MENUBAR_BATTERY_OUTLINE,
+        MENUBAR_BATTERY_RADIUS - edge,
+    );
+    let (hole, badge) = badge.map(|badge| cut(badge, &ink)).unwrap_or_default();
+    format!(
+        r##"<defs><clipPath id="level"><rect width="{level:.2}" height="12"/></clipPath><mask id="hole"><rect width="27" height="12" fill="#fff"/>{hole}</mask></defs><g opacity="{opacity:.3}"><g mask="url(#hole)"><rect {shell} fill="{fill}" clip-path="url(#level)"/><rect {shell} fill="none" stroke="{ink}" stroke-width="{MENUBAR_BATTERY_OUTLINE}"/><path d="{NUB}" fill="{ink}"/></g>{badge}</g>"##
+    )
+}
+
+fn cut(badge: &Glyph, ink: &str) -> (String, String) {
+    let x = (MENUBAR_BATTERY_BODY_WIDTH - badge.width * MENUBAR_BATTERY_BADGE_SCALE) / 2.0;
+    let y = (MENUBAR_BATTERY_BODY_HEIGHT - badge.height * MENUBAR_BATTERY_BADGE_SCALE) / 2.0;
+    let shape = format!(
+        r#"d="M{} {}{}" transform="translate({x:.2} {y:.2}) scale({MENUBAR_BATTERY_BADGE_SCALE})""#,
+        badge.x0, badge.y0, badge.rest
+    );
+    let ring = 2.0 * MENUBAR_BATTERY_BADGE_RING / MENUBAR_BATTERY_BADGE_SCALE;
+    (
+        format!(r##"<path {shape} fill="#000" stroke="#000" stroke-width="{ring:.2}"/>"##),
+        format!(r#"<path {shape} fill="{ink}"/>"#),
+    )
+}
+
+fn level(percent: u8, width: f32) -> f32 {
+    (f32::from(percent) / 100.0 * width).max(MENUBAR_BATTERY_LEVEL_MIN)
+}
+
+fn glyphs(percent: u8, badge: Option<&'static Glyph>) -> ([&'static Glyph; 3], usize) {
+    let mut glyphs = [&HUNDRED_ONE, &HUNDRED_ZERO, &HUNDRED_ZERO];
+    let count = match percent {
+        0..=9 => {
             glyphs[0] = &DIGITS[usize::from(percent)];
             1
         }
-        (true, 10..=99) => {
+        10..=99 => {
             glyphs[0] = &DIGITS[usize::from(percent / 10)];
             glyphs[1] = &DIGITS[usize::from(percent % 10)];
             2
         }
-        (true, 100..) => {
-            glyphs[..3].copy_from_slice(&[&HUNDRED_ONE, &HUNDRED_ZERO, &HUNDRED_ZERO]);
-            3
-        }
+        100.. => return (glyphs, 3),
     };
-    let bolt = charging && count < 3;
-    (glyphs, count + usize::from(bolt))
+    if let Some(badge) = badge {
+        glyphs[count] = badge;
+    }
+    (glyphs, count + usize::from(badge.is_some()))
 }
 
-fn knockout(percent: u8, charging: bool, show_percentage: bool) -> String {
-    let (glyphs, count) = glyphs(percent, charging, show_percentage);
+fn knockout(percent: u8, badge: Option<&'static Glyph>) -> String {
+    let (glyphs, count) = glyphs(percent, badge);
     let glyphs = &glyphs[..count];
     let mut x = (MENUBAR_BATTERY_BODY_WIDTH - group_width(glyphs)) / 2.0;
     let mut path = String::new();
@@ -216,16 +268,22 @@ pub(super) fn in_bar(
 ) -> Option<status::Glyph> {
     let battery = supply.battery.as_ref()?;
     let low_power = matches!(profiles, Feed::Ready(profiles) if profiles.active == POWER_SAVER);
-    let fill = match (supply.on_battery, low_power) {
-        (true, true) => LOW_POWER,
-        (true, false) if battery.percentage <= MENUBAR_BATTERY_LOW => {
-            Palette::current().destructive
-        }
-        _ => ink,
+    let low = supply.on_battery && battery.percentage <= MENUBAR_BATTERY_LOW;
+    let fill = match low_power {
+        true => LOW_POWER,
+        false if low => Palette::current().destructive,
+        false => ink,
     };
-    let charging = matches!(battery.state, CHARGING | FULLY_CHARGED);
-    let shown = svg(battery.percentage, ink, fill, charging, show_percentage);
+    let badge = badge(battery.state, supply.on_battery);
+    let shown = svg(battery.percentage, ink, fill, badge, show_percentage);
     Some(status::Glyph::Battery(shown.into_bytes().into()))
+}
+
+fn badge(state: u32, on_battery: bool) -> Option<&'static Glyph> {
+    match state {
+        CHARGING => Some(&BOLT),
+        _ => (!on_battery).then_some(&PLUG),
+    }
 }
 
 fn source(supply: &Supply) -> &'static str {
@@ -333,48 +391,51 @@ mod tests {
     const MARGIN_MIN: f32 = 2.0;
 
     #[test]
-    fn every_percentage_leaves_a_margin_inside_the_body_with_and_without_the_bolt() {
+    fn every_percentage_leaves_a_margin_inside_the_body_with_every_badge() {
         for percent in 0..=100 {
-            for charging in [false, true] {
-                let (glyphs, count) = glyphs(percent, charging, true);
+            for badge in [None, Some(&BOLT), Some(&PLUG)] {
+                let (glyphs, count) = glyphs(percent, badge);
                 let width = group_width(&glyphs[..count]);
                 assert!(
                     width <= MENUBAR_BATTERY_BODY_WIDTH - 2.0 * MARGIN_MIN,
-                    "{percent} {charging} {width}"
+                    "{percent} {width}"
                 );
             }
         }
     }
 
     #[test]
-    fn hiding_the_percentage_leaves_only_the_bolt_while_charging() {
-        assert!(knockout(80, false, false).is_empty());
-        assert_eq!(knockout(80, true, false).matches('M').count(), 1);
+    fn a_full_battery_drops_the_badge_to_fit_three_digits() {
+        assert_eq!(knockout(100, Some(&BOLT)), knockout(100, None));
     }
 
     #[test]
-    fn a_full_battery_drops_the_bolt_to_fit_three_digits() {
-        assert_eq!(knockout(100, true, true), knockout(100, false, true));
-    }
-
-    #[test]
-    fn the_digits_knocked_out_are_the_percentage_and_the_bolt_follows_charging() {
-        let picked = |percent, charging| {
-            let (glyphs, count) = glyphs(percent, charging, true);
+    fn the_digits_knocked_out_are_the_percentage_and_the_badge_follows_them() {
+        let picked = |percent, badge| {
+            let (glyphs, count) = glyphs(percent, badge);
             glyphs[..count]
                 .iter()
                 .map(|glyph| glyph.rest)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(picked(5, false), [DIGITS[5].rest]);
+        assert_eq!(picked(5, None), [DIGITS[5].rest]);
         assert_eq!(
-            picked(47, true),
+            picked(47, Some(&BOLT)),
             [DIGITS[4].rest, DIGITS[7].rest, BOLT.rest]
         );
         assert_eq!(
-            picked(100, false),
+            picked(100, None),
             [HUNDRED_ONE.rest, HUNDRED_ZERO.rest, HUNDRED_ZERO.rest]
         );
-        assert_eq!(glyphs(47, false, false).1, 0);
+    }
+
+    #[test]
+    fn the_bolt_means_charging_and_the_plug_an_adapter_that_does_not_charge() {
+        const PENDING_CHARGE: u32 = 5;
+        let shown = |state, on_battery| badge(state, on_battery).map(|glyph| glyph.rest);
+        assert_eq!(shown(CHARGING, false), Some(BOLT.rest));
+        assert_eq!(shown(power::FULLY_CHARGED, false), Some(PLUG.rest));
+        assert_eq!(shown(PENDING_CHARGE, false), Some(PLUG.rest));
+        assert_eq!(shown(2, true), None);
     }
 }

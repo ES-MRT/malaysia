@@ -1514,7 +1514,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   button, because BarrierKit's `SheetButtons` gives it no shortcut.
 - Energy and Battery: checked only against `crates/services/examples/power.rs`,
   a stand-in for UPower, power-profiles-daemon, UDisks2, NetworkManager and
-  logind. Not tried: a real battery, charge limit, disk, network card or sleep.
+  logind. The menu bar's battery was seen there in every state, in light and dark at
+  2x. Not tried: a real battery, charge limit, disk, network card or sleep.
   History covers seven days, what UPower keeps, not macOS's ten. Not offered:
   Start up after a power failure (each firmware does it its own way),
   Optimized Charging, automatic graphics switching, HDR video, Power Nap, energy

@@ -40,7 +40,7 @@ at that pane.
 |---|---|
 | Wi‑Fi | The switch, the known networks in range, Other Networks, which a click joins, and Wi‑Fi Settings…. |
 | Bluetooth | The switch, the paired devices (a click connects) with the battery of connected ones, and Bluetooth Settings…. |
-| Battery | The level: yellow in Low Power Mode, red at 20 % or less on battery, a bolt while charging. Its menu has the power source, the time left, Charge to Full Now while the charge limit holds, Low Power Mode and Battery Settings…. It warns when the battery is low, and again when it is about to run out. |
+| Battery | An outlined battery that fills with the level: yellow in Low Power Mode, red at 20 % or less on battery, a bolt while charging, a plug while the adapter is connected and it does not charge (full or held at the limit). Its menu has the power source, the time left, Charge to Full Now while the charge limit holds, Low Power Mode and Battery Settings…. It warns when the battery is low, and again when it is about to run out. |
 | VPN | A switch per VPN, with how long it has been connected. |
 | Display | The brightness slider, then two round toggles, Dark Mode and Night Shift, each with its name and its state below it, and Displays Settings…. |
 | Keyboard Brightness | A slider for the keyboard's light. |
@@ -79,7 +79,7 @@ Open Settings › Menu Bar. Each change shows at once.
 | Clock Options… | The day of the week, the date, the 24-hour clock and AM/PM. |
 | Haibara, Wi‑Fi, Bluetooth, VPN, Keyboard Brightness, Graphics | Shows the item or not. |
 | Focus, Display, Sound, Now Playing, Timer | Show When Active or Always Show. |
-| Battery | Show Percentage writes it inside the battery. |
+| Battery | Show Percentage writes it inside the battery, which is then solid. |
 | Fast User Switching | Your full name, your account name or an icon. |
 | Animated wallpaper | One icon with the options of [the wallpaper](wallpaper.md#options-of-an-animated-wallpaper). |
 

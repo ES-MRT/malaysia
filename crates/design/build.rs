@@ -287,6 +287,10 @@ MENUBAR_BATTERY_HUNDRED_HEIGHT f32 shell.menubar.battery.hundred-height
 MENUBAR_BATTERY_HUNDRED_GAP f32 shell.menubar.battery.hundred-gap
 MENUBAR_BATTERY_BOLT_GAP f32 shell.menubar.battery.bolt-gap
 MENUBAR_BATTERY_LEVEL_MIN f32 shell.menubar.battery.level-min
+MENUBAR_BATTERY_RADIUS f32 shell.menubar.battery.radius
+MENUBAR_BATTERY_OUTLINE f32 shell.menubar.battery.outline
+MENUBAR_BATTERY_BADGE_SCALE f32 shell.menubar.battery.badge-scale
+MENUBAR_BATTERY_BADGE_RING f32 shell.menubar.battery.badge-ring
 MENUBAR_CLOCK_TRACKING f32 shell.menubar.clock.tracking
 MENUBAR_CLOCK_LIFT f32 shell.menubar.clock.lift
 MENUBAR_STATUS_MENU_WIDTH f32 shell.menubar.status-menu.width
