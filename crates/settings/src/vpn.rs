@@ -87,6 +87,25 @@ impl Component for Vpns {
             failed.set(Some((title, detail)));
             failing.set(true);
         };
+        let view = rect().width(Size::fill()).file_importer(
+            importing,
+            ["conf", "ovpn"].map(ContentType::extension).to_vec(),
+            false,
+            move |files: Vec<PathBuf>| {
+                for file in files {
+                    let name = file.file_name().unwrap_or_default().to_string_lossy();
+                    let title = tr!("import-failed", file = name.into_owned()).to_owned();
+                    run_in_background(
+                        move || vpn::import(&file),
+                        move |imported| {
+                            if let Err(error) = imported {
+                                fail(title, error.to_string());
+                            }
+                        },
+                    );
+                }
+            },
+        );
         let feed = live.feed.read().clone();
         let nm = match feed {
             Feed::Loading => return rect().into_element(),
@@ -257,28 +276,7 @@ impl Component for Vpns {
                     .child(Spacer::new())
                     .child(add),
             );
-        rect()
-            .width(Size::fill())
-            .child(form)
-            .file_importer(
-                importing,
-                ["conf", "ovpn"].map(ContentType::extension).to_vec(),
-                false,
-                move |files: Vec<PathBuf>| {
-                    for file in files {
-                        let name = file.file_name().unwrap_or_default().to_string_lossy();
-                        let title = tr!("import-failed", file = name.into_owned()).to_owned();
-                        run_in_background(
-                            move || vpn::import(&file),
-                            move |imported| {
-                                if let Err(error) = imported {
-                                    fail(title, error.to_string());
-                                }
-                            },
-                        );
-                    }
-                },
-            )
+        view.child(form)
             .sheet(editing_open, move || {
                 let Some(editing) = editing.peek().clone() else {
                     return rect().into_element();
