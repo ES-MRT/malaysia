@@ -75,6 +75,7 @@ flowchart LR
 | `ext_idle_notifier_v1` (2), `zwp_idle_inhibit_manager_v1` | Idle times for `swayidle` and the like; an inhibitor holds them, the screen lock and the display sleep off while its window or layer is on a Space in view and the screen is not locked. |
 | `ext_session_lock_manager_v1` | While locked only the lock surface and the pointer are drawn and keys go only to it. `locked` is sent after the first frame drawn without the desktop. A second lock is refused while the first lock client lives. |
 | `ext_image_copy_capture_manager_v1`, `ext_output_image_capture_source_manager_v1` | Screen capture for `malaysia-record`, `grim` and xdg-desktop-portal-wlr: the whole display into a `wl_shm` XRGB8888 or ARGB8888 buffer or, with a hardware GPU, into a dmabuf of those formats that the compositor draws straight into, with the damage since the session's last frame. The pointer is drawn in when asked, only directly on a display. |
+| `ext_foreign_toplevel_image_capture_source_manager_v1`, `ext_foreign_toplevel_list_v1` | One window for `malaysia-record`. The list holds only the window last chosen to [record](screenshots.md#recordings), not every open window. |
 | `wp_security_context_manager_v1` | Flatpak marks its sandboxed apps; they do not see layer shell, the screen lock, capture, input method, virtual keyboard or virtual pointer, and the shell-only requests of the private protocols are refused to them. |
 
 ## Private to Malaysia

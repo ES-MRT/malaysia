@@ -13,6 +13,7 @@ use crate::agent::caller;
 use crate::displays::output_geometry;
 use crate::screenshot::{Destination, destination, new_recording};
 use crate::state::State;
+use crate::windows::frame::Window;
 
 const NAME: &str = "org.malaysia.Capture";
 const PATH: &str = "/org/malaysia/Capture";
@@ -38,6 +39,7 @@ pub enum Request {
         shadowed: bool,
         copy: bool,
     },
+    OfferWindow(u32, oneshot::Sender<String>),
     Windows(String, oneshot::Sender<Listing>),
     FocusedDisplay(oneshot::Sender<String>),
     GameFigures(String),
@@ -113,6 +115,20 @@ impl Service {
             copy,
         };
         self.ask(request, header, bus).await
+    }
+
+    async fn offer_window(
+        &self,
+        window: u32,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] bus: &zbus::Connection,
+    ) -> fdo::Result<String> {
+        let (reply, offered) = oneshot::channel();
+        self.ask(Request::OfferWindow(window, reply), header, bus)
+            .await?;
+        offered.await.map_err(|_| {
+            fdo::Error::Failed("the window is not shown or the screen is locked".to_owned())
+        })
     }
 
     async fn windows(
@@ -239,13 +255,15 @@ impl State {
                 shadowed,
                 copy,
             } => {
-                let listed = self
-                    .shown_windows()
-                    .find(|listed| listed.id() as u32 == window)
-                    .cloned();
+                let listed = self.listed_window(window);
                 let destination = self.asked_destination(copy);
                 if let Some(window) = listed {
                     self.shoot_window(destination, &window, shadowed);
+                }
+            }
+            Request::OfferWindow(window, reply) => {
+                if let Some(window) = self.listed_window(window) {
+                    let _ = reply.send(self.offer_to_record(window));
                 }
             }
             Request::Windows(display, reply) => {
@@ -288,6 +306,12 @@ impl State {
         if let Err(error) = bus.emit_signal(None::<&str>, PATH, INTERFACE, "Stopped", &()) {
             tracing::warn!(%error, "the shell was not told that the person stopped the captures");
         }
+    }
+
+    fn listed_window(&self, id: u32) -> Option<Window> {
+        self.shown_windows()
+            .find(|listed| listed.id() as u32 == id)
+            .cloned()
     }
 
     fn asked_output(&self, display: &str) -> Option<Output> {

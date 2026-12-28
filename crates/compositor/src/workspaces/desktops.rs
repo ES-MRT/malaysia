@@ -398,7 +398,8 @@ impl State {
         for index in 0..self.desktops.len() {
             let desktop = &self.desktops[index];
             if !self.shown(index) && desktop.outputs().next().is_some() {
-                for window in desktop.elements() {
+                let recorded = |window: &&Window| self.recorded_windows().any(|one| one == *window);
+                for window in desktop.elements().filter(|window| !recorded(window)) {
                     suspend(window, &self.output);
                 }
                 unmap_outputs(&mut self.desktops[index], &self.frames);

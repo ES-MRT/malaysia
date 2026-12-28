@@ -1,3 +1,4 @@
+pub mod recording;
 mod replay;
 mod selection;
 
@@ -59,8 +60,8 @@ use crate::menubar::control_center::notify;
 use crate::notifications::view::veil;
 use selection::{Area, Drag, Keys, Point, contains, dragged, grabbed, handles, rounded};
 
-const NAME: &str = "org.malaysia.Screenshot";
-const PATH: &str = "/org/malaysia/Screenshot";
+pub const NAME: &str = "org.malaysia.Screenshot";
+pub const PATH: &str = "/org/malaysia/Screenshot";
 pub const CAPTURE: &str = "org.malaysia.Capture";
 pub const CAPTURE_PATH: &str = "/org/malaysia/Capture";
 pub const CAPTURE_INTERFACE: &str = "org.malaysia.Capture1";
@@ -102,10 +103,11 @@ enum Mode {
     Window,
     Portion,
     RecordScreen,
+    RecordWindow,
     RecordPortion,
 }
 
-const TOOLS: [(Mode, &[u8], Title); 5] = [
+const TOOLS: [(Mode, &[u8], Title); 6] = [
     (Mode::Screen, include_bytes!("symbols/screen.svg"), || {
         tr!("screenshot-screen")
     }),
@@ -121,6 +123,11 @@ const TOOLS: [(Mode, &[u8], Title); 5] = [
         || tr!("screenshot-record-screen"),
     ),
     (
+        Mode::RecordWindow,
+        include_bytes!("symbols/record-window.svg"),
+        || tr!("screenshot-record-window"),
+    ),
+    (
         Mode::RecordPortion,
         include_bytes!("symbols/record-portion.svg"),
         || tr!("screenshot-record-portion"),
@@ -134,7 +141,14 @@ impl Mode {
     }
 
     fn records(self) -> bool {
-        matches!(self, Mode::RecordScreen | Mode::RecordPortion)
+        matches!(
+            self,
+            Mode::RecordScreen | Mode::RecordWindow | Mode::RecordPortion
+        )
+    }
+
+    fn picks_window(self) -> bool {
+        matches!(self, Mode::Window | Mode::RecordWindow)
     }
 
     fn selects(self) -> bool {
@@ -202,6 +216,19 @@ impl Calls {
         replay::save().await;
     }
 
+    async fn pause_recording(&self, recording: u32, paused: bool) {
+        recording::pause(recording, paused).await;
+    }
+
+    fn stop_recording(&self, recording: u32) {
+        recording::stop(recording);
+    }
+
+    #[zbus(property)]
+    fn recordings(&self) -> Vec<recording::Told> {
+        recording::list()
+    }
+
     #[zbus(signal)]
     async fn replay_kept(emitter: &SignalEmitter<'_>, recording: bool) -> zbus::Result<()>;
 }
@@ -241,6 +268,14 @@ pub fn keep_replay(wanted: bool) -> zbus::Result<()> {
 
 pub fn save_replay() -> zbus::Result<()> {
     tell("SaveReplay", &())
+}
+
+pub fn pause_recording(recording: u32, paused: bool) -> zbus::Result<()> {
+    tell("PauseRecording", &(recording, paused))
+}
+
+pub fn stop_recording(recording: u32) -> zbus::Result<()> {
+    tell("StopRecording", &(recording,))
 }
 
 pub fn follow_replay(kept: impl Fn(bool) + Send + 'static) {
@@ -506,7 +541,7 @@ impl Session {
                 open.move_to(&self.display, *self.screen.peek(), &self.options.peek());
             }
         }
-        if mode == Mode::Window {
+        if mode.picks_window() {
             self.list_windows();
         }
     }
@@ -558,7 +593,7 @@ impl Session {
             if let Some(drag) = open.drag {
                 moved.area = dragged(drag, at, open.keys, screen);
             }
-            if open.mode == Mode::Window && open.seconds_left.is_none() {
+            if open.mode.picks_window() && open.seconds_left.is_none() {
                 let under = |(_, x, y, wide, tall): &&Frame| {
                     contains([*x as f32, *y as f32, *wide as f32, *tall as f32], at)
                 };
@@ -608,7 +643,7 @@ impl Session {
         let ready = open.peek().as_ref().is_some_and(|open| {
             let [.., wide, tall] = rounded(open.area);
             open.seconds_left.is_none()
-                && (open.mode != Mode::Window || open.hovered.is_some())
+                && (!open.mode.picks_window() || open.hovered.is_some())
                 && (!open.mode.selects() || wide >= 1.0 && tall >= 1.0)
         });
         if !ready {
@@ -665,17 +700,22 @@ impl Session {
             (Mode::Window, Some((window, ..))) => {
                 ask("TakeWindow", (window, !shot.keys.option, false))
             }
-            (Mode::Window, None) => ask("Cancel", ()),
+            (Mode::Window | Mode::RecordWindow, None) => ask("Cancel", ()),
             (Mode::Portion, _) => ask("TakeArea", (shot.display, (x, y, wide, tall), false)),
-            (Mode::RecordScreen, _) => self.record(&shot, None, &options),
-            (Mode::RecordPortion, _) => self.record(&shot, Some(area), &options),
+            (Mode::RecordScreen, _) => self.record(&shot, None, None, &options),
+            (Mode::RecordWindow, Some((window, ..))) => {
+                self.record(&shot, None, Some(window), &options)
+            }
+            (Mode::RecordPortion, _) => self.record(&shot, Some(area), None, &options),
         }
     }
 
-    fn record(&self, shot: &Open, area: Option<Area>, options: &Screenshot) {
+    fn record(&self, shot: &Open, area: Option<Area>, window: Option<u32>, options: &Screenshot) {
         let (width, height) = shot.screen;
         let mut recorder = recorder();
-        recorder.args(["--display", shot.display.as_str()]);
+        if window.is_none() {
+            recorder.args(["--display", shot.display.as_str()]);
+        }
         if let Some([x, y, wide, tall]) = area {
             let part = [x / width, y / height, wide / width, tall / height];
             recorder.args(["--area", &part.map(|edge| edge.to_string()).join(",")]);
@@ -688,6 +728,15 @@ impl Session {
         }
         ask("Cancel", ());
         spawn_in_window(async move {
+            if let Some(window) = window {
+                let offered = capture("OfferWindow", &(window,))
+                    .await
+                    .and_then(|reply| reply.body().deserialize::<String>());
+                match offered {
+                    Ok(window) => recorder.args(["--window", &window]),
+                    Err(error) => return eprintln!("the window cannot be recorded: {error}"),
+                };
+            }
             let named = capture("NewRecording", &())
                 .await
                 .and_then(|reply| reply.body().deserialize::<String>());
@@ -695,18 +744,7 @@ impl Session {
                 Ok(path) => path,
                 Err(error) => return eprintln!("the recording has no file: {error}"),
             };
-            std::thread::spawn(move || match recorder.arg(&path).status() {
-                Ok(ended) if ended.success() => {
-                    call(Call::Saved(path.into()));
-                }
-                ended => {
-                    eprintln!("the screen was not recorded: {ended:?}");
-                    tell_of_failed_recording(
-                        Path::new(&path),
-                        disk_filled(ended.ok().and_then(|ended| ended.code())),
-                    );
-                }
-            });
+            std::thread::spawn(move || recording::tend(recorder, path.into()));
         });
     }
 
@@ -932,9 +970,9 @@ fn placed([x, y, wide, tall]: Area) -> Rect {
 fn marks(shown: &Open, chosen: bool, (width, height): Point) -> Vec<Rect> {
     if !chosen {
         let dim = placed([0.0, 0.0, width, height]).background(color(SCREENSHOT_DIM));
-        return Vec::from_iter((shown.mode != Mode::Window).then_some(dim));
+        return Vec::from_iter((!shown.mode.picks_window()).then_some(dim));
     }
-    if shown.mode == Mode::Window {
+    if shown.mode.picks_window() {
         let tint = Rgba {
             a: SCREENSHOT_WINDOW_TINT,
             ..Palette::current().accent
@@ -1337,7 +1375,7 @@ impl App for Toolbar {
                     false => session.begin(),
                 }
             };
-            let action = (shown.mode != Mode::Window || counting).then(|| {
+            let action = (!shown.mode.picks_window() || counting).then(|| {
                 let covered = (natural - bar_width) / SCREENSHOT_TOOL_WIDTH;
                 rect()
                     .direction(Direction::Horizontal)

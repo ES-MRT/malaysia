@@ -23,7 +23,14 @@ use wayland_client::protocol::wl_output::{self, WlOutput};
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
 use wayland_client::protocol::wl_shm::{Format, WlShm};
 use wayland_client::protocol::wl_shm_pool::WlShmPool;
-use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
+use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop, event_created_child};
+use wayland_protocols::ext::foreign_toplevel_list::v1::client::ext_foreign_toplevel_handle_v1::{
+    self, ExtForeignToplevelHandleV1,
+};
+use wayland_protocols::ext::foreign_toplevel_list::v1::client::ext_foreign_toplevel_list_v1::{
+    self, ExtForeignToplevelListV1,
+};
+use wayland_protocols::ext::image_capture_source::v1::client::ext_foreign_toplevel_image_capture_source_manager_v1::ExtForeignToplevelImageCaptureSourceManagerV1;
 use wayland_protocols::ext::image_capture_source::v1::client::ext_image_capture_source_v1::ExtImageCaptureSourceV1;
 use wayland_protocols::ext::image_capture_source::v1::client::ext_output_image_capture_source_manager_v1::ExtOutputImageCaptureSourceManagerV1;
 use wayland_protocols::ext::image_copy_capture::v1::client::ext_image_copy_capture_frame_v1::{
@@ -44,7 +51,7 @@ use film::{
 };
 use graphics::HardwareEncoder;
 
-const USAGE: &str = "usage: malaysia-record --display <name> [--area <x>,<y>,<width>,<height>] [--microphone] [--pointer] (<output.mp4> | --replay <seconds>, then the path of each file to save on the standard input)";
+const USAGE: &str = "usage: malaysia-record (--display <name> | --window <identifier>) [--area <x>,<y>,<width>,<height>] [--microphone] [--pointer] (<output.mp4> | --replay <seconds>, then the path of each file to save on the standard input); the standard input of a recording takes pause, resume and stop";
 const FRAME_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / FRAMES_PER_SECOND as u64);
 const MICROPHONE: &str = "@DEFAULT_SOURCE@";
 const PLAYED_SOUND: &str = "@DEFAULT_MONITOR@";
@@ -56,6 +63,7 @@ type Failure = Box<dyn Error + Send + Sync>;
 #[derive(Debug, PartialEq)]
 struct Order {
     display: String,
+    window: String,
     area: [f64; 4],
     microphone: bool,
     pointer: bool,
@@ -67,6 +75,7 @@ impl Order {
     fn parse(arguments: &[String]) -> Option<Order> {
         let mut order = Order {
             display: String::new(),
+            window: String::new(),
             area: [0.0, 0.0, 1.0, 1.0],
             microphone: false,
             pointer: false,
@@ -77,6 +86,7 @@ impl Order {
         while let Some(argument) = arguments.next() {
             match argument.as_str() {
                 "--display" => order.display = arguments.next()?.clone(),
+                "--window" => order.window = arguments.next()?.clone(),
                 "--area" => {
                     let edges: Result<Vec<f64>, _> =
                         arguments.next()?.split(',').map(str::parse).collect();
@@ -94,7 +104,8 @@ impl Order {
             }
         }
         let complete = order.output.is_empty() == order.replay.is_some();
-        (complete && !order.display.is_empty()).then_some(order)
+        let one_source = order.display.is_empty() != order.window.is_empty();
+        (complete && one_source).then_some(order)
     }
 }
 
@@ -135,6 +146,8 @@ enum Message {
     Captured { index: usize, presented: Duration },
     Heard { samples: Bytes, since: Duration },
     Save(String),
+    Pause(Duration),
+    Resume(Duration),
     Stopped,
 }
 
@@ -219,6 +232,7 @@ struct Card {
 struct Recorder {
     messages: Sender<Message>,
     displays: Vec<(WlOutput, String)>,
+    windows: Vec<(ExtForeignToplevelHandleV1, String)>,
     size: [u32; 2],
     card: Card,
     constrained: bool,
@@ -255,7 +269,6 @@ fn record(arguments: &[String]) -> Result<(), Failure> {
     let connection = Connection::connect_to_env()?;
     let (globals, mut events) = registry_queue_init::<Recorder>(&connection)?;
     let queue = events.handle();
-    let sources: ExtOutputImageCaptureSourceManagerV1 = globals.bind(&queue, 1..=1, ())?;
     let captures: ExtImageCopyCaptureManagerV1 = globals.bind(&queue, 1..=1, ())?;
     globals.contents().with_list(|list| {
         for global in list.iter().filter(|global| global.interface == "wl_output") {
@@ -266,19 +279,35 @@ fn record(arguments: &[String]) -> Result<(), Failure> {
     let mut recorder = Recorder {
         messages: messages.clone(),
         displays: Vec::new(),
+        windows: Vec::new(),
         size: [0, 0],
         card: Card::default(),
         constrained: false,
         presented: Duration::ZERO,
         stopped: false,
     };
-    events.roundtrip(&mut recorder)?;
-    let (display, _) = recorder
-        .displays
-        .iter()
-        .find(|(_, name)| *name == order.display)
-        .ok_or("there is no such display")?;
-    let source = sources.create_source(display, &queue, ());
+    let source = match order.window.is_empty() {
+        true => {
+            let sources: ExtOutputImageCaptureSourceManagerV1 = globals.bind(&queue, 1..=1, ())?;
+            events.roundtrip(&mut recorder)?;
+            let mut displays = recorder.displays.iter();
+            let (display, _) = displays
+                .find(|(_, name)| *name == order.display)
+                .ok_or("there is no such display")?;
+            sources.create_source(display, &queue, ())
+        }
+        false => {
+            let sources: ExtForeignToplevelImageCaptureSourceManagerV1 =
+                globals.bind(&queue, 1..=1, ())?;
+            let _: ExtForeignToplevelListV1 = globals.bind(&queue, 1..=1, ())?;
+            events.roundtrip(&mut recorder)?;
+            let mut windows = recorder.windows.iter();
+            let (window, _) = windows
+                .find(|(_, identifier)| *identifier == order.window)
+                .ok_or("there is no such window")?;
+            sources.create_source(window, &queue, ())
+        }
+    };
     let options = match order.pointer {
         true => Options::PaintCursors,
         false => Options::empty(),
@@ -286,7 +315,7 @@ fn record(arguments: &[String]) -> Result<(), Failure> {
     let session = captures.create_session(&source, options, &queue, ());
     while !recorder.constrained {
         if recorder.stopped {
-            return Err("the display cannot be captured".into());
+            return Err("the display or the window cannot be captured".into());
         }
         events.blocking_dispatch(&mut recorder)?;
     }
@@ -321,15 +350,25 @@ fn record(arguments: &[String]) -> Result<(), Failure> {
     });
     let (signalled, encoded) = (connection.clone(), connection.clone());
     let (signal_queue, encoder_queue) = (queue.clone(), queue.clone());
-    if order.replay.is_some() {
-        let messages = messages.clone();
-        thread::spawn(move || {
+    let asked = messages.clone();
+    match order.replay {
+        Some(_) => thread::spawn(move || {
             for path in std::io::stdin().lines().map_while(Result::ok) {
-                let _ = messages.send(Message::Save(path));
+                let _ = asked.send(Message::Save(path));
             }
             wake(&connection, &queue);
-        });
-    }
+        }),
+        None => thread::spawn(move || {
+            for order in std::io::stdin().lines().map_while(Result::ok) {
+                let _ = match order.as_str() {
+                    "pause" => asked.send(Message::Pause(now())),
+                    "resume" => asked.send(Message::Resume(now())),
+                    "stop" => return wake(&connection, &queue),
+                    _ => Ok(()),
+                };
+            }
+        }),
+    };
     thread::spawn(move || {
         if stopping.wait().is_ok() {
             wake(&signalled, &signal_queue);
@@ -369,6 +408,8 @@ fn shoot(film: &mut Film, screen: &Screen, messages: &Receiver<Message>) -> Resu
                 film.save(&path, now())?;
                 println!("{path}");
             }
+            Message::Pause(at) => film.pause(at),
+            Message::Resume(at) => film.resume(at)?,
             Message::Stopped => break,
         }
     }
@@ -427,6 +468,37 @@ impl Dispatch<WlOutput, ()> for Recorder {
     ) {
         if let wl_output::Event::Name { name } = event {
             recorder.displays.push((output.clone(), name));
+        }
+    }
+}
+
+impl Dispatch<ExtForeignToplevelListV1, ()> for Recorder {
+    fn event(
+        _: &mut Self,
+        _: &ExtForeignToplevelListV1,
+        _: ext_foreign_toplevel_list_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+
+    event_created_child!(Recorder, ExtForeignToplevelListV1, [
+        ext_foreign_toplevel_list_v1::EVT_TOPLEVEL_OPCODE => (ExtForeignToplevelHandleV1, ()),
+    ]);
+}
+
+impl Dispatch<ExtForeignToplevelHandleV1, ()> for Recorder {
+    fn event(
+        recorder: &mut Self,
+        window: &ExtForeignToplevelHandleV1,
+        event: ext_foreign_toplevel_handle_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let ext_foreign_toplevel_handle_v1::Event::Identifier { identifier } = event {
+            recorder.windows.push((window.clone(), identifier));
         }
     }
 }
@@ -504,7 +576,7 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, usize> for Recorder {
             }
             ext_image_copy_capture_frame_v1::Event::Failed { reason } => {
                 frame.destroy();
-                eprintln!("the display stopped giving pictures: {reason:?}");
+                eprintln!("the capture stopped giving pictures: {reason:?}");
                 recorder.stopped = true;
             }
             _ => {}
@@ -519,6 +591,7 @@ delegate_noop!(Recorder: ignore ZwpLinuxDmabufV1);
 delegate_noop!(Recorder: ignore ZwpLinuxBufferParamsV1);
 delegate_noop!(Recorder: ExtImageCaptureSourceV1);
 delegate_noop!(Recorder: ExtOutputImageCaptureSourceManagerV1);
+delegate_noop!(Recorder: ExtForeignToplevelImageCaptureSourceManagerV1);
 delegate_noop!(Recorder: ExtImageCopyCaptureManagerV1);
 
 #[cfg(test)]
@@ -537,6 +610,7 @@ mod tests {
             )),
             Some(Order {
                 display: "DP-1".into(),
+                window: String::new(),
                 area: [0.25, 0.0, 0.5, 1.0],
                 microphone: true,
                 pointer: true,
@@ -546,11 +620,17 @@ mod tests {
         );
         let replay = Order::parse(&arguments("--display DP-1 --replay 30")).unwrap();
         assert_eq!(replay.replay, Some(Duration::from_secs(30)));
+        let window = Order::parse(&arguments("--window x1 a.mp4")).unwrap();
+        assert_eq!(
+            (window.display.as_str(), window.window.as_str()),
+            ("", "x1")
+        );
         for wrong in [
             "--display DP-1 --pointer",
             "--display DP-1 --area 0,0,1 a.mp4",
             "--display DP-1 --loud a.mp4",
             "--pointer a.mp4",
+            "--display DP-1 --window x1 a.mp4",
             "--display DP-1 --replay 30 a.mp4",
         ] {
             assert_eq!(Order::parse(&arguments(wrong)), None, "{wrong}");

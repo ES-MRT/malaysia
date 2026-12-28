@@ -82,7 +82,10 @@ use smithay::wayland::dmabuf::{DmabufFeedbackBuilder, DmabufState};
 use smithay::wayland::fifo::FifoManagerState;
 use smithay::wayland::fixes::FixesState;
 use smithay::wayland::fractional_scale::FractionalScaleManagerState;
-use smithay::wayland::image_capture_source::OutputCaptureSourceState;
+use smithay::wayland::foreign_toplevel_list::ForeignToplevelListState;
+use smithay::wayland::image_capture_source::{
+    OutputCaptureSourceState, ToplevelCaptureSourceState,
+};
 use smithay::wayland::image_copy_capture::ImageCopyCaptureState;
 use smithay::wayland::output::OutputManagerState;
 use smithay::wayland::input_method::InputMethodManagerState;
@@ -338,6 +341,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             &display_handle,
             unsandboxed,
         ),
+        toplevel_capture_source_state: ToplevelCaptureSourceState::new_with_filter::<State, _>(
+            &display_handle,
+            unsandboxed,
+        ),
+        foreign_toplevel_list_state: ForeignToplevelListState::new_with_filter::<State>(
+            &display_handle,
+            unsandboxed,
+        ),
+        offered_window: None,
         image_copy_capture_state: ImageCopyCaptureState::new_with_filter::<State, _>(
             &display_handle,
             unsandboxed,

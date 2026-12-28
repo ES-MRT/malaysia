@@ -20,11 +20,12 @@ impl Screenshot {
     pub const DOCUMENTS: &str = "documents";
     pub const CLIPBOARD: &str = "clipboard";
     pub const TIMERS: [u8; 3] = [0, 5, 10];
-    pub const MODES: [&str; 5] = [
+    pub const MODES: [&str; 6] = [
         "screen",
         "window",
         "portion",
         "record-screen",
+        "record-window",
         "record-portion",
     ];
 

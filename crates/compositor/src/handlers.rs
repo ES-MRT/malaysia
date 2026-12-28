@@ -296,6 +296,7 @@ impl XdgShellHandler for State {
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
         self.toplevels_changed = true;
         self.capture_closing(surface.wl_surface());
+        self.stop_captures_of_window(surface.wl_surface());
         self.by_surface.remove(surface.wl_surface());
         self.hidden.retain(|hidden| {
             hidden.window.toplevel().unwrap().wl_surface() != surface.wl_surface()

@@ -109,7 +109,7 @@ flowchart LR
 | `malaysia-shell` | The desktop's own panels and windows, one process per component; see the next table. |
 | `malaysia-settings` | [Settings](settings.md). |
 | `malaysia-wallpaper` | The [wallpaper](wallpaper.md) of every Desktop, drawn with `wgpu` on Vulkan, and the Wallpaper portal backend. |
-| `malaysia-record` | The [screen recorder](screenshots.md#record-the-screen): it records a display, or a part of it, into an MP4 file until its capture stops. |
+| `malaysia-record` | The [screen recorder](screenshots.md#record-the-screen): it records a display, a part of it or one window into an MP4 file until its capture stops. |
 | `malaysia-sound` | The engine of [Sound Enhancements](settings/sound.md#sound-enhancements). |
 | `malaysia-prefsd` | The [preferences service](configuration.md#preferences-service): the one writer of the `.domain` files, the resolved appearance and the Settings portal backend. With arguments it is a command line like `defaults`. |
 | `malaysia-mcp` | The [Model Context Protocol](https://modelcontextprotocol.io) server that an AI app starts, on stdin and stdout. It gathers the [tools](ai-tools.md) of every app into one list, adds `list_apps` and `describe_desktop`, and tells the AI app what Malaysia is. |

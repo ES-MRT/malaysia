@@ -26,6 +26,7 @@ pub(crate) mod now_playing;
 mod power_source;
 pub(crate) mod printing;
 mod recents;
+mod recording;
 mod registrar;
 pub(crate) mod sound;
 mod sound_enhancements;

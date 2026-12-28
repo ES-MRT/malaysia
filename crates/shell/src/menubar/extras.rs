@@ -44,6 +44,7 @@ use super::mpris::{self, Playing};
 use super::now_playing::{self, NowPlaying};
 use super::power_source;
 use super::printing::{self, Printing, Printouts};
+use super::recording::{self, Recording, Recordings};
 use super::sound::{speaker_glyph, volume_keys};
 use super::status::{
     Dismissed, Glyph, Opened, Opener, StatusItem, capsule_item_width, item_width, label_width,
@@ -118,6 +119,7 @@ impl Component for Extras {
         let game_mode = use_live::<GameState>();
         let enhancements = use_live::<Enhancements>();
         let printing = use_live::<Printing>();
+        let filmed = use_live::<Vec<Recording>>();
         let others_shown = use_state(|| false);
         let summoned = use_state(|| None::<String>);
         let summoned_to_edit = use_state(|| true);
@@ -180,6 +182,7 @@ impl Component for Extras {
             game_mode.start(game_mode::watch);
             enhancements.start(sound_enhancements::watch);
             printing.start(printing::watch);
+            filmed.start(recording::watch);
         });
         let feeds = Feeds {
             nm,
@@ -221,11 +224,15 @@ impl Component for Extras {
         let animated_part = use_state(|| None);
         let user_shown =
             use_memo(move || fast_user::shown(menu_bar.read().fast_user_switching_shows));
+        let other_captures = use_memo(move || {
+            let capturing = ready(&capturing.feed.read()).0;
+            recording::others(&capturing, ready(&filmed.feed.read()).len())
+        });
         let uses = use_memo(move || {
             let controlled = matches!(&*agent_control.feed.read(), Feed::Ready(AgentControl(true)));
             activity::uses(
                 &ready(&recording.feed.read()),
-                &ready(&capturing.feed.read()).0,
+                &other_captures.read(),
                 controlled,
                 &ready(&agents.feed.read()),
             )
@@ -276,6 +283,24 @@ impl Component for Extras {
             };
         let mut capsules = Vec::new();
         let mut capsules_width = 0.0;
+        if let Feed::Ready(shown) = &*filmed.feed.read()
+            && let Some((width, content)) = recording::compact(shown)
+        {
+            capsules_width += capsule_item_width(width + 2.0 * MENUBAR_CAPSULE_PADDING_X);
+            capsules.push(capsule_item(
+                "recording",
+                tr!("cc-screen-recording"),
+                content,
+                width,
+                MENUBAR_CAPSULE_RIM_STRONG,
+                Callback::new(move |(item, dismissed): (Area, Dismissed)| {
+                    let size = activity::panel_size(ready(&filmed.feed.peek()).len());
+                    let area = capsule::under(item, size.0);
+                    let content = AppComponent::new(Recordings { area, live: filmed });
+                    Some(panel(area, size, dismissed, content, false))
+                }),
+            ));
+        }
         if let Some(first) = uses.read().first() {
             let count = uses.read().len().to_string();
             let width =
@@ -661,7 +686,7 @@ impl Component for Extras {
         if edited.read().is_some() {
             items.push(add_page(opened, ink, pill, layout, summoned).into_element());
         }
-        if control_center::capturing(feeds) {
+        if !other_captures.read().is_empty() {
             items.push(item(
                 "screen-recording",
                 bar(RECORDING),

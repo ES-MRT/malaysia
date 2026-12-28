@@ -199,6 +199,39 @@ pub struct Film {
     voice: OpusEncoder,
     keyframe_at: Duration,
     held: Option<Held>,
+    clock: Clock,
+    unseen: Option<usize>,
+}
+
+#[derive(Default)]
+struct Clock {
+    rested: Duration,
+    paused: Option<Duration>,
+    resumed: Duration,
+}
+
+impl Clock {
+    fn pause(&mut self, at: Duration) {
+        self.paused.get_or_insert(at);
+    }
+
+    fn resume(&mut self, at: Duration) {
+        if let Some(paused) = self.paused.take() {
+            self.rested += at.saturating_sub(paused);
+            self.resumed = at;
+        }
+    }
+
+    fn filmed(&self, at: Duration) -> Duration {
+        let at = self
+            .paused
+            .map_or(at.max(self.resumed), |paused| at.min(paused));
+        at.saturating_sub(self.rested)
+    }
+
+    fn hears(&self, since: Duration) -> bool {
+        self.paused.is_none() && since >= self.resumed
+    }
 }
 
 #[derive(Clone)]
@@ -316,7 +349,7 @@ impl Writer {
 
     fn finish(mut self) -> Result<(), Failure> {
         if self.started.is_none() {
-            return Err("the display gave no picture".into());
+            return Err("the capture gave no picture".into());
         }
         for (offset, bytes) in self.muxer.finalize()?.offset_and_bytes_pairs() {
             self.file.seek(SeekFrom::Start(offset))?;
@@ -416,10 +449,29 @@ impl Film {
             voice: OpusEncoder::default(),
             keyframe_at: Duration::ZERO,
             held: None,
+            clock: Clock::default(),
+            unseen: None,
+        }
+    }
+
+    pub fn pause(&mut self, at: Duration) {
+        self.clock.pause(at);
+    }
+
+    pub fn resume(&mut self, at: Duration) -> Result<(), Failure> {
+        self.clock.resume(at);
+        match self.unseen.take() {
+            Some(index) => self.show(index, at),
+            None => Ok(()),
         }
     }
 
     pub fn show(&mut self, index: usize, presented: Duration) -> Result<(), Failure> {
+        if self.clock.paused.is_some() {
+            self.unseen = Some(index);
+            return Ok(());
+        }
+        let presented = self.clock.filmed(presented);
         let first = self.held.is_none();
         if let Some(held) = self.held.take() {
             self.store.keep(held.shown_until(presented))?;
@@ -453,9 +505,10 @@ impl Film {
     }
 
     pub fn hear(&mut self, samples: Bytes, since: Duration) -> Result<(), Failure> {
-        if self.held.is_none() {
+        if self.held.is_none() || !self.clock.hears(since) {
             return Ok(());
         }
+        let since = self.clock.filmed(since);
         self.voice.encode(&AudioFrame {
             codec: AudioCodec::Pcm,
             data: samples,
@@ -492,6 +545,7 @@ impl Film {
     }
 
     pub fn finish(mut self, ended: Duration) -> Result<(), Failure> {
+        let ended = self.clock.filmed(ended);
         if let Some(held) = self.held.take() {
             self.store.keep(held.shown_until(ended))?;
         }
@@ -516,6 +570,25 @@ mod tests {
         assert_eq!(missing_sound_blocks(0, Duration::from_millis(47)), 2);
         assert_eq!(missing_sound_blocks(3, Duration::from_millis(67)), 0);
         assert_eq!(missing_sound_blocks(4, Duration::from_millis(67)), 0);
+    }
+
+    #[test]
+    fn the_time_in_pause_is_not_filmed_and_what_comes_after_it_follows_at_once() {
+        let second = Duration::from_secs;
+        let mut clock = Clock::default();
+        clock.pause(second(10));
+        clock.pause(second(12));
+        assert_eq!(clock.filmed(second(9)), second(9));
+        assert_eq!(clock.filmed(second(14)), second(10));
+        assert!(!clock.hears(second(14)));
+        clock.resume(second(15));
+        clock.resume(second(17));
+        assert_eq!(clock.filmed(second(14)), second(10));
+        assert_eq!(clock.filmed(second(16)), second(11));
+        assert!(!clock.hears(second(14)) && clock.hears(second(15)));
+        clock.pause(second(20));
+        clock.resume(second(23));
+        assert_eq!(clock.filmed(second(24)), second(16));
     }
 
     #[test]

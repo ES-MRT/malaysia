@@ -30,7 +30,10 @@ use smithay::render_elements;
 use smithay::utils::{IsAlive, Logical, Physical, Point, Rectangle, Serial, Size};
 use smithay::wayland::compositor::{CompositorClientState, CompositorState, SurfaceData};
 use smithay::wayland::dmabuf::{DmabufFeedback, DmabufState};
-use smithay::wayland::image_capture_source::OutputCaptureSourceState;
+use smithay::wayland::foreign_toplevel_list::{ForeignToplevelHandle, ForeignToplevelListState};
+use smithay::wayland::image_capture_source::{
+    OutputCaptureSourceState, ToplevelCaptureSourceState,
+};
 use smithay::wayland::image_copy_capture::{DmabufConstraints, ImageCopyCaptureState};
 use smithay::wayland::selection::data_device::DataDeviceState;
 use smithay::wayland::selection::primary_selection::PrimarySelectionState;
@@ -794,6 +797,9 @@ pub struct State {
     pub rendering_feedback: Option<DmabufFeedback>,
     pub capture_dmabufs: Option<DmabufConstraints>,
     pub output_capture_source_state: OutputCaptureSourceState,
+    pub toplevel_capture_source_state: ToplevelCaptureSourceState,
+    pub foreign_toplevel_list_state: ForeignToplevelListState,
+    pub offered_window: Option<ForeignToplevelHandle>,
     pub image_copy_capture_state: ImageCopyCaptureState,
     pub captures: Vec<Capture>,
     pub readbacks: Vec<Readback>,
@@ -1141,6 +1147,14 @@ impl State {
                     self.pacing.let_next_through(drawn, shown_on, data)
                 },
             );
+        }
+        for window in self.recorded_windows() {
+            if self.window_output(window) == output {
+                window.send_frame(&output, time, Some(Duration::ZERO), |_, data| {
+                    self.pacing
+                        .let_next_through(drawn, Some(output.clone()), data)
+                });
+            }
         }
         self.send_backdrop(&output);
         let rained_on = self.by_surface.keys().any(wet);

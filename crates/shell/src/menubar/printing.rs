@@ -141,14 +141,15 @@ fn ring(job: &Job, troubled: bool, size: f32) -> ProgressRing {
     })
 }
 
+pub(super) fn tinted(image: Image, side: f32, tint: ShapeStyle) -> Image {
+    image.size(side).style(move |style| ImageStyle {
+        foreground: StateValue::new(tint.clone()),
+        ..style
+    })
+}
+
 fn mark(symbol: Symbol, tint: ShapeStyle) -> Element {
-    Image::system(symbol)
-        .size(MENUBAR_CAPSULE_CONTENT)
-        .style(move |style| ImageStyle {
-            foreground: StateValue::new(tint.clone()),
-            ..style
-        })
-        .into_element()
+    tinted(Image::system(symbol), MENUBAR_CAPSULE_CONTENT, tint).into_element()
 }
 
 pub(super) const COMPACT_WIDTH: f32 = 2.0 * MENUBAR_CAPSULE_CONTENT + MENUBAR_CAPSULE_GAP;

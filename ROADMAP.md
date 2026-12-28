@@ -912,7 +912,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   not come back to its corner, and a drag to the right is a drag as any
   other: macOS swipes the thumbnail away with it, here a sideways scroll
   does. A recording's thumbnail is a film symbol and its dragged picture an
-  empty card. The record tools are two, 13 apart as macOS's three are. The tint
+  empty card. The tint
   over a window has square corners, the pointer is not a camera or a
   crosshair, and the countdown is a number on the button. Save to has no
   Mail, Messages or Preview, and Options has no Show Mouse Clicks. A portal
@@ -929,15 +929,30 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   as they are, not as a pointer to a box; the picture's regions kept until the
   driver reads them; and a VA-API encoder that takes a part of a picture. The
   sound is the microphone only, as Opus, which AVFoundation plays; AAC needs
-  an encoder that is not free. The thumbnail and the menu bar's stop item are in
-  the recording. The stop item ends every capture, another client's too, shows
-  no elapsed time and does not name the client.
+  an encoder that is not free. The thumbnail and the menu bar's capsule are in
+  the recording of a display. The stop item ends every capture, another client's
+  too, and does not name the client.
+- The recording's capsule: macOS 27.3's `screencaptureui` shows a Live Activity
+  with the elapsed time and a stop button, and one with a countdown before it.
+  No text or view of its files offers a pause; it is Malaysia's addition. Read
+  in the files of the app, not seen on a Mac. Here the countdown stays on the
+  toolbar's button, and the microphone stays open in pause.
+- Recording one window: macOS 27.3 has it as Record Selected Window, between
+  the other two. Its programs name a capture of one window apart from the
+  desktop, whose picture keeps its shape and is only ever made smaller
+  (`SCStream.h`), and an Include System Audio choice; how macOS shows a window
+  that is minimized, closed or resized was not seen. Here a minimized or hidden
+  window holds its last picture. There is no choice for the sound of the app.
+  PipeWire can give one stream alone (`parec --monitor-stream`), but that ends
+  when the app closes the stream, as between two songs, and nothing ties a
+  stream to a window: browsers play from another process.
 - Screen capture: open to every unsandboxed client; the menu bar and Control
   Center show that the screen is captured while a session lasts, so a session
   of one frame comes and goes unseen. Only a picture the person keeps plays
   the shutter: a frame through the protocol, a portal screenshot and an AI
-  app's `take_screenshot` play none. Only the whole display, no window source (it needs
-  `ext-foreign-toplevel-list`) and no wlr-screencopy. A
+  app's `take_screenshot` play none. A client can capture the whole display;
+  `ext-foreign-toplevel-list` holds only the window the person chose to record,
+  so other clients cannot choose one. No wlr-screencopy. A
   frame is drawn again from the scene after the display's frame, so each
   capturing session costs one more render, and a `wl_shm` frame is read back
   and copied whole whatever changed. A client that turns between more than two
@@ -2345,6 +2360,15 @@ scale, on a rotated output, or in the NixOS machine check.
   the capsule's fills and the dark panel in light come from the Timer capsule
   of a macOS 27 virtual machine. Over a light wallpaper the panel keeps less
   of the color behind it than the Mac's.
+- Recording one window and pausing: seen in the box only, nested at 1280x800
+  on llvmpipe, encoded in software, with stand-in windows and a tone in place
+  of the microphone. Seen in the frames of the videos: a window moved, covered,
+  behind a full screen app, minimized, made larger and smaller, and closed, and
+  a translucent one (Settings). With three pauses the video lasts only what was
+  recorded and the tone keeps its place against the picture. Not checked: the
+  graphics card's path, a window on a second display or moved between two of
+  different scale, menus and sheets inside the video, X11 apps, a real
+  microphone.
 - The capsules' rim and the wallpaper's shade: the opacities (white 5 % and
   16.5 %, blue 33 %) and the 50 % shade were measured on macOS 27.3 at 1x. Estimated:
   the bar luminance where the rim turns strong (.05, between a weak rim at

@@ -55,7 +55,8 @@ at that pane.
 | Apps' icons | The tray: icons that apps add, with their menus. |
 
 Night Shift here is on or off until its schedule's next end, as in Settings.
-While any app captures the screen, a stop item ends every capture.
+While another app captures the screen, a stop item ends every capture. A
+recording of your own has [its capsule](#screen-recording) instead.
 
 ### Change the sound
 
@@ -116,9 +117,15 @@ icon, its name and what it uses:
 The gear of a row opens Settings at its page: Screen Recording, Assistant or the
 Assistant's apps, and Privacy & Security for the microphone, which has no page.
 
+### Screen Recording
+
+A capsule with a red mark and the time recorded shows while the
+[Screenshot toolbar](screenshots.md#record-the-screen) records. Its panel has
+the time, a button that pauses or resumes and one that stops.
+
 ### Print jobs
 
-A third capsule shows while a job waits or prints; see
+Another capsule shows while a job waits or prints; see
 [Printing](system-windows.md#printing).
 
 ### System menu
@@ -274,6 +281,7 @@ asking again and again.
 | Display, Keyboard Brightness | logind's `SetBrightness`, and [DDC/CI](displays.md#brightness-of-a-monitor) for a monitor. |
 | Sound | `pactl`. The Sound Enhancements row is there on PipeWire. |
 | Stop item, screen in Activity | The programs with an `ext-image-copy-capture` session, which the compositor names in `Capturing`. |
+| Screen Recording | The `Recordings` property of `org.malaysia.Screenshot`, read again each second while one runs. |
 | Microphone in Activity | `pactl` source outputs. |
 | Tray | The bar serves `org.kde.StatusNotifierWatcher`. |
 

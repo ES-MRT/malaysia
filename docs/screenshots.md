@@ -54,14 +54,39 @@ To adjust a portion:
 
 ### Record the screen
 
-1. Open the toolbar and choose Record Entire Screen or Record Selected Portion.
+1. Open the toolbar and choose Record Entire Screen, Record Selected Window or
+   Record Selected Portion.
 2. To record your voice, open Options and, under Microphone, choose System Sound
    Input.
-3. Press Record.
-4. To finish, press Stop Recording, the stop item in the menu bar. It ends every
-   capture of the screen, other apps' too.
+3. Press Record. For a window there is no button: click the window to start.
+4. While it records, a capsule in the menu bar shows a red mark and the time
+   recorded. Click it for its panel:
+   - **Pause Recording** stops the time. Press the same button, now Resume
+     Recording, to go on. The video goes from one part straight to the next: what
+     happened in between, picture and sound, is not in it.
+   - **Stop Recording** saves the video. It works in pause too.
+
+   ![The panel of a recording, with its time, Pause and Stop](images/screen-recording.webp)
 
 Locking the screen or unplugging the recorded display also finishes the video.
+In pause the microphone stays open, but nothing it hears is kept.
+
+### Record one window
+
+The video shows that window alone, without its shadow, the wallpaper or anything
+else on the screen. An app with several windows is recorded one window at a time.
+
+| While it records, the window | The video |
+|---|---|
+| is moved, also to another display | Does not change: the window stays still in it. |
+| is covered by another window, or its Desktop is not the one in view | Goes on with the window as if nothing covered it. |
+| changes size | Keeps the size it began with. A larger window is made smaller to fit, a smaller one is centered, and what is left is black. |
+| opens a menu or a sheet | Shows the part of it that is over the window. |
+| is minimized, or its app hidden | Holds the last picture until the window is back. |
+| is closed | Ends, and the file is saved. |
+
+The sound is the microphone's, as in every recording. The sound of the app is not
+recorded.
 
 ### Choose where it is saved
 
@@ -98,6 +123,7 @@ flowchart LR
   keys["Shift+Super+3, 4"] --> compositor["malaysia-compositor<br/>org.malaysia.Capture1"]
   keys5["Shift+Super+5"] -->|"Open"| toolbar["malaysia-shell screenshot<br/>org.malaysia.Screenshot"]
   toolbar -->|"TakeScreen, TakeArea,<br/>TakeWindow"| compositor
+  toolbar -->|"OfferWindow"| compositor
   toolbar -->|"starts"| record["malaysia-record"]
   compositor -->|"ext-image-copy-capture"| record
   compositor --> png["PNG file or clipboard"]
@@ -105,6 +131,8 @@ flowchart LR
   compositor -->|"Saved"| toolbar
   compositor -->|"Capturing"| bar["Menu bar and<br/>Control Center"]
   bar -->|"Stop"| compositor
+  toolbar -->|"Recordings"| bar
+  bar -->|"PauseRecording,<br/>StopRecording"| toolbar
   apps["Apps"] -->|"Screenshot portal"| compositor
 ```
 
@@ -116,7 +144,7 @@ take a window alone even when another covers it.
 - The toolbar is `crates/shell/src/screenshot/`, and the compositor's side is
   `capture_bus.rs` and `screenshot.rs` in `crates/compositor/src/`.
 - `org.malaysia.Capture1` has `TakeScreen`, `TakeArea`, `TakeWindow`, `Windows`,
-  `FocusedDisplay`, `NewRecording`, `Cancel` and `Stop`; the `Capturing`
+  `OfferWindow`, `FocusedDisplay`, `NewRecording`, `Cancel` and `Stop`; the `Capturing`
   property, which names the programs that capture; and the `Saved` and `Stopped`
   signals. `Stopped` says that the person stopped the captures.
 - It answers only Malaysia's own programs and does nothing while the screen is
@@ -147,7 +175,7 @@ sequenceDiagram
   participant R as malaysia-record
   participant C as Compositor
   participant E as Encoder
-  T->>R: display, area, file
+  T->>R: display and area, or window, and file
   R->>C: capture session
   C-->>R: size, graphics card, formats
   alt The card has a VA-API encoder
@@ -159,7 +187,7 @@ sequenceDiagram
     R->>E: OpenH264, on the processor
   end
   E-->>R: H.264, written to the MP4
-  C-->>R: the capture ends, by Stop, a lock or an unplugged display
+  C-->>R: the capture ends, by Stop, a lock, an unplugged display or a closed window
   R->>R: writes the index of the file
 ```
 
@@ -170,11 +198,25 @@ sequenceDiagram
 - **Without one.** A trial picture decides. If there is no such encoder or the
   trial fails, as in a virtual machine, it says why on standard error, takes the
   pictures through `wl_shm`, plain shared memory, and encodes with OpenH264.
+- **One window.** `OfferWindow` puts the window chosen, and only that one, in
+  `ext-foreign-toplevel-list` and answers its identifier, which the recorder gets
+  as `--window`. The compositor draws the window and its sheets into a picture of
+  their own, so nothing over or under them is in it, and fits that picture into
+  the size the video began with. While it is recorded, the window is told to draw
+  at the display's pace also when it is covered or on a Desktop out of view.
 - **At most 30 pictures a second,** and one only when the screen changed, so a
   still screen costs nothing.
 - **Sound.** With the microphone on, `parec` gives it and it is written as an
   Opus track. Silence fills the time the microphone gave nothing.
-- **The end.** SIGTERM, SIGINT and the end of its capture all finish the file.
+- **Pause.** The toolbar's process writes `pause`, `resume` or `stop` on the
+  recorder's standard input. The recorder keeps its own clock, which stands still
+  in pause: pictures and sound are dated with it, so both go on together. In
+  pause it only remembers the last picture, to open the next part with it.
+- **The capsule.** The `Recordings` property of `org.malaysia.Screenshot` lists
+  each recording with its number, its milliseconds and whether it is paused;
+  `PauseRecording` and `StopRecording` take that number.
+- **The end.** `stop`, SIGTERM, SIGINT and the end of its capture all finish the
+  file.
 - **Instant replay.** With [Instant replay](settings/game-mode.md) on, the
   toolbar's process runs the recorder with `--replay` and the seconds chosen, on
   the display of the game. It keeps them in memory and writes them when
@@ -189,7 +231,7 @@ sequenceDiagram
 |---|---|
 | `main.rs` | The Wayland client, the choice of encoder and the pace. |
 | `graphics.rs` | The dmabufs and the VA-API encoder. |
-| `film.rs` | OpenH264, Opus and the MP4 file. |
+| `film.rs` | OpenH264, Opus, the clock that pause stops and the MP4 file. |
 
 ### When a recording fails
 
@@ -200,7 +242,9 @@ notification names it, as GNOME does; a file with none is removed.
 
 ### Telling that the screen is captured
 
-While any client captures the screen, the menu bar shows the stop item, and
+A recording of the toolbar has its capsule. While any other client captures the
+screen, or a game's replay is kept, the menu bar shows the stop item, Stop
+Recording, which ends every capture. In both cases
 Control Center shows Screen Recording in its privacy pill and lights the Screen
 Recording control. Locking the screen ends every capture, so nothing is recorded
 behind the lock.
