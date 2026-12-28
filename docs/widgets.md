@@ -91,6 +91,7 @@ The kinds are those of macOS whose data Malaysia has.
 | News | small, medium, large, extra large | the headlines of one site: BBC News, DW, El País, NPR or The Guardian |
 | Podcasts, Top Albums, Top Movies | medium, large, extra large | Apple's charts of the locale's country |
 | Now Playing | small, medium | what plays over MPRIS, with its buttons |
+| Vinyl, Artwork | small, medium, large | the song that plays, as a record that turns or as its artwork; the title and the buttons from medium |
 | Up Next | small, medium, large | the events of the next week |
 | List | medium, large, extra large | the events of the next month |
 | Reminders | small, medium, large, extra large | one list or all; a click checks a reminder off |
@@ -135,6 +136,9 @@ clear in the light one. The other cards are solid. With Reduce Transparency they
 are all solid.
 
 The Clear and Tinted icon styles always show one color; Dark draws them dark.
+The [lock screen](lock-and-login.md#make-it-yours) can show these widgets too, in
+that style or in one of its own, and has small round and wide ones for its clock.
+
 Notification Center shows the same cards, always in full color but for those two
 styles.
 

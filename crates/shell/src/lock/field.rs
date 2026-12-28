@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use bk::app::use_animation_timeline;
@@ -11,44 +12,99 @@ use design::{
 use torin::prelude::{Content, Direction, Gaps};
 use zeroize::Zeroizing;
 
-use super::{INK, Piece, Shapes};
+use super::{INK, Piece, use_shape};
 use crate::auth::shake_offset;
 use crate::localize::tr;
 
 const VISIBLE_DOTS: usize = ((LOCK_FIELD_WIDTH - LOCK_FIELD_PADDING - LOCK_FIELD_HEIGHT)
     / (LOCK_DOT + LOCK_DOT_GAP)) as usize;
 
-#[derive(PartialEq)]
-pub(super) struct Field {
+#[derive(Clone)]
+pub(super) struct SignIn {
     pub(super) field: State<PasswordField>,
     pub(super) shaken: State<Option<Instant>>,
+    pub(super) song_open: State<bool>,
+    pub(super) lit: State<BTreeSet<String>>,
     pub(super) on_submit: Callback<Zeroizing<String>, ()>,
+}
+
+impl PartialEq for SignIn {
+    fn eq(&self, other: &Self) -> bool {
+        self.field == other.field
+    }
+}
+
+impl SignIn {
+    pub(super) fn drawn_only() -> SignIn {
+        SignIn {
+            field: State::create(PasswordField::default()),
+            shaken: State::create(None),
+            song_open: State::create(false),
+            lit: State::create(BTreeSet::new()),
+            on_submit: Callback::new(|_| ()),
+        }
+    }
+
+    pub(super) fn type_key(&self, event: &KeyboardEventData) {
+        let (mut field, mut song_open) = (self.field, self.song_open);
+        if event.key == Key::Named(NamedKey::Escape) {
+            song_open.set_if_modified(false);
+        }
+        let secret = field.write().handle_key(&event.key, event.modifiers);
+        if let Some(secret) = secret {
+            self.on_submit.call(secret);
+        }
+    }
+}
+
+#[derive(PartialEq)]
+pub(super) struct Field {
+    pub(super) sign_in: SignIn,
+    pub(super) scale: f32,
 }
 
 impl Component for Field {
     fn render(&self) -> impl IntoElement {
-        let shapes = use_consume::<Shapes>();
-        let mut field = self.field;
+        let SignIn {
+            mut field,
+            shaken,
+            on_submit,
+            ..
+        } = self.sign_in.clone();
+        let scale = self.scale;
+        let [width, height, padding, dot, button] = [
+            LOCK_FIELD_WIDTH,
+            LOCK_FIELD_HEIGHT,
+            LOCK_FIELD_PADDING,
+            LOCK_DOT,
+            LOCK_BUTTON,
+        ]
+        .map(|length| length * scale);
+        let measure = use_shape(Piece::Field, height / 2.0);
         let typed = field.read().masked().chars().count();
         let opacity = match field.read().state() {
             PasswordState::Verifying => LOCK_FIELD_CHECKING_OPACITY,
             _ => 1.0,
         };
-        let elapsed = (*self.shaken.read()).map(|at| at.elapsed());
+        let elapsed = (*shaken.read()).map(|at| at.elapsed());
         let shaking = elapsed.is_some_and(|elapsed| elapsed < Duration::from_millis(AUTH_SHAKE_MS));
         use_animation_timeline(shaking);
-        let (on_key, on_press) = (self.on_submit.clone(), self.on_submit.clone());
-        let inset = (LOCK_FIELD_HEIGHT - LOCK_BUTTON) / 2.0;
+        let inset = (height - button) / 2.0;
         let shown: Element = match typed {
-            0 => text(tr!("lock-password"), LOCK_FIELD_FONT, LOCK_PLACEHOLDER_INK).into(),
+            0 => text(
+                tr!("lock-password"),
+                LOCK_FIELD_FONT.scaled(scale),
+                LOCK_PLACEHOLDER_INK,
+            )
+            .into(),
             _ => rect()
                 .direction(Direction::Horizontal)
-                .spacing(LOCK_DOT_GAP)
+                .spacing(LOCK_DOT_GAP * scale)
                 .children((0..typed.min(VISIBLE_DOTS)).map(|_| {
                     rect()
-                        .width(Size::px(LOCK_DOT))
-                        .height(Size::px(LOCK_DOT))
-                        .corner_radius(LOCK_DOT / 2.0)
+                        .width(Size::px(dot))
+                        .height(Size::px(dot))
+                        .corner_radius(dot / 2.0)
                         .background(color(INK))
                         .into_element()
                 }))
@@ -57,10 +113,10 @@ impl Component for Field {
         rect()
             .a11y_role(AccessibilityRole::PasswordInput)
             .a11y_alt(tr!("lock-password"))
-            .width(Size::px(LOCK_FIELD_WIDTH))
-            .height(Size::px(LOCK_FIELD_HEIGHT))
-            .padding(Gaps::new(0.0, inset, 0.0, LOCK_FIELD_PADDING))
-            .corner_radius(LOCK_FIELD_HEIGHT / 2.0)
+            .width(Size::px(width))
+            .height(Size::px(height))
+            .padding(Gaps::new(0.0, inset, 0.0, padding))
+            .corner_radius(height / 2.0)
             .background(color(LOCK_FIELD_VEIL))
             .opacity(opacity)
             .offset_x(elapsed.map_or(0.0, shake_offset))
@@ -68,35 +124,30 @@ impl Component for Field {
             .direction(Direction::Horizontal)
             .content(Content::flex())
             .cross_align(Alignment::Center)
-            .on_sized(shapes.measure(Piece::Field, LOCK_FIELD_HEIGHT / 2.0))
-            .on_global_key_down(move |event: Event<KeyboardEventData>| {
-                if let Some(secret) = field.write().handle_key(&event.key, event.modifiers) {
-                    on_key.call(secret);
-                }
-            })
+            .on_sized(measure)
             .child(rect().width(Size::flex(1.0)).child(shown))
             .maybe_child((typed > 0).then(|| {
                 rect()
                     .a11y_role(AccessibilityRole::Button)
                     .a11y_alt(tr!("lock-submit"))
-                    .width(Size::px(LOCK_BUTTON))
-                    .height(Size::px(LOCK_BUTTON))
-                    .corner_radius(LOCK_BUTTON / 2.0)
+                    .width(Size::px(button))
+                    .height(Size::px(button))
+                    .corner_radius(button / 2.0)
                     .border(
                         Border::new()
-                            .width(LOCK_BUTTON_STROKE)
+                            .width(LOCK_BUTTON_STROKE * scale)
                             .alignment(BorderAlignment::Inner)
                             .fill(color(LOCK_BUTTON_INK)),
                     )
                     .center()
                     .on_press(move |_| {
                         if let Some(secret) = field.write().take() {
-                            on_press.call(secret);
+                            on_submit.call(secret);
                         }
                     })
                     .child(
                         Image::system(Symbol::ArrowRight)
-                            .size(LOCK_BUTTON / 2.0)
+                            .size(button / 2.0)
                             .color(LOCK_BUTTON_INK),
                     )
             }))

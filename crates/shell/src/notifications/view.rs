@@ -82,8 +82,10 @@ fn fade_out(context: &mut CanvasContext) {
     }
 }
 
-pub fn behind(layer: usize, inset: f32, peek: f32) -> Element {
-    let painted = Canvas::new(u64::from(resolved().scheme.is_dark()), move |context| {
+pub fn behind(layer: usize, inset: f32, peek: f32, veil: Rgba) -> Element {
+    let Rgba { r, g, b, a } = veil;
+    let shade = u64::from(r.to_bits()) << 32 | u64::from(a.to_bits());
+    let painted = Canvas::new(shade, move |context| {
         let card = |inset: f32, bottom: f32| {
             let bounds = SkRect::new(
                 inset,
@@ -93,7 +95,6 @@ pub fn behind(layer: usize, inset: f32, peek: f32) -> Element {
             );
             RRect::new_rect_xy(bounds, NOTIFICATION_RADIUS, NOTIFICATION_RADIUS)
         };
-        let Rgba { r, g, b, a } = veil();
         let mut paint = Paint::new(Color4f::new(r, g, b, a), None);
         paint.set_anti_alias(true);
         let front = card(-inset, NOTIFICATION_RADIUS);
@@ -313,8 +314,14 @@ impl Component for Card {
                 }
                 .into_element()
             }));
-        let peeks = (1..=self.shown.layers())
-            .map(|layer| behind(layer, NOTIFICATION_STACK_INSET, NOTIFICATION_STACK_PEEK));
+        let peeks = (1..=self.shown.layers()).map(|layer| {
+            behind(
+                layer,
+                NOTIFICATION_STACK_INSET,
+                NOTIFICATION_STACK_PEEK,
+                veil(),
+            )
+        });
         let clears_more = self.option_held || matches!(self.shown, Shown::Stack(1..));
         let on_clear = match self.option_held {
             true => self.on_clear_all.clone(),

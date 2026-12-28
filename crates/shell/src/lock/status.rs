@@ -2,6 +2,7 @@ use bk::canvas::Canvas;
 use bk::extension::Runtime;
 use bk::prelude::*;
 use bk::style::continuous_corner;
+use config::Wallpaper;
 use ctdesign::MENUBAR_HEIGHT;
 use design::{
     LOCK_PANEL_BLUR, LOCK_PANEL_GAP, LOCK_PANEL_RADIUS, LOCK_PILL_ARTWORK,
@@ -52,23 +53,26 @@ impl Dispatch<WlKeyboard, Typing> for Runtime {
 
 #[derive(PartialEq)]
 pub(super) struct StatusBar {
-    pub(super) playing: Live<Playing>,
+    pub(super) playing: Option<Live<Playing>>,
+    pub(super) over_song: bool,
 }
 
 impl Component for StatusBar {
     fn render(&self) -> impl IntoElement {
         let opened = use_state(|| None);
-        let luma = *use_bar_luma().read();
+        let bar_luma = use_bar_luma();
+        let own_wallpaper = use_hook(Wallpaper::has_own_on_lock);
+        let luma = (*bar_luma.read()).filter(|_| !self.over_song && !own_wallpaper);
         let (ink, pill) = ink_over_wallpaper(luma).unwrap_or((INK, Rgba::TRANSPARENT));
         rect()
             .position(Position::new_absolute().right(MENUBAR_INSET_X).top(0.0))
             .direction(Direction::Horizontal)
             .spacing(LOCK_STATUS_GAP)
-            .child(
+            .maybe_child(self.playing.map(|live| {
                 rect()
                     .padding(Gaps::new(LOCK_STATUS_TOP, 0.0, 0.0, 0.0))
-                    .child(NowPlaying { live: self.playing }),
-            )
+                    .child(NowPlaying { live })
+            }))
             .child(
                 rect()
                     .a11y_role(AccessibilityRole::MenuBar)
@@ -92,6 +96,13 @@ impl Component for NowPlaying {
     fn render(&self) -> impl IntoElement {
         let shapes = use_consume::<Shapes>();
         let mut open = use_state(|| false);
+        use_drop({
+            let shapes = shapes.clone();
+            move || {
+                shapes.place(Piece::Pill, None);
+                shapes.place(Piece::Panel, None);
+            }
+        });
         let Feed::Ready(playing) = self.live.feed.read().clone() else {
             shapes.place(Piece::Pill, None);
             shapes.place(Piece::Panel, None);

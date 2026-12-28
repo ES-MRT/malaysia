@@ -467,6 +467,8 @@ widget-album-about = Choose a folder in Pictures to shuffle throughout the day.
 widget-album-every-photo = All Photos
 widget-album-empty = This album has no photos.
 widget-size-extra-large = Extra Large
+widget-size-circle = Circle
+widget-size-rectangle = Rectangle
 widget-weather = Weather
 widget-forecast = Forecast
 widget-forecast-about = See the current weather and the forecast for a city.
@@ -520,6 +522,25 @@ widget-screen-time = Screen Time
 widget-screen-time-about = See how long you used each app today.
 widget-tips = Tips
 widget-tips-about = Learn something about Malaysia every day.
+widget-vinyl = Vinyl
+widget-vinyl-about = The record of the song that is playing, turning.
+widget-cover = Artwork
+widget-cover-about = The artwork of the song that is playing.
+song-open = Open { $title }
+song-close = Close the Song
+song-position = Playback Position, { $at } of { $of }
+widget-locked = Unlock to See It
+accessory-uv = UV
+accessory-air = AQI
+accessory-no-events = No Events
+accessory-all-day = All day
+accessory-rain-none = No Rain
+accessory-rain-now = Raining Now
+accessory-rain-in = Rain in { $minutes } min
+accessory-events = { $count ->
+        [one] 1 event
+       *[other] { $count } events
+    }
 widget-contacts = Contacts
 widget-music = Music
 widget-stocks = Stocks
@@ -777,6 +798,30 @@ lock-date = { $weekday ->
         [11] Nov
        *[12] Dec
     } { $day }
+lock-date-full = { $weekday ->
+        [1] Monday
+        [2] Tuesday
+        [3] Wednesday
+        [4] Thursday
+        [5] Friday
+        [6] Saturday
+       *[7] Sunday
+    }, { $month ->
+        [1] January
+        [2] February
+        [3] March
+        [4] April
+        [5] May
+        [6] June
+        [7] July
+        [8] August
+        [9] September
+        [10] October
+        [11] November
+       *[12] December
+    } { $day }
+lock-sample-title = Song Title
+lock-sample-artist = Artist
 lock-password = Password
 lock-submit = Unlock
 lock-notification = Notification
@@ -1218,6 +1263,114 @@ update-finished = { $name } was updated
 update-finished-date = You are now using the version of { $date }.
 update-finished-new = You are now using the new version.
 lock-time-is-over = Your time is up for now. Ask an administrator of this computer for more.
+lock-edit-hint = Drag a widget to place it on the Lock Screen…
+lock-edit-no-room = A widget has no room. Move or remove something and it shows again.
+lock-edit-failed = The changes could not be saved. Try again.
+lock-edit-move-menu = Move the menu. Use the arrow keys
+lock-edit-hide-menu = Hide
+lock-edit-show-menu = Show Menu
+lock-edit-no-widgets = No widgets with that name.
+lock-edit-page-clock = Large Clock
+lock-edit-page-wallpaper = Wallpaper
+lock-edit-page-shown = What Is Shown
+lock-edit-page-widgets = Widget Options
+lock-edit-page-song = Now Playing
+lock-edit-clock-handle = Clock. Move it with the arrow keys
+lock-edit-clock-stretch = Clock height
+lock-edit-clock-size = Clock size
+lock-edit-user-handle = User and password. Move them with the arrow keys
+lock-edit-user-size = User and password size
+lock-edit-song-handle = Song that is playing. Move it with the arrow keys
+lock-edit-show-clock = Show large clock
+lock-edit-on-lock-screen = On Lock Screen
+lock-edit-never = Never
+lock-edit-typeface = Typeface
+lock-edit-soft = Soft
+lock-edit-rounded = Rounded
+lock-edit-stencil = Stencil
+lock-edit-serif = Serif
+lock-edit-slab = Slab
+lock-edit-rail = Rail
+lock-edit-own-font = Your Font
+lock-edit-choose-font = Choose Another…
+lock-edit-weight = Weight
+lock-edit-one-weight = This typeface has a single weight.
+lock-edit-stretch = Height
+lock-edit-stretch-hint = Or drag the handle under the clock.
+lock-edit-no-stretch = This typeface does not stretch.
+lock-edit-size = Size
+lock-edit-finish = Finish
+lock-edit-glass = Glass
+lock-edit-solid = Solid
+lock-edit-color = Color
+lock-edit-white = White
+lock-edit-own-color = Custom color
+lock-edit-position = Position
+lock-edit-left = Left
+lock-edit-center = Center
+lock-edit-right = Right
+lock-edit-by-hand = By Hand
+lock-edit-date = Date
+lock-edit-date-short = Short
+lock-edit-date-full = Full
+lock-edit-do-not-show = Do Not Show
+lock-edit-beside-date = Beside the date
+lock-edit-nothing = Nothing
+lock-edit-same-wallpaper = Use the same wallpaper as the desktop
+lock-edit-same-wallpaper-note = If you change the desktop’s, this one changes too.
+lock-edit-own-wallpaper = Your Wallpaper
+lock-edit-choose-wallpaper = Choose Wallpaper…
+lock-edit-choose-wallpaper-note = Saves the changes and opens Settings. The desktop’s wallpaper does not change.
+lock-edit-user = User name and photo
+lock-edit-user-hint = Drag it on the screen to move it.
+lock-edit-user-moved = It is where you put it.
+lock-edit-user-back = Put It Back
+lock-edit-notifications = Notifications
+lock-edit-notifications-note = If they do not fit in the center, they show on the right.
+lock-edit-top-right = Top Right
+lock-edit-in-center = In the Center
+lock-edit-message = Message
+lock-edit-power = Sleep, Restart, and Shut Down buttons
+lock-edit-row-place = Place
+lock-edit-below-clock = Below the Clock
+lock-edit-at-foot = At the Bottom
+lock-edit-hide-personal = Hide personal data
+lock-edit-hide-personal-note = Events and reminders can be read only after unlocking.
+lock-edit-desktop-widgets = Show the desktop’s widgets
+lock-edit-desktop-widgets-note = The same ones you already have, at their size.
+lock-edit-follow-style = Follow the style of Appearance
+lock-edit-follow-style-note = If it changes there, it changes here.
+lock-edit-own-style-note = The Lock Screen has its own style.
+lock-edit-style = Style
+lock-edit-light = Light
+lock-edit-dark = Dark
+lock-edit-clear = Clear
+lock-edit-tinted = Tinted
+lock-edit-tone = Tone
+lock-edit-automatic = Automatic
+lock-edit-song = Song
+lock-edit-song-look = Looks like
+lock-edit-song-tints = Tint the background when it opens
+lock-edit-song-tints-note = With the colors of the cover.
+lock-edit-song-back = Back to the Center
+lock-edit-art = Cover. Move it with the arrow keys
+lock-edit-facts = Title, artist, and controls. Move them with the arrow keys
+lock-edit-waveform = Waveform. Move it with the arrow keys
+lock-edit-waveform-top = Top edge of the waveform
+lock-edit-waveform-bottom = Bottom edge of the waveform
+lock-edit-waveform-left = Left edge of the waveform
+lock-edit-waveform-right = Right edge of the waveform
+lock-edit-arrangement = Arrangement
+lock-edit-together = Together
+lock-edit-spread = Spread Out
+lock-edit-player-look = The player looks like
+lock-edit-waveform-size = Waveform size
+lock-edit-waveform-small = Small Waveform
+lock-edit-waveform-wide = Large Waveform
+lock-edit-player-background = Player background
+lock-edit-tinted-wallpaper = Tinted Background
+lock-edit-arrange-hint = Drag the pieces
+lock-edit-arrange-hint-wide = Drag the pieces. The waveform stretches by its edges
 time-limit-ending = Your time is ending
 time-limit-ending-body = The screen locks in { $minutes ->
     [one] 1 minute

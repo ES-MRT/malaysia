@@ -747,7 +747,7 @@ impl App for Greetings {
         let shown = (*screen.read(), painted);
         if shown.0.0 > 0 && backdrop.replace(shown) != shown {
             let ((width, height), opacity) = shown;
-            self.strip.backdrop([0, 0, width, height], 0, opacity);
+            self.strip.backdrop(&[[0, 0, width, height]], 0, opacity);
         }
         let paper = use_hook(|| std::rc::Rc::new(std::cell::Cell::new(None)));
         let laid_card = glassed.read()[CARD];

@@ -715,6 +715,9 @@ fn widget_column(session: &Session, widgets: &[Widget], notified: Vec<u32>) -> E
                     widget,
                     dimmed: 0.0,
                     previewed: false,
+                    look: None,
+                    hides_personal: false,
+                    solid: false,
                 })
                 .into_element()
         });

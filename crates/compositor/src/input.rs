@@ -150,6 +150,12 @@ fn is_in_system_menu(action: Action) -> bool {
     )
 }
 
+fn works_over_lock_editor(action: Action) -> bool {
+    action == Action::LockScreen
+        || changes_hardware(action)
+        || captures(action) && action != Action::CaptureTool
+}
+
 fn is_in_app_menu(action: Action) -> bool {
     matches!(
         action,
@@ -234,7 +240,7 @@ impl State {
         };
         let KeyAction::Shortcut(shortcut, _) = *action else {
             return always
-                || !(self.lock.locked() || self.edit_space.editing)
+                || !(self.lock.locked() || self.editing())
                     && (!self.expansion.open || self.exclusive_surface().is_none());
         };
         let over_search = self.expansion.open && self.exclusive_surface().is_some();
@@ -247,6 +253,7 @@ impl State {
             && (!self.lock.locked() || shortcut.works_while_locked())
             && (!switches || self.may_switch_apps())
             && (!is_in_app_menu(shortcut) || self.exclusive_surface().is_none())
+            && (!self.edits_lock() || works_over_lock_editor(shortcut))
             && (!self.edit_space.editing
                 || is_in_system_menu(shortcut)
                 || captures(shortcut)
@@ -451,7 +458,7 @@ impl State {
             }
         }
         let pointer = self.seat.get_pointer().unwrap();
-        if self.edit_space.editing
+        if self.editing()
             && state == ButtonState::Pressed
             && pointer.is_grabbed()
             && pointer.current_focus().is_none()
@@ -481,7 +488,7 @@ impl State {
                 Some(_) => {}
                 None => match self.desktops[self.current_desktop]
                     .element_under(pointer.current_location())
-                    .filter(|_| !self.expansion.revealed && !self.edit_space.editing)
+                    .filter(|_| !self.expansion.revealed && !self.editing())
                     .map(|(window, origin)| {
                         let point = pointer.current_location() - origin.to_f64();
                         (window.clone(), window.part_at(point, &self.button_layout))
@@ -496,7 +503,7 @@ impl State {
                         }
                         self.focus_window(&window, serial)
                     }
-                    None if self.edit_space.editing => {}
+                    None if self.editing() => {}
                     None if self.is_desktop(self.current_desktop) => self.clear_focus(serial),
                     None if button == Some(MouseButton::Left) => {
                         self.press_divider(code, time, serial)
@@ -651,8 +658,8 @@ impl State {
                     let pointer = self.seat.get_pointer().unwrap();
                     return pointer.gesture_swipe_begin(self, &begin);
                 }
-                self.swipe = (!self.edit_space.editing && !self.lock.locked())
-                    .then(|| Swipe::with_fingers(fingers));
+                self.swipe =
+                    (!self.editing() && !self.lock.locked()).then(|| Swipe::with_fingers(fingers));
             }
             InputEvent::GestureSwipeUpdate { event, .. } => {
                 let delta = (&event as &dyn Any)
@@ -962,7 +969,7 @@ impl State {
         if let Some((_, surface, at)) = self.shell_under(location) {
             return Some((surface, at));
         }
-        if self.expansion.open || self.edit_space.editing {
+        if self.expansion.open || self.editing() {
             return None;
         }
         if self.expansion.revealed {

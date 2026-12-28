@@ -24,6 +24,7 @@ use crate::effects::Effects;
 use crate::protocols::{effects, focus, sibling};
 use crate::spring::Spring;
 use crate::state::{Element, State};
+use crate::wallpaper::is_on_lock;
 use crate::windows::frame::{self, BAR, Window};
 use crate::windows::sheet::asks_the_person;
 use crate::workspaces::expansion::Expansion;
@@ -34,6 +35,7 @@ use crate::workspaces::full_screen::{
 const WIDGETS: &str = "widgets";
 const WALLPAPER: &str = "malaysia-wallpaper";
 pub const SCREENSHOT: &str = "screenshot";
+pub const LOCK_EDITOR: &str = "lock-editor";
 
 struct Shell(&'static str);
 
@@ -381,10 +383,12 @@ impl State {
             return None;
         }
         let output = screen.current_location().to_f64();
+        let edits_lock = self.edits_lock();
         let layers = layer_map_for_output(screen);
         let shell = self.shell_shown();
         shown(&layers, &self.expansion, shell)
             .map(|(surface, _)| surface)
+            .filter(|surface| !edits_lock || surface.namespace() == LOCK_EDITOR)
             .filter(|surface| {
                 !self.expansion.open || is_dock(surface) || surface.layer() == Layer::Overlay
             })
@@ -742,15 +746,24 @@ impl State {
             .flatten()
     }
 
+    pub fn edits_lock(&self) -> bool {
+        self.outputs().any(|output| {
+            shell_layer(&layer_map_for_output(output), Layer::Overlay, LOCK_EDITOR).is_some()
+        })
+    }
+
     pub fn exclusive_surface(&self) -> Option<WlSurface> {
         if let Some(question) = self.question_over_greetings() {
             return Some(question.toplevel().unwrap().wl_surface().clone());
         }
-        self.outputs().find_map(|output| {
+        let edits_lock = self.edits_lock();
+        let first = edits_lock.then(|| self.pointed_output());
+        first.into_iter().chain(self.outputs()).find_map(|output| {
             let layers = layer_map_for_output(output);
             [Layer::Overlay, Layer::Top]
                 .into_iter()
                 .flat_map(|layer| layers.layers_on(layer).rev())
+                .filter(|layer| !edits_lock || layer.namespace() == LOCK_EDITOR)
                 .find(|layer| {
                     layer.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive
                 })
@@ -841,12 +854,13 @@ impl State {
             self.fit_to_work_area();
             self.arrange_expansion();
         }
-        self.wallpaper_changed |= wallpaper;
+        self.wallpaper_changed |= wallpaper && !is_on_lock(&layer);
         if wallpaper && !moved {
             return;
         }
         let keyboard = self.seat.get_keyboard().unwrap();
         if let Some(exclusive) = self.exclusive_surface()
+            && !self.lock.locked()
             && !keyboard.is_grabbed()
             && keyboard.current_focus() != Some(exclusive.clone())
         {
@@ -1023,7 +1037,7 @@ impl WlrLayerShellHandler for State {
             Some(layer)
         });
         self.fit_to_work_area();
-        if layer.is_some_and(|layer| layer.layer() == Layer::Background) {
+        if layer.is_some_and(|layer| layer.layer() == Layer::Background && !is_on_lock(&layer)) {
             self.wallpaper_sample = None;
             self.wallpaper_changed = true;
         }

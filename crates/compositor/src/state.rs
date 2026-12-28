@@ -55,7 +55,7 @@ use crate::effects::{
 };
 use crate::frames::{Frames, mapped_windows, monotonic_now, scanout};
 use crate::layers::{
-    BarReveal, ShellShown, push_desktop, push_shell, shell_layer, windows_span_the_bar,
+    BarReveal, LOCK_EDITOR, ShellShown, push_desktop, push_shell, shell_layer, windows_span_the_bar,
 };
 use crate::mouse_keys::MouseKeys;
 use crate::pacing::Pacing;
@@ -67,7 +67,7 @@ use crate::shake::Shake;
 use crate::spring::Spring;
 use crate::theme_fade::{Picture, ThemeFade, picture_element};
 use crate::wallpaper::tint::{Reading, Sample};
-use crate::wallpaper::{HIDDEN_FRAME_INTERVAL, send_wallpaper_frames, wallpapers};
+use crate::wallpaper::{HIDDEN_FRAME_INTERVAL, lock_desktop, send_wallpaper_frames, wallpapers};
 use crate::windows::closing::Closing;
 use crate::windows::frame::Window;
 use crate::windows::hide::Hidden;
@@ -138,6 +138,7 @@ pub struct Row<'a> {
     pub cover: Option<f32>,
     pub primary: bool,
     pub greetings_held: bool,
+    pub edits_lock: bool,
     pub shade: f32,
 }
 
@@ -201,34 +202,20 @@ pub fn elements(
     frame: &mut Vec<Element>,
 ) {
     let scale = output.current_scale().fractional_scale();
+    let on_lock = || lock_desktop(row.layers).or(row.shown_desktop());
     if let Some(lock) = row.lock {
         if let Some(surface) = lock {
             effects.push_lock(renderer, surface, scale, frame);
         }
-        push_wallpapers(
-            renderer,
-            row.layers,
-            row.shown_desktop(),
-            0,
-            1.0,
-            scale,
-            frame,
-        );
+        push_wallpapers(renderer, row.layers, on_lock(), 0, 1.0, scale, frame);
         return;
     }
     if let Some(cover) = row.cover {
-        push_wallpapers(
-            renderer,
-            row.layers,
-            row.shown_desktop(),
-            0,
-            cover,
-            scale,
-            frame,
-        );
+        push_wallpapers(renderer, row.layers, on_lock(), 0, cover, scale, frame);
     }
-    let greetings = shell_layer(row.layers, Layer::Overlay, "greetings");
-    if greetings.is_some() || row.greetings_held {
+    let overlay = |namespace| shell_layer(row.layers, Layer::Overlay, namespace);
+    let greetings = overlay("greetings").filter(|_| !row.edits_lock);
+    if row.edits_lock || greetings.is_some() || row.greetings_held {
         let desktop = &row.desktops[row.current];
         let questions = desktop
             .elements()
@@ -254,7 +241,13 @@ pub fn elements(
                 frame,
             );
         }
-        let shown = [shell_layer(row.layers, Layer::Top, "menubar"), greetings];
+        let (shown, wallpaper) = match row.edits_lock {
+            true => ([None, overlay(LOCK_EDITOR)], on_lock()),
+            false => (
+                [shell_layer(row.layers, Layer::Top, "menubar"), greetings],
+                row.shown_desktop(),
+            ),
+        };
         for surface in shown.into_iter().flatten() {
             let location = row
                 .layers
@@ -265,15 +258,7 @@ pub fn elements(
             effects.push_layer_popups(renderer, surface, location, 1.0, scale, frame);
             effects.push_layer(renderer, surface, location, 1.0, scale, frame);
         }
-        push_wallpapers(
-            renderer,
-            row.layers,
-            row.shown_desktop(),
-            0,
-            1.0,
-            scale,
-            frame,
-        );
+        push_wallpapers(renderer, row.layers, wallpaper, 0, 1.0, scale, frame);
         return;
     }
     if !row.primary {
@@ -1039,6 +1024,7 @@ impl State {
         let primary = scene == self.output;
         let pointer = self.seat.get_pointer().unwrap().current_location();
         let docked = self.dock_output() == scene;
+        let edits_lock = self.edits_lock();
         let layers = layer_map_for_output(&scene);
         let row = Row {
             desktops: &self.desktops,
@@ -1073,6 +1059,7 @@ impl State {
             cover: self.lock.cover(now),
             primary,
             greetings_held: self.greetings_held,
+            edits_lock,
             shade: self.bar_reveal.shade.value as f32,
         };
         let (renderer, effects) = self.backend.renderer_and_effects();
@@ -1115,7 +1102,8 @@ impl State {
         }
         self.send_backdrop(&output);
         let rained_on = self.by_surface.keys().any(wet);
-        send_wallpaper_frames(drawn, &self.pacing, rained_on, time);
+        let lock_shown = self.lock.cover(self.start_time.elapsed()).is_some() || self.edits_lock();
+        send_wallpaper_frames(drawn, &self.pacing, rained_on, lock_shown, time);
         if let Some(surface) = self.lock.surface_on(&output) {
             let drawn_here = |_: &WlSurface, data: &SurfaceData| {
                 self.pacing

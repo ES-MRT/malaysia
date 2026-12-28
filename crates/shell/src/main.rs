@@ -88,7 +88,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("accessibility-shortcuts") => Ok(accessibility_shortcuts::run()?),
         Some("force-quit") => Ok(force_quit::run()?),
         Some("greetings") => Ok(greetings::run(&std::env::args().skip(2).collect::<Vec<_>>())?),
-        Some("lock") => Ok(lock::run()?),
+        Some("lock") => match std::env::args().nth(2).as_deref() {
+            Some("--edit") => Ok(lock::edit()?),
+            _ => Ok(lock::run()?),
+        },
         Some("login-items") => Ok(login_items::run()?),
         Some("media-keys") => Ok(media_keys::run()?),
         Some("notifications") => Ok(notifications::run()?),

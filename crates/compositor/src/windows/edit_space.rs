@@ -31,6 +31,10 @@ impl EditSpace {
 }
 
 impl State {
+    pub fn editing(&self) -> bool {
+        self.edit_space.editing || self.edits_lock()
+    }
+
     pub fn edit_controls(&mut self, editing: bool, keeps_desktop: bool) {
         if self.edit_space.editing == editing {
             return;

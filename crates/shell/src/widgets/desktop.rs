@@ -1,6 +1,6 @@
 use std::cell::{Cell, OnceCell};
 use std::rc::Rc;
-use std::sync::{LazyLock, Mutex, Once};
+use std::sync::{Mutex, Once};
 
 use bk::animation::use_animated;
 use bk::extension::connection;
@@ -13,7 +13,7 @@ use bk::style::{continuous_corner, text};
 use bk::styles::Animation;
 use bk::symbol::{Image, Symbol};
 use bk::theme::{color, resolved};
-use config::{DimWidgets, ScreenTime, Widget, WidgetKind, WidgetSize, Widgets, display_identity};
+use config::{DimWidgets, ScreenTime, Widget, Widgets, display_identity};
 use design::{
     CONTROL_CENTER_BADGE_FILL, CONTROL_CENTER_REFLOW_MS, NOTIFICATION_MARGIN, NOTIFICATION_WIDTH,
     WIDGET_GALLERY_CORNER, WIDGET_GAP, WIDGET_OUTLINE, WIDGET_RADIUS,
@@ -23,6 +23,7 @@ use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures_util::StreamExt;
 use limitless::client::effects::limitless_effects_v1::limitless_glass_effect_v1::Style;
+use services::lock_layout::placed_on;
 use torin::prelude::{Alignment, Area, Point2D, Position, Size, Size2D, Vector2D};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer as Shelf;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
@@ -183,20 +184,6 @@ fn moved_to(place: Area, widget: &Widget) -> Widget {
     }
 }
 
-static FIRST_WIDGETS: LazyLock<Vec<Widget>> = LazyLock::new(|| {
-    let widgets = [
-        Widget::new(WidgetKind::Calendar, WidgetSize::Small),
-        Widget::new(WidgetKind::Forecast, WidgetSize::Small),
-        Widget::new(WidgetKind::Photos, WidgetSize::Medium),
-    ];
-    let sizes = widgets.map(|widget| points(widget.size));
-    flowed(&sizes, points(WidgetSize::Medium).width)
-        .into_iter()
-        .zip(&widgets)
-        .map(|(area, widget)| moved_to(area.translate(Vector2D::splat(WIDGET_GAP)), widget))
-        .collect()
-});
-
 fn report(saved: std::io::Result<()>) {
     if let Err(error) = saved {
         eprintln!("the widgets were not saved: {error}");
@@ -205,12 +192,7 @@ fn report(saved: std::io::Result<()>) {
 
 impl Edit {
     fn list(self) -> Vec<Widget> {
-        let widgets = self.widgets.peek();
-        widgets
-            .displays
-            .get(&*self.display.peek())
-            .unwrap_or(&FIRST_WIDGETS)
-            .clone()
+        placed_on(&self.widgets.peek(), &self.display.peek())
     }
 
     fn column(self) -> Vec<Widget> {
@@ -659,7 +641,7 @@ impl App for Desktop {
                 let (behind, opacity) = gallery
                     .filter(|_| *veiled)
                     .map_or(([0; 4], 0.0), |rect| (rect, 1.0));
-                strip.backdrop(behind, WIDGET_GALLERY_CORNER as u32, opacity);
+                strip.backdrop(&[behind], WIDGET_GALLERY_CORNER as u32, opacity);
                 strip.input(match editing {
                     true => std::slice::from_ref(whole),
                     false => rects,
@@ -809,6 +791,9 @@ impl Component for Slot {
             widget,
             dimmed: self.dimmed,
             previewed: false,
+            look: None,
+            hides_personal: false,
+            solid: false,
         };
         let Some(spot) = self.spot else {
             return slot.child(view);

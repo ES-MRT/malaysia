@@ -196,8 +196,8 @@ impl State {
         let Some(area) = self.desktops[index].output_geometry(output) else {
             return;
         };
-        let locked = self.lock.locked();
-        let in_place = !locked && self.windows_in_place();
+        let covered = self.lock.locked() || self.edits_lock();
+        let in_place = !covered && self.windows_in_place();
         let number = desktop_of(&self.desktops, index);
         if in_place && (number.is_none() || !self.growth.is_empty()) {
             return;
@@ -216,10 +216,10 @@ impl State {
                 continue;
             }
             let own = wallpaper_desktop(&follower.surface);
-            if !locked && own != 0 && Some(own) != number {
+            if !covered && own != 0 && Some(own) != number {
                 continue;
             }
-            let frames = self.frames_over(index, shown, &layers, output);
+            let frames = self.frames_over(index, shown, covered, &layers, output);
             if follower.frames != Some(frames) {
                 follower.frames = Some(frames);
                 let words = frames.list[..frames.count].as_flattened();
@@ -300,6 +300,7 @@ impl State {
         &self,
         index: usize,
         shown: Option<u32>,
+        covered: bool,
         layers: &LayerMap,
         output: &Output,
     ) -> Frames {
@@ -307,9 +308,7 @@ impl State {
             space: shown.unwrap_or(0),
             ..Frames::default()
         };
-        let docks = layers
-            .layers()
-            .filter(|layer| is_dock(layer) && !self.lock.locked());
+        let docks = layers.layers().filter(|layer| is_dock(layer) && !covered);
         for dock in docks {
             let plate = dock_plate(dock);
             if let Some(area) = layers.layer_geometry(dock)

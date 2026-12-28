@@ -11,7 +11,7 @@ use torin::prelude::{Content, Gaps};
 
 use crate::controls::saved;
 use crate::localize::tr;
-use crate::spots::edit;
+use crate::spots::{edit, edits_lock};
 
 const FRAME: (u32, u32) = (320, 200);
 const ZOOM: std::ops::RangeInclusive<f32> = 1.0..=4.0;
@@ -72,7 +72,7 @@ impl Component for CropSheet {
         let mut centre = use_state(|| initial.1);
         let still = use_state(|| 0usize);
         let guides = use_state(|| true);
-        let chrome = use_state(|| true);
+        let chrome = use_state(|| !edits_lock());
         let mut drag = use_state(|| None::<Drag>);
         let mut origin = use_state(|| (0.0f32, 0.0f32));
         let mut presented = self.presented;
@@ -240,7 +240,7 @@ impl Component for CropSheet {
                 chrome: *chrome.read(),
             })
             .child(Checkbox::new(tr!("crop-guides"), guides))
-            .child(Checkbox::new(tr!("crop-chrome"), chrome));
+            .maybe_child((!edits_lock()).then(|| Checkbox::new(tr!("crop-chrome"), chrome)));
         let buttons = SheetButtons::new(
             tr!("cancel"),
             move |_| presented.set(false),

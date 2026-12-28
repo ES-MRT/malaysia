@@ -30,8 +30,8 @@ use crate::notifications::view::{blur_beneath, veil_of};
 
 const ICON_OVERHANG: f32 = (CONTROLS_GALLERY_ICON - SIDEBAR.app_icon as f32) / 2.0;
 
-#[derive(Clone, Copy, PartialEq)]
-enum App {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum App {
     Batteries,
     Calendar,
     Clock,
@@ -53,7 +53,7 @@ enum App {
 }
 
 impl App {
-    const ALL: [App; 18] = [
+    pub(crate) const ALL: [App; 18] = [
         App::Batteries,
         App::Calendar,
         App::Clock,
@@ -74,7 +74,7 @@ impl App {
         App::Weather,
     ];
 
-    fn of(kind: WidgetKind) -> App {
+    pub(crate) fn of(kind: WidgetKind) -> App {
         match kind {
             WidgetKind::Battery => App::Batteries,
             WidgetKind::Calendar | WidgetKind::Date | WidgetKind::UpNext | WidgetKind::Events => {
@@ -86,7 +86,10 @@ impl App {
             | WidgetKind::WorldClock => App::Clock,
             WidgetKind::Contact => App::Contacts,
             WidgetKind::Journal => App::Journal,
-            WidgetKind::NowPlaying | WidgetKind::TopAlbums => App::Music,
+            WidgetKind::NowPlaying
+            | WidgetKind::TopAlbums
+            | WidgetKind::Vinyl
+            | WidgetKind::Cover => App::Music,
             WidgetKind::News => App::News,
             WidgetKind::Note | WidgetKind::Notes | WidgetKind::QuickNote => App::Notes,
             WidgetKind::Photos | WidgetKind::Album => App::Photos,
@@ -108,7 +111,7 @@ impl App {
         }
     }
 
-    fn title(self) -> &'static str {
+    pub(crate) fn title(self) -> &'static str {
         match self {
             App::Batteries => tr!("widget-battery"),
             App::Calendar => tr!("calendar"),
@@ -131,7 +134,7 @@ impl App {
         }
     }
 
-    fn icon(self) -> &'static [u8] {
+    pub(crate) fn icon(self) -> &'static [u8] {
         match self {
             App::Batteries => include_bytes!("icons/batteries.svg"),
             App::Calendar => include_bytes!("icons/calendar.svg"),
@@ -155,7 +158,7 @@ impl App {
     }
 }
 
-fn gallery_row(style: SidebarItemStyle) -> SidebarItemStyle {
+pub(crate) fn gallery_row(style: SidebarItemStyle) -> SidebarItemStyle {
     SidebarItemStyle {
         height: WIDGET_GALLERY_ROW,
         spacing: style.spacing + ICON_OVERHANG,
@@ -164,11 +167,33 @@ fn gallery_row(style: SidebarItemStyle) -> SidebarItemStyle {
     }
 }
 
+pub(crate) fn tile_row(style: SidebarItemStyle) -> SidebarItemStyle {
+    SidebarItemStyle {
+        padding_x: style.padding_x - ICON_OVERHANG,
+        spacing: style.spacing,
+        ..gallery_row(style)
+    }
+}
+
 fn app_row(style: SidebarItemStyle) -> SidebarItemStyle {
     SidebarItemStyle {
         symbol_size: 0.0,
         ..gallery_row(style)
     }
+}
+
+pub(crate) fn app_item(item: SidebarItem, app: App) -> Rect {
+    rect().width(Size::fill()).child(item.style(app_row)).child(
+        rect()
+            .position(
+                Position::new_absolute()
+                    .left(SIDEBAR.item_padding_x as f32 - ICON_OVERHANG)
+                    .top((WIDGET_GALLERY_ROW - CONTROLS_GALLERY_ICON) / 2.0),
+            )
+            .layer(1)
+            .interactive(false)
+            .child(Image::data(app.icon()).frame(CONTROLS_GALLERY_ICON, CONTROLS_GALLERY_ICON)),
+    )
 }
 
 pub(super) fn gallery_area(screen: Size2D, right: f32, shown: f32) -> Area {
@@ -234,26 +259,8 @@ impl Component for Gallery {
         .chain(App::ALL.map(|shown| {
             let row = SidebarItem::new(shown.title())
                 .symbol(Symbol::SquareGrid)
-                .tag(app, Some(shown))
-                .style(app_row);
-            rect()
-                .width(Size::fill())
-                .child(row)
-                .child(
-                    rect()
-                        .position(
-                            Position::new_absolute()
-                                .left(SIDEBAR.item_padding_x as f32 - ICON_OVERHANG)
-                                .top((WIDGET_GALLERY_ROW - CONTROLS_GALLERY_ICON) / 2.0),
-                        )
-                        .layer(1)
-                        .interactive(false)
-                        .child(
-                            Image::data(shown.icon())
-                                .frame(CONTROLS_GALLERY_ICON, CONTROLS_GALLERY_ICON),
-                        ),
-                )
-                .into_element()
+                .tag(app, Some(shown));
+            app_item(row, shown).into_element()
         }));
         let sidebar = rect()
             .width(Size::px(CONTROLS_GALLERY_SIDEBAR))
@@ -395,7 +402,7 @@ struct Preview {
 
 impl Component for Preview {
     fn render_key(&self) -> DiffKey {
-        DiffKey::U64((self.kind as u64) << 2 | self.size as u64)
+        DiffKey::U64((self.kind as u64) << 3 | self.size as u64)
     }
 
     fn render(&self) -> impl IntoElement {
@@ -446,6 +453,9 @@ impl Component for Preview {
                 widget,
                 dimmed: 0.0,
                 previewed: true,
+                look: None,
+                hides_personal: false,
+                solid: false,
             });
         let card = interaction
             .attach(rect(), true)

@@ -79,8 +79,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   measured; nor is the Intel swapchain without
   compressed (CCS) buffers, nor picking the second GPU when only it has a
   display. The lock screen shows its sign-in on every
-  display, not only on the main one as macOS's, and a display plugged in
-  while locked shows its wallpaper until the next lock.
+  display, not only on the main one as macOS's, until Settings gives them
+  another role. A display taken out and put back while locked no longer ends the
+  lock screen; what it shows then was not seen, as a locked session refuses
+  captures.
 - Closed-display mode does not ask for an external keyboard and mouse, as
   Apple's does, and the lid follows libinput only, not logind's `LidClosed`.
   A lid closed while another session is in front is left to logind.
@@ -179,13 +181,21 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   which was seen there in its screen saver and not on its locked screen.
   All of it was seen only in the box at scale 1, not on a real
   GPU. The Now Playing panel is
-  the menu bar's light one, not macOS's darker lock panel; a banner's bell
-  (an app with no icon) sits low in its slot, as on the desktop banners.
+  the menu bar's light one, not macOS's darker lock panel.
   Dark mode and the expanded stack were not compared. Every PAM prompt is answered with the password, so a
   second factor is not asked. Nested, logind is not watched. Locking before
   sleep waits at most 4 seconds; it is checked only by the inhibitor, and
   closing a laptop's lid has not been tried. The lock and unlock fades were
   seen only nested, the unlock with a test lock client, not on DRM.
+- The customized lock screen, its editor and the full player were used only in
+  the box, nested, with one display seen beside another of 1920×1080, tall, very
+  wide, turned, mirrored or taken out and put back, at scales 1, 1.25, 1.5 and 2,
+  over Fluid Ink, the Solar System, a black hole, snow and rain: not on a real
+  GPU, not with three displays, nor by touch. There a change of the lock's own
+  moving wallpaper takes seconds. The lock's own wallpaper takes what each
+  display has, not what each Desktop has. An editor that stops answering stays in
+  front of Force Quit until its process ends. The waveform and the volume were
+  seen with a test player, without sound.
 - The idle lock has one time, not one for the battery and one for the power
   adapter as the display sleep has, and no screen saver or dimming comes first. An idle
   inhibitor still counts when other windows cover its own whole. Display sleep turns off the

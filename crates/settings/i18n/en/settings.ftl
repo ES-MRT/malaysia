@@ -124,6 +124,13 @@ wallpaper-show-all = Show All ({ $count })
 wallpaper-show-less = Show Less
 wallpaper-display = Display
 wallpaper-all-spaces = Show on all Spaces
+wallpaper-same-on-lock = Use the same wallpaper when locked
+wallpaper-same-on-lock-detail = If you change it here, it also changes when locked.
+wallpaper-own-on-lock-detail = The lock screen has its own wallpaper.
+wallpaper-choose-on-lock = Choose Lock Wallpaper…
+wallpaper-options-lock = Only for the lock screen. The desktop keeps its own.
+wallpaper-options-both = For the desktop and the lock screen.
+wallpaper-options-desktop = Only for the desktop.
 wallpaper-save = Save to Desktop
 wallpaper-play = Play
 wallpaper-pause = Pause
@@ -154,6 +161,7 @@ wallpaper-effects = Effects
 wallpaper-effects-choose = Effects…
 wallpaper-effect = Effect: { $name }
 wallpaper-effect-two = Effects: { $first } and { $second }
+wallpaper-with-effects = { $name } with { $effects }
 wallpaper-screen-saver = Screen Saver…
 wallpaper-clock-appearance = Clock Appearance…
 clock-show-large = Show large clock
@@ -1228,7 +1236,7 @@ lock-show-user = Show user name and photo
 lock-show-message = Show message when locked
 lock-set-message = Set…
 lock-message-title = Lock Screen Message
-lock-show-power = Show the Sleep, Restart, and Shut Down buttons
+lock-show-power = Sleep, Restart, and Shut Down buttons
 lock-never = Never
 lock-immediately = Immediately
 lock-for-minutes = { $minutes ->
@@ -1921,6 +1929,116 @@ update-packages = { $count ->
         [one] { $count } package
        *[other] { $count } packages
     }
+lock-title = Lock Screen
+lock-show-large = View Larger
+lock-press-a-part = Click a part of the screen to edit it.
+lock-chosen-for-all = The wallpaper you choose goes on every display.
+lock-displays-share = Each display uses its desktop wallpaper.
+lock-click-only-wallpaper = Click one to change only its wallpaper.
+lock-click-only-that = Click one to change only that one.
+lock-choose-changes-this = { $display }: “Choose Wallpaper…” changes only this one.
+lock-changes-only-this = { $display }: you are changing only its wallpaper.
+lock-show-all-displays = Show All Displays
+lock-show-main-display = Show Only the Main One
+lock-edit-wallpaper = Edit wallpaper
+lock-edit-clock = Edit clock
+lock-edit-date = Edit date
+lock-edit-widgets = Edit widgets
+lock-edit-shown = Edit what is shown
+lock-edit-song = Edit song
+lock-clock-height = Clock height
+lock-sample-title = Song Title
+lock-sample-artist = Artist
+lock-customize = Turn on customization
+lock-customize-off-detail = Size, color, widgets, music, and displays.
+lock-customize-on-detail = If you turn it off, it is kept for when you turn it on again.
+lock-edit-on-screen = Edit on Screen…
+lock-font = Your Typeface
+lock-font-change = Choose Another…
+lock-font-title = Your Typeface for the Clock
+lock-font-one-weight = One weight
+lock-font-weights = Several weights
+lock-font-only-weight = This typeface has only one weight.
+lock-font-add = Add File…
+lock-font-use = Use
+lock-font-missing = “{ $file }” does not have all ten digits and the colon.
+lock-font-not-a-font = “{ $file }” is not a typeface that can be used.
+lock-font-not-saved = “{ $file }” could not be saved with your fonts.
+lock-wallpaper = Wallpaper
+lock-same-wallpaper = Use the same wallpaper as the desktop
+lock-same-wallpaper-detail = If you change the desktop’s, this one changes too.
+lock-wallpaper-only-here = Only when locked. The desktop does not change.
+lock-choose-wallpaper = Choose Wallpaper…
+lock-wallpaper-title = Lock Screen Wallpaper
+lock-done = Done
+lock-only-for-lock = Only for the lock screen
+lock-desktop-stays = The desktop stays with “{ $name }”.
+lock-desktop-keeps-its-own = The desktop keeps its own.
+lock-wallpaper-under-song = Where you put the song’s background, it shows when nothing is playing.
+lock-use-desktop-wallpaper = Use the Desktop’s
+lock-what-shows = What Is Shown
+lock-user-and-photo = User name and photo
+lock-displays = Displays
+lock-main-display-detail = The main one. The password is always here.
+lock-shows-clock-widgets = Clock and widgets
+lock-shows-over-song = Clock and widgets, with the song’s background
+lock-shows-player = Full player
+lock-shows-like-main = Same as { $display }
+lock-shows-clock = Only the wallpaper and the clock
+lock-shows-wallpaper = Only the wallpaper
+lock-shows-continued = Continues { $display }
+lock-main-also-shows-song = { $display } also shows the song.
+lock-remove-song = Remove It from { $display }
+lock-player-detail = If nothing is playing, that display shows the wallpaper and the clock.
+lock-arrange-player = Arrange on Screen…
+lock-locking = Locking
+lock-restore = Restore Defaults…
+lock-restore-question = Restore the defaults?
+lock-restore-detail = The lock screen looks like macOS again, with the desktop wallpaper, and what you customized is deleted. Your saved message, your photos, your typefaces, and when it locks do not change.
+lock-date = { $weekday ->
+        [1] Mon
+        [2] Tue
+        [3] Wed
+        [4] Thu
+        [5] Fri
+        [6] Sat
+       *[7] Sun
+    } { $month ->
+        [1] Jan
+        [2] Feb
+        [3] Mar
+        [4] Apr
+        [5] May
+        [6] Jun
+        [7] Jul
+        [8] Aug
+        [9] Sep
+        [10] Oct
+        [11] Nov
+       *[12] Dec
+    } { $day }
+lock-date-full = { $weekday ->
+        [1] Monday
+        [2] Tuesday
+        [3] Wednesday
+        [4] Thursday
+        [5] Friday
+        [6] Saturday
+       *[7] Sunday
+    }, { $month ->
+        [1] January
+        [2] February
+        [3] March
+        [4] April
+        [5] May
+        [6] June
+        [7] July
+        [8] August
+        [9] September
+        [10] October
+        [11] November
+       *[12] December
+    } { $day }
 update-more = More Info…
 update-checking = Checking for updates…
 update-preparing = Preparing the update…

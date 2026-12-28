@@ -19,7 +19,7 @@ use crate::controls::{BLACK, WHITE};
 use crate::live::{Live, Stage};
 use crate::localize::tr;
 use crate::shaders::over;
-use crate::wallpaper::{Tile, choose_display};
+use crate::wallpaper::Tile;
 
 const KEY_STEP: f32 = 0.02;
 const HINT_SHADE: f32 = 0.55;
@@ -304,7 +304,7 @@ impl Component for HoleDesk {
             }));
         };
         let mut nudge = put.clone();
-        let (several, mut chosen, display) = (self.several, self.chosen, self.display);
+        let (several, mut chosen, mut display) = (self.several, self.chosen, self.display);
         let (under, touched) = (spots.clone(), areas.clone());
         let drag = DragGesture::new()
             .minimum_distance(0.0)
@@ -318,7 +318,7 @@ impl Component for HoleDesk {
                         && own
                         && let Some(shown) = displays.get(at)
                     {
-                        choose_display(display, Some(shown.identity.clone()));
+                        display.set(Some(shown.identity.clone()));
                     }
                     moved.set(found.map(|(display, spot)| Moved {
                         display,

@@ -78,10 +78,10 @@ pub(super) fn symbol_named(source: Source) -> &'static Quoted {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-struct Quote {
+pub(super) struct Quote {
     name: &'static str,
     code: &'static str,
-    closes: Vec<f32>,
+    pub(super) closes: Vec<f32>,
 }
 
 impl Quote {
@@ -124,7 +124,7 @@ fn day_before(days: i64) -> String {
     })
 }
 
-fn quote(symbol: &Quoted) -> Quote {
+pub(super) fn quote(symbol: &Quoted) -> Quote {
     let since = day_before(DAYS_BACK);
     let file = format!("stocks/{}", symbol.name.replace('/', "-"));
     let closes = match symbol.name.split_once('/') {
@@ -186,21 +186,25 @@ fn ink(quote: &Quote, tones: Tones) -> Rgba {
     }
 }
 
-fn chart(quote: &Quote, (width, height): (f32, f32), tones: Tones) -> Rect {
-    let low = quote.closes.iter().copied().fold(f32::MAX, f32::min);
-    let high = quote.closes.iter().copied().fold(f32::MIN, f32::max);
+pub(super) fn path(closes: &[f32], [left, top, width, height]: [f32; 4]) -> String {
+    let low = closes.iter().copied().fold(f32::MAX, f32::min);
+    let high = closes.iter().copied().fold(f32::MIN, f32::max);
     let span = (high - low).max(f32::EPSILON);
-    let steps = quote.closes.len().saturating_sub(1).max(1) as f32;
-    let path: String = quote
-        .closes
+    let steps = closes.len().saturating_sub(1).max(1) as f32;
+    closes
         .iter()
         .enumerate()
         .map(|(index, close)| {
-            let x = LINE + index as f32 / steps * (width - 2.0 * LINE);
-            let y = LINE + (high - close) / span * (height - 2.0 * LINE);
+            let x = left + index as f32 / steps * width;
+            let y = top + (high - close) / span * height;
             format!("{}{x:.1} {y:.1}", if index == 0 { "M" } else { "L" })
         })
-        .collect();
+        .collect()
+}
+
+fn chart(quote: &Quote, (width, height): (f32, f32), tones: Tones) -> Rect {
+    let inner = [LINE, LINE, width - 2.0 * LINE, height - 2.0 * LINE];
+    let path = path(&quote.closes, inner);
     if quote.closes.len() < 2 {
         return rect().width(Size::px(width)).height(Size::px(height));
     }
@@ -211,7 +215,7 @@ fn chart(quote: &Quote, (width, height): (f32, f32), tones: Tones) -> Rect {
     strip(&line, (width, height), ink(quote, tones))
 }
 
-fn numbers(quote: &Quote) -> (String, String) {
+pub(super) fn numbers(quote: &Quote) -> (String, String) {
     let unknown = || "–".to_owned();
     (
         quote.last().map_or_else(unknown, price),

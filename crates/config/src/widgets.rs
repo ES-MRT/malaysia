@@ -152,7 +152,7 @@ impl City {
         (latitude, longitude)
     }
 
-    fn of_this_computer() -> Option<City> {
+    pub fn of_this_computer() -> Option<City> {
         let zone = std::fs::read_link("/etc/localtime").ok()?;
         let (_, zone) = zone.to_str()?.split_once("zoneinfo/")?;
         City::all().find(|city| city.zone() == zone)
@@ -317,11 +317,15 @@ pub enum WidgetKind {
     Shortcuts,
     ScreenTime,
     Tips,
+    Vinyl,
+    Cover,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum WidgetSize {
+    Circle,
+    Rectangle,
     Small,
     Medium,
     Large,
@@ -329,7 +333,7 @@ pub enum WidgetSize {
 }
 
 impl WidgetKind {
-    pub const ALL: [WidgetKind; 35] = [
+    pub const ALL: [WidgetKind; 37] = [
         WidgetKind::Battery,
         WidgetKind::Calendar,
         WidgetKind::Date,
@@ -365,6 +369,8 @@ impl WidgetKind {
         WidgetKind::Shortcuts,
         WidgetKind::ScreenTime,
         WidgetKind::Tips,
+        WidgetKind::Vinyl,
+        WidgetKind::Cover,
     ];
 
     pub fn sizes(self) -> &'static [WidgetSize] {
@@ -392,7 +398,9 @@ impl WidgetKind {
             | WidgetKind::Contact
             | WidgetKind::Note
             | WidgetKind::Shortcuts
-            | WidgetKind::ScreenTime => &[Small, Medium, Large],
+            | WidgetKind::ScreenTime
+            | WidgetKind::Vinyl
+            | WidgetKind::Cover => &[Small, Medium, Large],
             WidgetKind::Watchlist
             | WidgetKind::Podcasts
             | WidgetKind::TopAlbums
@@ -405,6 +413,24 @@ impl WidgetKind {
             | WidgetKind::Forecast
             | WidgetKind::News
             | WidgetKind::Reminders => &[Small, Medium, Large, ExtraLarge],
+        }
+    }
+
+    pub fn lock_sizes(self) -> &'static [WidgetSize] {
+        use WidgetSize::{Circle, Rectangle};
+        match self {
+            WidgetKind::Forecast | WidgetKind::Battery => &[Circle, Rectangle],
+            WidgetKind::Date
+            | WidgetKind::City
+            | WidgetKind::UvIndex
+            | WidgetKind::AirQuality
+            | WidgetKind::SunriseAndSunset => &[Circle],
+            WidgetKind::UpNext
+            | WidgetKind::Reminders
+            | WidgetKind::NextHourRain
+            | WidgetKind::NowPlaying
+            | WidgetKind::Symbol => &[Rectangle],
+            _ => &[],
         }
     }
 
@@ -438,7 +464,9 @@ fn valid(widgets: Vec<toml::Value>) -> Vec<Widget> {
         .collect()
 }
 
-fn valid_widgets<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Widget>, D::Error> {
+pub(crate) fn valid_widgets<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<Widget>, D::Error> {
     Vec::deserialize(deserializer).map(valid)
 }
 

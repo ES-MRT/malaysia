@@ -207,6 +207,24 @@ The compositor publishes what each display offers in
 | `show-user`, `show-message`, `message`, `show-power-buttons` | what the lock screen shows | `true`, `false`, empty, `false` |
 | `show-large-clock`, `clock-typeface`, `clock-weight` | the date and the [large clock](lock-and-login.md#change-the-large-clock): `true`, `false`; `soft`, `rounded`, `stencil`, `serif`, `slab`, `rail`; `1` to `1000` | `true`, `soft`, `700` |
 | `display-sleep-seconds` | seconds without input before the display turns off, `0` never; directly on a display | `600` |
+| `customized` | `true`, `false`: the lock screen follows `custom` | `false` |
+| `custom` | the table that [Edit on Screen…](lock-and-login.md#make-it-yours) writes, with the keys below | none |
+
+| Key of `custom` | Values | Default |
+|---|---|---|
+| `clock-font` | a font family that has every digit, in place of `clock-typeface` | unset |
+| `clock-stretch`, `clock-size` | `1` to `2.5`, only with `soft`, `rounded` and `stencil`; `0.7` to `1.5` | `1`, `1` |
+| `clock-solid`, `clock-color` | `true`, `false`; `[red, green, blue]` | `false`, unset |
+| `clock-side`, `clock-at` | `left`, `center`, `right`; `[x, y]` in points: its middle and its top, over `clock-side` | `center`, unset |
+| `date`, `beside-date` | `short`, `full`, `hidden`; `nothing`, `forecast`, `batteries`, `up-next` | `short`, `nothing` |
+| `user-size`, `user-at` | `0.7` to `2`; `[x, y]` as in `clock-at` | `1`, unset |
+| `center-notifications`, `hide-personal` | `true`, `false` | `false` |
+| `row`, `row-at-foot` | up to four places of widgets, each `{kind, size: circle or rectangle}`; `true`, `false` | `[]`, `false` |
+| `loose`, `desktop-widgets` | widgets as in [`widgets`](#widgets), each with its `at`; `true`, `false`: show the desktop's too | `[]`, `false` |
+| `widget-style` | `{look: light, dark, clear or tinted, tone: light, dark or automatic, color}` | unset: Appearance's |
+| `song`, `song-at`, `song-vinyl`, `song-tints` | `hidden`, `top-right`, `center`; `[x, y]`; `true`, `false`; `true`, `false`: the open song colors the wallpaper | `hidden`, unset, `false`, `true` |
+| `displays."ID"` | `like-main`, `over-song`, `clock`, `wallpaper`, `player`, `continued` | `like-main` |
+| `player` | `spread`, `vinyl`, `wide-waveform`, `tinted` and the `pieces` moved by hand | together, artwork, small, tinted |
 
 ### `menubar`
 
@@ -426,6 +444,7 @@ The tools AI apps use leave this domain out.
 | `shuffle` | `photos`, `colors`, `folder:` and a path, or `collection:` and a name | unset |
 | `shuffle-every` | `login`, `hourly`, `daily` | `daily` |
 | `shuffled-at` | the time of the last pick; the wallpaper writes it | unset |
+| `own-on-lock` | `true`, `false`: the lock screen shows [its own wallpaper](lock-and-login.md#give-it-a-wallpaper-of-its-own), kept in `lock` and in `lock.display."ID"` with the keys of the row below | `false` |
 | `desktop.N`, `display."ID"`, `desktop-display.N."ID"` | `picture`, `color`, `fluid-ink`, `solar-system`, `appearance`, `scale`, `crop`, `paused`, `shader`, `snow`, `rain`, `black-hole`, `shader-options`, `shuffle`, `shuffle-every` and `shuffled-at` of [Desktop N, of one display, or of that display on Desktop N alone](wallpaper.md#give-a-display-its-own) | none |
 
 The Solar System wins over everything. Without it, Fluid Ink shows when
@@ -472,7 +491,7 @@ The Solar System wins over everything. Without it, Fluid Ink shows when
 | `RUST_LOG` | Log level per module, for example `smithay=debug`. `malaysia_compositor::frames=debug` logs, once a second while frames are drawn, how many were drawn, their mean and longest render time and how many took a whole refresh or more. |
 | `XDG_CURRENT_DESKTOP=malaysia:X-Malaysia` | Set by `malaysia-session`. `malaysia` makes xdg-desktop-portal read `malaysia-portals.conf`; `X-Malaysia` shows the entries marked `OnlyShowIn=X-Malaysia`. |
 | `MALAYSIA_WALLPAPER` | The picture or video that `malaysia-wallpaper` and the lock screen show while no wallpaper is chosen in Settings. |
-| `MALAYSIA_WALLPAPER_DESKTOP`, `MALAYSIA_WALLPAPER_DISPLAY` | Set by `malaysia-wallpaper` for the process that draws [the wallpaper of one Desktop or display](wallpaper.md#one-display-or-desktop-alone). |
+| `MALAYSIA_WALLPAPER_DESKTOP`, `MALAYSIA_WALLPAPER_DISPLAY`, `MALAYSIA_WALLPAPER_ON_LOCK` | Set by `malaysia-wallpaper` for the process that draws [the wallpaper of one Desktop, of one display or of the lock screen](wallpaper.md#one-display-or-desktop-alone). |
 | `MALAYSIA_NESTED_SECOND_OUTPUT` | Adds a second display of that size, such as `1600x900`, when [nested](development.md#a-second-display). |
 | `CUPS_SERVER` | The CUPS socket, or its host and port, to [print](system-windows.md#how-it-prints) to. |
 

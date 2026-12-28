@@ -118,6 +118,11 @@ wallpaper; its own is forgotten.
 Where several fit, the one of that display on that Desktop wins, then the
 display's, then the Desktop's.
 
+### Give the lock screen its own
+
+Turn off Use the same wallpaper when locked and press Choose the lock screen's….
+[Lock screen](lock-and-login.md#give-it-a-wallpaper-of-its-own) has the steps.
+
 ### Keep a scene you like
 
 ![The menu of the animated wallpaper](images/wallpaper-menu.webp)
@@ -456,7 +461,11 @@ menu bar its ink, and Displays its miniature.
 
 The process of a Desktop ties its surfaces to it
 with `limitless_window_style_v1.set_desktop`. The compositor draws them there in
-place of the shared ones, also in its thumbnail and while Desktops slide. It
+place of the shared ones, also in its thumbnail and while Desktops slide. The
+process of the lock screen (`lock` and `lock.display."ID"`, with
+`MALAYSIA_WALLPAPER_ON_LOCK=1`) does the same with a number that no Desktop has,
+so its surfaces show only while locked or in the editor of the lock screen, and
+rest the remaining time. The compositor
 writes the number of the Desktop shown to `$XDG_RUNTIME_DIR/malaysia/desktop`,
 which Settings reads.
 

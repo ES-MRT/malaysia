@@ -132,6 +132,7 @@ impl UnderEffect {
 #[derive(Clone, PartialEq)]
 struct Back {
     surface: WlSurface,
+    subsurface: WlSubsurface,
     viewport: WpViewport,
     effect: LimitlessVisualEffectV1,
 }
@@ -318,6 +319,13 @@ impl StripHandle {
         }
     }
 
+    pub(crate) fn masked_glass(&self) -> Option<(LimitlessGlassEffectV1, Under)> {
+        let glass = self.glass.clone()?;
+        glass.set_style(Style::Regular);
+        glass.set_mask(1);
+        Some((glass, self.under.clone()?))
+    }
+
     pub fn glass_under(&self, radius: u32, rects: &[[i32; 4]]) {
         let Some(under) = &self.under else {
             return;
@@ -365,14 +373,21 @@ impl StripHandle {
         self.show_under(under, Some(buffer));
     }
 
-    pub fn backdrop(&self, at: [i32; 4], radius: u32, opacity: f32) {
+    pub fn raise_backdrop(&self) {
+        if let Some(back) = &self.back {
+            back.subsurface.place_below(&self.surface);
+            self.surface.commit();
+        }
+    }
+
+    pub fn backdrop(&self, rects: &[[i32; 4]], radius: u32, opacity: f32) {
         let Some(back) = &self.back else {
             return;
         };
-        let [x, y, width, height] = at;
-        back.viewport
-            .set_destination((x + width).max(1), (y + height).max(1));
-        let edges = at.iter().flat_map(|edge| edge.to_ne_bytes());
+        let far = |start: usize| rects.iter().map(move |rect| rect[start] + rect[start + 2]);
+        let [width, height] = [0, 1].map(|start| far(start).max().unwrap_or_default().max(1));
+        back.viewport.set_destination(width, height);
+        let edges = rects.iter().flatten().flat_map(|edge| edge.to_ne_bytes());
         back.effect.set_shape(radius, edges.collect());
         back.effect.set_opacity(f64::from(opacity));
         back.surface.commit();
@@ -653,6 +668,7 @@ fn open_back(
     surface.attach(Some(&clear), 0, 0);
     Some(Back {
         surface,
+        subsurface,
         viewport,
         effect,
     })

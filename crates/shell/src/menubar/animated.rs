@@ -56,7 +56,11 @@ pub(super) fn in_use() -> Option<Animated> {
         displays.push(None);
     }
     displays.into_iter().find_map(|display| {
-        let spot = WallpaperSpot { desktop, display };
+        let spot = WallpaperSpot {
+            desktop,
+            display,
+            on_lock: false,
+        };
         let wallpaper = Wallpaper::load_on(&spot);
         moves(&wallpaper).then_some(Animated { spot, wallpaper })
     })

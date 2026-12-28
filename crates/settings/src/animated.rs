@@ -2,21 +2,35 @@ use std::collections::BTreeMap;
 
 use bk::app::use_watched;
 use bk::prelude::*;
-use config::{MenuBar, domain_path, offers};
+use config::{MenuBar, Wallpaper, domain_path, offers};
 use ctdesign::{LIST_GROUP, SPACE_2};
 use shaders::SolarDisplay;
 use torin::prelude::{Content, Position};
 
+use crate::arrange::hint;
 use crate::black_hole::ABOVE_THE_PICTURE;
-use crate::controls::{StoredSwitch, embedded, saved};
+use crate::controls::{StoredSwitch, embedded, saved, use_synced};
 use crate::displays::screens;
 use crate::localize::tr;
 use crate::monitor::{BareScreens, bare_screen};
-use crate::wallpaper::{DisplayPopup, choose_display, sharing_displays};
+use crate::spots::{edits_lock, sharing_displays};
 
 pub const DESK: (f32, f32) = (500.0, 170.0);
 const DESK_GAP: f32 = 4.0;
 const TABS_HEIGHT: f32 = 316.0;
+
+pub fn aimed_sheet(sheet: impl IntoElement + 'static) -> Element {
+    let note = match (edits_lock(), Wallpaper::has_own_on_lock()) {
+        (true, _) => tr!("wallpaper-options-lock"),
+        (false, true) => tr!("wallpaper-options-desktop"),
+        (false, false) => tr!("wallpaper-options-both"),
+    };
+    VStack::new()
+        .spacing(SPACE_2)
+        .child(hint(note))
+        .child(sheet)
+        .into_element()
+}
 
 pub fn section(rows: Vec<Row>) -> Section {
     rows.into_iter().fold(Section::new(), Section::row)
@@ -24,6 +38,32 @@ pub fn section(rows: Vec<Row>) -> Section {
 
 pub fn page(form: Form) -> impl IntoElement {
     ScrollView::new().expanded().child(embedded(form))
+}
+
+#[derive(PartialEq)]
+struct DisplayPopup {
+    displays: Vec<(String, String)>,
+    shown: Option<String>,
+    display: State<Option<String>>,
+}
+
+impl Component for DisplayPopup {
+    fn render(&self) -> impl IntoElement {
+        let shown = self
+            .displays
+            .iter()
+            .position(|(identity, _)| Some(identity) == self.shown.as_ref())
+            .unwrap_or_default();
+        let (displays, display) = (self.displays.clone(), self.display);
+        let shown = use_synced(shown, move |index: usize| {
+            let mut display = display;
+            display.set(displays.get(index).map(|(identity, _)| identity.clone()));
+            Ok(())
+        });
+        let popup = PopUpButton::new(tr!("wallpaper-display"), shown);
+        let names = self.displays.iter().map(|(_, name)| name.clone());
+        names.fold(popup, PopUpButton::item)
+    }
 }
 
 pub fn display_row(display: State<Option<String>>, shown: Option<String>) -> Row {
@@ -35,16 +75,17 @@ pub fn display_row(display: State<Option<String>>, shown: Option<String>) -> Row
     })
 }
 
-pub fn menu_bar_row() -> Row {
+pub fn menu_bar_row() -> Option<Row> {
     let bar = use_watched(|| vec![domain_path("menubar")], MenuBar::load);
-    Row::new(tr!("animated-menu-bar"))
+    let row = Row::new(tr!("animated-menu-bar"))
         .detail(tr!("animated-menu-bar-detail"))
         .control(StoredSwitch {
             domain: "menubar",
             key: "wallpaper",
             label: tr!("animated-menu-bar"),
             on: bar.read().wallpaper,
-        })
+        });
+    (!edits_lock()).then_some(row)
 }
 
 pub fn desk_displays() -> Vec<SolarDisplay> {
@@ -118,7 +159,7 @@ impl Component for Desk {
         let named = sharing_displays();
         let chosen = self.display.read().clone();
         let chosen = chosen.or_else(|| named.first().map(|(it, _)| it.clone()));
-        let (picks, display) = (self.picks, self.display);
+        let (picks, mut display) = (self.picks, self.display);
         let areas = areas(&self.displays);
         let mut shown = self.displays.iter().map(|shown| Some(&shown.identity));
         let ringed = shown.position(|it| picks && it == chosen.as_ref());
@@ -135,7 +176,7 @@ impl Component for Desk {
                     .height(Size::px(height))
                     .a11y_alt(name)
                     .a11y_role(AccessibilityRole::Button)
-                    .on_press(move |_| choose_display(display, Some(identity.clone())))
+                    .on_press(move |_| display.set(Some(identity.clone())))
                     .into_element()
             })
             .collect();

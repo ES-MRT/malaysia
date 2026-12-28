@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use bk::extension::connection;
@@ -7,17 +8,18 @@ use config::{Notifications, Previews};
 use ctdesign::{BODY, HEADLINE};
 use design::{
     LOCK_BANNER_ICON, LOCK_BANNER_PADDING, LOCK_STACK_INSET, LOCK_STACK_PEEK,
-    NOTIFICATION_BODY_LINES, NOTIFICATION_GAP, NOTIFICATION_RADIUS, NOTIFICATION_TEXT_GAP,
+    NOTIFICATION_BODY_LINES, NOTIFICATION_RADIUS, NOTIFICATION_TEXT_GAP,
 };
 use futures_channel::mpsc::UnboundedSender;
 use futures_util::StreamExt;
 use services::bus::{Feed, Live};
-use torin::prelude::Direction;
+use services::lock_layout::{place_notifications, put};
+use torin::prelude::{Area, Content, Direction};
 use zbus::{MatchRule, MessageStream};
 
-use super::{Piece, Shapes};
+use super::{Piece, plate, use_shape};
 use crate::localize::tr;
-use crate::notifications::view::{behind, veil};
+use crate::notifications::view::behind;
 use crate::notifications::{NAME, PATH};
 
 const ALERTED: &str = "Alerted";
@@ -38,6 +40,25 @@ pub(super) fn watch(sender: UnboundedSender<Feed<Vec<Alerted>>>) {
             eprintln!("The lock screen does not hear notifications: {error}");
         }
     });
+}
+
+pub(super) fn sample(sender: UnboundedSender<Feed<Vec<Alerted>>>) {
+    let alerted = |app_name: &str, count: i64| Alerted {
+        app_id: app_name.to_owned(),
+        app_name: app_name.to_owned(),
+        icon: None,
+        summary: String::new(),
+        body: match count {
+            1 => tr!("lock-notification").to_owned(),
+            _ => tr!("lock-notifications", count = count).to_string(),
+        },
+        count: count as usize,
+    };
+    let shown = vec![
+        alerted(tr!("calendar"), 2),
+        alerted(tr!("widget-reminders"), 1),
+    ];
+    _ = sender.unbounded_send(Feed::Ready(shown));
 }
 
 async fn follow(sender: &UnboundedSender<Feed<Vec<Alerted>>>) -> zbus::Result<()> {
@@ -95,25 +116,75 @@ fn arrive(shown: &mut Vec<Alerted>, alerted: Alerted) {
 #[derive(PartialEq)]
 pub(super) struct Banners {
     pub(super) live: Live<Vec<Alerted>>,
+    pub(super) screen: Size2D,
+    pub(super) centered_below: Option<Option<f32>>,
+    pub(super) taken: Vec<Area>,
+    pub(super) widgets: Vec<Area>,
+    pub(super) shown_at: State<Vec<Area>>,
+    pub(super) over_song: bool,
 }
 
 impl Component for Banners {
     fn render(&self) -> impl IntoElement {
-        let settings = Notifications::load();
-        let Feed::Ready(shown) = self.live.feed.read().clone() else {
-            return rect().into_element();
+        let over_song = self.over_song;
+        let settings = use_hook(Notifications::load);
+        let heights = use_state(BTreeMap::<String, f32>::new);
+        let shown = match &*self.live.feed.read() {
+            Feed::Ready(shown) if settings.lock_screen => shown.clone(),
+            _ => Vec::new(),
         };
-        if !settings.lock_screen {
-            return rect().into_element();
-        }
-        rect()
-            .width(Size::fill())
-            .spacing(NOTIFICATION_GAP)
-            .children(shown.into_iter().map(|alerted| {
-                let previews = settings.previews_of(&alerted.app_id) == Previews::Always;
-                Banner { alerted, previews }.into_element()
-            }))
-            .into_element()
+        let measured: Vec<f32> = shown
+            .iter()
+            .map(|alerted| {
+                let peek = if alerted.count > 1 {
+                    LOCK_STACK_PEEK
+                } else {
+                    0.0
+                };
+                let least = LOCK_BANNER_ICON + 2.0 * LOCK_BANNER_PADDING + peek;
+                heights
+                    .read()
+                    .get(&alerted.app_id)
+                    .copied()
+                    .unwrap_or(least)
+            })
+            .collect();
+        let places = place_notifications(
+            &measured,
+            self.centered_below,
+            &self.taken,
+            &self.widgets,
+            self.screen,
+        );
+        let mut shown_at = self.shown_at;
+        let banners: Vec<Area> = places.iter().flatten().copied().collect();
+        use_side_effect_with_deps(&banners, move |banners| {
+            shown_at.set_if_modified(banners.clone());
+        });
+        rect().expanded().children(
+            shown
+                .into_iter()
+                .zip(places)
+                .filter_map(|(alerted, place)| {
+                    let previews = settings.previews_of(&alerted.app_id) == Previews::Always;
+                    let (app_id, mut heights) = (alerted.app_id.clone(), heights);
+                    let place = put(place?).key(&app_id);
+                    let banner = rect()
+                        .width(Size::fill())
+                        .on_sized(move |event: Event<SizedEventData>| {
+                            let height = event.area.height();
+                            if heights.peek().get(&app_id) != Some(&height) {
+                                heights.write().insert(app_id.clone(), height);
+                            }
+                        })
+                        .child(Banner {
+                            alerted,
+                            previews,
+                            over_song,
+                        });
+                    Some(place.child(banner).into_element())
+                }),
+        )
     }
 }
 
@@ -121,19 +192,23 @@ impl Component for Banners {
 struct Banner {
     alerted: Alerted,
     previews: bool,
+    over_song: bool,
 }
 
 impl Component for Banner {
     fn render(&self) -> impl IntoElement {
-        let shapes = use_consume::<Shapes>();
-        let palette = Palette::current();
+        let measure = use_shape(
+            Piece::Banner(self.alerted.app_id.clone()),
+            NOTIFICATION_RADIUS,
+        );
+        let [veil, ink] = plate(self.over_song);
         let Alerted {
-            app_id,
             app_name,
             icon,
             summary,
             body,
             count,
+            ..
         } = &self.alerted;
         let title = match self.previews && !summary.is_empty() {
             true => summary.clone(),
@@ -152,7 +227,7 @@ impl Component for Banner {
                 .into(),
             None => Image::system(Symbol::Bell)
                 .size(LOCK_BANNER_ICON / 2.0)
-                .color(palette.secondary_label)
+                .color(ink)
                 .into(),
         };
         let card = rect()
@@ -161,11 +236,12 @@ impl Component for Banner {
             .width(Size::fill())
             .padding(LOCK_BANNER_PADDING)
             .corner_radius(continuous_corner(NOTIFICATION_RADIUS))
-            .background(color(veil()))
+            .background(color(veil))
             .direction(Direction::Horizontal)
+            .content(Content::flex())
             .cross_align(Alignment::Center)
             .spacing(NOTIFICATION_TEXT_GAP)
-            .on_sized(shapes.measure(Piece::Banner(app_id.clone()), NOTIFICATION_RADIUS))
+            .on_sized(measure)
             .child(
                 rect()
                     .width(Size::px(LOCK_BANNER_ICON))
@@ -177,18 +253,18 @@ impl Component for Banner {
                 rect()
                     .width(Size::flex(1.0))
                     .child(
-                        text(title, HEADLINE, palette.label)
+                        text(title, HEADLINE, ink)
                             .width(Size::fill())
                             .text_overflow(TextOverflow::Ellipsis),
                     )
                     .child(
-                        text(line, BODY, palette.label)
+                        text(line, BODY, ink)
                             .width(Size::fill())
                             .max_lines(NOTIFICATION_BODY_LINES)
                             .text_overflow(TextOverflow::Ellipsis),
                     ),
             );
-        let peek = (*count > 1).then(|| behind(1, LOCK_STACK_INSET, LOCK_STACK_PEEK));
+        let peek = (*count > 1).then(|| behind(1, LOCK_STACK_INSET, LOCK_STACK_PEEK, veil));
         rect().width(Size::fill()).child(card).maybe_child(peek)
     }
 }

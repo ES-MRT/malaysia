@@ -467,6 +467,8 @@ widget-album-about = Elige una carpeta de Imágenes para alternar sus fotos a lo
 widget-album-every-photo = Todas las fotos
 widget-album-empty = Este álbum no tiene fotos.
 widget-size-extra-large = Extragrande
+widget-size-circle = Círculo
+widget-size-rectangle = Rectángulo
 widget-weather = Clima
 widget-forecast = Pronóstico
 widget-forecast-about = Consulta el clima actual y el pronóstico de una ciudad.
@@ -520,6 +522,25 @@ widget-screen-time = Tiempo de uso
 widget-screen-time-about = Mira cuánto usaste cada app hoy.
 widget-tips = Consejos
 widget-tips-about = Aprende algo de Malaysia cada día.
+widget-vinyl = Vinilo
+widget-vinyl-about = El disco de la canción que está sonando, dando vueltas.
+widget-cover = Portada
+widget-cover-about = La portada de la canción que está sonando.
+song-open = Abrir { $title }
+song-close = Cerrar la canción
+song-position = Momento de la canción, { $at } de { $of }
+widget-locked = Desbloquea para verlo
+accessory-uv = UV
+accessory-air = ICA
+accessory-no-events = Sin eventos
+accessory-all-day = Todo el día
+accessory-rain-none = Sin lluvia
+accessory-rain-now = Lluvia ahora
+accessory-rain-in = Lluvia en { $minutes } min
+accessory-events = { $count ->
+        [one] 1 evento
+       *[other] { $count } eventos
+    }
 widget-contacts = Contactos
 widget-music = Música
 widget-stocks = Bolsa
@@ -777,6 +798,30 @@ lock-date = { $weekday ->
         [11] nov
        *[12] dic
     }
+lock-date-full = { $weekday ->
+        [1] lunes
+        [2] martes
+        [3] miércoles
+        [4] jueves
+        [5] viernes
+        [6] sábado
+       *[7] domingo
+    }, { $day } de { $month ->
+        [1] enero
+        [2] febrero
+        [3] marzo
+        [4] abril
+        [5] mayo
+        [6] junio
+        [7] julio
+        [8] agosto
+        [9] septiembre
+        [10] octubre
+        [11] noviembre
+       *[12] diciembre
+    }
+lock-sample-title = Título de la canción
+lock-sample-artist = Artista
 lock-password = Contraseña
 lock-submit = Desbloquear
 lock-notification = Notificación
@@ -1218,6 +1263,114 @@ update-finished = { $name } se actualizó
 update-finished-date = Ya usas la versión del { $date }.
 update-finished-new = Ya usas la versión nueva.
 lock-time-is-over = Se acabó tu tiempo por hoy. Pide más a un administrador de este equipo.
+lock-edit-hint = Arrastra un widget para colocarlo en la pantalla de bloqueo…
+lock-edit-no-room = Un widget no cabe. Mueve o quita algo y volverá a verse.
+lock-edit-failed = No se han podido guardar los cambios. Vuelve a intentarlo.
+lock-edit-move-menu = Mover el menú. Usa las flechas
+lock-edit-hide-menu = Esconder
+lock-edit-show-menu = Mostrar menú
+lock-edit-no-widgets = No hay widgets con ese nombre.
+lock-edit-page-clock = Reloj grande
+lock-edit-page-wallpaper = Fondo
+lock-edit-page-shown = Qué se muestra
+lock-edit-page-widgets = Opciones de widgets
+lock-edit-page-song = Ahora suena
+lock-edit-clock-handle = Reloj. Muévelo con las flechas
+lock-edit-clock-stretch = Altura del reloj
+lock-edit-clock-size = Tamaño del reloj
+lock-edit-user-handle = Usuario y contraseña. Muévelo con las flechas
+lock-edit-user-size = Tamaño de usuario y contraseña
+lock-edit-song-handle = Canción que está sonando. Muévela con las flechas
+lock-edit-show-clock = Mostrar reloj grande
+lock-edit-on-lock-screen = En pantalla bloqueada
+lock-edit-never = Nunca
+lock-edit-typeface = Tipo de letra
+lock-edit-soft = Suave
+lock-edit-rounded = Redondeado
+lock-edit-stencil = Esténcil
+lock-edit-serif = Con remates
+lock-edit-slab = Losa
+lock-edit-rail = En riel
+lock-edit-own-font = Tu letra
+lock-edit-choose-font = Elegir otra…
+lock-edit-weight = Grosor
+lock-edit-one-weight = Esta letra tiene un solo grosor.
+lock-edit-stretch = Altura
+lock-edit-stretch-hint = O arrastra el punto que hay bajo el reloj.
+lock-edit-no-stretch = Esta letra no se estira.
+lock-edit-size = Tamaño
+lock-edit-finish = Acabado
+lock-edit-glass = Vidrio
+lock-edit-solid = Sólido
+lock-edit-color = Color
+lock-edit-white = Blanco
+lock-edit-own-color = Color propio
+lock-edit-position = Posición
+lock-edit-left = Izquierda
+lock-edit-center = Centro
+lock-edit-right = Derecha
+lock-edit-by-hand = A mano
+lock-edit-date = Fecha
+lock-edit-date-short = Corta
+lock-edit-date-full = Completa
+lock-edit-do-not-show = No mostrar
+lock-edit-beside-date = Junto a la fecha
+lock-edit-nothing = Nada
+lock-edit-same-wallpaper = Usar el mismo fondo que el escritorio
+lock-edit-same-wallpaper-note = Si cambias el del escritorio, cambia también este.
+lock-edit-own-wallpaper = Tu fondo
+lock-edit-choose-wallpaper = Elegir fondo…
+lock-edit-choose-wallpaper-note = Guarda los cambios y abre Ajustes. El fondo del escritorio no cambia.
+lock-edit-user = Nombre de usuario y foto
+lock-edit-user-hint = Arrástralo en la pantalla para moverlo.
+lock-edit-user-moved = Está donde lo pusiste.
+lock-edit-user-back = Volver a su sitio
+lock-edit-notifications = Notificaciones
+lock-edit-notifications-note = Si no caben en el centro, salen a la derecha.
+lock-edit-top-right = Arriba a la derecha
+lock-edit-in-center = En el centro
+lock-edit-message = Mensaje
+lock-edit-power = Botones Reposo, Reiniciar y Apagar
+lock-edit-row-place = Lugar
+lock-edit-below-clock = Debajo del reloj
+lock-edit-at-foot = Al pie
+lock-edit-hide-personal = Ocultar datos personales
+lock-edit-hide-personal-note = Los eventos y recordatorios se leen solo al desbloquear.
+lock-edit-desktop-widgets = Mostrar los widgets del escritorio
+lock-edit-desktop-widgets-note = Los mismos que ya tienes puestos, a su tamaño.
+lock-edit-follow-style = Seguir el estilo de Apariencia
+lock-edit-follow-style-note = Si cambia allí, cambia aquí.
+lock-edit-own-style-note = La pantalla de bloqueo tiene su propio estilo.
+lock-edit-style = Estilo
+lock-edit-light = Claro
+lock-edit-dark = Oscuro
+lock-edit-clear = Transparente
+lock-edit-tinted = Tintado
+lock-edit-tone = Tono
+lock-edit-automatic = Automático
+lock-edit-song = Canción
+lock-edit-song-look = Se ve como
+lock-edit-song-tints = Teñir el fondo al abrirla
+lock-edit-song-tints-note = Con los colores de la portada.
+lock-edit-song-back = Volver al centro
+lock-edit-art = Portada. Muévela con las flechas
+lock-edit-facts = Título, autor y controles. Muévelos con las flechas
+lock-edit-waveform = Cava. Muévelo con las flechas
+lock-edit-waveform-top = Borde de arriba del cava
+lock-edit-waveform-bottom = Borde de abajo del cava
+lock-edit-waveform-left = Borde izquierdo del cava
+lock-edit-waveform-right = Borde derecho del cava
+lock-edit-arrangement = Acomodo
+lock-edit-together = Juntos
+lock-edit-spread = Repartido
+lock-edit-player-look = El reproductor se ve como
+lock-edit-waveform-size = Tamaño del cava
+lock-edit-waveform-small = Cava pequeño
+lock-edit-waveform-wide = Cava grande
+lock-edit-player-background = Fondo del reproductor
+lock-edit-tinted-wallpaper = Fondo tintado
+lock-edit-arrange-hint = Arrastra las piezas
+lock-edit-arrange-hint-wide = Arrastra las piezas. El cava se estira por sus bordes
 time-limit-ending = Se acaba tu tiempo
 time-limit-ending-body = La pantalla se bloqueará en { $minutes ->
     [one] 1 minuto

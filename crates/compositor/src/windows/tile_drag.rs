@@ -289,7 +289,7 @@ impl State {
     }
 
     pub fn handle_under(&self, location: Point<f64, Logical>) -> Option<Seam> {
-        if self.expansion.open || self.expansion.revealed || self.edit_space.editing {
+        if self.expansion.open || self.expansion.revealed || self.editing() {
             return None;
         }
         let desktop = &self.desktops[self.current_desktop];

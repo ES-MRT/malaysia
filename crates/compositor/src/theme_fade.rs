@@ -11,6 +11,7 @@ use smithay::utils::{Logical, Point, Size, Transform};
 use crate::capture::transformed_size;
 use crate::layers::GREETINGS_DESKTOP_WAIT;
 use crate::state::{Element, State};
+use crate::wallpaper::is_on_lock;
 use crate::windows::closing::snapshot;
 
 const WAIT_MAX: Duration = Duration::from_millis(design::THEME_FADE_WAIT_MS);
@@ -96,7 +97,8 @@ impl State {
             .collect();
         for output in self.outputs() {
             let layers = layer_map_for_output(output);
-            undrawn.extend(layers.layers().map(|layer| layer.wl_surface().clone()));
+            let layers = layers.layers().filter(|layer| !is_on_lock(layer));
+            undrawn.extend(layers.map(|layer| layer.wl_surface().clone()));
         }
         let outputs: Vec<Output> = self.outputs().cloned().collect();
         let pictures = outputs

@@ -155,7 +155,8 @@ void main() {
     float covered = tube.x > 0.0 ? 1.0 : clamp(edge_distance + 0.5, 0.0, 1.0);
     if (field_sigma > 0.0) {
         vec2 at = clamp(position, vec2(0.5), frame_size - 0.5) * field_texel.zw;
-        covered = min(covered, texture2D(silhouette, at).r);
+        vec2 framed = step(vec2(0.0), position) * step(position, frame_size);
+        covered = min(covered, texture2D(silhouette, at).r) * framed.x * framed.y;
     }
     vec3 shown = mix(backdrop, body, covered);
     float outward = -depth;

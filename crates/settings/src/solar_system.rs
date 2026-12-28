@@ -14,14 +14,15 @@ use serde::Serialize;
 use shaders::{SolarDisplay, SolarStage};
 
 use crate::animated::{
-    DESK, Desk, animated_sheet, desk_displays, display_row, menu_bar_row, page, pixel_areas,
-    section,
+    DESK, Desk, aimed_sheet, animated_sheet, desk_displays, display_row, menu_bar_row, page,
+    pixel_areas, section,
 };
 use crate::controls::{choice_popup, saved, trailing, use_synced};
 use crate::live::{Live, Stage};
 use crate::localize::tr;
 use crate::screen_time::{MINUTE, duration};
-use crate::wallpaper::{edited_spot, following_display, rgba, sharing_displays};
+use crate::spots::{edited_spot, edits_lock, following_display, sharing_displays};
+use crate::wallpaper::rgba;
 
 const ZOOM_WIDTH: f32 = 130.0;
 const PLANETS: usize = 8;
@@ -182,13 +183,12 @@ impl Component for SolarButton {
         HStack::new()
             .child(Button::new(tr!("solar-customize")).on_press(move |_| presented.set(true)))
             .sheet(presented, move || {
-                SolarSheet {
+                aimed_sheet(SolarSheet {
                     options: options.clone(),
                     display,
                     dark,
                     presented,
-                }
-                .into_element()
+                })
             })
     }
 }
@@ -386,7 +386,9 @@ impl Component for EventControls {
             .on_press(move |_| {
                 let (count, _) = *launched.peek();
                 launched.set((count + 1, Some(event)));
-                let _ = store("now", event);
+                if !edits_lock() {
+                    let _ = store("now", event);
+                }
             });
         let more = match opened {
             true => Symbol::ChevronUp,
@@ -624,17 +626,19 @@ impl SolarSheet {
         let explore = Button::new(tr!("solar-explore-button")).on_press(|_| {
             let _ = store("explore", true);
         });
-        Form::new()
-            .section(match displays.len() > 1 {
-                true => rows.footer(tr!("solar-displays-footer")),
-                false => rows,
-            })
-            .section(section(vec![
+        let form = Form::new().section(match displays.len() > 1 {
+            true => rows.footer(tr!("solar-displays-footer")),
+            false => rows,
+        });
+        match menu_bar_row() {
+            Some(row) => form.section(section(vec![
                 Row::new(tr!("solar-explore"))
                     .detail(tr!("solar-explore-detail"))
                     .control(explore),
-                menu_bar_row(),
-            ]))
+                row,
+            ])),
+            None => form,
+        }
     }
 
     fn displays(&self, following: &Option<String>) -> Form {

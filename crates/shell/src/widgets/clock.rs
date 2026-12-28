@@ -70,13 +70,13 @@ const DIGITS: [(f32, &str); 10] = [
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Moment {
+pub(super) struct Moment {
     local: i64,
     ahead: i64,
 }
 
 impl Moment {
-    fn of(city: Option<City>) -> Moment {
+    pub(super) fn of(city: Option<City>) -> Moment {
         let now = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |since| since.as_secs() as i64);
@@ -88,7 +88,7 @@ impl Moment {
         }
     }
 
-    fn hour_and_minute(self) -> (u32, u32) {
+    pub(super) fn hour_and_minute(self) -> (u32, u32) {
         let minutes = self.local.rem_euclid(DAY) / 60;
         ((minutes / 60) as u32, (minutes % 60) as u32)
     }
@@ -177,7 +177,7 @@ fn drawing(diameter: f32, ink: Rgba, shapes: &str) -> Image {
     .frame(diameter, diameter)
 }
 
-fn line(turn: f32, [from, to]: [f32; 2], width: f32) -> String {
+pub(super) fn line(turn: f32, [from, to]: [f32; 2], width: f32) -> String {
     let (sin, cos) = (turn * TAU).sin_cos();
     let (x1, y1, x2, y2) = (from * sin, -from * cos, to * sin, -to * cos);
     format!(r#"<path d="M{x1} {y1}L{x2} {y2}" stroke-width="{width}"/>"#)
@@ -334,7 +334,7 @@ impl Component for Clock {
     }
 }
 
-fn spoken(city: Option<City>, moment: Moment) -> String {
+pub(super) fn spoken(city: Option<City>, moment: Moment) -> String {
     match city {
         Some(city) => format!("{}, {}, {}", city_name(city), moment.day(), moment.spoken()),
         None => moment.spoken(),

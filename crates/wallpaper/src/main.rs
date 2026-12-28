@@ -84,6 +84,7 @@ const STILL_QUIET: Duration = Duration::from_millis(400);
 const LOOK_LASTS: u16 = 15;
 const OWN_DESKTOP: &str = "MALAYSIA_WALLPAPER_DESKTOP";
 const OWN_DISPLAY: &str = "MALAYSIA_WALLPAPER_DISPLAY";
+const OWN_ON_LOCK: &str = "MALAYSIA_WALLPAPER_ON_LOCK";
 const LEAVES_AFTER: Duration = Duration::from_secs(3);
 
 struct OwnWallpaper {
@@ -98,7 +99,12 @@ impl OwnWallpaper {
         let (stream, given) = UnixStream::pair()?;
         stream.set_nonblocking(true)?;
         let desktop = spot.desktop.map(|desktop| desktop.to_string());
-        let own = [(OWN_DESKTOP, desktop), (OWN_DISPLAY, spot.display.clone())];
+        let on_lock = spot.on_lock.then(|| "1".to_owned());
+        let own = [
+            (OWN_DESKTOP, desktop),
+            (OWN_DISPLAY, spot.display.clone()),
+            (OWN_ON_LOCK, on_lock),
+        ];
         let own = own.into_iter();
         let child = Command::new(std::env::current_exe()?)
             .args(std::env::args_os().skip(1))
@@ -519,6 +525,7 @@ impl App {
     fn redraw(&mut self, qh: &QueueHandle<App>) {
         for wallpaper in &mut self.wallpapers {
             wallpaper.buffer = (0, 0);
+            wallpaper.awaiting_frame &= !self.spot.on_lock;
             wallpaper.draw(&mut self.gpu, qh);
         }
     }
@@ -574,6 +581,7 @@ impl App {
         let here = WallpaperSpot {
             desktop: spot.desktop,
             display: info.name.map(|connector| display_identity(&connector)),
+            on_lock: spot.on_lock,
         };
         here.chosen() == *spot
     }
@@ -669,6 +677,7 @@ impl App {
             let here = WallpaperSpot {
                 desktop,
                 display: connector.as_deref().map(display_identity),
+                on_lock: false,
             };
             if here.chosen() != self.spot {
                 continue;
@@ -716,7 +725,11 @@ impl App {
         );
         layer.set_anchor(Anchor::all());
         layer.set_exclusive_zone(-1);
-        if let (Some(style), Some(desktop)) = (&self.window_style, self.spot.desktop) {
+        let desktop = match self.spot.on_lock {
+            true => Some(config::LOCK_DESKTOP),
+            false => self.spot.desktop,
+        };
+        if let (Some(style), Some(desktop)) = (&self.window_style, desktop) {
             style.set_desktop(layer.wl_surface(), desktop);
         }
         layer.commit();
@@ -1132,6 +1145,7 @@ fn own_spot() -> WallpaperSpot {
             .ok()
             .and_then(|desktop| desktop.parse().ok()),
         display: std::env::var(OWN_DISPLAY).ok(),
+        on_lock: std::env::var_os(OWN_ON_LOCK).is_some(),
     }
 }
 

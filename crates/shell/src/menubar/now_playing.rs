@@ -27,6 +27,7 @@ use crate::localize::tr;
 use crate::widgets::decoded;
 
 const TICK: Duration = Duration::from_secs(1);
+const NOTE: f32 = 0.25;
 
 pub(crate) fn panel_size() -> (f32, f32) {
     (
@@ -119,7 +120,7 @@ impl Component for Playback {
     }
 }
 
-fn use_ticking_clock(live: Live<Playing>) -> State<Instant> {
+pub(super) fn use_ticking_clock(live: Live<Playing>) -> State<Instant> {
     let now = use_state(Instant::now);
     use_hook(move || tick(Timers::get(), now, live));
     now
@@ -141,7 +142,7 @@ fn tick(timers: Timers, mut now: State<Instant>, live: Live<Playing>) {
     next.after(wait, move || tick(timers.clone(), now, live));
 }
 
-pub(super) fn picture(playing: &Playing) -> Option<&PathBuf> {
+pub(crate) fn picture(playing: &Playing) -> Option<&PathBuf> {
     playing
         .artwork
         .as_ref()
@@ -149,6 +150,14 @@ pub(super) fn picture(playing: &Playing) -> Option<&PathBuf> {
 }
 
 pub(crate) fn artwork(playing: &Playing, side: f32, radius: f32) -> Element {
+    framed(picture(playing), side, radius)
+}
+
+pub(crate) fn framed(
+    picture: Option<&PathBuf>,
+    side: f32,
+    radius: impl Into<CornerRadius>,
+) -> Element {
     let shell = shell_palette(&resolved());
     rect()
         .width(Size::px(side))
@@ -157,20 +166,21 @@ pub(crate) fn artwork(playing: &Playing, side: f32, radius: f32) -> Element {
         .overflow(Overflow::Clip)
         .background(color(shell.tile))
         .center()
-        .child(match picture(playing) {
+        .child(match picture {
             Some(path) => Cover {
                 path: path.clone(),
                 side,
             }
             .into_element(),
-            None => note(),
+            None => note(side),
         })
         .into_element()
 }
 
-fn note() -> Element {
+fn note(side: f32) -> Element {
     Image::system(Symbol::MusicNote)
         .font(TITLE_2)
+        .font_size((side * NOTE).max(TITLE_2.size as f32))
         .color(palette().shortcut_color)
         .into_element()
 }
@@ -195,7 +205,7 @@ impl Component for Cover {
                 .aspect_ratio(AspectRatio::Max)
                 .image_cover(ImageCover::Center)
                 .into_element(),
-            None => note(),
+            None => note(self.side),
         }
     }
 }
@@ -280,7 +290,7 @@ fn progress(elapsed: Duration, length: Duration) -> Element {
         .into_element()
 }
 
-fn clock(time: Duration, sign: &str) -> String {
+pub(super) fn clock(time: Duration, sign: &str) -> String {
     let seconds = time.as_secs();
     let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
     match hours {

@@ -18,7 +18,7 @@ use crate::menubar::clock::use_clock;
 
 const WEEK: usize = 7;
 
-fn use_today() -> CivilDate {
+pub(super) fn use_today() -> CivilDate {
     let clock = use_clock();
     let today = use_memo(move || {
         clock.read();

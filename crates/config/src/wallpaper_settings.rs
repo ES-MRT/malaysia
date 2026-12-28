@@ -5,6 +5,11 @@ use crate::Wallpaper;
 impl Wallpaper {
     pub const SETTINGS: &[Setting] = &[
         Setting::new(
+            "own-on-lock",
+            ValueKind::Switch,
+            "Whether the lock screen shows a wallpaper of its own, kept in lock and in lock.display by display id with the same keys as this domain, in place of the desktop's.",
+        ),
+        Setting::new(
             "picture",
             ValueKind::Text,
             "Path of the wallpaper (a picture, video or shader: .heic, .png, .jpg, .mp4, .mov, .frag…) on every Desktop without its own.",

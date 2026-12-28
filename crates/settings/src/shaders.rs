@@ -17,6 +17,7 @@ use freya_engine::prelude::{Color4f, Paint, SkRect};
 use shaders::{CELL, Frame, Snow, read_options};
 use torin::prelude::Position;
 
+use crate::animated::aimed_sheet;
 use crate::black_hole_desk::BlackHoleView;
 use crate::black_hole_sheet::BlackHoleSheet;
 use crate::controls::{previewed_sheet, saved, use_synced};
@@ -24,7 +25,7 @@ use crate::live::Live;
 use crate::localize::tr;
 use crate::rain::{RainSheet, RainView};
 use crate::shader_options::FileSheet;
-use crate::spots::edit;
+use crate::spots::{edit, edits_lock};
 use crate::wallpaper::{GAP, INK_SHEET_PREVIEW, ROW_WIDTH, TILE, Tile, add_tile};
 
 const WEATHERS: [(SnowWeather, &str); 4] = [
@@ -64,22 +65,24 @@ const SETTLED_STEPS: usize = 300;
 const SETTLED_STEP: f32 = 1.0 / 20.0;
 const HALO: f32 = 1.5;
 const HALO_OPACITY: f32 = 0.4;
-pub const WINDOW: Place = Place {
-    id: 1,
-    left: 84.0,
-    top: 58.0,
-    width: 152.0,
-    height: 88.0,
-    radius: 7.0,
-};
-pub const DOCK: Place = Place {
-    id: 2,
-    left: 104.0,
-    top: 176.0,
-    width: 112.0,
-    height: 18.0,
-    radius: 6.0,
-};
+const WINDOW_AND_DOCK: [Place; 2] = [
+    Place {
+        id: 1,
+        left: 84.0,
+        top: 58.0,
+        width: 152.0,
+        height: 88.0,
+        radius: 7.0,
+    },
+    Place {
+        id: 2,
+        left: 104.0,
+        top: 176.0,
+        width: 112.0,
+        height: 18.0,
+        radius: 6.0,
+    },
+];
 
 #[derive(PartialEq)]
 pub struct Place {
@@ -108,6 +111,13 @@ impl Place {
             .corner_radius(self.radius)
             .interactive(false)
             .background_style(ShapeStyle::Role(Role::WindowBackground))
+    }
+}
+
+pub fn places() -> &'static [Place] {
+    match edits_lock() {
+        true => &[],
+        false => &WINDOW_AND_DOCK,
     }
 }
 
@@ -188,8 +198,12 @@ struct SnowPreview {
 impl Component for SnowPreview {
     fn render(&self) -> impl IntoElement {
         let scene = use_drawing(|| {
-            let places = [WINDOW, DOCK];
-            SnowScene::new(INK_SHEET_PREVIEW, PREVIEW_REDUCTION, &self.options, &places)
+            SnowScene::new(
+                INK_SHEET_PREVIEW,
+                PREVIEW_REDUCTION,
+                &self.options,
+                places(),
+            )
         });
         scene.borrow_mut().options = self.options.clone();
         let (pointed, left) = (scene.clone(), scene.clone());
@@ -205,8 +219,7 @@ impl Component for SnowPreview {
             .child(over(
                 AnimatedCanvas::new(scene).paused(*use_reduced_motion().read()),
             ))
-            .child(WINDOW.shape())
-            .child(DOCK.shape())
+            .children(places().iter().map(|place| place.shape().into_element()))
     }
 }
 
@@ -318,6 +331,17 @@ fn shader_name(shader: &WallpaperShader) -> String {
     }
 }
 
+pub fn effect_names(shown: &Wallpaper) -> Vec<String> {
+    let weather = shown.weather().cloned().unwrap_or_default();
+    let shaders = [shown.shader.clone(), weather].into_iter();
+    let shaders = shaders.filter(|shader| *shader != WallpaperShader::None);
+    let name = |shader| match shader {
+        WallpaperShader::File(_) => shader_name(&shader),
+        _ => shader_name(&shader).to_lowercase(),
+    };
+    shaders.map(name).collect()
+}
+
 fn has_options(shader: &WallpaperShader) -> bool {
     match shader {
         WallpaperShader::None => false,
@@ -374,36 +398,38 @@ impl Component for Effects {
                 true,
                 |chosen: Vec<PathBuf>| add(&chosen),
             )
-            .sheet(presented, move || match &*optioned.read() {
-                WallpaperShader::File(file) => FileSheet {
-                    file: file.clone(),
-                    options: read_options(file),
-                    stored: stored.clone(),
-                    presented,
-                }
-                .into_element(),
-                WallpaperShader::Rain => RainSheet {
-                    options: rain.clone(),
-                    ground: tile.clone(),
-                    dark,
-                    presented,
-                }
-                .into_element(),
-                WallpaperShader::BlackHole => BlackHoleSheet {
-                    options: black_hole.clone(),
-                    ground: tile.clone(),
-                    dark,
-                    display,
-                    presented,
-                }
-                .into_element(),
-                _ => SnowSheet {
-                    options: snow.clone(),
-                    ground: tile.clone(),
-                    dark,
-                    presented,
-                }
-                .into_element(),
+            .sheet(presented, move || {
+                aimed_sheet(match &*optioned.read() {
+                    WallpaperShader::File(file) => FileSheet {
+                        file: file.clone(),
+                        options: read_options(file),
+                        stored: stored.clone(),
+                        presented,
+                    }
+                    .into_element(),
+                    WallpaperShader::Rain => RainSheet {
+                        options: rain.clone(),
+                        ground: tile.clone(),
+                        dark,
+                        presented,
+                    }
+                    .into_element(),
+                    WallpaperShader::BlackHole => BlackHoleSheet {
+                        options: black_hole.clone(),
+                        ground: tile.clone(),
+                        dark,
+                        display,
+                        presented,
+                    }
+                    .into_element(),
+                    _ => SnowSheet {
+                        options: snow.clone(),
+                        ground: tile.clone(),
+                        dark,
+                        presented,
+                    }
+                    .into_element(),
+                })
             })
     }
 }
@@ -714,15 +740,19 @@ impl Component for SnowSheet {
                         .item(tr!("snow-melting-slow"))
                         .item(tr!("snow-melting-never")),
                 ),
-            )
-            .row(switch(tr!("snow-settles"), settles))
-            .row(
-                Row::new(tr!("snow-with-windows")).control(
-                    Switch::new(tr!("snow-with-windows"), with_windows)
-                        .size(ControlSize::Mini)
-                        .disabled(!*settles.read()),
-                ),
-            )
+            );
+        let around_windows = [
+            switch(tr!("snow-settles"), settles),
+            Row::new(tr!("snow-with-windows")).control(
+                Switch::new(tr!("snow-with-windows"), with_windows)
+                    .size(ControlSize::Mini)
+                    .disabled(!*settles.read()),
+            ),
+        ];
+        let section = around_windows
+            .into_iter()
+            .filter(|_| !edits_lock())
+            .fold(section, Section::row)
             .row(switch(tr!("snow-follows-pointer"), follows_pointer));
         let preview = SnowPreview {
             options: self.options.clone(),

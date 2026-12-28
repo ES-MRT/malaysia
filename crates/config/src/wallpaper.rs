@@ -1,3 +1,5 @@
+mod lock;
+
 use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{self, Write};
@@ -7,6 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ctappearance::xdg;
 use serde::{Deserialize, Deserializer, Serialize};
 
+use self::lock::own_on_lock;
 use crate::black_hole::{BLACK_HOLE, BlackHole};
 use crate::displays::{display_identity, offers};
 use crate::fluid_ink::{FLUID_INK, FluidInk, INK_LOOK, InkPalette, fluid_ink_thumbnail};
@@ -37,6 +40,8 @@ const OWN: [&str; 16] = [
     "shuffled-at",
 ];
 const SHUFFLE: &str = "shuffle";
+const LOCK: &str = "lock";
+pub const LOCK_DESKTOP: u32 = u32::MAX;
 const OWN_ON_DISPLAYS: &str = "displays";
 pub const SNOW: &str = "snow";
 pub const RAIN: &str = "rain";
@@ -86,6 +91,7 @@ pub type ShaderOptions = BTreeMap<String, toml::Value>;
 pub struct WallpaperSpot {
     pub desktop: Option<u32>,
     pub display: Option<String>,
+    pub on_lock: bool,
 }
 
 impl WallpaperSpot {
@@ -94,6 +100,7 @@ impl WallpaperSpot {
         WallpaperSpot {
             desktop: None,
             display: main.map(|(connector, _)| display_identity(&connector)),
+            on_lock: false,
         }
     }
 
@@ -106,20 +113,35 @@ impl WallpaperSpot {
             let twins = display.rsplit_once(" @").map(|(shared, _)| shared);
             [Some(display.as_str()), twins].into_iter().flatten()
         });
-        displays
-            .map(Some)
-            .chain([None])
-            .flat_map(|display| {
-                [self.desktop, None].map(|desktop| WallpaperSpot {
-                    desktop,
-                    display: display.map(str::to_owned),
-                })
+        let displays: Vec<Option<&str>> = displays.map(Some).chain([None]).collect();
+        let locks = displays
+            .iter()
+            .filter(|_| self.on_lock && own_on_lock(table))
+            .map(|display| WallpaperSpot {
+                desktop: None,
+                display: display.map(str::to_owned),
+                on_lock: true,
+            });
+        let desktops = displays.iter().flat_map(|display| {
+            [self.desktop, None].map(|desktop| WallpaperSpot {
+                desktop,
+                display: display.map(str::to_owned),
+                on_lock: false,
             })
+        });
+        locks
+            .chain(desktops)
             .find(|spot| spot.table_in(table).is_some())
             .unwrap_or_default()
     }
 
     fn path(&self) -> Vec<String> {
+        if self.on_lock {
+            let display = self.display.clone();
+            let own = display.map(|display| [DISPLAYS.to_owned(), display]);
+            let own = own.into_iter().flatten();
+            return std::iter::once(LOCK.to_owned()).chain(own).collect();
+        }
         let desktop = self.desktop.map(|desktop| desktop.to_string());
         match (desktop, self.display.clone()) {
             (Some(desktop), Some(display)) => vec![DESKTOP_DISPLAYS.into(), desktop, display],
@@ -1002,8 +1024,20 @@ fn own_spots_in(table: &toml::Table) -> Vec<WallpaperSpot> {
         Some(WallpaperSpot {
             desktop: desktop.map(|desktop| desktop.parse()).transpose().ok()?,
             display: display.cloned(),
+            on_lock: false,
         })
     };
+    let lock = table.get(LOCK).and_then(toml::Value::as_table);
+    let lock = lock.filter(|_| own_on_lock(table));
+    let on_lock = |display: Option<&String>| WallpaperSpot {
+        desktop: None,
+        display: display.cloned(),
+        on_lock: true,
+    };
+    let locks = lock.into_iter().flat_map(|own| {
+        let displays = tables(own, DISPLAYS).into_iter();
+        std::iter::once(on_lock(None)).chain(displays.map(|(display, _)| on_lock(Some(display))))
+    });
     let desktops = tables(table, DESKTOPS).into_iter();
     let displays = tables(table, DISPLAYS).into_iter();
     let both = tables(table, DESKTOP_DISPLAYS)
@@ -1013,6 +1047,7 @@ fn own_spots_in(table: &toml::Table) -> Vec<WallpaperSpot> {
         .filter_map(|(desktop, _)| spot(Some(desktop), None))
         .chain(displays.filter_map(|(display, _)| spot(None, Some(display))))
         .chain(both.filter_map(|(desktop, display)| spot(Some(desktop), Some(display))))
+        .chain(locks)
         .collect()
 }
 
@@ -1432,6 +1467,7 @@ mod tests {
         WallpaperSpot {
             desktop: desktop.into(),
             display: display.map(str::to_owned),
+            on_lock: false,
         }
     }
 

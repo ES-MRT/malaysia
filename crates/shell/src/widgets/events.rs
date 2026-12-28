@@ -15,6 +15,7 @@ const LONGEST_CALENDAR: u64 = 1 << 24;
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Event {
     pub(super) title: String,
+    pub(super) place: String,
     pub(super) start: i64,
     pub(super) end: i64,
     pub(super) whole_day: bool,
@@ -268,13 +269,15 @@ fn events_in(calendar: &str, number: usize, from: i64, to: i64) -> Vec<Event> {
             Some((.., rule)) => Rule::parse(rule, *zone).days(first, earliest, to + 1),
             None => vec![first],
         };
-        let title = field("SUMMARY").map_or(String::new(), |(.., title)| plain(title));
+        let [title, place] = ["SUMMARY", "LOCATION"]
+            .map(|name| field(name).map_or(String::new(), |(.., words)| plain(words)));
         let events = days
             .into_iter()
             .map(|day| local(day * DAY + clock, *zone))
             .filter(|start| !skipped.contains(&start.div_euclid(DAY)))
             .map(|start| Event {
                 title: title.clone(),
+                place: place.clone(),
                 start,
                 end: start + lasts,
                 whole_day,
@@ -303,6 +306,15 @@ pub(super) fn local_now() -> i64 {
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs() as i64);
     now + offset("", now)
+}
+
+pub(super) fn next_event(events: &[Event], today: i64) -> Option<&Event> {
+    let first = events.first()?;
+    let at_an_hour = events
+        .iter()
+        .take_while(|event| event.day(today) == first.day(today))
+        .find(|event| !event.whole_day);
+    Some(at_an_hour.unwrap_or(first))
 }
 
 pub(super) fn upcoming(days: i64) -> Option<Vec<Event>> {

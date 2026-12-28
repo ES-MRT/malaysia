@@ -9,7 +9,7 @@ use design::{
     WIDGET_PADDING, WIDGET_RING, WIDGET_SMALL,
 };
 use freya_core::prelude::*;
-use services::bus::{Feed, use_live};
+use services::bus::{Feed, Live, use_live};
 use services::power::{Device, DeviceKind, watch_devices};
 use torin::prelude::{Alignment, Content, Direction, Position, Size};
 
@@ -24,16 +24,21 @@ const DIAMETER: f32 = (WIDGET_SMALL - 3.0 * WIDGET_INSET) / 2.0;
 const COLUMN: f32 = DIAMETER * 0.4;
 const BOLT: f32 = 2.5 * WIDGET_RING;
 
+pub(super) fn curve(center: f64, radius: f64, from: f64, sweep: f64) -> String {
+    let sweep = sweep.clamp(0.0, FULL_TURN);
+    let [(left, top), (x, y)] = [from, from + sweep].map(|turn| {
+        let (sin, cos) = (turn * TAU).sin_cos();
+        (center + radius * sin, center - radius * cos)
+    });
+    let large = u8::from(sweep > 0.5);
+    format!("M{left} {top}A{radius} {radius} 0 {large} 1 {x} {y}")
+}
+
 fn ring(share: f64) -> String {
     let radius = f64::from(DIAMETER - WIDGET_RING) / 2.0;
-    let center = f64::from(DIAMETER) / 2.0;
-    let turn = share.clamp(0.0, FULL_TURN);
-    let (sin, cos) = (turn * TAU).sin_cos();
-    let (x, y) = (center + radius * sin, center - radius * cos);
-    let top = center - radius;
-    let large = u8::from(turn > 0.5);
+    let path = curve(f64::from(DIAMETER) / 2.0, radius, 0.0, share);
     format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {DIAMETER} {DIAMETER}"><path d="M{center} {top}A{radius} {radius} 0 {large} 1 {x} {y}" fill="none" stroke="#000" stroke-width="{WIDGET_RING}" stroke-linecap="round"/></svg>"##
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {DIAMETER} {DIAMETER}"><path d="{path}" fill="none" stroke="#000" stroke-width="{WIDGET_RING}" stroke-linecap="round"/></svg>"##
     )
 }
 
@@ -48,7 +53,13 @@ fn arc(share: f64, ink: Rgba) -> Rect {
         )
 }
 
-fn drawn(kind: DeviceKind, side: f32, ink: Rgba) -> Image {
+pub(super) fn use_devices() -> Live<Vec<Device>> {
+    let devices = use_live();
+    use_hook(|| devices.start(watch_devices));
+    devices
+}
+
+pub(super) fn drawn(kind: DeviceKind, side: f32, ink: Rgba) -> Image {
     let symbol = match kind {
         DeviceKind::Computer => Symbol::LaptopComputer,
         DeviceKind::Headphones => Symbol::Headphones,
@@ -60,11 +71,11 @@ fn drawn(kind: DeviceKind, side: f32, ink: Rgba) -> Image {
     Image::system(symbol).size(side).color(ink)
 }
 
-fn percent(device: &Device) -> String {
+pub(super) fn percent(device: &Device) -> String {
     format!("{:.0}%", device.percentage)
 }
 
-fn name(device: &Device) -> String {
+pub(super) fn name(device: &Device) -> String {
     match device.kind {
         DeviceKind::Computer => tr!("widget-battery-computer").to_owned(),
         _ if device.name.is_empty() => tr!("battery").to_owned(),
@@ -187,8 +198,7 @@ pub struct Battery {
 impl Component for Battery {
     fn render(&self) -> impl IntoElement {
         let tones = self.tones;
-        let devices = use_live::<Vec<Device>>();
-        use_hook(|| devices.start(watch_devices));
+        let devices = use_devices();
         let feed = devices.feed.read();
         let devices: &[Device] = match &*feed {
             Feed::Ready(devices) => devices,
@@ -196,7 +206,7 @@ impl Component for Battery {
         };
         let slots = (0..SLOTS).map(|slot| devices.get(slot));
         match self.size {
-            WidgetSize::Small => rect()
+            WidgetSize::Circle | WidgetSize::Rectangle | WidgetSize::Small => rect()
                 .expanded()
                 .direction(Direction::Horizontal)
                 .content(Content::wrap_spacing(WIDGET_INSET))

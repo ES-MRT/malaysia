@@ -1,9 +1,23 @@
+use std::io;
 use std::ops::RangeInclusive;
 use std::time::Duration;
 
 use ctappearance::preferences::{Setting, ValueKind};
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::lock_custom::LockCustom;
+
+const DOMAIN: &str = "lock-screen";
+const LOOK: [&str; 8] = [
+    "customized",
+    "custom",
+    "show-large-clock",
+    "clock-typeface",
+    "clock-weight",
+    "show-user",
+    "show-message",
+    "show-power-buttons",
+];
 pub const NEVER_ASK: i64 = -1;
 pub const CLOCK_WEIGHTS: RangeInclusive<f32> = 1.0..=1000.0;
 
@@ -24,6 +38,9 @@ pub struct LockScreen {
     pub clock_typeface: ClockTypeface,
     #[serde(deserialize_with = "clock_weight")]
     pub clock_weight: f32,
+    pub customized: bool,
+    #[serde(deserialize_with = "crate::tolerant_table")]
+    pub custom: LockCustom,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Hash)]
@@ -48,6 +65,13 @@ impl ClockTypeface {
         ClockTypeface::Rail,
     ];
 
+    pub fn stretches(self) -> bool {
+        matches!(
+            self,
+            ClockTypeface::Soft | ClockTypeface::Rounded | ClockTypeface::Stencil
+        )
+    }
+
     pub fn key(self) -> &'static str {
         match self {
             ClockTypeface::Soft => "soft",
@@ -65,6 +89,11 @@ fn clock_weight<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Er
 }
 
 impl LockScreen {
+    pub fn shown_message(&self) -> Option<&str> {
+        let message = Some(self.message.as_str());
+        message.filter(|message| self.show_message && !message.is_empty())
+    }
+
     pub const SETTINGS: &[Setting] = &[
         Setting::new(
             "display-sleep-seconds",
@@ -126,6 +155,17 @@ impl LockScreen {
             ValueKind::Number(*CLOCK_WEIGHTS.start() as f64, *CLOCK_WEIGHTS.end() as f64),
             "How thick the digits of the lock screen's large clock are.",
         ),
+        Setting::new(
+            "customized",
+            ValueKind::Switch,
+            "Whether the lock screen follows what was customized, kept in custom, or looks as macOS leaves it.",
+        ),
+        Setting::new(
+            "custom",
+            ValueKind::Table,
+            "What was customized on the lock screen: the clock's font, stretch, size, finish, color and place, the user's place, the widgets, the song and what each display shows; Settings and the editor on screen change it.",
+        )
+        .read_only(),
     ];
 }
 
@@ -143,13 +183,72 @@ impl Default for LockScreen {
             show_large_clock: true,
             clock_typeface: ClockTypeface::Soft,
             clock_weight: 700.0,
+            customized: false,
+            custom: LockCustom::default(),
         }
     }
 }
 
 impl LockScreen {
     pub fn load() -> LockScreen {
-        crate::load("lock-screen")
+        crate::load(DOMAIN)
+    }
+
+    pub fn shown_custom(&self) -> LockCustom {
+        match self.customized {
+            true => self.custom.clone(),
+            false => LockCustom::default(),
+        }
+    }
+
+    pub fn store_custom(custom: &LockCustom) -> io::Result<()> {
+        let custom = toml::Value::try_from(custom).map_err(io::Error::other)?;
+        crate::store_at(DOMAIN, &["custom"], custom)
+    }
+
+    fn look(&self) -> [(&'static str, toml::Value); 7] {
+        [
+            ("show-large-clock", self.show_large_clock.into()),
+            ("clock-typeface", self.clock_typeface.key().into()),
+            ("clock-weight", self.clock_weight.into()),
+            ("show-user", self.show_user.into()),
+            ("show-message", self.show_message.into()),
+            ("message", self.message.clone().into()),
+            ("show-power-buttons", self.show_power_buttons.into()),
+        ]
+    }
+
+    pub fn store_look(&self, before: &LockScreen) -> io::Result<()> {
+        let custom = toml::Value::try_from(&self.custom).map_err(io::Error::other)?;
+        crate::edit(DOMAIN, |table| {
+            for ((key, value), (_, kept)) in self.look().into_iter().zip(before.look()) {
+                if value != kept {
+                    table.insert(key.to_owned(), value);
+                }
+            }
+            table.insert("custom".to_owned(), custom);
+            table.insert("customized".to_owned(), true.into());
+        })
+    }
+
+    pub fn looks_untouched(&self) -> bool {
+        let kept = LockScreen::default();
+        !self.customized
+            && self.custom == kept.custom
+            && self.show_large_clock == kept.show_large_clock
+            && self.clock_typeface == kept.clock_typeface
+            && self.clock_weight == kept.clock_weight
+            && self.show_user == kept.show_user
+            && self.show_message == kept.show_message
+            && self.show_power_buttons == kept.show_power_buttons
+    }
+
+    pub fn restore_look() -> io::Result<()> {
+        crate::edit(DOMAIN, |table| {
+            for key in LOOK {
+                table.remove(key);
+            }
+        })
     }
 
     pub fn display_sleep(&self, on_battery: bool) -> Option<Duration> {

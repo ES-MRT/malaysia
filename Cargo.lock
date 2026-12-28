@@ -3846,6 +3846,7 @@ dependencies = [
  "bk",
  "config",
  "ctappearance",
+ "design",
  "freya-core",
  "freya-engine",
  "futures-channel",

@@ -1,3 +1,4 @@
+pub(crate) mod accessory;
 mod agenda;
 mod battery;
 mod calendar;
@@ -16,57 +17,53 @@ mod music;
 mod net;
 mod photos;
 mod place;
+mod record;
 mod stocks;
 mod tiles;
 mod tips;
 mod usage;
 mod weather;
 
-pub(crate) use photos::decoded;
-
+pub(crate) use accessory::faded;
 pub use desktop::{Editing, ask, edit, run};
+pub(crate) use gallery::{App, app_item, gallery_row, tile_row};
+pub(crate) use photos::decoded;
 pub(crate) use place::flowed;
+pub(crate) use services::lock_layout::widget_points as points;
 
 use bk::prelude::Palette;
-use bk::style::continuous_corner;
-use bk::symbol::{Image, TemplateRenderingMode};
+use bk::style::{continuous_corner, text};
+use bk::symbol::{Image, Symbol, TemplateRenderingMode};
 use bk::theme::{color, resolved, use_appearance};
-use config::{Widget, WidgetKind, WidgetSize};
+use config::{Widget, WidgetKind, WidgetLook, WidgetSize, WidgetStyle};
 use ctappearance::backdrop::ink_on;
-use ctappearance::icon_style::IconStyle;
-use ctappearance::{AppearanceConfig, ColorScheme, Resolved};
-use ctdesign::Rgba;
+use ctappearance::icon_style::{IconStyle, IconTone};
+use ctappearance::{AppearanceConfig, ColorScheme, Resolved, load_dominant};
+use ctdesign::{
+    ACCENT_MIN_CONTRAST_ON_WINDOW, CAPTION, LIQUID_GLASS_REGULAR_DARK, LIQUID_GLASS_REGULAR_LIGHT,
+    Rgba, TITLE_2,
+};
 use design::{
     NOTIFICATION_WIDTH, WIDGET_BAND, WIDGET_BAND_NOTES, WIDGET_CARD_BLACK, WIDGET_CARD_FLAT,
     WIDGET_CARD_GRAY, WIDGET_CARD_JOURNAL, WIDGET_CARD_PODCASTS, WIDGET_CARD_TIPS,
     WIDGET_CARD_VEIL, WIDGET_CLOCK_DARK_DIAL, WIDGET_CLOCK_DAY, WIDGET_CLOCK_NIGHT,
-    WIDGET_DIMMED_INK, WIDGET_DIMMED_LABEL, WIDGET_DIMMED_VEIL, WIDGET_GAP, WIDGET_INSET,
-    WIDGET_LINE_OPACITY, WIDGET_PADDING, WIDGET_PANE_OPACITY, WIDGET_RADIUS,
+    WIDGET_DIMMED_INK, WIDGET_DIMMED_LABEL, WIDGET_DIMMED_VEIL, WIDGET_INSET, WIDGET_LINE_OPACITY,
+    WIDGET_LIST_GAP, WIDGET_PADDING, WIDGET_PANE_OPACITY, WIDGET_RADIUS,
     WIDGET_SKY_SECONDARY_OPACITY, WIDGET_SMALL,
 };
 use freya_core::prelude::*;
 use limitless::client::effects::limitless_effects_v1::limitless_glass_effect_v1::Style;
-use torin::prelude::{Size, Size2D};
+use torin::prelude::Size;
 
 use self::light::edge_light;
 use crate::localize::tr;
 use crate::menubar::control_center::{GREEN, tint};
 
-pub(crate) fn points(size: WidgetSize) -> Size2D {
-    let double = 2.0 * WIDGET_SMALL + WIDGET_GAP;
-    match size {
-        WidgetSize::Small => Size2D::new(WIDGET_SMALL, WIDGET_SMALL),
-        WidgetSize::Medium => Size2D::new(double, WIDGET_SMALL),
-        WidgetSize::Large => Size2D::new(double, double),
-        WidgetSize::ExtraLarge => Size2D::new(2.0 * double + WIDGET_GAP, double),
-    }
-}
-
 fn fits_notification_center(size: WidgetSize) -> bool {
     points(size).width <= NOTIFICATION_WIDTH
 }
 
-fn title(kind: WidgetKind) -> &'static str {
+pub(crate) fn title(kind: WidgetKind) -> &'static str {
     match kind {
         WidgetKind::Battery => tr!("widget-battery"),
         WidgetKind::Calendar => tr!("widget-month"),
@@ -103,6 +100,8 @@ fn title(kind: WidgetKind) -> &'static str {
         WidgetKind::Shortcuts => tr!("widget-shortcuts"),
         WidgetKind::ScreenTime => tr!("widget-screen-time"),
         WidgetKind::Tips => tr!("widget-tips"),
+        WidgetKind::Vinyl => tr!("widget-vinyl"),
+        WidgetKind::Cover => tr!("widget-cover"),
     }
 }
 
@@ -142,11 +141,15 @@ fn description(kind: WidgetKind) -> &'static str {
         WidgetKind::Shortcuts => tr!("widget-shortcuts-about"),
         WidgetKind::ScreenTime => tr!("widget-screen-time-about"),
         WidgetKind::Tips => tr!("widget-tips-about"),
+        WidgetKind::Vinyl => tr!("widget-vinyl-about"),
+        WidgetKind::Cover => tr!("widget-cover-about"),
     }
 }
 
-fn size_title(size: WidgetSize) -> &'static str {
+pub(crate) fn size_title(size: WidgetSize) -> &'static str {
     match size {
+        WidgetSize::Circle => tr!("widget-size-circle"),
+        WidgetSize::Rectangle => tr!("widget-size-rectangle"),
         WidgetSize::Small => tr!("cc-size-small"),
         WidgetSize::Medium => tr!("cc-size-medium"),
         WidgetSize::Large => tr!("cc-size-large"),
@@ -161,7 +164,31 @@ fn keeps_one_color(style: IconStyle) -> bool {
 fn is_see_through(kind: WidgetKind) -> bool {
     matches!(
         kind,
-        WidgetKind::Battery | WidgetKind::Clock | WidgetKind::Contact | WidgetKind::Shortcuts
+        WidgetKind::Battery
+            | WidgetKind::Clock
+            | WidgetKind::Contact
+            | WidgetKind::Shortcuts
+            | WidgetKind::Vinyl
+            | WidgetKind::Cover
+    )
+}
+
+fn is_personal(kind: WidgetKind) -> bool {
+    matches!(
+        kind,
+        WidgetKind::UpNext
+            | WidgetKind::Events
+            | WidgetKind::Reminders
+            | WidgetKind::Note
+            | WidgetKind::Notes
+            | WidgetKind::QuickNote
+            | WidgetKind::Contact
+            | WidgetKind::Journal
+            | WidgetKind::Photos
+            | WidgetKind::Album
+            | WidgetKind::ReadingList
+            | WidgetKind::ScreenTime
+            | WidgetKind::Shortcuts
     )
 }
 
@@ -180,15 +207,70 @@ fn glass_matches(current: &Resolved) -> bool {
     !current.reduce_transparency && current.scheme.is_dark() == glass_is_dark
 }
 
-fn follow_icon_style(config: &mut AppearanceConfig) {
-    let was_dark = config.color_scheme.is_dark();
-    let dark = config.icon_style.dark(config.icon_tone, was_dark);
-    if config.icon_style != IconStyle::Default && dark != was_dark {
-        config.color_scheme = match dark {
-            true => ColorScheme::Dark,
-            false => ColorScheme::Light,
-        };
+pub(crate) fn styled(look: Option<WidgetStyle>) -> impl Fn(&mut AppearanceConfig) + 'static {
+    move |config| {
+        if let Some(WidgetStyle { look, tone, color }) = look {
+            (config.icon_style, config.icon_tone) = match look {
+                WidgetLook::Light => (IconStyle::Dark, IconTone::Light),
+                WidgetLook::Dark => (IconStyle::Dark, IconTone::Dark),
+                WidgetLook::Clear => (IconStyle::Clear, tone),
+                WidgetLook::Tinted => (IconStyle::Tinted, tone),
+            };
+            config.icon_color = Some(color.map(|part| f32::from(part) / f32::from(u8::MAX)));
+        }
+        let was_dark = config.color_scheme.is_dark();
+        let dark = config.icon_style.dark(config.icon_tone, was_dark);
+        if config.icon_style != IconStyle::Default && dark != was_dark {
+            config.color_scheme = match dark {
+                true => ColorScheme::Dark,
+                false => ColorScheme::Light,
+            };
+        }
     }
+}
+
+fn gray(level: f32) -> Rgba {
+    Rgba {
+        r: level,
+        g: level,
+        b: level,
+        a: 1.0,
+    }
+}
+
+fn legible(ink: Rgba, ground: Rgba) -> Rgba {
+    (0..=20)
+        .flat_map(|step| [1.0, 0.0].map(|end| ink.mix(gray(end), step as f32 / 20.0)))
+        .find(|ink| ink.contrast_ratio(ground) >= ACCENT_MIN_CONTRAST_ON_WINDOW)
+        .unwrap_or(ink)
+}
+
+fn glass_ground(current: &Resolved) -> Rgba {
+    let glass = match current.scheme.is_dark() {
+        true => LIQUID_GLASS_REGULAR_DARK.active,
+        false => LIQUID_GLASS_REGULAR_LIGHT.active,
+    };
+    let luma = load_dominant().unwrap_or(current.surfaces.window).luma();
+    let seen = luma * (1.0 - (1.0 - glass.max_luma) * luma);
+    gray(glass.black + (glass.white - glass.black) * seen)
+}
+
+fn locked(tones: Tones) -> Rect {
+    rect()
+        .expanded()
+        .center()
+        .spacing(WIDGET_LIST_GAP)
+        .child(
+            Image::system(Symbol::LockScreen)
+                .font(TITLE_2)
+                .color(tones.label),
+        )
+        .child(
+            text(tr!("widget-locked"), CAPTION, tones.secondary)
+                .width(Size::fill())
+                .text_align(TextAlign::Center)
+                .max_lines(2),
+        )
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -327,10 +409,17 @@ impl Tones {
         }
     }
 
-    fn one_color(kind: WidgetKind) -> Tones {
+    fn one_color(kind: WidgetKind, look: Option<WidgetStyle>) -> Tones {
         let current = resolved();
         let opaque = !glass_matches(&current);
         let ink = match current.icon_style {
+            IconStyle::Tinted if look.is_some() => {
+                let ground = match opaque {
+                    true => current.surfaces.content,
+                    false => glass_ground(&current),
+                };
+                legible(current.icon_tint, ground)
+            }
             IconStyle::Tinted => current.icon_tint,
             _ => current.menu.glass_fg,
         };
@@ -410,11 +499,19 @@ pub struct WidgetView {
     pub widget: Widget,
     pub dimmed: f32,
     pub previewed: bool,
+    pub look: Option<WidgetStyle>,
+    pub hides_personal: bool,
+    pub solid: bool,
 }
 
 impl Component for WidgetView {
     fn render(&self) -> impl IntoElement {
-        use_appearance(follow_icon_style);
+        let look = use_reactive(&self.look);
+        let solid = use_reactive(&self.solid);
+        use_appearance(move |config| {
+            styled(*look.read())(config);
+            config.reduce_transparency |= *solid.read();
+        });
         let dimmed = match keeps_one_color(resolved().icon_style) {
             true => 1.0,
             false => self.dimmed,
@@ -426,7 +523,9 @@ impl Component for WidgetView {
             source,
             ..
         } = self.widget;
-        let tones = Tones::full(kind, self.previewed).toward(Tones::one_color(kind), dimmed);
+        let one_color = Tones::one_color(kind, self.look);
+        let tones = Tones::full(kind, self.previewed).toward(one_color, dimmed);
+        let hidden = self.hides_personal && is_personal(kind);
         let [city, ..] = cities.0;
         let seconds = dimmed < 1.0;
         let points = points(size);
@@ -442,6 +541,7 @@ impl Component for WidgetView {
             .width(Size::px(points.width))
             .height(Size::px(points.height))
             .padding(match kind {
+                _ if hidden => WIDGET_PADDING,
                 WidgetKind::Battery if points.height > WIDGET_SMALL => 0.0,
                 WidgetKind::Battery
                 | WidgetKind::Calendar
@@ -460,6 +560,7 @@ impl Component for WidgetView {
             .corner_radius(continuous_corner(WIDGET_RADIUS))
             .background(background)
             .child(match kind {
+                _ if hidden => locked(tones).into_element(),
                 WidgetKind::Battery => battery::Battery { size, tones }.into_element(),
                 WidgetKind::Calendar => calendar::Calendar { size, tones }.into_element(),
                 WidgetKind::UpNext | WidgetKind::Events => {
@@ -499,6 +600,12 @@ impl Component for WidgetView {
                 }
                 .into_element(),
                 WidgetKind::NowPlaying => music::NowPlaying { size, tones }.into_element(),
+                WidgetKind::Vinyl | WidgetKind::Cover => record::Record {
+                    size,
+                    vinyl: kind == WidgetKind::Vinyl,
+                    tones,
+                }
+                .into_element(),
                 weather if weather.is_weather() => forecast::Forecast {
                     kind,
                     size,
@@ -520,5 +627,23 @@ impl Component for WidgetView {
             .height(Size::px(points.height))
             .child(content)
             .child(edge_light(tones.edge_light))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tint_that_does_not_read_moves_until_it_does_and_one_that_reads_stays() {
+        for ground in (0..=20).map(|step| gray(step as f32 / 20.0)) {
+            for ink in [Rgba::rgb8(94, 92, 230), Rgba::rgb8(255, 204, 0)] {
+                let shown = legible(ink, ground);
+                assert!(shown.contrast_ratio(ground) >= ACCENT_MIN_CONTRAST_ON_WINDOW);
+                if ink.contrast_ratio(ground) >= ACCENT_MIN_CONTRAST_ON_WINDOW {
+                    assert_eq!(shown, ink);
+                }
+            }
+        }
     }
 }

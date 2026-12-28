@@ -12,6 +12,7 @@ mod focus;
 mod game_mode;
 mod haibara;
 mod keyboard;
+mod lock_custom;
 mod lock_screen;
 mod menubar;
 mod mouse;
@@ -76,6 +77,11 @@ pub use keyboard::{
     INPUT_SOURCES, KeyLabels, Keyboard, ModifierKey, SwitchInputSource, apple_keyboard,
     input_devices, input_source_parts, kernel_sends_function_keys_first,
 };
+pub use lock_custom::{
+    BesideDate, ClockSide, LOCK_CLOCK_SIZES, LOCK_CLOCK_STRETCH, LOCK_ROW_SLOTS, LOCK_USER_SIZES,
+    LockCustom, LockDate, LockDisplay, LockPlayer, PlayerPieces, SongPlace, WidgetLook,
+    WidgetStyle, lock_displays,
+};
 pub use lock_screen::{CLOCK_WEIGHTS, ClockTypeface, LockScreen, NEVER_ASK};
 pub use menubar::{MenuBar, RECENT_ITEMS, Shown, UserShown};
 pub use mouse::{Mouse, SCROLL_SPEEDS, SecondaryButton, TRACKING_SPEEDS};
@@ -108,11 +114,12 @@ pub use time_limits::{TimeLimits, minutes_left, spend};
 pub use toml::Value as StoredValue;
 pub use trackpad::{SecondaryClick, SwipeFingers, Trackpad};
 pub use wallpaper::{
-    COLLECTION_POOL, FOLDER_POOL, RAIN, Rain, RainWeather, SNOW, ShaderOptions, ShuffleEvery, Snow,
-    SnowChanges, SnowDetail, SnowKind, SnowMelting, SnowWeather, WALLPAPER_COLORS, Wallpaper,
-    WallpaperAppearance, WallpaperChoice, WallpaperCollection, WallpaperScale, WallpaperShader,
-    WallpaperSpot, crop_window, frame_path, is_shader, is_video, pick, shaders, shaders_folder,
-    system_wallpapers, thumbnail_path, thumbnails_made_path, uv_window, wallpapers_in,
+    COLLECTION_POOL, FOLDER_POOL, LOCK_DESKTOP, RAIN, Rain, RainWeather, SNOW, ShaderOptions,
+    ShuffleEvery, Snow, SnowChanges, SnowDetail, SnowKind, SnowMelting, SnowWeather,
+    WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperChoice, WallpaperCollection,
+    WallpaperScale, WallpaperShader, WallpaperSpot, crop_window, frame_path, is_shader, is_video,
+    pick, shaders, shaders_folder, system_wallpapers, thumbnail_path, thumbnails_made_path,
+    uv_window, wallpapers_in,
 };
 pub use widgets::{Cities, City, DimWidgets, Source, Widget, WidgetKind, WidgetSize, Widgets};
 pub use wifi::{AskToJoinNetworks, Wifi};
@@ -233,6 +240,14 @@ fn tolerant<T: Default + DeserializeOwned>(table: toml::Table) -> T {
             }
             toml::Value::Table(kept).try_into().unwrap_or_default()
         })
+}
+
+fn tolerant_table<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Default + DeserializeOwned,
+{
+    toml::Table::deserialize(deserializer).map(tolerant)
 }
 
 fn luminance([red, green, blue]: [u8; 3]) -> u32 {

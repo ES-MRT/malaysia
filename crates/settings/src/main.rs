@@ -36,7 +36,12 @@ mod input_sources;
 mod internet_accounts;
 mod keyboard;
 mod live;
+mod lock_displays;
+mod lock_fonts;
+mod lock_preview;
+mod lock_scene;
 mod lock_screen;
+mod lock_wallpaper;
 mod login_shell;
 mod menu_bar;
 mod monitor;
@@ -153,6 +158,13 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
     let gallery = wallpaper::use_gallery(chosen);
     let screens = displays::screens(&offered, &gallery.glasses);
     let selected = use_state(|| None::<String>);
+    let reader = use_state(|| None);
+    use_hook(move || password::find_reader(reader));
+    let users = use_live();
+    use_hook(move || users.start(accounts::watch));
+    let own = accounts::own(users);
+    let account = own.as_ref().map_or(account, account::Account::of);
+    let picture = own.and_then(|user| user.picture);
     let system = PaneGroup::new(None)
         .pane(general::pane())
         .pane(accessibility::pane())
@@ -160,6 +172,12 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .pane(menu_bar::pane(battery))
         .pane(desktop_dock::pane())
         .pane(wallpaper::pane(&gallery, screens.clone(), chosen, selected))
+        .pane(lock_screen::pane(
+            battery,
+            &screens,
+            account.name.clone(),
+            picture.clone(),
+        ))
         .pane(assistant::pane())
         .pane(haibara::pane());
     let screen = PaneGroup::new(None)
@@ -171,15 +189,7 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .pane(sound::pane(use_live()))
         .pane(focus::pane())
         .pane(screen_time::pane());
-    let reader = use_state(|| None);
-    use_hook(move || password::find_reader(reader));
-    let users = use_live();
-    use_hook(move || users.start(accounts::watch));
-    let own = accounts::own(users);
-    let account = own.as_ref().map_or(account, account::Account::of);
-    let picture = own.and_then(|user| user.picture);
     let security = PaneGroup::new(None)
-        .pane(lock_screen::pane(battery))
         .pane(privacy::pane())
         .pane(password::pane(users, reader))
         .pane(users::pane(users));

@@ -43,7 +43,7 @@ const RAIN: &str = r#"<path fill="none" stroke="black" stroke-width="1.7" stroke
 const SNOW: &str = r#"<path fill="none" stroke="black" stroke-width="2.2" stroke-linecap="round" d="M7.4 17.4h.01M12 17.4h.01M16.6 17.4h.01M9.7 20.8h.01M14.3 20.8h.01"/>"#;
 const BOLT: &str = r#"<path d="M13.4 15.6L9.2 20h3l-1 3.4L15.6 18.8h-3Z"/>"#;
 
-fn degrees(celsius: f32) -> String {
+pub(super) fn degrees(celsius: f32) -> String {
     let shown = match FAHRENHEIT.contains(&TERRITORY.as_str()) {
         true => celsius * 1.8 + 32.0,
         false => celsius,
@@ -64,7 +64,7 @@ fn half_of_day(hour: u32) -> String {
     tr!("clock-evening", evening = evening)
 }
 
-fn hour_and_minute(at: i64) -> (u32, u32) {
+pub(super) fn hour_and_minute(at: i64) -> (u32, u32) {
     let minutes = at.rem_euclid(DAY_SECONDS) / 60;
     ((minutes / 60) as u32, (minutes % 60) as u32)
 }
@@ -91,7 +91,7 @@ pub(super) fn weekday(at: i64) -> String {
     tr!("clock-weekday", weekday = weekday)
 }
 
-fn sky_name(hour: &Hour) -> String {
+pub(super) fn sky_name(hour: &Hour) -> String {
     let sky = match (hour.sky, hour.is_day) {
         (Sky::Clear, true) => "sunny",
         (Sky::Clear, false) => "clear",
@@ -151,6 +151,23 @@ fn drawing(side: f32, view: f32, ink: Rgba, shapes: &str) -> Rect {
 }
 
 fn icon(sky: Sky, is_day: bool, inks: Inks) -> Rect {
+    sized_icon(sky, is_day, WIDGET_WEATHER_ICON, inks)
+}
+
+pub(super) fn one_ink_icon(now: &Hour, side: f32, ink: Rgba) -> Rect {
+    let inks = Inks {
+        label: ink,
+        secondary: ink,
+        line: ink,
+        sun: ink,
+        mild: ink,
+        warm: ink,
+        rain: ink,
+    };
+    sized_icon(now.sky, now.is_day, side, inks)
+}
+
+fn sized_icon(sky: Sky, is_day: bool, side: f32, inks: Inks) -> Rect {
     let layers: &[(&str, Rgba)] = match (sky, is_day) {
         (Sky::Clear, true) => &[(SUN, inks.sun)],
         (Sky::Clear, false) => &[(MOON, inks.label)],
@@ -164,11 +181,13 @@ fn icon(sky: Sky, is_day: bool, inks: Inks) -> Rect {
         (Sky::Storm, _) => &[(HIGH_CLOUD, inks.label), (BOLT, inks.sun)],
     };
     rect()
-        .width(Size::px(WIDGET_WEATHER_ICON))
-        .height(Size::px(WIDGET_WEATHER_ICON))
-        .children(layers.iter().map(|&(shapes, ink)| {
-            drawing(WIDGET_WEATHER_ICON, ICON_VIEW, ink, shapes).into_element()
-        }))
+        .width(Size::px(side))
+        .height(Size::px(side))
+        .children(
+            layers
+                .iter()
+                .map(|&(shapes, ink)| drawing(side, ICON_VIEW, ink, shapes).into_element()),
+        )
 }
 
 fn row() -> Rect {
@@ -179,7 +198,7 @@ fn row() -> Rect {
         .cross_align(Alignment::Center)
 }
 
-fn highest_and_lowest(day: &Day) -> String {
+pub(super) fn highest_and_lowest(day: &Day) -> String {
     tr!(
         "weather-high-low",
         high = degrees(day.high),
@@ -400,33 +419,48 @@ fn sun_height(at: f32) -> f32 {
     (1.0 + (at * TAU).cos()) / 2.0
 }
 
-fn sunrise_and_sunset(weather: &Weather, inks: Inks) -> Rect {
-    let now = SystemTime::now()
+pub(super) enum Sun {
+    Rises(i64),
+    Sets(i64),
+}
+
+impl Sun {
+    pub(super) fn name(&self) -> String {
+        let full_day = MenuBar::load().clock_24_hour;
+        match *self {
+            Sun::Rises(at) => tr!("weather-sunrise-at", time = time_name(at, full_day)),
+            Sun::Sets(at) => tr!("weather-sunset-at", time = time_name(at, full_day)),
+        }
+    }
+}
+
+fn local_now(weather: &Weather) -> i64 {
+    SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs() as i64)
-        + weather.offset;
-    let full_day = MenuBar::load().clock_24_hour;
+        + weather.offset
+}
+
+pub(super) fn next_sun(weather: &Weather) -> [Sun; 2] {
+    let now = local_now(weather);
     let [today, tomorrow] = [weather.days[0], weather.days[1]];
-    let sunset_name = |at| tr!("weather-sunset-at", time = time_name(at, full_day));
-    let sunrise_name = |at| tr!("weather-sunrise-at", time = time_name(at, full_day));
-    let (heading, next, other) = if now < today.sunrise {
-        (
-            tr!("weather-sunrise"),
-            today.sunrise,
-            sunset_name(today.sunset),
-        )
+    if now < today.sunrise {
+        [Sun::Rises(today.sunrise), Sun::Sets(today.sunset)]
     } else if now < today.sunset {
-        (
-            tr!("weather-sunset"),
-            today.sunset,
-            sunrise_name(tomorrow.sunrise),
-        )
+        [Sun::Sets(today.sunset), Sun::Rises(tomorrow.sunrise)]
     } else {
-        (
-            tr!("weather-sunrise"),
-            tomorrow.sunrise,
-            sunset_name(tomorrow.sunset),
-        )
+        [Sun::Rises(tomorrow.sunrise), Sun::Sets(tomorrow.sunset)]
+    }
+}
+
+fn sunrise_and_sunset(weather: &Weather, inks: Inks) -> Rect {
+    let now = local_now(weather);
+    let full_day = MenuBar::load().clock_24_hour;
+    let today = weather.days[0];
+    let [next, other] = next_sun(weather);
+    let (heading, next) = match next {
+        Sun::Rises(at) => (tr!("weather-sunrise"), at),
+        Sun::Sets(at) => (tr!("weather-sunset"), at),
     };
     let share = |at: i64| at.rem_euclid(DAY_SECONDS) as f32 / DAY_SECONDS as f32;
     let width = WIDGET_SMALL - 2.0 * WIDGET_PADDING;
@@ -464,7 +498,7 @@ fn sunrise_and_sunset(weather: &Weather, inks: Inks) -> Rect {
                 .child(drawing(width, width, inks.secondary, &shapes))
                 .child(drawing(width, width, inks.label, &sun)),
         )
-        .child(text(other, CAPTION, inks.label).font_weight(600))
+        .child(text(other.name(), CAPTION, inks.label).font_weight(600))
 }
 
 fn headed(city: City, title: &'static str, symbol: Element, inks: Inks) -> Rect {
@@ -476,7 +510,7 @@ fn headed(city: City, title: &'static str, symbol: Element, inks: Inks) -> Rect 
     )
 }
 
-const UV_LEVELS: [f32; 4] = [3.0, 6.0, 8.0, 11.0];
+pub(super) const UV_LEVELS: [f32; 4] = [3.0, 6.0, 8.0, 11.0];
 const AMERICAN_AIR_LEVELS: [f32; 5] = [51.0, 101.0, 151.0, 201.0, 301.0];
 const EUROPEAN_AIR_LEVELS: [f32; 5] = [20.0, 40.0, 60.0, 80.0, 100.0];
 
@@ -525,6 +559,13 @@ fn uv_index(city: City, weather: &Weather, inks: Inks) -> Rect {
     spread()
         .child(headed(city, tr!("weather-uv-index"), symbol, inks))
         .child(gauge(index, UV_LEVELS[3], word, inks))
+}
+
+pub(super) fn worst_air(city: City) -> f32 {
+    match is_european(city) {
+        true => EUROPEAN_AIR_LEVELS[4],
+        false => AMERICAN_AIR_LEVELS[4],
+    }
 }
 
 fn next_hour_rain(city: City, weather: &Weather, inks: Inks) -> Rect {
@@ -590,7 +631,7 @@ impl Component for AirQuality {
                 Some(index) => {
                     let level = level(index, &levels);
                     let word = tr!("weather-air-level", scale = scale, level = level);
-                    gauge(index, levels[4], word, inks)
+                    gauge(index, worst_air(city), word, inks)
                 }
                 None => rect()
                     .child(text(tr!("weather-unavailable"), CAPTION, inks.secondary).max_lines(3)),

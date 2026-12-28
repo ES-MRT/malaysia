@@ -65,20 +65,81 @@ Settings › Lock Screen has these:
 |---|---|
 | Turn display off when inactive | How long you can be away. A laptop has one time for the battery and one for the adapter. Never can shorten the life of the display. |
 | Require password after display is turned off | Immediately, after a while, or never. |
-| Show user name and photo | Yours, on the lock screen. |
+| User name and photo | Yours, on the lock screen. |
 | Show message when locked | A text of your own, such as who to call if you lose the computer. Set… writes it. |
-| Show the Sleep, Restart, and Shut Down buttons | The buttons work without unlocking. |
+| Sleep, Restart, and Shut Down buttons | The buttons work without unlocking. |
 
 On a Mac: [Change Lock Screen settings](https://support.apple.com/guide/mac-help/mh11784/mac).
 
 ### Change the large clock
 
-1. Open Settings › Wallpaper and press Clock Appearance….
+1. Open Settings › Lock Screen, or press Clock Appearance… in Settings ›
+   Wallpaper.
 2. Choose a typeface by its «12», and drag Weight to make the digits thinner or
    thicker. The six «12» change with it.
 3. Show large clock › Never hides the date and the clock.
 
-The lock screen has it the next time it locks.
+The lock screen has it the next time it locks. The preview at the top of the
+pane shows it at once, over your wallpaper; press a part of it to go to its
+options. Show All Displays adds the others.
+
+### Give it a wallpaper of its own
+
+1. In Settings › Lock Screen, turn off Use the same wallpaper as the desktop.
+   Settings › Wallpaper has the same switch.
+2. Press Choose Wallpaper…. The options of [Wallpaper](wallpaper.md) slide in,
+   all of them, only for the lock screen.
+3. Choose one and press Done. The desktop does not change.
+
+It starts as a copy of the desktop's. Turn the switch on again to share the
+desktop's; yours is kept for the next time.
+
+### Make it yours
+
+In Settings › Lock Screen, turn on customization and press Edit on Screen…. The
+lock screen opens in front of everything, without locking, and what you change
+shows there at once. Done keeps it; Cancel or Escape leaves it as it was.
+
+![The editor of the lock screen, with a vinyl, a calendar and the menu of widgets](images/lock-editor.webp)
+
+| Part | What you can do |
+|---|---|
+| Clock | Drag it anywhere, stretch it by its lower edge and resize it by its corner. Choose glass or solid, a color, its side, and a font of yours. |
+| Date | Short, full or hidden, with the forecast, the batteries or the next event beside it. |
+| Under the clock | Up to four places: a round widget takes one and a wide one two. They can go to the foot. |
+| Widgets | Those of the [desktop](widgets.md), anywhere, in the style of Appearance or in one of their own. |
+| Photo, name and password | Drag and resize them together. |
+| Song | Hidden, at the top right or in the middle, where a press opens it with its controls. |
+| Notifications | At the top right, or in the middle while they fit. They keep clear of your widgets; when no room is left, the widgets under them hide until you unlock. |
+
+The menu of the editor moves by its top edge, and Hide leaves only the lock
+screen. Arrow keys move what is selected, Space opens its options and Return is
+Done. Hide personal data keeps events, reminders and shortcuts covered until you
+unlock.
+
+Restore Defaults… goes back to the plain lock screen with the desktop's
+wallpaper, and forgets what you customized. Your message, your photos, your
+typefaces and when it locks stay.
+
+### Choose what each display shows
+
+With customization on, Displays has one choice for each:
+
+| Choice | Shows |
+|---|---|
+| Clock and widgets | The whole lock screen, with the password. Only the main display has this choice. |
+| Same as the main display | What the main display shows, password included. It is what every other display does until you change it. |
+| Clock and widgets, with the song's background | The clock and your widgets over the colors of the song that plays, with the password only on the main display. Without music, your wallpaper. |
+| Only the wallpaper and the clock, Only the wallpaper | Nothing else. Notifications show with the clock. |
+| Full player | The artwork or a turning vinyl, the title, the controls and the waveform. |
+| Continues another display | The rest of the player beside it: its background and its waveform go on. |
+
+![The full player with the vinyl](images/lock-player.webp)
+
+Arrange on Screen… moves the pieces of the player, also from one display to the
+next, and resizes the wide waveform by its edges. Its bar opens where it covers
+the least; drag it elsewhere. When nothing plays, that display shows the
+wallpaper and the clock.
 
 ### Unlock it
 
@@ -98,15 +159,19 @@ says.
   battery and Wi‑Fi. Look there first when a right password is refused: the keys
   of [another input source](settings/keyboard-and-pointers.md) may be on, and its
   shortcut changes it here too. They only show; a click opens nothing.
-- **Music.** A pill beside them shows what plays. Click it for the buttons.
+- **Music.** Nothing shows until you turn it on in Edit on Screen… › Now
+  Playing: a pill beside those items, or the song in the middle. Click it for
+  the buttons. The Now Playing, Vinyl and Artwork widgets have theirs too. No
+  other widget answers a click.
 - **Power.** The Sleep, Restart and Shut Down buttons, if you turned them on in
   Settings › Lock Screen. Restart and Shut Down ask for a second press. One that
   needs an administrator does not show.
 
 ### Read notifications while locked
 
-They show at the top right, one card per app. Later ones of the same app stack
-on its card, as «N notifications» when previews are off, and move it to the top.
+They show at the top right, or in the middle if you chose it, on every display
+with a clock, one card per app. Later ones of the same app stack on its card, as
+«N notifications» when previews are off, and move it to the top.
 
 To hide them, turn off notifications on the lock screen in Settings ›
 Notifications, for one app or for all. With previews off a card shows only the
@@ -144,9 +209,11 @@ password is right.
 |---|---|
 | `crates/compositor/src/lock.rs` | The state of the lock, the watch and the fades. |
 | `crates/compositor/src/logind.rs`, `idle.rs` | Sleep, idle and logind. |
-| `crates/shell/src/lock/` | The screen: field, banners, status items, Now Playing and the buttons. |
+| `crates/shell/src/lock/` | The screen: `scene.rs` draws it for the lock and for the editor, `status.rs` the status items and the pill, `song.rs` and `player.rs` the music, `editor/` the editor. |
 | `crates/shell/src/menubar/greeting.rs` | The short menu bar that the lock screen and Greetings share. |
-| `crates/services/src/lock_clock.rs`, `numerals.rs` | The large clock, which Settings draws small too, and the shapes of its digits. |
+| `crates/services/src/lock_clock.rs`, `numerals.rs` | The large clock, which Settings draws small too, and the shapes of its digits, also stretched. |
+| `crates/services/src/lock_layout.rs` | Where each piece goes. |
+| `crates/config/src/lock_custom.rs` | What was customized. |
 | `crates/shell/src/pam.rs` | The password check. |
 
 #### Why it stays locked if its process dies
@@ -205,10 +272,30 @@ sequenceDiagram
   later the lock screen shows. Unlocking fades the wallpaper out over
   `DURATION_BASE`.
 - **Each display** holds its own lock surface at its size, and the keys go to
-  the one under the pointer.
+  the one under the pointer. One without a password field passes them to the
+  main display's.
 - **The status items** are the menu bar's own, without their menus: the color
-  over the wallpaper and the battery's percentage are the bar's. The input source
+  over the wallpaper and the battery's percentage are the bar's, but white over
+  the song's background or a wallpaper of the lock's own. The input source
   is the active group of the keyboard, which `wl_keyboard` tells.
+- **One layout** serves the lock, its editor and the preview in Settings:
+  `place` takes the size of the display and the settings and gives the
+  rectangle of each piece. A widget another piece covers goes to the nearest free
+  place while the rest stay, and hides if there is none, which the editor says.
+  The clock stops growing where the password begins, and an open song shrinks
+  the clock and hides the widgets it would cover.
+- **The clock's glass** is one mask over the digits, the date and the small
+  widgets. A solid clock leaves the mask and is painted. A color is painted
+  thin over the glass.
+- **The editor** is `malaysia-shell lock --edit`, a layer surface named
+  `lock-editor` on every display. While it is open the compositor draws only it
+  and the wallpaper of the lock screen. It holds no lock and asks for no
+  password, and only one can be open.
+- **The lock's own wallpaper** is drawn by a
+  [process of its own](wallpaper.md#one-display-or-desktop-alone), and the
+  compositor shows it only while locked or in the editor.
+- **Over the song's background** there is no wallpaper to blur, so the widgets
+  take the solid cards of Reduce Transparency.
 - **The glass** of the field, the banners and Now Playing is the compositor's
   limitless glass, shaped by the client with per-shape radii. Banners are 344
   points wide. A click on Now Playing opens the menu bar's panel under it.

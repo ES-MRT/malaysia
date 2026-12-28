@@ -12,13 +12,14 @@ use serde::Serialize;
 use shaders::{InkStage, SolarDisplay, ink_colors};
 
 use crate::animated::{
-    DESK, Desk, animated_sheet, desk_displays, display_row, menu_bar_row, page, pixel_areas,
-    section,
+    DESK, Desk, aimed_sheet, animated_sheet, desk_displays, display_row, menu_bar_row, page,
+    pixel_areas, section,
 };
 use crate::controls::{choice_popup, saved, trailing, use_synced};
 use crate::live::{Live, Stage};
 use crate::localize::tr;
-use crate::wallpaper::{edited_spot, following_display, rgba, sharing_displays};
+use crate::spots::{edited_spot, edits_lock, following_display, sharing_displays};
+use crate::wallpaper::rgba;
 
 const PREVIEW_ROWS: u32 = 96;
 
@@ -189,12 +190,11 @@ impl Component for InkButton {
         HStack::new()
             .child(Button::new(tr!("solar-customize")).on_press(move |_| presented.set(true)))
             .sheet(presented, move || {
-                InkSheet {
+                aimed_sheet(InkSheet {
                     options: options.clone(),
                     display,
                     presented,
-                }
-                .into_element()
+                })
             })
     }
 }
@@ -310,7 +310,9 @@ impl InkSheet {
         let mut launch = move |event| {
             let (count, _) = *launched.peek();
             launched.set((count + 1, Some(event)));
-            let _ = store("now", event);
+            if !edits_lock() {
+                let _ = store("now", event);
+            }
         };
         let now = trailing(vec![
             Button::new(tr!("ink-drop"))
@@ -320,7 +322,7 @@ impl InkSheet {
                 .on_press(move |_| launch(InkEvent::Clear))
                 .into_element(),
         ]);
-        Form::new()
+        let form = Form::new()
             .section(section(vec![
                 Row::new(tr!("solar-speed")).control(speed),
                 slider(tr!("wallpaper-ink-swirl"), "swirl", ink.swirl),
@@ -335,8 +337,11 @@ impl InkSheet {
                 ),
                 Row::new(tr!("snow-detail")).control(detail),
                 Row::new(tr!("ink-now")).control(now),
-            ]))
-            .section(section(vec![menu_bar_row()]))
+            ]));
+        match menu_bar_row() {
+            Some(row) => form.section(section(vec![row])),
+            None => form,
+        }
     }
 
     fn displays(&self) -> Form {

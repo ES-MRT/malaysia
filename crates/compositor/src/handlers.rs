@@ -800,7 +800,9 @@ impl OutputHandler for State {}
 
 impl FractionalScaleHandler for State {
     fn new_fractional_scale(&mut self, surface: WlSurface) {
-        let scale = self.output.current_scale().fractional_scale();
+        let layer_output = self.layer_output(&self.root_surface(&surface));
+        let output = layer_output.as_ref().unwrap_or(&self.output);
+        let scale = output.current_scale().fractional_scale();
         with_states(&surface, |states| {
             with_fractional_scale(states, |fractional| fractional.set_preferred_scale(scale))
         });

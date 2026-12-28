@@ -166,6 +166,7 @@ fn toward([x, y]: Point, to: Point) -> (Point, f32) {
 }
 
 struct Drawing {
+    stretch: f32,
     width: f32,
     pen: Pen,
     typeface: ClockTypeface,
@@ -288,9 +289,11 @@ impl Drawing {
 
     fn hooks(&self) -> [f32; 5] {
         let Pen { upright, level, .. } = self.pen;
-        let tail = 77.3 - upright * 0.24;
-        let [second, third] = [25.6, 22.5].map(|thinnest| thinnest + upright * 0.25);
-        let sixth = 22.2 + upright * 0.16;
+        let g = self.stretch;
+        let tail = 100.0 * g - 22.7 - (g - 1.0) * 9.0 - upright * 0.24;
+        let [second, third] =
+            [25.6, 22.5].map(|thinnest| thinnest + (g - 1.0) * 9.0 + upright * 0.25);
+        let sixth = 22.2 + (g - 1.0) * 9.0 + upright * 0.16;
         match self.typeface {
             ClockTypeface::Slab => [
                 level / 2.0,
@@ -339,13 +342,16 @@ impl Drawing {
             ..
         } = self.pen;
         let width = self.width;
+        let g = self.stretch;
+        let (cap, bottom_edge) = (CAP * g, CAP * g + OVERSHOOT);
+        let full = FULL + (g - 1.0) * 0.09;
         let is_slab = self.typeface == ClockTypeface::Slab;
         let (split, terminal) = (self.split(), self.terminal());
-        let (top, bottom) = (TOP + level / 2.0, BOTTOM - level / 2.0);
+        let (top, bottom) = (TOP + level / 2.0, bottom_edge - level / 2.0);
         let [hook, second, third, ..] = self.hooks();
         let hooked = self.hooked();
         match character {
-            '0' => self.ring([0.0, width], [TOP, BOTTOM], [FULL; 2]),
+            '0' => self.ring([0.0, width], [TOP, bottom_edge], [full; 2]),
             '1' => {
                 let foot = if is_slab { 17.0 } else { 0.0 };
                 let (left, right) = (width - foot - upright, width - foot);
@@ -365,14 +371,14 @@ impl Drawing {
                         [edge, below(edge)],
                         [0.0, drop + thick],
                     ]);
-                    self.shape(&[[left, 0.0], [right, 0.0], [right, CAP], [left, CAP]]);
+                    self.shape(&[[left, 0.0], [right, 0.0], [right, cap], [left, cap]]);
                 } else {
                     self.shape(&[
                         [0.0, drop],
                         [peak, 0.0],
                         [right, 0.0],
-                        [right, CAP],
-                        [left, CAP],
+                        [right, cap],
+                        [left, cap],
                         [left, below(left)],
                         [0.0, drop + thick],
                     ]);
@@ -387,17 +393,17 @@ impl Drawing {
                 self.stroke(start, [terminal, split]);
                 let spare = if is_slab { 0.8 } else { 4.3 - upright * 0.12 };
                 let right = width - spare - upright / 2.0;
-                let elbow = [width * 0.64, 55.0];
-                let base = CAP - bar;
-                let end = [upright * if is_slab { 0.28 } else { 0.42 }, CAP - bar / 2.0];
+                let elbow = [width * 0.64, 55.0 * g];
+                let base = cap - bar;
+                let end = [upright * if is_slab { 0.28 } else { 0.42 }, cap - bar / 2.0];
                 let ([across, down], _) = toward(elbow, end);
                 let thin = (level + bar) / 2.0;
                 let covered = 4.0 + level * 0.55;
                 let bowl = Path::from(middle, top)
-                    .over(right, 27.0, FULL)
+                    .over(right, 27.0 * g, full)
                     .curve(
-                        [right, 39.0],
-                        [elbow[0] - across * 9.0, elbow[1] - down * 9.0],
+                        [right, 39.0 * g],
+                        [elbow[0] - across * 9.0 * g, elbow[1] - down * 9.0 * g],
                         elbow,
                     )
                     .line(elbow[0] + across * covered, elbow[1] + down * covered);
@@ -413,15 +419,15 @@ impl Drawing {
                     self.shape(&[
                         [left, above],
                         [right, below],
-                        [edge(CAP), CAP],
-                        [0.0, CAP],
+                        [edge(cap), cap],
+                        [0.0, cap],
                         [0.0, heel],
                     ]);
                     self.shape(&[
                         [edge(base) + near, base],
                         [width, base],
-                        [width, CAP],
-                        [edge(CAP) + near, CAP],
+                        [width, cap],
+                        [edge(cap) + near, cap],
                     ]);
                 } else {
                     self.shape(&[
@@ -429,8 +435,8 @@ impl Drawing {
                         [right, below],
                         [edge(base), base],
                         [width, base],
-                        [width, CAP],
-                        [0.0, CAP],
+                        [width, cap],
+                        [0.0, cap],
                         [0.0, heel],
                     ]);
                 }
@@ -439,29 +445,29 @@ impl Drawing {
                     self.shape(&[
                         [tick, base - 13.5],
                         [width, base - 13.5],
-                        [width, CAP],
-                        [tick, CAP],
+                        [width, cap],
+                        [tick, cap],
                     ]);
                 }
             }
             '3' => {
-                let (middle, waist) = (width * 0.5, 47.3 + upright * 0.08);
+                let (middle, waist) = (width * 0.5, 47.3 * g + upright * 0.08);
                 let start = Path::from(width * 0.035 + hook, third);
                 let start = start.down(middle, top, hooked);
                 self.stroke(start, [terminal, split]);
                 let bowl = Path::from(middle, top)
                     .over(
                         width * (0.92 + upright * 0.0014) - upright / 2.0,
-                        24.5,
-                        FULL,
+                        24.5 * g,
+                        full,
                     )
                     .down(width * 0.53, waist, WAIST)
                     .line(width * 0.33, waist);
                 self.stroke(bowl, [split, End::Free]);
                 let bowl = Path::from(width * 0.33, waist)
                     .line(width * 0.53, waist)
-                    .over(width - upright / 2.0, 74.0, WAIST)
-                    .down(middle, bottom, FULL);
+                    .over(width - upright / 2.0, 74.0 * g, WAIST)
+                    .down(middle, bottom, full);
                 self.stroke(bowl, [End::Free, split]);
                 self.tail(middle, bottom);
             }
@@ -469,10 +475,10 @@ impl Drawing {
                 let arm = 17.0 - upright * 0.17 - if is_slab { 0.5 } else { 0.0 };
                 let (left, right) = (width - arm - upright * 0.94, width - arm);
                 let (above, below) = if is_slab {
-                    let middle = 75.7 - upright * 0.31;
+                    let middle = 75.7 * g - upright * 0.31;
                     (middle - level / 2.0, middle + level / 2.0)
                 } else {
-                    let middle = 71.6 + upright * 0.08;
+                    let middle = 71.6 * g + upright * 0.08;
                     (middle - bar / 2.0, middle + bar / 2.0)
                 };
                 let (reach, thick) = if is_slab { (0.17, 0.76) } else { (0.48, 0.9) };
@@ -492,7 +498,7 @@ impl Drawing {
                         [0.0, below],
                         [0.0, above - 1.5],
                     ]);
-                    self.shape(&[[left, 0.0], [right, 0.0], [right, CAP], [left, CAP]]);
+                    self.shape(&[[left, 0.0], [right, 0.0], [right, cap], [left, cap]]);
                     self.shape(&[
                         [left + 2.0, above],
                         [width, above],
@@ -507,8 +513,8 @@ impl Drawing {
                         [width, above],
                         [width, below],
                         [right, below],
-                        [right, CAP],
-                        [left, CAP],
+                        [right, cap],
+                        [left, cap],
                         [left, below],
                         [0.0, below],
                         [0.0, above - 1.5],
@@ -523,9 +529,9 @@ impl Drawing {
                 let (corner, foot) = (7.5 - upright * 0.05, 2.6 - upright * 0.05);
                 let end = width * 0.92;
                 let heel = if is_slab {
-                    55.6 + upright * 0.07
+                    55.6 * g + upright * 0.07
                 } else {
-                    52.2 + upright * 0.3
+                    52.2 * g + upright * 0.3
                 };
                 let thick = upright * 0.8;
                 if self.is_cut() {
@@ -549,15 +555,15 @@ impl Drawing {
                 }
                 let middle = width * 0.49;
                 let start = [foot + thick * 0.72, heel - level * 0.26];
-                let crown = 34.3 + level * 0.46;
+                let crown = 34.3 * g + level * 0.46;
                 let bowl = Path::from(start[0], start[1])
                     .curve(
-                        [start[0] + 5.5, start[1] - 8.0],
+                        [start[0] + 5.5, start[1] - 8.0 * g],
                         [width * 0.36, crown],
                         [width * 0.5, crown],
                     )
-                    .over(width - upright / 2.0, 68.0, FULL)
-                    .down(middle, bottom, FULL);
+                    .over(width - upright / 2.0, 68.0 * g, full)
+                    .down(middle, bottom, full);
                 let widths = [level * 0.7, level * 0.92, upright, level];
                 self.swell(bowl, [End::Joined, split], &widths);
                 self.tail(middle, bottom);
@@ -572,16 +578,16 @@ impl Drawing {
                     };
                 let heel = bar * 0.87;
                 let inner = width - upright * if is_slab { 0.73 } else { 0.92 };
-                let slope = (inner - foot) / (CAP - bar);
-                let edge = |y: f32| foot + slope * (CAP - y);
+                let slope = (inner - foot) / (cap - bar);
+                let edge = |y: f32| foot + slope * (cap - y);
                 if self.is_cut() {
                     let near = self.pen.gap * 1.1;
                     self.shape(&[
                         [edge(0.0), 0.0],
                         [width, 0.0],
                         [width, heel],
-                        [foot + upright, CAP],
-                        [foot, CAP],
+                        [foot + upright, cap],
+                        [foot, cap],
                     ]);
                     self.shape(&[
                         [0.0, 0.0],
@@ -594,8 +600,8 @@ impl Drawing {
                         [0.0, 0.0],
                         [width, 0.0],
                         [width, heel],
-                        [foot + upright, CAP],
-                        [foot, CAP],
+                        [foot + upright, cap],
+                        [foot, cap],
                         [edge(bar), bar],
                         [0.0, bar],
                     ]);
@@ -611,14 +617,18 @@ impl Drawing {
                 }
             }
             '8' => {
-                let (waist, pinched) = (46.4 + upright * 0.1, 0.61 - upright * 0.004);
+                let (waist, pinched) = (46.4 * g + upright * 0.1, 0.61 - upright * 0.004);
                 let inset = width * (0.08 - upright * 0.0018);
                 self.ring(
                     [inset, width - inset],
                     [TOP, waist + level / 2.0],
-                    [FULL, pinched],
+                    [full, pinched],
                 );
-                self.ring([0.0, width], [waist - level / 2.0, BOTTOM], [pinched, FULL]);
+                self.ring(
+                    [0.0, width],
+                    [waist - level / 2.0, bottom_edge],
+                    [pinched, full],
+                );
             }
             _ => self.nine(Drawing::six),
         }
@@ -632,29 +642,33 @@ impl Drawing {
     }
 
     fn slab(&mut self, [from, to]: [f32; 2]) {
-        let top = CAP - self.pen.level;
-        self.shape(&[[from, top], [to, top], [to, CAP], [from, CAP]]);
+        let cap = CAP * self.stretch;
+        let top = cap - self.pen.level;
+        self.shape(&[[from, top], [to, top], [to, cap], [from, cap]]);
     }
 
     fn six(&mut self) {
         let width = self.width;
+        let g = self.stretch;
+        let bottom_edge = CAP * g + OVERSHOOT;
+        let full = FULL + (g - 1.0) * 0.09;
         let Pen { upright, level, .. } = self.pen;
         let (split, terminal) = (self.split(), self.terminal());
-        let (top, bottom) = (TOP + level / 2.0, BOTTOM - level / 2.0);
+        let (top, bottom) = (TOP + level / 2.0, bottom_edge - level / 2.0);
         let middle = width * 0.52;
         let [hook, .., drop] = self.hooks();
         let start = Path::from(width * 0.96 - hook, drop).down(middle, top, self.hooked());
         self.stroke(start, [terminal, split]);
         let fullness = 0.58 + upright * 0.0033;
-        let shoulder = Path::from(middle, top).over(upright / 2.0, 54.0, fullness);
+        let shoulder = Path::from(middle, top).over(upright / 2.0, 54.0 * g, fullness);
         self.stroke(shoulder, [split, End::Joined]);
         let hip = upright * 0.75;
-        let back = Path::from(hip / 2.0, 54.0).down(middle, bottom, FULL);
+        let back = Path::from(hip / 2.0, 54.0 * g).down(middle, bottom, full);
         self.swell(back, [End::Joined, split], &[hip, level]);
         let bowl = Path::from(middle, bottom)
-            .over(width - upright / 2.0, 68.0, FULL)
-            .down(width * 0.55, 34.5 + level * 0.46, FULL)
-            .over(upright * 0.7 + 2.0, 68.0, CIRCLE)
+            .over(width - upright / 2.0, 68.0 * g, full)
+            .down(width * 0.55, 34.5 * g + level * 0.46, full)
+            .over(upright * 0.7 + 2.0, 68.0 * g, CIRCLE)
             .down(middle, bottom, CIRCLE);
         let widths = [level, upright, level * 0.92, upright * 0.6, level];
         self.swell(bowl, [split; 2], &widths);
@@ -664,7 +678,7 @@ impl Drawing {
         let first = self.ink.len();
         six(self);
         for [x, y] in self.ink[first..].iter_mut().flatten() {
-            (*x, *y) = (self.width - *x, CAP - *y);
+            (*x, *y) = (self.width - *x, CAP * self.stretch - *y);
         }
     }
 
@@ -1097,7 +1111,8 @@ const RAIL_WIDTHS: [f32; 11] = [
     70.5, 39.5, 64.5, 67.0, 74.6, 65.6, 68.1, 62.5, 66.5, 68.1, 19.9,
 ];
 
-pub fn numeral(character: char, typeface: ClockTypeface, weight: f32) -> Numeral {
+pub fn numeral(character: char, typeface: ClockTypeface, weight: f32, stretch: f32) -> Numeral {
+    let (cap, bottom_edge) = (CAP * stretch, CAP * stretch + OVERSHOOT);
     let place = character.to_digit(10).map_or(10, |digit| digit as usize);
     let lightest = match typeface {
         ClockTypeface::Serif | ClockTypeface::Slab => LIGHTEST_WITH_SERIFS,
@@ -1125,6 +1140,7 @@ pub fn numeral(character: char, typeface: ClockTypeface, weight: f32) -> Numeral
         _ => master(PLAIN_WIDTHS[place]),
     };
     let mut drawing = Drawing {
+        stretch,
         width,
         pen: Pen {
             upright,
@@ -1144,7 +1160,7 @@ pub fn numeral(character: char, typeface: ClockTypeface, weight: f32) -> Numeral
                 ClockTypeface::Slab => [28.0, 25.4, 22.5],
                 _ => [31.4, 26.9, 22.5],
             });
-            for y in [CAP / 2.0 - spread, CAP / 2.0 + spread] {
+            for y in [cap / 2.0 - spread * stretch, cap / 2.0 + spread * stretch] {
                 drawing.dot([width / 2.0, y], width / 2.0);
             }
         }
@@ -1160,10 +1176,11 @@ pub fn numeral(character: char, typeface: ClockTypeface, weight: f32) -> Numeral
             .into_iter()
             .map(|outline| {
                 let settled = |y: f32| match typeface {
-                    ClockTypeface::Rounded => 3.0 + y * 0.97,
+                    ClockTypeface::Rounded => 3.0 + y * (1.0 - 3.0 / cap),
                     _ => y,
                 };
-                let within = |[x, y]: Point| [x.clamp(0.0, width), settled(y).clamp(TOP, BOTTOM)];
+                let within =
+                    |[x, y]: Point| [x.clamp(0.0, width), settled(y).clamp(TOP, bottom_edge)];
                 outline.into_iter().map(within).collect()
             })
             .collect(),
@@ -1186,12 +1203,18 @@ fn sides(character: char, typeface: ClockTypeface) -> [f32; 2] {
 mod tests {
     use super::*;
 
+    fn every_numeral_plain_and_stretched() -> impl Iterator<Item = (char, f32)> {
+        let stretched = |character| [1.0, 1.7, 2.5].map(|stretch| (character, stretch));
+        "0123456789:".chars().flat_map(stretched)
+    }
+
     #[test]
     fn every_numeral_is_drawn_inside_its_box_at_every_weight() {
         for typeface in ClockTypeface::ALL {
             for weight in [1.0, 300.0, 400.0, 700.0, 1000.0] {
-                for character in "0123456789:".chars() {
-                    let numeral = numeral(character, typeface, weight);
+                for (character, stretch) in every_numeral_plain_and_stretched() {
+                    let stretch = if typeface.stretches() { stretch } else { 1.0 };
+                    let numeral = numeral(character, typeface, weight, stretch);
                     let points: Vec<Point> = numeral.ink.into_iter().flatten().collect();
                     let reach = |axis: usize| {
                         let along = points.iter().map(|point| point[axis]);
@@ -1202,7 +1225,16 @@ mod tests {
                         along.clone().fold(f32::MIN, f32::max) - along.fold(f32::MAX, f32::min)
                     };
                     assert!(reach(0) > numeral.width * 0.9, "{character} {typeface:?}");
-                    assert!(reach(1) > 45.0, "{character} {typeface:?}");
+                    let least = if character == ':' { 45.0 } else { 96.0 };
+                    let height = CAP * stretch + 2.0 * OVERSHOOT;
+                    assert!(
+                        reach(1) > least * stretch,
+                        "{character} {typeface:?} {stretch}"
+                    );
+                    assert!(
+                        reach(1) < height + 0.01,
+                        "{character} {typeface:?} {stretch}"
+                    );
                 }
             }
         }

@@ -249,16 +249,20 @@ fn paint_panel(canvas: &Skia, kind: Kind, pose: Pose, degrees: f32, lift: f32, l
     canvas.rotate(-degrees, None);
     if let Some(picture) = &look.picture {
         let reach = bounds((glass.screen.width(), glass.screen.height()), degrees);
-        let own = (picture.width() as f32, picture.height() as f32);
-        let cover = (reach.0 / own.0).max(reach.1 / own.1);
-        canvas.scale((cover, cover));
-        canvas.draw_image_with_sampling_options(
-            picture,
-            (-own.0 / 2.0, -own.1 / 2.0),
-            CubicResampler::mitchell(),
-            None,
-        );
+        cover(canvas, picture, reach);
     }
+}
+
+fn cover(canvas: &Skia, picture: &SkImage, reach: (f32, f32)) {
+    let own = (picture.width() as f32, picture.height() as f32);
+    let scale = (reach.0 / own.0).max(reach.1 / own.1);
+    canvas.scale((scale, scale));
+    canvas.draw_image_with_sampling_options(
+        picture,
+        (-own.0 / 2.0, -own.1 / 2.0),
+        CubicResampler::mitchell(),
+        None,
+    );
 }
 
 fn paint_stand(canvas: &Skia, kind: Kind, pose: Pose) {
@@ -375,6 +379,33 @@ fn use_image(picture: &Option<Picture>) -> Option<SkImage> {
         *drawn = (picture.clone(), image);
     }
     drawn.1.clone()
+}
+
+#[derive(PartialEq)]
+pub struct Filled {
+    pub picture: Option<Picture>,
+    pub size: (f32, f32),
+}
+
+impl Component for Filled {
+    fn render(&self) -> impl IntoElement {
+        let image = use_image(&self.picture);
+        let drawn = image.as_ref().map_or(0, SkImage::unique_id);
+        rect()
+            .width(Size::px(self.size.0))
+            .height(Size::px(self.size.1))
+            .overflow(Overflow::Clip)
+            .child(Element::from(Canvas::new(
+                drawn.into(),
+                move |context: &mut CanvasContext| {
+                    let size = (context.width, context.height);
+                    context.canvas.translate((size.0 / 2.0, size.1 / 2.0));
+                    if let Some(image) = &image {
+                        cover(context.canvas, image, size);
+                    }
+                },
+            )))
+    }
 }
 
 fn at(center: (f32, f32), size: (f32, f32)) -> Rect {

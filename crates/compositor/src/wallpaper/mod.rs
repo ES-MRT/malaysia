@@ -5,11 +5,13 @@ use smithay::backend::renderer::element::{RenderElementState, RenderElementState
 use smithay::desktop::utils::{
     surface_primary_scanout_output, update_surface_primary_scanout_output,
 };
-use smithay::desktop::{LayerMap, layer_map_for_output};
+use smithay::desktop::{LayerMap, LayerSurface, layer_map_for_output};
 use smithay::output::Output;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Rectangle};
 use smithay::wayland::shell::wlr_layer::Layer;
+
+use config::LOCK_DESKTOP;
 
 use crate::layers::{SCREENSHOT, is_haibara};
 use crate::pacing::Pacing;
@@ -20,20 +22,34 @@ pub mod tint;
 pub const HIDDEN_FRAME_INTERVAL: Duration = Duration::from_secs(1);
 const BARELY_SHOWN_PARTS: usize = 5;
 
+fn backgrounds(layers: &LayerMap) -> impl Iterator<Item = (&WlSurface, Rectangle<i32, Logical>)> {
+    layers
+        .layers_on(Layer::Background)
+        .rev()
+        .filter_map(|layer| Some((layer.wl_surface(), layers.layer_geometry(layer)?)))
+}
+
+fn has_own(layers: &LayerMap, desktop: u32) -> bool {
+    backgrounds(layers)
+        .any(|(surface, area)| wallpaper_desktop(surface) == desktop && !area.is_empty())
+}
+
 pub fn wallpapers(
     layers: &LayerMap,
     desktop: Option<u32>,
 ) -> impl Iterator<Item = (&WlSurface, Rectangle<i32, Logical>)> {
-    let backgrounds = move || {
-        layers
-            .layers_on(Layer::Background)
-            .rev()
-            .filter_map(|layer| Some((layer.wl_surface(), layers.layer_geometry(layer)?)))
-    };
     let shown = desktop
-        .filter(|&desktop| backgrounds().any(|(surface, _)| wallpaper_desktop(surface) == desktop))
+        .filter(|&desktop| has_own(layers, desktop))
         .unwrap_or(0);
-    backgrounds().filter(move |(surface, _)| wallpaper_desktop(surface) == shown)
+    backgrounds(layers).filter(move |(surface, _)| wallpaper_desktop(surface) == shown)
+}
+
+pub fn lock_desktop(layers: &LayerMap) -> Option<u32> {
+    has_own(layers, LOCK_DESKTOP).then_some(LOCK_DESKTOP)
+}
+
+pub fn is_on_lock(layer: &LayerSurface) -> bool {
+    layer.layer() == Layer::Background && wallpaper_desktop(layer.wl_surface()) == LOCK_DESKTOP
 }
 
 pub fn update_wallpaper_scanout(layers: &LayerMap, output: &Output, states: &RenderElementStates) {
@@ -75,10 +91,15 @@ pub fn send_wallpaper_frames(
     drawn: (&Output, Duration),
     pacing: &Pacing,
     rained_on: bool,
+    lock_shown: bool,
     time: Duration,
 ) {
     let (output, _) = drawn;
-    for layer in layer_map_for_output(output).layers() {
+    let layers = layer_map_for_output(output);
+    for layer in layers
+        .layers()
+        .filter(|layer| lock_shown || !is_on_lock(layer))
+    {
         let always_due = is_haibara(layer)
             || layer.namespace() == SCREENSHOT
             || rained_on && layer.layer() == Layer::Background;

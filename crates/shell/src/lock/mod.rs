@@ -1,16 +1,21 @@
 mod alerts;
+mod editor;
 mod field;
 mod foot;
+mod player;
+mod scene;
+mod song;
 mod status;
 
+pub(crate) use editor::run as edit;
+
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::OnceLock;
 use std::time::Instant;
 
-use bk::date::CivilDate;
 use bk::extension::{
     AppInstance, Connected, Extension, ExtensionHooks, ExtensionRole, InstanceRole, Runtime,
     SurfaceRole,
@@ -18,13 +23,8 @@ use bk::extension::{
 use bk::password::PasswordField;
 use bk::platform::RunError;
 use bk::prelude::*;
-use config::WallpaperSpot;
-use design::{
-    LOCK_BANNER_MARGIN, LOCK_BANNER_TOP, LOCK_BANNER_WIDTH, LOCK_CLOCK_HEIGHT, LOCK_CLOCK_MARGIN,
-    LOCK_CLOCK_RADIUS, LOCK_DATE_FONT, LOCK_DATE_INK, LOCK_DATE_RADIUS, LOCK_DATE_TOP,
-    LOCK_DATE_TRACKING, LOCK_NAME_FONT, LOCK_NAME_GAP, LOCK_PICTURE, LOCK_PICTURE_GAP,
-    LOCK_REFERENCE_HEIGHT, LOCK_TIME_INK,
-};
+use config::{LockScreen, WallpaperSpot};
+use design::{LOCK_CLOCK_RADIUS, LOCK_FIELD_VEIL};
 use freya_core::elements::image::ImageHandle;
 use freya_core::integration::AppComponent;
 use freya_engine::prelude::{SkData, SkImage};
@@ -33,14 +33,12 @@ use limitless::client::effects::limitless_effects_v1::limitless_effects_v1::Limi
 use limitless::client::effects::limitless_effects_v1::limitless_glass_effect_v1::{
     LimitlessGlassEffectV1, Style,
 };
-use services::bus::use_live;
-use services::lock_clock::large_clock;
-use services::portrait::portrait;
-use torin::prelude::{Area, Content, Gaps, Position};
+use torin::prelude::{Area, Point2D, Size2D};
 use wayland_client::backend::ObjectId;
 use wayland_client::globals::GlobalList;
 use wayland_client::protocol::wl_compositor::WlCompositor;
 use wayland_client::protocol::wl_output::WlOutput;
+use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
 use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_manager_v1::{
     self, ExtSessionLockManagerV1,
@@ -53,11 +51,11 @@ use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_v1::{
 };
 use zeroize::Zeroizing;
 
-use crate::greetings::MASK;
+use self::field::SignIn;
+use self::scene::Scene;
 use crate::layer::{NO_HOOKS, Shell, Under, open_glass_under};
-use crate::localize::tr;
-use crate::menubar::fast_user::{self, Account};
-use crate::menubar::{clock, mpris};
+use crate::menubar::fast_user;
+use crate::notifications::view::veil;
 use crate::pam;
 
 const INK: Rgba = Rgba::rgb8(255, 255, 255);
@@ -68,8 +66,9 @@ struct Locker;
 
 struct Locking {
     lock: ExtSessionLockV1,
-    connection: Connection,
-    account: Account,
+    settings: Rc<LockScreen>,
+    account: String,
+    sign_in: SignIn,
     globals: GlobalList,
     effects: Option<(LimitlessEffectsV1, WlCompositor)>,
     locked_outputs: Vec<ObjectId>,
@@ -82,7 +81,7 @@ thread_local! {
 pub fn run() -> Result<(), RunError> {
     let Connected {
         conn,
-        event_queue,
+        mut event_queue,
         runtime: mut rt,
         globals,
     } = Runtime::connect()?;
@@ -103,16 +102,21 @@ pub fn run() -> Result<(), RunError> {
             ..NO_HOOKS
         },
     });
+    let account = fast_user::own();
     LOCKING.with(|locking| {
         *locking.borrow_mut() = Some(Locking {
+            sign_in: signing_in(lock.clone(), conn.clone(), account.login),
             lock,
-            connection: conn.clone(),
-            account: fast_user::own(),
+            settings: Rc::new(LockScreen::load()),
+            account: account.name,
             globals,
             effects,
             locked_outputs: Vec::new(),
         })
     });
+    event_queue
+        .roundtrip(&mut rt)
+        .map_err(std::io::Error::other)?;
     for output in rt.output.outputs().collect::<Vec<_>>() {
         lock_on(&mut rt, &qh, &output);
     }
@@ -139,11 +143,18 @@ fn lock_on(rt: &mut Runtime, qh: &QueueHandle<Runtime>, output: &WlOutput) {
             clock.set_mask(1);
             Some(Glass { clock, under })
         });
-        let screen = LockScreen {
-            lock: locking.lock.clone(),
-            connection: locking.connection.clone(),
-            account: locking.account.clone(),
-            glass,
+        let connector = rt.output.info(output).and_then(|info| info.name);
+        let display = config::display_identity(&connector.unwrap_or_default());
+        locking.sign_in.lit.write().insert(display.clone());
+        let screen = Locked {
+            sign_in: locking.sign_in.clone(),
+            scene: Scene {
+                settings: locking.settings.clone(),
+                display,
+                glass,
+                account: locking.account.clone(),
+                edited: None,
+            },
         };
         let app = AppInstance::new(
             &rt.host(),
@@ -154,11 +165,21 @@ fn lock_on(rt: &mut Runtime, qh: &QueueHandle<Runtime>, output: &WlOutput) {
             InstanceRole::Surface,
             |_| {},
         );
-        let role = LockRole { lock_surface };
+        let role = LockRole {
+            lock_surface,
+            surface: surface.clone(),
+        };
         let mut window = rt.surface_window(surface, SurfaceRole::Extension(Box::new(role)), app);
         window.output = Some(output.id());
         rt.surfaces.push(window);
     });
+}
+
+fn plate(over_song: bool) -> [Rgba; 2] {
+    match over_song {
+        true => [LOCK_FIELD_VEIL, INK],
+        false => [veil(), Palette::current().label],
+    }
 }
 
 fn no_time_left() -> bool {
@@ -173,156 +194,53 @@ fn unlock(lock: &ExtSessionLockV1, connection: &Connection) -> ! {
     std::process::exit(0)
 }
 
-#[derive(Clone)]
+fn signing_in(lock: ExtSessionLockV1, connection: Connection, login: String) -> SignIn {
+    let mut field = State::create_global(PasswordField::default());
+    let mut shaken = State::create_global(None);
+    let submit = move |password: Zeroizing<String>| {
+        let (answer, answered) = oneshot::channel();
+        let login = login.clone();
+        std::thread::spawn(move || answer.send(pam::authenticate(&login, password)));
+        let (lock, connection) = (lock.clone(), connection.clone());
+        spawn_global(async move {
+            if answered.await.unwrap_or(false) && !no_time_left() {
+                unlock(&lock, &connection);
+            }
+            field.write().reset();
+            shaken.set(Some(Instant::now()));
+        });
+    };
+    SignIn {
+        field,
+        shaken,
+        song_open: State::create_global(false),
+        lit: State::create_global(BTreeSet::new()),
+        on_submit: Callback::new(submit),
+    }
+}
+
+struct Locked {
+    sign_in: SignIn,
+    scene: Scene,
+}
+
+impl App for Locked {
+    fn render(&self) -> impl IntoElement {
+        use_provide_context(|| self.sign_in.clone());
+        let (mut lit, display) = (self.sign_in.lit, self.scene.display.clone());
+        use_drop(move || {
+            if let Some(mut lit) = lit.try_write() {
+                lit.remove(&display);
+            }
+        });
+        self.scene.clone()
+    }
+}
+
+#[derive(Clone, PartialEq)]
 struct Glass {
     clock: LimitlessGlassEffectV1,
     under: Under,
-}
-
-#[derive(Clone)]
-struct LockScreen {
-    lock: ExtSessionLockV1,
-    connection: Connection,
-    account: Account,
-    glass: Option<Glass>,
-}
-
-impl PartialEq for LockScreen {
-    fn eq(&self, other: &Self) -> bool {
-        self.lock == other.lock
-    }
-}
-
-impl App for LockScreen {
-    fn render(&self) -> impl IntoElement {
-        let glass = self.glass.clone();
-        use_provide_context(move || Shapes {
-            glass,
-            placed: Rc::new(RefCell::new(BTreeMap::new())),
-        });
-        let glassed = self.glass.as_ref().map(|glass| glass.clock.clone());
-        let [date_ink, time_ink] = if glassed.is_some() {
-            [MASK; 2]
-        } else {
-            [LOCK_DATE_INK, LOCK_TIME_INK]
-        };
-        let screen = *Platform::get().current_window().root_size.read();
-        let growth = screen.height / LOCK_REFERENCE_HEIGHT;
-        let settings = use_hook(|| Rc::new(config::LockScreen::load()));
-        let extras = foot::use_extras(&settings);
-        let clock = clock::use_clock();
-        let time_is_over = no_time_left();
-        let field = use_state(PasswordField::default);
-        let shaken = use_state(|| None::<Instant>);
-        let playing = use_live();
-        let alerted = use_live();
-        use_hook(move || {
-            playing.start(mpris::watch);
-            alerted.start(alerts::watch);
-        });
-        let (lock, connection, login) = (
-            self.lock.clone(),
-            self.connection.clone(),
-            self.account.login.clone(),
-        );
-        let submit = move |password: Zeroizing<String>| {
-            let (answer, answered) = oneshot::channel();
-            let login = login.clone();
-            std::thread::spawn(move || answer.send(pam::authenticate(&login, password)));
-            let (lock, connection) = (lock.clone(), connection.clone());
-            spawn(async move {
-                if answered.await.unwrap_or(false) && !no_time_left() {
-                    unlock(&lock, &connection);
-                }
-                let (mut field, mut shaken) = (field, shaken);
-                field.write().reset();
-                shaken.set(Some(Instant::now()));
-            });
-        };
-        rect()
-            .expanded()
-            .child(
-                rect()
-                    .expanded()
-                    .content(Content::flex())
-                    .padding(Gaps::new(LOCK_DATE_TOP * growth, 0.0, 0.0, 0.0))
-                    .cross_align(Alignment::Center)
-                    .maybe(settings.show_large_clock, |screen| {
-                        let [above, below] = LOCK_CLOCK_MARGIN.map(|margin| margin * growth);
-                        let font = LOCK_DATE_FONT.scaled(growth);
-                        let written = rect()
-                            .cross_align(Alignment::Center)
-                            .on_sized(move |event: Event<SizedEventData>| {
-                                if let Some(glass) = &glassed {
-                                    let [left, top, width, height] = outline(event.area);
-                                    let line = font.line_height as i32;
-                                    let date = [left, top, width, line];
-                                    let clock = [left, top + line, width, height - line];
-                                    let edges = [date, clock].concat();
-                                    let bytes = |edge: i32| edge.to_ne_bytes();
-                                    glass.set_shape(
-                                        LOCK_CLOCK_RADIUS,
-                                        edges.into_iter().flat_map(bytes).collect(),
-                                    );
-                                    let radii = [LOCK_DATE_RADIUS, LOCK_CLOCK_RADIUS];
-                                    glass.set_radii(radii.map(u32::to_ne_bytes).concat());
-                                }
-                            })
-                            .child(
-                                text(date(), font, date_ink)
-                                    .letter_spacing(LOCK_DATE_TRACKING * growth),
-                            )
-                            .child(
-                                rect()
-                                    .padding(Gaps::new(above, above, below, above))
-                                    .maybe_child((*clock.read()).map(|clock| {
-                                        large_clock(
-                                            clock,
-                                            settings.clock_typeface,
-                                            settings.clock_weight,
-                                            LOCK_CLOCK_HEIGHT * growth,
-                                            time_ink,
-                                        )
-                                    })),
-                            );
-                        screen.child(written)
-                    })
-                    .child(rect().height(Size::flex(1.0)))
-                    .maybe_child(settings.show_user.then(|| {
-                        rect()
-                            .cross_align(Alignment::Center)
-                            .child(portrait(
-                                extras.read().picture.clone(),
-                                &self.account.name,
-                                LOCK_PICTURE,
-                            ))
-                            .child(rect().height(Size::px(LOCK_PICTURE_GAP)))
-                            .child(text(self.account.name.clone(), LOCK_NAME_FONT, INK))
-                            .child(rect().height(Size::px(LOCK_NAME_GAP)))
-                    }))
-                    .child(field::Field {
-                        field,
-                        shaken,
-                        on_submit: Callback::new(submit),
-                    })
-                    .child(foot::Foot {
-                        settings,
-                        extras,
-                        time_is_over,
-                    }),
-            )
-            .child(status::StatusBar { playing })
-            .child(
-                rect()
-                    .position(
-                        Position::new_absolute()
-                            .right(LOCK_BANNER_MARGIN)
-                            .top(LOCK_BANNER_TOP),
-                    )
-                    .width(Size::px(LOCK_BANNER_WIDTH))
-                    .child(alerts::Banners { live: alerted }),
-            )
-    }
 }
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -330,16 +248,36 @@ enum Piece {
     Panel,
     Pill,
     Field,
+    Song,
+    Card(usize),
     Banner(String),
 }
+
+type Placings = BTreeMap<Piece, (Area, f32)>;
 
 #[derive(Clone)]
 struct Shapes {
     glass: Option<Glass>,
-    placed: Rc<RefCell<BTreeMap<Piece, (Area, f32)>>>,
+    placed: Rc<RefCell<Placings>>,
+    masked: Rc<RefCell<Vec<(Area, u32)>>>,
+}
+
+fn use_shape(piece: Piece, radius: f32) -> impl Fn(Event<SizedEventData>) + use<> {
+    let shapes = use_consume::<Shapes>();
+    let (kept, dropped) = (shapes.clone(), piece.clone());
+    use_drop(move || kept.place(dropped, None));
+    shapes.measure(piece, radius)
 }
 
 impl Shapes {
+    fn new(glass: Option<Glass>) -> Shapes {
+        Shapes {
+            glass,
+            placed: Rc::default(),
+            masked: Rc::default(),
+        }
+    }
+
     fn measure(&self, piece: Piece, radius: f32) -> impl Fn(Event<SizedEventData>) + use<> {
         let shapes = self.clone();
         move |event| shapes.place(piece.clone(), Some((event.area, radius)))
@@ -347,11 +285,32 @@ impl Shapes {
 
     fn place(&self, piece: Piece, shape: Option<(Area, f32)>) {
         let mut placed = self.placed.borrow_mut();
-        let changed = match shape {
-            Some(shape) => placed.insert(piece, shape) != Some(shape),
-            None => placed.remove(&piece).is_some(),
+        let before = match shape {
+            Some(shape) => placed.insert(piece, shape),
+            None => placed.remove(&piece),
         };
-        let Some(glass) = self.glass.as_ref().filter(|_| changed) else {
+        if before != shape {
+            self.show_under(&placed);
+        }
+    }
+
+    fn place_cards(&self, cards: impl Iterator<Item = (usize, (Area, f32))> + Clone) {
+        let mut placed = self.placed.borrow_mut();
+        let cards = cards.map(|(index, shape)| (Piece::Card(index), shape));
+        let shown = placed.range(Piece::Card(0)..=Piece::Card(usize::MAX));
+        if shown
+            .map(|(piece, shape)| (piece.clone(), *shape))
+            .eq(cards.clone())
+        {
+            return;
+        }
+        placed.retain(|piece, _| !matches!(piece, Piece::Card(_)));
+        placed.extend(cards);
+        self.show_under(&placed);
+    }
+
+    fn show_under(&self, placed: &Placings) {
+        let Some(glass) = &self.glass else {
             return;
         };
         let shapes = placed.values().map(|(area, radius)| {
@@ -361,6 +320,44 @@ impl Shapes {
         glass.under.glass(&shapes.collect::<Vec<_>>());
         glass.under.commit();
     }
+
+    fn mask(&self, shapes: impl Iterator<Item = (Area, u32)>, [menu, tab]: [Area; 2]) {
+        let seen = move |area| outside(area, menu).flat_map(move |part| outside(part, tab));
+        let shapes: Vec<_> = shapes
+            .flat_map(|(area, radius)| seen(area).map(move |part| (part, radius)))
+            .collect();
+        let Some(glass) = &self.glass else {
+            return;
+        };
+        if *self.masked.borrow() == shapes {
+            return;
+        }
+        let edges = shapes.iter().flat_map(|(area, _)| outline(*area));
+        let edges = edges.flat_map(i32::to_ne_bytes).collect();
+        glass.clock.set_shape(LOCK_CLOCK_RADIUS, edges);
+        let radii = shapes.iter().flat_map(|(_, radius)| radius.to_ne_bytes());
+        glass.clock.set_radii(radii.collect());
+        self.masked.replace(shapes);
+    }
+}
+
+fn outside(area: Area, covered: Area) -> impl Iterator<Item = Area> {
+    let hole = covered.round_out().intersection(&area);
+    let hole = hole.unwrap_or(Area::new(area.max(), Size2D::zero()));
+    let part = |left: f32, top: f32, right: f32, bottom: f32| {
+        Area::new(
+            Point2D::new(left, top),
+            Size2D::new(right - left, bottom - top),
+        )
+    };
+    [
+        part(area.min_x(), area.min_y(), area.max_x(), hole.min_y()),
+        part(area.min_x(), hole.max_y(), area.max_x(), area.max_y()),
+        part(area.min_x(), hole.min_y(), hole.min_x(), hole.max_y()),
+        part(hole.max_x(), hole.min_y(), area.max_x(), hole.max_y()),
+    ]
+    .into_iter()
+    .filter(|part| !part.is_empty())
 }
 
 fn outline(area: Area) -> [i32; 4] {
@@ -386,21 +383,17 @@ pub(crate) fn wallpaper_picture() -> Option<ImageHandle> {
     Some(ImageHandle::new(decoded, bytes))
 }
 
-fn date() -> String {
-    let today = CivilDate::today();
-    let weekday: u32 = today.weekday_from_monday() + 1;
-    tr!(
-        "lock-date",
-        weekday = weekday,
-        month = today.month,
-        day = today.day
-    )
-    .to_string()
-}
-
 #[derive(Debug)]
 struct LockRole {
     lock_surface: ExtSessionLockSurfaceV1,
+    surface: WlSurface,
+}
+
+impl Drop for LockRole {
+    fn drop(&mut self) {
+        self.lock_surface.destroy();
+        self.surface.destroy();
+    }
 }
 
 impl ExtensionRole for LockRole {
@@ -474,5 +467,27 @@ impl Dispatch<ExtSessionLockSurfaceV1, Locker> for Runtime {
         window.configure((width, height), scale);
         window.needs_redraw = true;
         window.draw_after_configure(&rt.compositor, qh);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_covers_the_clock_is_cut_out_of_its_glass_and_the_rest_stays() {
+        let clock = Area::new(Point2D::new(10.0, 10.0), Size2D::new(100.0, 80.0));
+        let cut = |left: f32, top: f32, width: f32, height: f32| {
+            let covered = Area::new(Point2D::new(left, top), Size2D::new(width, height));
+            outside(clock, covered).collect::<Vec<_>>()
+        };
+        assert_eq!(outside(clock, Area::zero()).collect::<Vec<_>>(), [clock]);
+        assert_eq!(cut(200.0, 0.0, 50.0, 50.0), [clock]);
+        assert_eq!(cut(0.0, 0.0, 200.0, 200.0), []);
+        let above = Area::new(clock.origin, Size2D::new(100.0, 50.0));
+        assert_eq!(cut(0.0, 60.0, 200.0, 200.0), [above]);
+        let around = cut(30.0, 30.0, 20.0, 20.0);
+        let sizes: f32 = around.iter().map(|part| part.area()).sum();
+        assert_eq!((around.len(), sizes), (4, clock.area() - 400.0));
     }
 }

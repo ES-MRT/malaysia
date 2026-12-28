@@ -50,9 +50,7 @@ impl Dispatch2<LimitlessExpansionV1, State> for Granted {
         _data_init: &mut DataInit<'_, State>,
     ) {
         match request {
-            limitless_expansion_v1::Request::Toggle
-                if self.expansion && !state.edit_space.editing =>
-            {
+            limitless_expansion_v1::Request::Toggle if self.expansion && !state.editing() => {
                 let time = InputTime::now();
                 state.end_swipe(true, time);
                 if state.expansion.open {
@@ -62,7 +60,7 @@ impl Dispatch2<LimitlessExpansionV1, State> for Granted {
                 }
             }
             limitless_expansion_v1::Request::ShowAppWindows { app_id }
-                if self.shell && !state.edit_space.editing =>
+                if self.shell && !state.editing() =>
             {
                 state.show_app_windows(&app_id)
             }

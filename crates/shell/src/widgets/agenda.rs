@@ -20,7 +20,7 @@ use crate::menubar::clock::use_clock;
 use crate::menubar::control_center::{BLUE, GREEN, ORANGE, PINK, tint};
 
 const MONTH_AHEAD: i64 = 31;
-const WEEK_AHEAD: i64 = 7;
+pub(super) const WEEK_AHEAD: i64 = 7;
 const HOUR: i64 = 3600;
 const HOURS_TODAY: i64 = 4;
 const HOURS_TOMORROW: i64 = 7;
@@ -31,22 +31,21 @@ const PILL: f32 = HEADING + WIDGET_OUTLINE;
 const TIMED: f32 = PILL + CAPTION_2.line_height as f32;
 const DIGITS: f32 = 38.0;
 
-fn day_name(day: i64, today: i64) -> String {
+pub(super) fn day_name(day: i64, today: i64) -> String {
     let weekday = weekday_of(day) + 1;
     let name = tr!("widget-weekday", weekday = weekday);
-    let name = match day - today {
+    match day - today {
         0 => name,
         1 => tr!("widget-tomorrow").to_owned(),
         _ => {
             let (_, month, number) = civil(day);
             format!("{name} {}", tr!("clock-date", month = month, day = number))
         }
-    };
-    name.to_uppercase()
+    }
 }
 
 fn heading(day: i64, today: i64, ink: Rgba) -> Label {
-    text(day_name(day, today), CAPTION, ink)
+    text(day_name(day, today).to_uppercase(), CAPTION, ink)
         .font_weight(600)
         .text_overflow(TextOverflow::Ellipsis)
 }
@@ -57,6 +56,18 @@ pub(super) fn day_header(today: i64, tones: Tones) -> Rect {
         text(civil(today).2.to_string(), digits, tones.label)
             .line_height(DIGITS / digits.size as f32),
     )
+}
+
+pub(super) fn hours(event: &Event) -> String {
+    let full_day = MenuBar::load().clock_24_hour;
+    match event.end > event.start {
+        true => format!(
+            "{} – {}",
+            time_name(event.start, full_day),
+            time_name(event.end, full_day)
+        ),
+        false => time_name(event.start, full_day),
+    }
 }
 
 fn pill(event: &Event, tones: Tones) -> Rect {
@@ -87,15 +98,6 @@ fn pill(event: &Event, tones: Tones) -> Rect {
             )
             .child(title.width(Size::flex(1.0)));
     }
-    let full_day = MenuBar::load().clock_24_hour;
-    let hours = match event.end > event.start {
-        true => format!(
-            "{} – {}",
-            time_name(event.start, full_day),
-            time_name(event.end, full_day)
-        ),
-        false => time_name(event.start, full_day),
-    };
     shown
         .height(Size::px(TIMED))
         .corner_radius(WIDGET_DAY_BAR)
@@ -110,7 +112,7 @@ fn pill(event: &Event, tones: Tones) -> Rect {
             rect()
                 .width(Size::flex(1.0))
                 .child(title)
-                .child(text(hours, CAPTION_2, ink).text_overflow(TextOverflow::Ellipsis)),
+                .child(text(hours(event), CAPTION_2, ink).text_overflow(TextOverflow::Ellipsis)),
         )
 }
 

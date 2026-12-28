@@ -124,6 +124,13 @@ wallpaper-show-all = Mostrar todo ({ $count })
 wallpaper-show-less = Mostrar menos
 wallpaper-display = Pantalla
 wallpaper-all-spaces = Mostrar en todos los espacios
+wallpaper-same-on-lock = Usar el mismo fondo al bloquear
+wallpaper-same-on-lock-detail = Al cambiarlo aquí, cambia también al bloquear.
+wallpaper-own-on-lock-detail = La pantalla de bloqueo tiene su propio fondo.
+wallpaper-choose-on-lock = Elegir el de bloqueo…
+wallpaper-options-lock = Solo para la pantalla de bloqueo. El escritorio conserva las suyas.
+wallpaper-options-both = Para el escritorio y la pantalla de bloqueo.
+wallpaper-options-desktop = Solo para el escritorio.
 wallpaper-save = Guardar en el escritorio
 wallpaper-play = Reproducir
 wallpaper-pause = Pausar
@@ -154,6 +161,7 @@ wallpaper-effects = Efectos
 wallpaper-effects-choose = Efectos…
 wallpaper-effect = Efecto: { $name }
 wallpaper-effect-two = Efectos: { $first } y { $second }
+wallpaper-with-effects = { $name } con { $effects }
 wallpaper-screen-saver = Protector de pantalla…
 wallpaper-clock-appearance = Aspecto del reloj…
 clock-show-large = Mostrar reloj grande
@@ -1227,8 +1235,8 @@ lock-require-password = Solicitar contraseña cuando se apague la pantalla
 lock-show-user = Mostrar nombre de usuario y foto
 lock-show-message = Mostrar mensaje en pantalla bloqueada
 lock-set-message = Establecer…
-lock-message-title = Mensaje de la pantalla bloqueada
-lock-show-power = Mostrar los botones Reposo, Reiniciar y Apagar
+lock-message-title = Mensaje en la pantalla de bloqueo
+lock-show-power = Botones Reposo, Reiniciar y Apagar
 lock-never = Nunca
 lock-immediately = Inmediatamente
 lock-for-minutes = { $minutes ->
@@ -1881,6 +1889,116 @@ system-versions-question = { $count ->
 system-versions-detail = Se eliminarán las versiones { $versions } y los paquetes que nada más usa. No se puede deshacer ni volver a ellas. Se conservan las versiones { $kept }: la actual, la que arrancó el equipo y la anterior.
 system-versions-confirm = Eliminar
 update-date = { $day } de { $month ->
+        [1] enero
+        [2] febrero
+        [3] marzo
+        [4] abril
+        [5] mayo
+        [6] junio
+        [7] julio
+        [8] agosto
+        [9] septiembre
+        [10] octubre
+        [11] noviembre
+       *[12] diciembre
+    }
+lock-title = Pantalla de bloqueo
+lock-show-large = Ver en grande
+lock-press-a-part = Pulsa una parte de la pantalla para editarla.
+lock-chosen-for-all = El fondo que elijas se pone en todos los monitores.
+lock-displays-share = Cada monitor usa su fondo del escritorio.
+lock-click-only-wallpaper = Haz clic en uno para cambiar solo su fondo.
+lock-click-only-that = Haz clic en uno para cambiar solo ese.
+lock-choose-changes-this = { $display }: «Elegir fondo…» cambia solo el suyo.
+lock-changes-only-this = { $display }: cambias solo su fondo.
+lock-show-all-displays = Mostrar todos los monitores
+lock-show-main-display = Mostrar solo el principal
+lock-edit-wallpaper = Editar el fondo
+lock-edit-clock = Editar el reloj
+lock-edit-date = Editar la fecha
+lock-edit-widgets = Editar los widgets
+lock-edit-shown = Editar lo que se muestra
+lock-edit-song = Editar la canción
+lock-clock-height = Altura del reloj
+lock-sample-title = Título de la canción
+lock-sample-artist = Artista
+lock-customize = Habilitar personalización
+lock-customize-off-detail = Tamaño, color, widgets, música y monitores.
+lock-customize-on-detail = Si la apagas, se guarda para cuando la vuelvas a encender.
+lock-edit-on-screen = Editar en pantalla…
+lock-font = Tu letra
+lock-font-change = Elegir otra…
+lock-font-title = Tu letra para el reloj
+lock-font-one-weight = Un solo grosor
+lock-font-weights = Varios grosores
+lock-font-only-weight = Esta letra tiene un solo grosor.
+lock-font-add = Agregar archivo…
+lock-font-use = Usar
+lock-font-missing = «{ $file }» no tiene los diez números y los dos puntos.
+lock-font-not-a-font = «{ $file }» no es un tipo de letra que se pueda usar.
+lock-font-not-saved = «{ $file }» no se pudo guardar con tus letras.
+lock-wallpaper = Fondo
+lock-same-wallpaper = Usar el mismo fondo que el escritorio
+lock-same-wallpaper-detail = Si cambias el del escritorio, cambia también este.
+lock-wallpaper-only-here = Solo al bloquear. El escritorio no cambia.
+lock-choose-wallpaper = Elegir fondo…
+lock-wallpaper-title = Fondo de la pantalla de bloqueo
+lock-done = Listo
+lock-only-for-lock = Solo para la pantalla de bloqueo
+lock-desktop-stays = El escritorio sigue con «{ $name }».
+lock-desktop-keeps-its-own = El escritorio conserva los suyos.
+lock-wallpaper-under-song = Donde pusiste el fondo de la canción, se ve cuando no suena nada.
+lock-use-desktop-wallpaper = Usar el del escritorio
+lock-what-shows = Qué se muestra
+lock-user-and-photo = Nombre de usuario y foto
+lock-displays = Monitores
+lock-main-display-detail = El principal. Aquí siempre está la contraseña.
+lock-shows-clock-widgets = Reloj y widgets
+lock-shows-over-song = Reloj y widgets, con el fondo de la canción
+lock-shows-player = Reproductor completo
+lock-shows-like-main = Lo mismo que { $display }
+lock-shows-clock = Solo el fondo y el reloj
+lock-shows-wallpaper = Solo el fondo
+lock-shows-continued = Continúa { $display }
+lock-main-also-shows-song = { $display } también muestra la canción.
+lock-remove-song = Quitarla de { $display }
+lock-player-detail = Si no suena nada, ese monitor muestra el fondo y el reloj.
+lock-arrange-player = Acomodar en pantalla…
+lock-locking = Bloqueo
+lock-restore = Restaurar valores por defecto…
+lock-restore-question = ¿Restaurar los valores por defecto?
+lock-restore-detail = La pantalla de bloqueo vuelve a verse como en macOS, con el fondo del escritorio, y se borra lo que personalizaste. No cambian tu mensaje guardado, tus fotos, tus letras ni cuándo se bloquea.
+lock-date = { $weekday ->
+        [1] lun
+        [2] mar
+        [3] mié
+        [4] jue
+        [5] vie
+        [6] sáb
+       *[7] dom
+    } { $day } de { $month ->
+        [1] ene
+        [2] feb
+        [3] mar
+        [4] abr
+        [5] may
+        [6] jun
+        [7] jul
+        [8] ago
+        [9] sept
+        [10] oct
+        [11] nov
+       *[12] dic
+    }
+lock-date-full = { $weekday ->
+        [1] lunes
+        [2] martes
+        [3] miércoles
+        [4] jueves
+        [5] viernes
+        [6] sábado
+       *[7] domingo
+    }, { $day } de { $month ->
         [1] enero
         [2] febrero
         [3] marzo

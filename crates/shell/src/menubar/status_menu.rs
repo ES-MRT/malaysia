@@ -328,7 +328,7 @@ fn trailing_element(trailing: &Trailing, ink: ctdesign::Rgba) -> Option<Element>
     }
 }
 
-pub(super) fn use_mirror<T: Clone + PartialEq + 'static>(
+pub(crate) fn use_mirror<T: Clone + PartialEq + 'static>(
     value: T,
     changed: Callback<T, ()>,
 ) -> State<T> {

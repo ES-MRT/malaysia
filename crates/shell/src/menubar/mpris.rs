@@ -3,12 +3,14 @@ use std::pin::pin;
 use std::time::{Duration, Instant};
 
 use bk::extension::connection;
+use freya_core::prelude::WritableUtils;
 use futures_channel::mpsc::UnboundedSender;
 use futures_util::future::{Either, select};
-use services::bus::{Feed, Properties, get};
+use serde::Serialize;
+use services::bus::{Feed, Live, Properties, get};
 use zbus::fdo::DBusProxy;
 use zbus::names::BusName;
-use zbus::zvariant::Value;
+use zbus::zvariant::{DynamicType, Value};
 use zbus::{Connection, Message};
 
 use super::bus::{Heard, Named, PROPERTIES, properties, session, within};
@@ -30,11 +32,11 @@ pub(crate) struct Playing {
     pub(crate) rate: f64,
     pub(crate) position: Duration,
     pub(crate) length: Duration,
-    pub(super) read_at: Instant,
+    pub(crate) read_at: Instant,
 }
 
 impl Playing {
-    pub(super) fn elapsed(&self, now: Instant) -> Duration {
+    pub(crate) fn elapsed(&self, now: Instant) -> Duration {
         let waited = now.saturating_duration_since(self.read_at).as_secs_f64();
         let moved = match self.playing {
             true => Duration::try_from_secs_f64(waited * self.rate).unwrap_or_default(),
@@ -211,10 +213,30 @@ fn playing(player: String, properties: &Properties, playing: bool, identity: Str
 }
 
 pub(crate) fn control(player: &str, method: &'static str) {
+    send(player, method, ());
+}
+
+pub(crate) fn seek(live: Live<Playing>, fraction: f32) {
+    let Feed::Ready(playing) = live.feed.peek().clone() else {
+        return;
+    };
+    let now = Instant::now();
+    let to = playing.length.mul_f32(fraction);
+    let offset = to.as_micros() as i64 - playing.elapsed(now).as_micros() as i64;
+    send(&playing.player, "Seek", (offset,));
+    let mut feed = live.feed;
+    feed.set(Feed::Ready(Playing {
+        position: to,
+        read_at: now,
+        ..playing
+    }));
+}
+
+fn send(player: &str, method: &'static str, asked: impl Serialize + DynamicType + Send + 'static) {
     let player = player.to_owned();
     std::thread::spawn(move || {
         let sent = session().and_then(|bus| {
-            bus.call_method(Some(player.as_str()), PATH, Some(PLAYER), method, &())
+            bus.call_method(Some(player.as_str()), PATH, Some(PLAYER), method, &asked)
                 .map(drop)
         });
         if let Err(error) = sent {

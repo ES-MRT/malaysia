@@ -21,8 +21,8 @@ use crate::black_hole_desk::HoleDesk;
 use crate::controls::{saved, use_synced};
 use crate::localize::tr;
 use crate::notifications::Toggle;
-use crate::spots::{edit, only_display};
-use crate::wallpaper::{Tile, following_display, rgba, sharing_displays, swatch};
+use crate::spots::{edit, edits_lock, following_display, only_display, sharing_displays};
+use crate::wallpaper::{Tile, rgba, swatch};
 
 const LIGHTS: [[u8; 3]; 5] = [
     [0xff, 0xcc, 0x99],
@@ -644,7 +644,9 @@ impl Shown {
         );
         let watch = watch.disabled(still).on_press(move |_| {
             births.with_mut(|mut births| *births += 1);
-            let _ = edit_hole(|hole| hole.now = Some(HoleEvent::Birth));
+            if !edits_lock() {
+                let _ = edit_hole(|hole| hole.now = Some(HoleEvent::Birth));
+            }
         });
         let title = tr!("black-hole-cinematic");
         let cinematic = Row::new(title)

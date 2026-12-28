@@ -9,8 +9,9 @@ use crate::controls::{previewed_sheet, use_synced};
 use crate::live::{Live, Stage};
 use crate::localize::tr;
 use crate::shaders::{
-    DETAILS, DOCK, Place, SHEET_HEIGHT, WINDOW, ground, over, store_option, use_choice,
+    DETAILS, Place, SHEET_HEIGHT, ground, over, places, store_option, use_choice,
 };
+use crate::spots::edits_lock;
 use crate::wallpaper::{INK_SHEET_PREVIEW, Tile};
 use people::Still;
 
@@ -20,7 +21,6 @@ const WEATHERS: [(RainWeather, &str); 4] = [
     (RainWeather::Steady, "steady"),
     (RainWeather::Downpour, "downpour"),
 ];
-const PLACES: [Place; 2] = [WINDOW, DOCK];
 
 #[derive(Clone, PartialEq)]
 pub struct RainView {
@@ -89,14 +89,16 @@ impl RainSheet {
                     weather,
                     ..self.options.clone()
                 },
-                places: &PLACES,
+                places: places(),
                 moving: !*use_reduced_motion().read(),
                 size: INK_SHEET_PREVIEW,
                 ground: self.ground.clone(),
                 dark: self.dark,
             })))
-            .child(WINDOW.shape().layer(ABOVE_THE_PICTURE))
-            .child(DOCK.shape().layer(ABOVE_THE_PICTURE))
+            .children(places().iter().map(|place| {
+                let shape = place.shape().layer(ABOVE_THE_PICTURE);
+                shape.into_element()
+            }))
     }
 }
 
@@ -139,25 +141,26 @@ impl Component for RainSheet {
             .row(slider(tr!("rain-fog"), "fog", self.options.fog))
             .row(slider(tr!("rain-fall"), "fall", self.options.fall))
             .row(slider(tr!("snow-wind"), "wind", self.options.wind))
-            .row(slider(tr!("rain-drying"), "drying", self.options.drying))
-            .row(switch(
-                tr!("rain-settles"),
-                "settles",
-                self.options.settles,
-                false,
-            ))
-            .row(switch(
+            .row(slider(tr!("rain-drying"), "drying", self.options.drying));
+        let around_windows = [
+            switch(tr!("rain-settles"), "settles", self.options.settles, false),
+            switch(
                 tr!("rain-runs-down-sides"),
                 "runs-down-sides",
                 self.options.runs_down_sides,
                 !self.options.settles,
-            ))
-            .row(switch(
+            ),
+            switch(
                 tr!("rain-over-windows"),
                 "over-windows",
                 self.options.over_windows,
                 false,
-            ))
+            ),
+        ];
+        let section = around_windows
+            .into_iter()
+            .filter(|_| !edits_lock())
+            .fold(section, Section::row)
             .row(switch(
                 tr!("rain-follows-pointer"),
                 "follows-pointer",
