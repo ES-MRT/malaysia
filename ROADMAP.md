@@ -1607,6 +1607,10 @@ scale, on a rotated output, or in the NixOS machine check.
   reports the server connected; a model calling the tools through Claude
   Code, Codex or Gemini CLI was not run, nor Haibara's `run_action` beyond
   Dark Mode.
+  `malaysia-mcp` started without the session's environment was checked in
+  the box with a stand-in for systemd's user manager, and its answers when an
+  app or the session bus is missing on a private bus; over SSH, under a real
+  systemd user session and on the laptop it was not run.
 - The compositor's [tools](docs/ai-tools.md) were tried nested with
   `busctl`, all but `move_window` to another desktop Space, which needs a
   second desktop that no tool creates. The Settings tools were tried nested

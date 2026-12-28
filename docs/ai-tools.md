@@ -24,6 +24,78 @@ common language of these tools), press **Copy Configuration** and paste it into
 that app's settings. [Greetings](lock-and-login.md#greetings) can turn the
 Assistant on too, with **Allow AI Apps to Control Malaysia**.
 
+### Connect Claude Code by hand
+
+On the same computer, as the person who is logged in to Malaysia:
+
+```sh
+claude mcp add --scope user malaysia -- malaysia-mcp
+```
+
+It adds the server to `~/.claude.json`. **Copy Configuration** copies the same
+in its short form:
+
+```json
+"mcpServers": {
+  "malaysia": { "command": "malaysia-mcp" }
+}
+```
+
+Claude Code may start from a terminal inside Malaysia, from a text console or
+from a service: `malaysia-mcp` finds the session by itself.
+
+### Connect from another computer
+
+The AI app runs on the other computer and starts `malaysia-mcp` on the
+Malaysia computer through SSH. Malaysia sets up no SSH: the Malaysia computer
+must already accept that person's key without asking anything. On the other
+computer:
+
+```sh
+claude mcp add --scope user malaysia -- ssh -T -o BatchMode=yes person@computer malaysia-mcp
+```
+
+```json
+"mcpServers": {
+  "malaysia": {
+    "command": "ssh",
+    "args": ["-T", "-o", "BatchMode=yes", "person@computer", "malaysia-mcp"]
+  }
+}
+```
+
+- The person must be logged in to Malaysia on that computer and the screen
+  unlocked. While it is locked, the tools for windows, the screen and other
+  apps answer that it is locked.
+- The Assistant switch and Apps They Can Use decide exactly as they do for an
+  AI app on the computer itself. The alert that asks before a change shows on
+  the Malaysia computer's screen, so someone must be there to allow it.
+- If SSH answers that `malaysia-mcp` is not found, give its whole path; on
+  NixOS it is `/run/current-system/sw/bin/malaysia-mcp`.
+
+### When it does not connect
+
+`claude mcp list` says whether the server answers. This asks the server itself
+what it sees; over SSH, put `ssh person@computer` before `malaysia-mcp`:
+
+```sh
+{ printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"describe_desktop"}}'
+  sleep 5; } | malaysia-mcp
+```
+
+| It answers | Do |
+|---|---|
+| `malaysia-mcp: command not found` | Malaysia is not installed for that person, or SSH has a shorter `PATH`: give the whole path. |
+| `Malaysia's session bus is not reachable` | Log in to Malaysia on that computer as the same person. |
+| `The person has not allowed AI apps to control Malaysia` | Settings › Assistant › **Turn On Assistant…**. |
+| An app in `apps_with_tools` with `"allowed": false` | Turn it on in **Apps They Can Use**. |
+| An app there with a `problem` that says it is not running | Log in to Malaysia on that computer; if you are logged in, the app failed to start: `journalctl --user -b` has its reason. |
+| `the screen is locked` from a tool | Unlock the screen. |
+| `may not control the pointer and keyboard` from a click or a key | Turn on **Click and Type in Other Apps**. |
+| `Malaysia could not ask the person` | The alert had no screen to show on: log in to Malaysia on that computer. |
+
 ### Let it click and type
 
 1. Turn on **Click and Type in Other Apps**.
@@ -54,8 +126,9 @@ something, a window names the AI app, the app, the action and what it sends.
 
 ### What it can never do
 
-- Lock the screen, log out, restart, shut down or sleep the computer: no tool
-  does it.
+- Log out, restart or shut down without you: Haibara's `run_action` only opens
+  the alert that counts down a minute, which you can cancel. It can lock the
+  screen and put the computer to sleep, and asks first as any tool that asks.
 - Turn the Assistant on for itself.
 - Click or type in System Settings.
 - See or answer a window that waits for you, such as one that asks for a
@@ -178,7 +251,7 @@ GTK, Qt and BarrierKit apps are read; places are in desktop pixels, from
 | Tools | |
 |---|---|
 | `search` | Apps, files, Settings panes, actions and the calculator's answer, as structured results. |
-| `run_action` | An action by its id from `search`. Asks first. |
+| `run_action` | An action by its id from `search`, Lock Screen and Sleep among them; Restart, Shut Down and Log Out open their one-minute alert. Asks first. |
 
 It answers neither while `agent-control` is off or Haibara is not allowed.
 
