@@ -186,7 +186,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   second factor is not asked. Nested, logind is not watched. Locking before
   sleep waits at most 4 seconds; it is checked only by the inhibitor, and
   closing a laptop's lid has not been tried. The lock and unlock fades were
-  seen only nested, the unlock with a test lock client, not on DRM.
+  seen only nested, the unlock with a test lock client, not on DRM. The blinking
+  cursor of its field redraws the display about 7 times a second, over a paused
+  wallpaper 30 % of one processor in the box (debug build, llvmpipe) against
+  none without it or with Prefer non-blinking cursor.
 - The customized lock screen, its editor and the full player were used only in
   the box, nested, with one display seen beside another of 1920×1080, tall, very
   wide, turned, mirrored or taken out and put back, at scales 1, 1.25, 1.5 and 2,

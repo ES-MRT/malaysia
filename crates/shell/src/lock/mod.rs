@@ -216,6 +216,7 @@ fn signing_in(lock: ExtSessionLockV1, connection: Connection, login: String) -> 
         song_open: State::create_global(false),
         lit: State::create_global(BTreeSet::new()),
         on_submit: Callback::new(submit),
+        takes_keys: true,
     }
 }
 

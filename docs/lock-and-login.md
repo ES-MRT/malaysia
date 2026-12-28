@@ -143,7 +143,7 @@ wallpaper and the clock.
 
 ### Unlock it
 
-1. Type your password. The field shows a dot for each character.
+1. Type your password. The field shows a blinking cursor and a dot for each character.
 2. Press Return, or the round arrow that appears.
 
 The field dims while the password is checked and shakes when it is wrong. It also

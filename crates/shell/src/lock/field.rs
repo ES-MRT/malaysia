@@ -4,12 +4,15 @@ use std::time::{Duration, Instant};
 use bk::app::use_animation_timeline;
 use bk::password::{PasswordField, PasswordState};
 use bk::prelude::*;
+use bk::theme::resolved;
+use ctdesign::TEXT_FIELD;
 use design::{
     AUTH_SHAKE_MS, LOCK_BUTTON, LOCK_BUTTON_INK, LOCK_BUTTON_STROKE, LOCK_DOT, LOCK_DOT_GAP,
     LOCK_FIELD_CHECKING_OPACITY, LOCK_FIELD_FONT, LOCK_FIELD_HEIGHT, LOCK_FIELD_PADDING,
     LOCK_FIELD_VEIL, LOCK_FIELD_WIDTH, LOCK_PLACEHOLDER_INK,
 };
-use torin::prelude::{Content, Direction, Gaps};
+use freya_components::cursor_blink::use_cursor_blink;
+use torin::prelude::{Content, Direction, Gaps, Position};
 use zeroize::Zeroizing;
 
 use super::{INK, Piece, use_shape};
@@ -26,6 +29,7 @@ pub(super) struct SignIn {
     pub(super) song_open: State<bool>,
     pub(super) lit: State<BTreeSet<String>>,
     pub(super) on_submit: Callback<Zeroizing<String>, ()>,
+    pub(super) takes_keys: bool,
 }
 
 impl PartialEq for SignIn {
@@ -42,6 +46,7 @@ impl SignIn {
             song_open: State::create(false),
             lit: State::create(BTreeSet::new()),
             on_submit: Callback::new(|_| ()),
+            takes_keys: false,
         }
     }
 
@@ -69,6 +74,7 @@ impl Component for Field {
             mut field,
             shaken,
             on_submit,
+            takes_keys,
             ..
         } = self.sign_in.clone();
         let scale = self.scale;
@@ -82,6 +88,19 @@ impl Component for Field {
         .map(|length| length * scale);
         let measure = use_shape(Piece::Field, height / 2.0);
         let typed = field.read().masked().chars().count();
+        let blinks = takes_keys && !resolved().prefer_non_blinking_cursor;
+        let (mut typing, caret_ink) = use_cursor_blink(blinks, color(INK));
+        use_side_effect_with_deps(&typed, move |_| typing.reset());
+        let line = LOCK_FIELD_FONT.line_height as f32 * scale;
+        let caret = takes_keys.then(|| {
+            let width = TEXT_FIELD.caret * scale;
+            let dots = typed.min(VISIBLE_DOTS) as f32 * (LOCK_DOT + LOCK_DOT_GAP) * scale;
+            rect()
+                .position(Position::new_absolute().left(dots - width / 2.0))
+                .width(Size::px(width))
+                .height(Size::px(line))
+                .background(caret_ink)
+        });
         let opacity = match field.read().state() {
             PasswordState::Verifying => LOCK_FIELD_CHECKING_OPACITY,
             _ => 1.0,
@@ -125,7 +144,14 @@ impl Component for Field {
             .content(Content::flex())
             .cross_align(Alignment::Center)
             .on_sized(measure)
-            .child(rect().width(Size::flex(1.0)).child(shown))
+            .child(
+                rect()
+                    .width(Size::flex(1.0))
+                    .height(Size::px(line))
+                    .main_align(Alignment::Center)
+                    .child(shown)
+                    .maybe_child(caret),
+            )
             .maybe_child((typed > 0).then(|| {
                 rect()
                     .a11y_role(AccessibilityRole::Button)
