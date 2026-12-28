@@ -644,7 +644,8 @@ hole is [whole](#effects-that-come-and-go).
 `crates/shaders/src/black_hole/` has one file for each task: `swarm.rs` keeps the
 holes of every display, `life.rs` their birth and end, `trip.rs` their paths and
 `layout.rs` their size and place on the displays. Each hole passes the light it
-bent to the next one, so a display with many costs more. The preview in Settings
+bent to the next one, so a display with many costs more. A frame never holds
+more than 99: while some leave and others arrive, the newest wait. The preview in Settings
 runs the same code on a thread of its own, over a small copy of the wallpaper,
 and stays still with Reduce motion.
 

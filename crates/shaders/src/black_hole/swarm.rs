@@ -1,5 +1,6 @@
 use config::{
-    Behind, BlackHole as Options, HOLE_LIGHT, HoleEvent, HoleLook, HoleScene, HoleSpread, OneHole,
+    Behind, BlackHole as Options, HOLE_LIGHT, HoleEvent, HoleLook, HoleScene, HoleSpread,
+    MOST_HOLES, OneHole,
 };
 
 use super::layout::{Area, Layout, SPAN, largeness};
@@ -542,7 +543,7 @@ impl Swarms {
         for (index, hole) in swarm.holes.iter().enumerate() {
             let life = &hole.lives[display];
             let shown = !life.gone() && life.waits <= 0.0;
-            if index > 0 && !shown {
+            if index > 0 && (!shown || values.len() == MOST_HOLES) {
                 continue;
             }
             let drawn = self.drawn(swarm, hole, display, area, size, index);
@@ -695,4 +696,33 @@ fn reached(
         size: [0, 1].map(|axis| (to[axis] - from[axis]).max(0.0) as u32),
     };
     (zone, reach)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn holes_that_leave_while_others_arrive_never_fill_more_than_the_frame_holds() {
+        let hole = |id| OneHole {
+            id,
+            place: [0.5; 2],
+            own: None,
+        };
+        let mut options = Options::default();
+        options.scene.show((0..99).map(hole).collect());
+        let mut swarms = Swarms::new(&options, 1);
+        swarms.set_displays(vec![SolarDisplay::alone((1600, 1000))]);
+        swarms.settle();
+        options.scene.show((99..198).map(hole).collect());
+        swarms.follow(&options);
+        let (mut values, mut zones) = (Vec::new(), Vec::new());
+        let mut most = 0;
+        for _ in 0..200 {
+            swarms.advance(0.05, false);
+            swarms.frame(0, (1600, 1000), &mut values, &mut zones);
+            most = most.max(values.len());
+        }
+        assert_eq!(most, MOST_HOLES);
+    }
 }
