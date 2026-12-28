@@ -10,7 +10,8 @@ use config::{Haibara, domain_path};
 use services::poll::use_polled;
 
 use crate::controls::{
-    BLUE, GRAY, StoredSwitch, done_sheet, embedded, keep, saved, symbol, trailing, use_synced,
+    BLUE, GRAY, StoredSwitch, done_sheet, embedded, keep, pane_form, saved, symbol, trailing,
+    use_synced,
 };
 use crate::localize::tr;
 
@@ -20,56 +21,86 @@ const SERVICE_PATH: &str = "/org/malaysia/Haibara1";
 const LOOK_AGAIN: Duration = Duration::from_secs(2);
 
 pub fn pane() -> Pane {
-    let settings = use_watched(|| vec![domain_path(DOMAIN)], Haibara::load);
-    let settings = settings.read().clone();
-    let results = [
-        ("actions", tr!("haibara-actions"), settings.actions),
-        ("apps", tr!("haibara-apps"), settings.apps),
-        ("files", tr!("haibara-files"), settings.files),
-        ("calculator", tr!("haibara-calculator"), settings.calculator),
-        ("folders", tr!("haibara-folders"), settings.folders),
-        (
-            "system-settings",
-            tr!("system-settings"),
-            settings.system_settings,
-        ),
-    ];
-    let form =
-        Form::new()
-            .section(
-                Section::new().row(
-                    Row::new(tr!("haibara"))
-                        .symbol(Symbol::MagnifyingGlass, BLUE)
-                        .detail(tr!("haibara-description")),
-                ),
-            )
-            .section(Section::new().row(Row::new(tr!("haibara-history")).control(ClearHistory)))
-            .section(results.into_iter().fold(
-                Section::new().row(
-                    Row::new(tr!("haibara-results")).detail(tr!("haibara-results-description")),
-                ),
-                |section, (key, label, on)| {
-                    section.row(Row::new(label).control(StoredSwitch {
-                        domain: DOMAIN,
-                        key,
-                        label,
-                        on,
-                    }))
-                },
-            ))
-            .section(Section::new().header(Indexing {
-                on: !settings.paused,
-            }))
-            .section(Section::new().header(SearchPrivacy));
     Pane::new(
         "haibara",
         tr!("haibara"),
         Symbol::MagnifyingGlass,
         GRAY,
-        form,
+        pane_form(Options),
     )
     .topic(tr!("haibara-indexing"))
     .topic(tr!("search-privacy"))
+}
+
+#[derive(PartialEq)]
+struct Options;
+
+impl Component for Options {
+    fn render(&self) -> impl IntoElement {
+        let settings = use_watched(|| vec![domain_path(DOMAIN)], Haibara::load);
+        let settings = settings.read().clone();
+        let mut bus = None;
+        let index = use_polled(
+            LOOK_AGAIN,
+            || None,
+            move || {
+                if bus.is_none() {
+                    bus = zbus::blocking::Connection::session().ok();
+                }
+                index(bus.as_ref()?).ok()
+            },
+        );
+        let indexing = use_synced(!settings.paused, |on| keep(DOMAIN, "paused", !on));
+        let indexed = match &*index.read() {
+            None => tr!("haibara-index-unavailable").to_owned(),
+            Some(index) => match index.state.as_str() {
+                "crawling" => tr!("haibara-index-working", count = index.items),
+                "paused" => tr!("haibara-index-paused", count = index.items),
+                _ => tr!("haibara-index-ready", count = index.items),
+            },
+        };
+        let results = [
+            ("actions", tr!("haibara-actions"), settings.actions),
+            ("apps", tr!("haibara-apps"), settings.apps),
+            ("files", tr!("haibara-files"), settings.files),
+            ("calculator", tr!("haibara-calculator"), settings.calculator),
+            ("folders", tr!("haibara-folders"), settings.folders),
+            (
+                "system-settings",
+                tr!("system-settings"),
+                settings.system_settings,
+            ),
+        ];
+        let results = results.into_iter().fold(
+            Section::new()
+                .row(Row::new(tr!("haibara-results")).detail(tr!("haibara-results-description"))),
+            |section, (key, label, on)| {
+                section.row(Row::new(label).control(StoredSwitch {
+                    domain: DOMAIN,
+                    key,
+                    label,
+                    on,
+                }))
+            },
+        );
+        let indexing = Row::new(tr!("haibara-indexing"))
+            .detail(indexed)
+            .control(Switch::new(tr!("haibara-indexing"), indexing).size(ControlSize::Mini));
+        embedded(
+            Form::new()
+                .section(
+                    Section::new().row(
+                        Row::new(tr!("haibara"))
+                            .symbol(Symbol::MagnifyingGlass, BLUE)
+                            .detail(tr!("haibara-description")),
+                    ),
+                )
+                .section(Section::new().row(Row::new(tr!("haibara-history")).control(ClearHistory)))
+                .section(results)
+                .section(Section::new().row(indexing))
+                .section(Section::new().header(SearchPrivacy)),
+        )
+    }
 }
 
 fn clear_history() -> io::Result<()> {
@@ -122,45 +153,6 @@ fn index(bus: &zbus::blocking::Connection) -> zbus::Result<Index> {
         state: service.get_property("State")?,
         items: service.get_property("Indexed")?,
     })
-}
-
-#[derive(PartialEq)]
-struct Indexing {
-    on: bool,
-}
-
-impl Component for Indexing {
-    fn render(&self) -> impl IntoElement {
-        let mut bus = None;
-        let index = use_polled(
-            LOOK_AGAIN,
-            || None,
-            move || {
-                if bus.is_none() {
-                    bus = zbus::blocking::Connection::session().ok();
-                }
-                index(bus.as_ref()?).ok()
-            },
-        );
-        let on = use_synced(self.on, |on| keep(DOMAIN, "paused", !on));
-        let detail = match &*index.read() {
-            None => tr!("haibara-index-unavailable").to_owned(),
-            Some(index) => match index.state.as_str() {
-                "crawling" => tr!("haibara-index-working", count = index.items),
-                "paused" => tr!("haibara-index-paused", count = index.items),
-                _ => tr!("haibara-index-ready", count = index.items),
-            },
-        };
-        embedded(
-            Form::new().section(
-                Section::new().row(
-                    Row::new(tr!("haibara-indexing"))
-                        .detail(detail)
-                        .control(Switch::new(tr!("haibara-indexing"), on).size(ControlSize::Mini)),
-                ),
-            ),
-        )
-    }
 }
 
 #[derive(PartialEq)]
