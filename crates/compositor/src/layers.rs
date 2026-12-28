@@ -20,6 +20,7 @@ use smithay::wayland::shell::wlr_layer::{
 };
 use smithay::wayland::shell::xdg::PopupSurface;
 
+use crate::displays::output_geometry;
 use crate::effects::Effects;
 use crate::protocols::{effects, focus, sibling};
 use crate::spring::Spring;
@@ -98,6 +99,7 @@ pub struct BarReveal {
     notified: [Option<Window>; 2],
     paced_by: Option<OwnBar>,
     pub over: BarOver,
+    display: Option<Output>,
     pub shade: Spring,
     shaded: bool,
     shade_desktop: usize,
@@ -386,7 +388,7 @@ impl State {
         let screen = self.output_at(location)?;
         if self
             .question_over_greetings()
-            .and_then(|question| self.desktops[self.current_desktop].element_geometry(question))
+            .and_then(|question| self.shown_desktop_of(question)?.element_geometry(question))
             .is_some_and(|question| question.to_f64().contains(location))
         {
             return None;
@@ -394,7 +396,7 @@ impl State {
         let output = screen.current_location().to_f64();
         let edits_lock = self.edits_lock();
         let layers = layer_map_for_output(screen);
-        let shell = self.shell_shown();
+        let shell = self.shell_shown(screen);
         shown(&layers, &self.expansion, shell)
             .map(|(surface, _)| surface)
             .filter(|surface| !edits_lock || surface.namespace() == LOCK_EDITOR)
@@ -416,7 +418,7 @@ impl State {
         let screen = self.output_at(location)?;
         let output = screen.current_location().to_f64();
         let layers = layer_map_for_output(screen);
-        desktop_layers(&layers, &self.expansion, self.shell_shown()).find_map(
+        desktop_layers(&layers, &self.expansion, self.shell_shown(screen)).find_map(
             |(surface, location_on_output)| {
                 let origin = output + location_on_output.to_f64();
                 let (hit, at) = surface.surface_under(location - origin, kind)?;
@@ -432,47 +434,67 @@ impl State {
             .any(|layer| layer.wl_surface().client().as_ref() == Some(client))
     }
 
-    pub fn shell_shown(&self) -> ShellShown {
+    pub fn bar_over(&self, output: Option<&Output>) -> BarOver {
+        let on = |display: &Output| output.is_none_or(|output| self.view_is(output, display));
+        match self.bar_reveal.over {
+            BarOver::FullScreen if on(&self.bar_display()) => BarOver::FullScreen,
+            _ if self.bar_reveal.shaded && on(&self.output) => BarOver::Windows,
+            _ => BarOver::Wallpaper,
+        }
+    }
+
+    pub fn bar_display(&self) -> Output {
+        match self.dock.separate_spaces {
+            true => self.pointed_output().clone(),
+            false => self.output.clone(),
+        }
+    }
+
+    pub fn shell_shown(&self, output: &Output) -> ShellShown {
         let is_desktop = |index: usize| {
             f64::from(u8::from(
                 full_screen_window(&self.desktops[index]).is_none(),
             ))
         };
-        let revealed = is_desktop(self.current_desktop).max(self.bar_reveal.drawn);
+        let view = self.view(output);
+        let bar_drawn = match self.view_is(output, &self.bar_display()) {
+            true => self.bar_reveal.drawn,
+            false => 0.0,
+        };
+        let revealed = is_desktop(view.current).max(bar_drawn);
         let desktop = self.edit_space.desktop_shown();
         let pictured = !self.shots.is_empty();
-        let Some(slide) = &self.slide else {
+        let Some(slide) = &view.slide else {
             return ShellShown {
                 desktop,
                 pictured,
                 bar: revealed,
-                dock: is_desktop(self.current_desktop),
+                dock: is_desktop(view.current),
                 per_desktop: [(0.0, revealed), (0.0, 0.0)],
             };
         };
         let sliding = slide.position.value;
-        let position = sliding.clamp(0.0, (self.desktops.len() - 1) as f64);
+        let last = self.rank(output, self.desktops.len()) - 1;
+        let position = sliding.clamp(0.0, last as f64);
         let (left, right) = (position.floor(), position.ceil());
         let fraction = position.fract();
-        let desktop_share =
-            is_desktop(left as usize) * (1.0 - fraction) + is_desktop(right as usize) * fraction;
+        let shown_at =
+            |rank: f64| is_desktop(self.at_rank(output, rank as usize).unwrap_or(view.current));
+        let desktop_share = shown_at(left) * (1.0 - fraction) + shown_at(right) * fraction;
         ShellShown {
             desktop,
             pictured,
-            bar: desktop_share.max(self.bar_reveal.drawn),
+            bar: desktop_share.max(bar_drawn),
             dock: desktop_share,
             per_desktop: [
-                (left - sliding, is_desktop(left as usize)),
-                (
-                    right - sliding,
-                    is_desktop(right as usize) * fraction.ceil(),
-                ),
+                (left - sliding, shown_at(left)),
+                (right - sliding, shown_at(right) * fraction.ceil()),
             ],
         }
     }
 
     fn full_screen_windows(&self) -> [Option<Window>; 2] {
-        let desktop = &self.desktops[self.current_desktop];
+        let desktop = &self.desktops[self.current_on(&self.bar_display())];
         match split_windows(desktop) {
             Some((left, right)) => [Some(left.clone()), Some(right.clone())],
             None => [full_screen_window(desktop).cloned(), None],
@@ -487,16 +509,15 @@ impl State {
     }
 
     pub fn track_bar(&mut self, location: Point<f64, Logical>) {
-        let Some(output) = self.output_geometry() else {
-            return;
-        };
+        let display = self.bar_display();
+        let output = output_geometry(&display);
         if self.uncovered_full_screen_windows()[0].is_none() {
             return;
         }
         let y = location.y - f64::from(output.loc.y);
         let bar = ctdesign::FULLSCREEN_BAR;
         if self.bar_reveal.shown {
-            let layers = layer_map_for_output(&self.output);
+            let layers = layer_map_for_output(&display);
             let borrowed = self.bar_reveal.notified.iter().flatten().any(is_browser);
             let hide_line = f64::from(bar_bottom(&layers) + i32::from(borrowed) * BAR)
                 + f64::from(bar.hide_below);
@@ -513,13 +534,13 @@ impl State {
     }
 
     pub fn drop_title_bars(&mut self) {
-        let Some(output) = self.output_geometry() else {
-            return;
-        };
+        let display = self.bar_display();
+        let output = output_geometry(&display);
+        let entry = self.current_on(&display);
         let windows = self.full_screen_windows();
         let progress = self.bar_reveal.slide.value.clamp(0.0, 1.0);
         let revealed = self.bar_reveal.shown || progress > 0.0;
-        let bottom = bar_bottom(&layer_map_for_output(&self.output));
+        let bottom = bar_bottom(&layer_map_for_output(&display));
         let browser = windows.iter().flatten().any(is_browser);
         self.window_buttons.show(!browser);
         let mut drawn: Option<f64> = None;
@@ -541,7 +562,7 @@ impl State {
             } else {
                 0
             };
-            let desktop = &mut self.desktops[self.current_desktop];
+            let desktop = &mut self.desktops[entry];
             if let Some(location) = desktop.element_location(&window)
                 && location.y != output.loc.y + shown
             {
@@ -574,7 +595,7 @@ impl State {
         if windows[0].is_none() {
             return;
         }
-        let bottom = bar_bottom(&layer_map_for_output(&self.output));
+        let bottom = bar_bottom(&layer_map_for_output(&self.bar_display()));
         let browser = windows.iter().flatten().any(is_browser);
         for window in windows.iter().flatten() {
             let covered = match borrows_bar(window, browser) {
@@ -623,6 +644,7 @@ impl State {
     }
 
     pub fn own_bar_drawn(&mut self, surface: &WlSurface) {
+        let display = self.bar_display();
         let reveal = &mut self.bar_reveal;
         let Some(own_bar) = reveal
             .paced_by
@@ -636,7 +658,7 @@ impl State {
         };
         own_bar.top = top;
         own_bar.expires_at = self.start_time.elapsed() + OWN_BAR_PATIENCE;
-        let bottom = bar_bottom(&layer_map_for_output(&self.output));
+        let bottom = bar_bottom(&layer_map_for_output(&display));
         reveal.slide = Spring::resting(share_under(top, bottom));
     }
 
@@ -650,7 +672,8 @@ impl State {
     }
 
     fn advance_shade(&mut self, now: Duration) {
-        let desktop = &self.desktops[self.current_desktop];
+        let current = self.current_on(&self.output);
+        let desktop = &self.desktops[current];
         let shaded = wallpaper_shaded(
             &self.expansion,
             desktop,
@@ -659,13 +682,13 @@ impl State {
         );
         let reveal = &mut self.bar_reveal;
         let target = f64::from(u8::from(shaded));
-        if reveal.shade_desktop != self.current_desktop {
+        if reveal.shade_desktop != current {
             reveal.shade = Spring::resting(target);
         } else if shaded != reveal.shaded {
             let old_target = f64::from(u8::from(reveal.shaded));
             reveal.shade.retarget(OMEGA, DAMPING, old_target, now);
         }
-        reveal.shade_desktop = self.current_desktop;
+        reveal.shade_desktop = current;
         reveal.shaded = shaded;
         let levels = f64::from(u8::MAX);
         self.needs_redraw |=
@@ -680,14 +703,17 @@ impl State {
         }
         let was_over = self.bar_reveal.over;
         let full_screen =
-            current[0].is_some() && (was_over == BarOver::FullScreen || self.slide.is_none());
+            current[0].is_some() && (was_over == BarOver::FullScreen || !self.sliding());
         let over = match full_screen {
             true => BarOver::FullScreen,
             false if self.bar_reveal.shaded => BarOver::Windows,
             false => BarOver::Wallpaper,
         };
-        if over != was_over {
+        let display = self.bar_display();
+        let moved = self.bar_reveal.display.as_ref() != Some(&display);
+        if over != was_over || moved {
             self.bar_reveal.over = over;
+            self.bar_reveal.display = Some(display);
             self.send_shell_bar();
         }
         if (self.bar_reveal.shown || self.bar_reveal.notified[0].is_some())
@@ -695,8 +721,9 @@ impl State {
         {
             self.hide_bar();
         }
-        let scale = self.output.current_scale().fractional_scale();
-        let stride = f64::from(bar_bottom(&layer_map_for_output(&self.output))) * scale;
+        let display = self.bar_display();
+        let scale = display.current_scale().fractional_scale();
+        let stride = f64::from(bar_bottom(&layer_map_for_output(&display))) * scale;
         let target = f64::from(u8::from(self.bar_reveal.shown));
         let reveal = &mut self.bar_reveal;
         let expired = reveal.paced_by.take_if(|own_bar| now >= own_bar.expires_at);
@@ -717,6 +744,7 @@ impl State {
         let now = self.start_time.elapsed();
         self.arrivals
             .push((surface.clone(), Spring::new(0.0, 0.0, now)));
+        self.send_shell_bar();
         self.needs_redraw = true;
     }
 
@@ -750,10 +778,9 @@ impl State {
                 shell_layer(&layer_map_for_output(output), Layer::Overlay, "greetings").is_some()
             })
             .then(|| {
-                self.desktops[self.current_desktop]
-                    .elements()
-                    .rev()
-                    .find(|window| window.alive() && asks_the_person(window))
+                self.shown_windows()
+                    .filter(|window| window.alive() && asks_the_person(window))
+                    .last()
             })
             .flatten()
     }
@@ -822,7 +849,7 @@ impl State {
     pub fn desktop_layer(&self) -> Option<WlSurface> {
         layer_map_for_output(self.pointed_output())
             .layers_on(Layer::Bottom)
-            .filter(|_| self.is_desktop(self.current_desktop))
+            .filter(|_| self.is_desktop(self.pointed_current()))
             .find(|layer| layer.can_receive_keyboard_focus())
             .map(|layer| layer.wl_surface().clone())
     }

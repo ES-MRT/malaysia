@@ -23,6 +23,7 @@ use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1
     self, LimitlessExpansionV1,
 };
 use limitless::client::focus::limitless_focus_v1::limitless_focus_manager_v1::LimitlessFocusManagerV1;
+use limitless::client::focus::limitless_focus_v1::limitless_focus_surface_v1::LimitlessFocusSurfaceV1;
 use torin::prelude::Area;
 use wayland_client::globals::GlobalList;
 use wayland_client::protocol::wl_buffer::{self, WlBuffer};
@@ -66,8 +67,6 @@ pub struct Followed {
     pub gtk: State<GtkAddress>,
     pub pid: State<u32>,
     pub toplevels: State<Vec<Toplevel>>,
-    pub over_full_screen: State<bool>,
-    pub over_windows: State<bool>,
     pub idle: State<bool>,
 }
 
@@ -89,6 +88,8 @@ pub struct StripHandle {
     pub arrange: Option<LimitlessArrangeV1>,
     pub expansion: Option<LimitlessExpansionV1>,
     pub toplevels: State<Vec<Toplevel>>,
+    pub over_full_screen: State<bool>,
+    pub over_windows: State<bool>,
     layer: ZwlrLayerSurfaceV1,
     pub surface: WlSurface,
     plate: Option<(LimitlessVisualEffectV1, u32, u32)>,
@@ -526,8 +527,6 @@ fn connect(
         gtk: State::create_global(GtkAddress::default()),
         pid: State::create_global(0),
         toplevels: State::create_global(Vec::new()),
-        over_full_screen: State::create_global(false),
-        over_windows: State::create_global(false),
         idle: State::create_global(false),
     };
     rt.extension = Some(Extension {
@@ -567,9 +566,11 @@ impl Opener {
         layer.set_size(strip.size.0, strip.size.1);
         layer.set_exclusive_zone(strip.exclusive_zone);
         layer.set_keyboard_interactivity(strip.keyboard);
-        if let Ok(focus) = globals.bind::<LimitlessFocusManagerV1, _, _>(qh, 7..=7, ()) {
-            focus.get_focus_surface(&surface, qh, Shell);
-        }
+        let focus = globals
+            .bind::<LimitlessFocusManagerV1, _, _>(qh, 7..=7, ())
+            .ok()
+            .map(|focus| focus.get_focus_surface(&surface, qh, Shell));
+        let over = (State::create_global(false), State::create_global(false));
         let plate = strip.plate.and_then(|(radius, height)| {
             let effects: LimitlessEffectsV1 = globals.bind(qh, 1..=4, ()).ok()?;
             Some((
@@ -608,6 +609,8 @@ impl Opener {
             arrange: globals.bind(qh, 1..=1, Shell).ok(),
             expansion: globals.bind(qh, 2..=3, Shell).ok(),
             toplevels: self.followed.toplevels,
+            over_full_screen: over.0,
+            over_windows: over.1,
             layer: layer.clone(),
             surface: surface.clone(),
             plate,
@@ -630,6 +633,8 @@ impl Opener {
         );
         let role = LayerRole {
             is_menu_bar: strip.namespace == "menubar",
+            focus,
+            over,
             layer,
             surface: surface.clone(),
             no_input,
@@ -752,13 +757,32 @@ no_shell_events!(
     (ZwlrLayerShellV1, zwlr_layer_shell_v1)
 );
 
-#[derive(Debug)]
 struct LayerRole {
     is_menu_bar: bool,
+    focus: Option<LimitlessFocusSurfaceV1>,
+    over: (State<bool>, State<bool>),
     layer: ZwlrLayerSurfaceV1,
     surface: WlSurface,
     no_input: WlRegion,
     input: WlRegion,
+}
+
+impl std::fmt::Debug for LayerRole {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LayerRole")
+            .field("layer", &self.layer)
+            .finish_non_exhaustive()
+    }
+}
+
+pub fn bar_over(
+    rt: &Runtime,
+    focus: &LimitlessFocusSurfaceV1,
+) -> Option<(State<bool>, State<bool>)> {
+    rt.surfaces.iter().find_map(|window| {
+        let role = window.role.as_extension_role::<LayerRole>()?;
+        (role.focus.as_ref() == Some(focus)).then_some(role.over)
+    })
 }
 
 impl Drop for LayerRole {

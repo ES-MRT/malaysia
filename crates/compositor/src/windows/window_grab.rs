@@ -264,7 +264,7 @@ fn send_size(window: &Window, size: Size<i32, Logical>) {
 
 fn room_above(data: &State, window: &Window) -> Option<i32> {
     let top = data.work_area_of(&data.window_output(window))?.loc.y;
-    let location = data.desktops[data.current_desktop].element_location(window)?;
+    let location = data.shown_desktop_of(window)?.element_location(window)?;
     Some(location.y + window.client_geometry().size.h - top)
 }
 
@@ -314,8 +314,11 @@ impl PointerGrab<State> for WindowGrab {
                 {
                     location.y = location.y.max(area.loc.y);
                 }
-                let desktop = &mut data.desktops[data.current_desktop];
-                relocate_with_sheets(desktop, &self.window, location);
+                let Some(entry) = data.entry_holding(&self.window) else {
+                    return;
+                };
+                relocate_with_sheets(&mut data.desktops[entry], &self.window, location);
+                data.follow_display(&self.window);
                 data.needs_redraw = true;
                 if moved != Point::default() {
                     *aimed = data.aim_tile(&self.window, event.location);

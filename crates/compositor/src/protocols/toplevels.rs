@@ -221,16 +221,17 @@ impl State {
         let front = app_chosen.then(|| self.raise_app(window));
         let window = front.as_ref().unwrap_or(window);
         match self.entry_holding(window) {
-            Some(entry) if entry == self.current_desktop => {
+            Some(_) if self.shows(window) => {
                 self.focus_window(window, SERIAL_COUNTER.next_serial());
             }
             Some(entry) if self.dock.switch_on_activate => {
                 self.desktops[entry].raise_element(window, false);
+                let output = self.window_output(window);
                 let entry = match self.dock.mru_spaces {
-                    true => self.bring_beside_current(entry),
+                    true => self.bring_beside_current(&output, entry),
                     false => entry,
                 };
-                self.go_to_desktop(entry, time);
+                self.go_to_desktop_on(&output, entry, time);
             }
             Some(_) => {}
             None => {}

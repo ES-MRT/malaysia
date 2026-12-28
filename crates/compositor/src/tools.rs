@@ -293,7 +293,7 @@ impl State {
         }
         self.unhide(window);
         if let Some(entry) = self.entry_holding(window) {
-            self.go_to_desktop(entry, time);
+            self.go_to_desktop_on(&self.window_output(window), entry, time);
             self.focus_window(window, SERIAL_COUNTER.next_serial());
         }
     }
@@ -389,7 +389,7 @@ impl State {
                         .then(|| desktop_number(space, |other| self.is_desktop(other))),
                     "app_id": full_screen.and_then(app_id_of),
                     "windows": self.desktops[space].elements().count(),
-                    "current": space == self.current_desktop,
+                    "current": self.shown(space),
                 })
             })
             .collect()
@@ -418,8 +418,9 @@ impl State {
         if arguments.get("window").is_some() {
             let window = self.window_argument(arguments)?;
             let output = self.window_output(&window);
-            return self.desktops[self.current_desktop]
-                .element_geometry(&window)
+            return self
+                .shown_desktop_of(&window)
+                .and_then(|desktop| desktop.element_geometry(&window))
                 .map(|frame| Rectangle::new(frame.loc - output.current_location(), frame.size))
                 .map(|frame| (output, Some(frame.to_f64())))
                 .ok_or_else(|| "the window is not on the current Space or is minimized".into());
@@ -456,6 +457,7 @@ impl State {
                 Point::from(((free.size.w - size.w).max(0), (free.size.h - size.h).max(0)));
             let at = free.loc + margin.downscale(2) - window.geometry().loc;
             self.desktops[from].map_element(window.clone(), at, true);
+            self.follow_display(window);
             self.needs_redraw = true;
             return Ok(());
         }
@@ -470,11 +472,11 @@ impl State {
         send_changed_state(window);
         let [source, target] = self.desktops.get_disjoint_mut([from, to]).unwrap();
         move_window(window, source, target);
-        match to == self.current_desktop {
+        match self.shows(window) {
             true => wake(&mut self.desktops[to], &self.frames),
             false => suspend(window, &self.output),
         }
-        if from == self.current_desktop {
+        if self.shown(from) {
             self.focus_top_window(SERIAL_COUNTER.next_serial());
         }
         self.toplevels_changed = true;

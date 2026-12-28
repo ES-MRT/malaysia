@@ -138,6 +138,8 @@ pub fn run() -> Result<(), RunError> {
         let _ = control_center::EXPANSION.set(strip.expansion.clone());
         AppComponent::new(Bar {
             followed,
+            over_full_screen: strip.over_full_screen,
+            over_windows: strip.over_windows,
             arrange: strip.arrange,
             expansion: strip.expansion,
             seat: strip.seat,
@@ -147,6 +149,8 @@ pub fn run() -> Result<(), RunError> {
 
 struct Bar {
     followed: Followed,
+    over_full_screen: State<bool>,
+    over_windows: State<bool>,
     arrange: Option<LimitlessArrangeV1>,
     expansion: Option<LimitlessExpansionV1>,
     seat: WlSeat,
@@ -209,11 +213,11 @@ impl App for Bar {
         let (body, headline) = faces(menu_bar.read().large_text);
         let palette = shell_palette(&resolved());
         let solid_pill = resolved().menu.bar_title_open_bg;
-        let (fill, ink, pill, luma) = if *self.followed.over_full_screen.read() {
+        let (fill, ink, pill, luma) = if *self.over_full_screen.read() {
             let (fill, ink) = (palette.full_screen_bar, palette.full_screen_text);
             (fill, ink, MENUBAR_TITLE_OPEN_OVER_DARK, Some(fill.luma()))
         } else if palette.bar.a == 0.0 {
-            let luma = (*bar_luma.read()).map(|luma| match *self.followed.over_windows.read() {
+            let luma = (*bar_luma.read()).map(|luma| match *self.over_windows.read() {
                 true => luma * (1.0 - DESKTOP_SHADE.a),
                 false => luma,
             });

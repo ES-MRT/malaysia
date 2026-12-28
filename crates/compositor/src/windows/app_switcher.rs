@@ -89,13 +89,11 @@ impl State {
 
     pub fn raise_app(&mut self, latest: &Window) -> Window {
         let windows = app_id_of(latest).map_or_else(Vec::new, |app_id| self.app_windows(&app_id));
-        let shown = match windows
+        let shown = windows
             .iter()
-            .any(|(entry, _)| *entry == self.current_desktop)
-        {
-            true => Some(self.current_desktop),
-            false => self.entry_holding(latest),
-        };
+            .map(|(entry, _)| *entry)
+            .find(|entry| self.shown(*entry))
+            .or_else(|| self.entry_holding(latest));
         let mut front = latest.clone();
         for (entry, window) in windows {
             if Some(entry) != shown {
@@ -114,7 +112,10 @@ impl State {
             return;
         };
         let app_id = app_id_of(&front);
-        let desktop = &self.desktops[self.current_desktop];
+        let entry = self
+            .entry_holding(&front)
+            .unwrap_or_else(|| self.pointed_current());
+        let desktop = &self.desktops[entry];
         let windows: Vec<&Window> = self
             .xdg_shell_state
             .toplevel_surfaces()

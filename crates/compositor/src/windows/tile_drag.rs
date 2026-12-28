@@ -4,6 +4,7 @@ use smithay::desktop::{PopupManager, Space};
 use smithay::input::pointer::CursorIcon;
 use smithay::utils::{FrameExtents, IsAlive, Logical, Point, Rectangle, Serial, Size};
 
+use crate::displays::output_geometry;
 use crate::spring::Spring;
 use crate::state::State;
 use crate::windows::frame::Window;
@@ -263,7 +264,7 @@ impl State {
         at: Point<f64, Logical>,
     ) -> Option<(Tile, Rectangle<i32, Logical>)> {
         let output = self.output_at(at)?;
-        let screen = self.desktops[self.current_desktop].output_geometry(output)?;
+        let screen = output_geometry(output);
         let free = self.work_area_of(output)?;
         let near = self.seat.get_keyboard().unwrap().modifier_state().alt;
         let tile = drop_tile(
@@ -283,7 +284,7 @@ impl State {
         if !allowed {
             return None;
         }
-        let frame = self.desktops[self.current_desktop].element_geometry(window)?;
+        let frame = self.shown_desktop_of(window)?.element_geometry(window)?;
         let target = tile_target(window, frame, tile, free)?;
         Some((tile, target))
     }
@@ -292,8 +293,8 @@ impl State {
         if self.expansion.open || self.expansion.revealed || self.editing() {
             return None;
         }
-        let desktop = &self.desktops[self.current_desktop];
-        let (top, _) = desktop.element_under(location)?;
+        let desktop = &self.desktops[self.current_at(location)];
+        let (top, _) = self.window_under(location)?;
         if !tiled(top)
             || PopupManager::popups_for_surface(top.toplevel().unwrap().wl_surface())
                 .next()

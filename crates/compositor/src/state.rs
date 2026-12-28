@@ -48,7 +48,7 @@ use crate::capture::{Capture, Readback, transformed_size};
 use crate::clamshell::Lid;
 use crate::cursor::Cursors;
 use crate::display_filter::{DisplayFilter, Filtered};
-use crate::displays::{output_geometry, secondary_elements};
+use crate::displays::{display_at, output_geometry, secondary_elements};
 use crate::effects::{
     Backdrop, Badge, Clipped, Effects, Genie, Glass, Light, Lines, Magnified, Name, Pile,
     Placement, Played, Shadow, Title, Water, round_edges, wet,
@@ -78,8 +78,8 @@ use crate::workspaces::desktops::{MAX_DESKTOPS, Slide, desktop_x, gap, gap_x, st
 use crate::workspaces::expansion::strip::{Hit, add_centre, close_centre, pill, split_shares};
 use crate::workspaces::expansion::{Expansion, Lifted, of_app};
 use crate::workspaces::full_screen::{
-    Growth, Pace, cover, desktop_number, desktop_of, divider, full_screen_window, is_full_screen,
-    roundness, split_windows,
+    Growth, Pace, cover, desktop_number, desktop_of, divider, full_screen_window, in_view,
+    is_full_screen, roundness, split_windows,
 };
 use crate::workspaces::swipe::Swipe;
 use crate::zoom::Zoom;
@@ -137,9 +137,21 @@ pub struct Row<'a> {
     pub lock: Option<Option<&'a WlSurface>>,
     pub cover: Option<f32>,
     pub primary: bool,
+    pub separate: bool,
+    pub scene: &'a Output,
+    pub main: &'a Output,
+    pub frames: &'a [Frames],
+    pub mirrors: &'a [(Output, Output)],
     pub greetings_held: bool,
     pub edits_lock: bool,
     pub shade: f32,
+}
+
+fn laid_here(desktop: &Space<Window>, here: impl Fn(Rectangle<i32, Logical>) -> bool) -> bool {
+    desktop
+        .elements()
+        .filter_map(|window| desktop.element_geometry(window))
+        .any(here)
 }
 
 pub fn hovered<'a>(row: &Row<'a>) -> Option<&'a Window> {
@@ -261,7 +273,7 @@ pub fn elements(
         push_wallpapers(renderer, row.layers, wallpaper, 0, 1.0, scale, frame);
         return;
     }
-    if !row.primary {
+    if !row.primary && !row.separate {
         return secondary_elements(renderer, effects, row, output, frame);
     }
     push_shell_over_minimized(renderer, effects, &row, output, frame);
@@ -282,22 +294,36 @@ pub fn elements(
         now,
         windows_shown,
         shade,
+        primary,
+        separate,
+        scene,
+        main,
+        frames,
+        mirrors,
         ..
     } = row;
     effects.windows_shown.set(windows_shown);
-    let position = slide.map_or(current as f64, |slide| slide.position.value);
+    let in_view = |index: &usize| in_view(&desktops[*index], scene, main, separate);
+    let rank = |index: usize| (0..index).filter(in_view).count();
+    let here = |window: Rectangle<i32, Logical>| {
+        let centre = (window.loc + window.size.downscale(2)).to_f64();
+        !separate || display_at(frames, mirrors, centre).unwrap_or(main) == scene
+    };
+    let position = slide.map_or(rank(current) as f64, |slide| slide.position.value);
     let carried = slide.and_then(|slide| slide.carried.as_ref());
     let vacated = slide.and_then(|slide| slide.vacated);
     frame.extend(
         closing
             .iter()
+            .filter(|_| primary)
             .flat_map(|closing| closing.elements(scale, now)),
     );
     let size = transformed_size(output).unwrap_or_default();
     let (width, height) = (size.w, size.h);
     let stride = stride(width, scale);
     let strip_x_of = |index: usize| {
-        let slot = index + usize::from(vacated.is_some_and(|vacated| index >= vacated));
+        let rank = rank(index);
+        let slot = rank + usize::from(vacated.is_some_and(|vacated| rank >= vacated));
         desktop_x(slot, position, stride)
     };
     let entering = |desktop: &Space<Window>| {
@@ -306,13 +332,18 @@ pub fn elements(
         })
     };
     let shows_wallpaper = |index: &usize| full_screen_window(&desktops[*index]).is_none();
-    let still_wallpaper = (vacated.is_some() || desktops.iter().any(entering))
-        .then(|| (0..=current).rev().find(shows_wallpaper))
-        .flatten();
+    let still_wallpaper = (vacated.is_some()
+        || (0..desktops.len())
+            .filter(in_view)
+            .any(|index| entering(&desktops[index])))
+    .then(|| (0..=current).rev().filter(in_view).find(shows_wallpaper))
+    .flatten();
     let top = desktops[current].elements().next_back().filter(|_| focused);
     let sheeted_main = main_window(&desktops[current]).filter(|_| focused);
     let output_geometry = desktops[current].output_geometry(output);
+    let origin = output_geometry.map_or_else(Point::default, |screen| screen.loc);
     let lifted = output_geometry
+        .filter(|_| primary)
         .and_then(|geometry| expansion.lifted(desktops, geometry.size.to_f64(), pointer));
     if let Some(Lifted {
         window,
@@ -328,7 +359,7 @@ pub fn elements(
             Placement {
                 geometry: Rectangle::new(top_left.to_i32_round(), geometry.size),
                 desktop_offset: (
-                    entry.map_or(0, |entry| desktop_x(entry, position, stride)),
+                    entry.map_or(0, |entry| desktop_x(rank(entry), position, stride)),
                     0,
                 )
                     .into(),
@@ -342,9 +373,11 @@ pub fn elements(
             frame,
         );
     }
-    if let (Some(top), Some(geometry), None) =
-        (expansion.strip_top(), output_geometry, &expansion.app)
-    {
+    if let (Some(top), Some(geometry), None) = (
+        expansion.strip_top().filter(|_| primary),
+        output_geometry,
+        &expansion.app,
+    ) {
         push_strip(
             renderer,
             effects,
@@ -364,15 +397,17 @@ pub fn elements(
         .enumerate()
         .filter(|(index, _)| *index != current);
     for (index, desktop) in iter::once((current, &desktops[current])).chain(others) {
-        if desktop.outputs().next().is_none() {
+        if desktop.outputs().next().is_none() || !in_view(&index) {
             continue;
         }
+        let spread = primary || index == expansion.desktop;
         let strip_x = strip_x_of(index);
         if !no_windows_shown
             && expansion.app.is_none()
             && expansion.open
             && strip_x.abs() < width
-            && desktop.elements().next().is_none()
+            && primary
+            && !laid_here(desktop, here)
             && let Some(geometry) = desktop.output_geometry(output)
         {
             let mut area = round_edges(expansion.area(geometry).to_physical(scale));
@@ -402,17 +437,22 @@ pub fn elements(
             if x.abs() >= width {
                 continue;
             }
-            let Some(geometry) = desktop.element_geometry(window) else {
+            let Some(geometry) = desktop
+                .element_geometry(window)
+                .filter(|frame| here(*frame))
+            else {
                 continue;
             };
             let main = index == current && (Some(window) == top || Some(window) == sheeted_main);
-            let (geometry, factor) = match grown {
+            let (mut geometry, factor) = match grown {
                 Some(growth) => cover(growth.drawn(geometry.to_f64()), geometry.size),
-                None => {
+                None if spread => {
                     let (loc, factor) = expansion.drawn(window, geometry);
                     (Rectangle::new(loc.to_i32_round(), geometry.size), factor)
                 }
+                None => (geometry, 1.0),
             };
+            geometry.loc -= origin;
             let moving = expansion.preview_moving(window);
             let still = expansion.at_rest() && !moving;
             effects.push_window(
@@ -466,7 +506,11 @@ pub fn elements(
         (scale, still_wallpaper.is_none().then_some(stride)),
         frame,
     );
-    for (index, desktop) in desktops.iter().enumerate() {
+    for (index, desktop) in desktops
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| in_view(index))
+    {
         let x = match still_wallpaper {
             Some(still) if still == index => 0,
             Some(_) => continue,
@@ -476,7 +520,7 @@ pub fn elements(
         if x.abs() >= width || desktop.outputs().next().is_none() || !behind {
             continue;
         }
-        let shade = match index == current {
+        let shade = match index == current && primary {
             true => shade,
             false => f32::from(u8::from(wallpaper_shaded(
                 expansion, desktop, output, layers,
@@ -734,9 +778,7 @@ pub struct State {
     pub backend: Backend,
     pub output: Output,
     pub desktops: Vec<Space<Window>>,
-    pub current_desktop: usize,
     pub hidden_panels: Vec<(Window, usize, Point<i32, Logical>)>,
-    pub slide: Option<Slide>,
     pub swipe: Option<Swipe>,
     pub growth: Vec<Growth>,
     pub last_press: Option<(InputTime, Point<f64, Logical>)>,
@@ -1017,27 +1059,31 @@ impl State {
         let docked = self.dock_output() == scene;
         let edits_lock = self.edits_lock();
         let layers = layer_map_for_output(&scene);
+        let view = &self.frames[self.view_index(&scene)].view;
+        let active = self
+            .global_menu
+            .toplevel
+            .as_ref()
+            .and_then(|toplevel| self.window_for_surface(toplevel))
+            .and_then(|window| self.entry_holding(window));
         let row = Row {
             desktops: &self.desktops,
-            current: self.current_desktop,
-            slide: self.slide.as_ref(),
+            current: view.current,
+            slide: view.slide.as_ref(),
             backdrop_pictures: &self.backdrop_pictures,
             growth: &self.growth,
             expansion: &self.expansion,
             tile_drag: &self.tile_drag,
             pointer,
             layers: &layers,
-            shell_shown: self.shell_shown(),
-            focused: self
-                .global_menu
-                .toplevel
-                .as_ref()
-                .is_some_and(|toplevel| self.window_for_surface(toplevel).is_some())
-                || self
-                    .seat
-                    .get_keyboard()
-                    .and_then(|keyboard| keyboard.current_focus())
-                    .is_some_and(|focus| self.keeps_app_menu(&focus)),
+            shell_shown: self.shell_shown(&scene),
+            focused: active.is_none_or(|entry| entry == view.current)
+                && (active.is_some()
+                    || self
+                        .seat
+                        .get_keyboard()
+                        .and_then(|keyboard| keyboard.current_focus())
+                        .is_some_and(|focus| self.keeps_app_menu(&focus))),
             closing: &self.closing,
             minimized: match docked {
                 true => &self.minimized,
@@ -1049,6 +1095,11 @@ impl State {
             lock: self.lock.covering(now, output),
             cover: self.lock.cover(now),
             primary,
+            separate: self.dock.separate_spaces,
+            scene: &scene,
+            main: &self.output,
+            frames: &self.frames,
+            mirrors: &self.mirrors,
             greetings_held: self.greetings_held,
             edits_lock,
             shade: self.bar_reveal.shade.value as f32,

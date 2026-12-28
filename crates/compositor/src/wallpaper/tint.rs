@@ -394,7 +394,7 @@ impl State {
     }
 
     fn follow_shown_desktop(&mut self) {
-        let shown = desktop_of(&self.desktops, self.current_desktop);
+        let shown = desktop_of(&self.desktops, self.current_on(&self.output));
         if shown == self.shown_desktop {
             return;
         }

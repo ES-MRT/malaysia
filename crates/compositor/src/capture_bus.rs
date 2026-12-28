@@ -239,8 +239,8 @@ impl State {
                 shadowed,
                 copy,
             } => {
-                let listed = self.desktops[self.current_desktop]
-                    .elements()
+                let listed = self
+                    .shown_windows()
                     .find(|listed| listed.id() as u32 == window)
                     .cloned();
                 let destination = self.asked_destination(copy);
@@ -257,8 +257,12 @@ impl State {
                     return;
                 };
                 let screen = output_geometry(&output);
-                let desktop = &self.desktops[self.current_desktop];
-                let frames = desktop.elements().rev().filter_map(|window| {
+                let desktop = &self.desktops[self.current_on(&output)];
+                let listed = desktop
+                    .elements()
+                    .rev()
+                    .filter(|window| self.on_display(window, &output));
+                let frames = listed.filter_map(|window| {
                     let frame = desktop.element_geometry(window)?;
                     let at = frame.loc - screen.loc;
                     Some((window.id() as u32, at.x, at.y, frame.size.w, frame.size.h))

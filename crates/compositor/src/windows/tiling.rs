@@ -271,7 +271,8 @@ impl State {
         if self.dragging_window() {
             return;
         }
-        let current = &self.desktops[self.current_desktop];
+        let active = self.active_output();
+        let current = &self.desktops[self.current_on(&active)];
         let front: Vec<_> = current
             .elements()
             .rev()
@@ -279,6 +280,7 @@ impl State {
                 window.alive()
                     && window.toplevel().unwrap().parent().is_none()
                     && !is_full_screen(window)
+                    && self.on_display(window, &active)
             })
             .filter_map(|window| {
                 let frame = current.element_geometry(window)?;
@@ -307,7 +309,9 @@ impl State {
         untiled: Rectangle<i32, Logical>,
         (tile, target): (Tile, Rectangle<i32, Logical>),
     ) {
-        let dropped = self.desktops[self.current_desktop].element_geometry(window);
+        let dropped = self
+            .shown_desktop_of(window)
+            .and_then(|desktop| desktop.element_geometry(window));
         self.tile_at(window, untiled, tile, target);
         self.animate_frame(window, dropped.unwrap_or(untiled), false);
     }
@@ -394,7 +398,7 @@ impl State {
 
     fn animate_frame(&mut self, window: &Window, from: Rectangle<i32, Logical>, zoom: bool) {
         let Some(to) = requested_frame(window)
-            .or_else(|| self.desktops[self.current_desktop].element_geometry(window))
+            .or_else(|| self.shown_desktop_of(window)?.element_geometry(window))
             .filter(|to| *to != from)
         else {
             return;
@@ -486,7 +490,7 @@ impl State {
         if self.dragging_window() || is_full_screen(window) {
             return None;
         }
-        self.desktops[self.current_desktop]
+        self.shown_desktop_of(window)?
             .element_geometry(window)
             .filter(|frame| !frame.size.is_empty())
     }

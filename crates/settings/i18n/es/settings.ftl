@@ -920,6 +920,7 @@ mission-control = Mission Control
 mru-spaces = Reordenar Spaces automáticamente en función del uso más reciente
 switch-on-activate = Al cambiar de aplicación, ir a un Space con ventanas abiertas de esa aplicación
 top-window-drag = Arrastrar ventanas a la parte superior de la pantalla para acceder a Mission Control
+separate-spaces = Las pantallas tienen Spaces separados
 assistant = Asistente
 assistant-description = Las apps de IA pueden usar Malaysia por ti: buscar, abrir apps y cambiar ajustes.
 assistant-turn-on = Activar Asistente…

@@ -144,7 +144,7 @@ impl State {
         {
             return None;
         }
-        let (window, origin) = self.desktops[self.current_desktop].element_under(location)?;
+        let (window, origin) = self.window_under(location)?;
         Some((
             window.clone(),
             window.part_at(location - origin.to_f64(), &self.button_layout)?,
@@ -230,7 +230,9 @@ impl State {
         if is_full_screen(window) {
             return;
         }
-        if let Some(initial_location) = self.desktops[self.current_desktop].element_location(window)
+        if let Some(initial_location) = self
+            .shown_desktop_of(window)
+            .and_then(|desktop| desktop.element_location(window))
         {
             let drag = Drag::moving(window, initial_location);
             self.grab_window(window.clone(), drag, button, serial);
@@ -246,7 +248,10 @@ impl State {
     ) -> bool {
         let modifiers = self.seat.get_keyboard().unwrap().modifier_state();
         let chord = modifiers.ctrl && modifiers.logo && !modifiers.alt && !modifiers.shift;
-        let Some(location) = self.desktops[self.current_desktop].element_location(window) else {
+        let Some(location) = self
+            .shown_desktop_of(window)
+            .and_then(|desktop| desktop.element_location(window))
+        else {
             return false;
         };
         if !chord || is_full_screen(window) || sheet_parent(window).is_some() {

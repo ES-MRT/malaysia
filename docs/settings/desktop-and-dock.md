@@ -47,6 +47,7 @@ in the sidebar.
 | Automatically rearrange Spaces based on most recent use | The Desktops you use last come first. |
 | When switching to an application, switch to a Space with open windows for the application | Takes you to the Desktop where the app is. |
 | Drag windows to top of screen to enter Mission Control | Hold a window at the top to see every Desktop. |
+| Displays have separate Spaces | Each display switches Desktops and full-screen Spaces on its own. Off, every display moves together. It applies at once, without logging out. |
 
 ## See also
 

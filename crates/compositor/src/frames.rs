@@ -22,6 +22,7 @@ use crate::protocols::color::{self, Description};
 use crate::state::{Backend, State};
 use crate::wallpaper::update_wallpaper_scanout;
 use crate::windows::frame::Window;
+use crate::workspaces::desktops::View;
 
 const FLIP_TIMEOUT_REFRESHES: u32 = 30;
 const RENDER_TIME_FLOOR: Duration = Duration::from_millis(2);
@@ -192,6 +193,7 @@ pub struct Frames {
     flip_progress: Duration,
     pub drawn_at: Duration,
     callbacks_sent: Duration,
+    pub view: View,
 }
 
 fn output_refresh(output: &Output) -> Duration {
@@ -220,6 +222,7 @@ impl Frames {
             flip_progress: Duration::ZERO,
             drawn_at: Duration::ZERO,
             callbacks_sent: Duration::ZERO,
+            view: View::default(),
         }
     }
 

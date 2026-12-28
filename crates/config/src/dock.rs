@@ -30,6 +30,7 @@ pub struct Dock {
     pub recent_apps: Vec<String>,
     pub switch_on_activate: bool,
     pub mru_spaces: bool,
+    pub separate_spaces: bool,
     pub top_window_drag: bool,
     pub tile_by_edge_drag: bool,
     pub tile_by_menu_bar_drag: bool,
@@ -134,6 +135,11 @@ impl Dock {
             "mru-spaces",
             ValueKind::Switch,
             "Spaces are rearranged by most recent use.",
+        ),
+        Setting::new(
+            "separate-spaces",
+            ValueKind::Switch,
+            "Each display switches Spaces on its own.",
         ),
         Setting::new(
             "top-window-drag",
@@ -307,6 +313,7 @@ impl Default for Dock {
             recent_apps: Vec::new(),
             switch_on_activate: true,
             mru_spaces: true,
+            separate_spaces: true,
             top_window_drag: true,
             tile_by_edge_drag: true,
             tile_by_menu_bar_drag: true,

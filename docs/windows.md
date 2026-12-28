@@ -111,7 +111,9 @@ full-screen Spaces in the row.
 | Remove one | Point at its thumbnail and press ✕. Its windows go to a neighbour. |
 
 Outside Expansion, Ctrl+Left and Ctrl+Right, or three fingers sideways, slide to
-the next one. A window held by its bar comes along.
+the next one. A window held by its bar comes along. With several displays only
+the display under the pointer slides; see
+[several displays](displays.md#move-between-displays).
 
 ### Change between apps
 
@@ -231,7 +233,10 @@ The menu bar's Window menu asks through `limitless_arrange_v1`, which only
 The row of Desktops is in `workspaces/desktops.rs` and Expansion in
 `workspaces/expansion/`. The windows in it are the live ones, drawn smaller by
 the same `push_window`, so a video keeps playing. The compositor owns both
-because no client can see the other apps' windows.
+because no client can see the other apps' windows. Every display keeps its own
+place in the row and its own slide (`View`, in its `Frames`); a full-screen
+Space is in the row of its display alone, so positions on a display count only
+the entries it shows.
 
 ### Sheets, alerts and panels
 

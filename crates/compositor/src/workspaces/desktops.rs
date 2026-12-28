@@ -1,13 +1,14 @@
 use std::time::Duration;
 
 use smithay::backend::input::InputTime;
+use smithay::desktop::space::SpaceElement;
 use smithay::desktop::{PopupManager, Space, layer_map_for_output};
 use smithay::output::Output;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as ToplevelState;
-use smithay::utils::{IsAlive, Logical, Rectangle, SERIAL_COUNTER, Serial};
+use smithay::utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Serial};
 
 use crate::capture::transformed_size;
-use crate::displays::{map_outputs, unmap_outputs};
+use crate::displays::{map_outputs, output_geometry, unmap_outputs};
 use crate::frames::{Frames, monotonic_now};
 use crate::protocols::window_style::Panel;
 use crate::spring::{Motion, Spring};
@@ -16,7 +17,9 @@ use crate::windows::frame::Window;
 use crate::windows::sheet::modal_child;
 use crate::windows::tiling::keep_own_size;
 use crate::windows::window_grab::{Drag, WindowGrab};
-use crate::workspaces::full_screen::reindex_origins;
+use crate::workspaces::full_screen::{
+    full_screen_window, in_view, is_full_screen, reindex_origins,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Direction {
@@ -52,6 +55,12 @@ impl Slide {
             vacated,
         }
     }
+}
+
+#[derive(Default)]
+pub struct View {
+    pub current: usize,
+    pub slide: Option<Slide>,
 }
 
 const OMEGA: f64 = design::DESKTOP_SWITCH_OMEGA as f64;
@@ -103,10 +112,15 @@ pub fn move_window(window: &Window, from: &mut Space<Window>, to: &mut Space<Win
     }
 }
 
-fn switch_target(direction: Direction, current: usize, last: usize) -> Option<usize> {
+fn switch_target(
+    direction: Direction,
+    current: usize,
+    count: usize,
+    in_view: impl Fn(&usize) -> bool,
+) -> Option<usize> {
     match direction {
-        Direction::Left => current.checked_sub(1),
-        Direction::Right => (current < last).then_some(current + 1),
+        Direction::Left => (0..current).rev().find(in_view),
+        Direction::Right => (current + 1..count).find(in_view),
     }
 }
 
@@ -144,21 +158,194 @@ pub(crate) fn wake(desktop: &mut Space<Window>, frames: &[Frames]) {
 }
 
 impl State {
-    pub fn strip(&self, now: Duration) -> (f64, f64) {
-        let target = self.current_desktop as f64;
-        self.slide.as_ref().map_or((target, 0.0), |slide| {
+    pub fn view_index(&self, output: &Output) -> usize {
+        let shown = match self.dock.separate_spaces {
+            true => self.mirror_source(output).unwrap_or(output),
+            false => &self.output,
+        };
+        self.frames_index(shown)
+            .or_else(|| self.frames_index(&self.output))
+            .unwrap_or(0)
+    }
+
+    pub fn view(&self, output: &Output) -> &View {
+        &self.frames[self.view_index(output)].view
+    }
+
+    pub fn view_mut(&mut self, output: &Output) -> &mut View {
+        let index = self.view_index(output);
+        &mut self.frames[index].view
+    }
+
+    pub fn view_is(&self, output: &Output, other: &Output) -> bool {
+        self.view_index(output) == self.view_index(other)
+    }
+
+    pub fn views(&self) -> impl Iterator<Item = &View> {
+        self.outputs().map(|output| self.view(output))
+    }
+
+    pub fn current_on(&self, output: &Output) -> usize {
+        self.view(output).current
+    }
+
+    pub fn pointed_current(&self) -> usize {
+        self.current_on(self.pointed_output())
+    }
+
+    pub fn shown(&self, entry: usize) -> bool {
+        self.views().any(|view| view.current == entry)
+    }
+
+    pub fn sliding(&self) -> bool {
+        self.views().any(|view| view.slide.is_some())
+    }
+
+    pub fn in_view(&self, output: &Output, entry: usize) -> bool {
+        let scene = self.mirror_source(output).unwrap_or(output);
+        let separate = self.dock.separate_spaces;
+        in_view(&self.desktops[entry], scene, &self.output, separate)
+    }
+
+    pub fn rank(&self, output: &Output, entry: usize) -> usize {
+        (0..entry)
+            .filter(|other| self.in_view(output, *other))
+            .count()
+    }
+
+    pub fn at_rank(&self, output: &Output, rank: usize) -> Option<usize> {
+        (0..self.desktops.len())
+            .filter(|entry| self.in_view(output, *entry))
+            .nth(rank)
+    }
+
+    pub fn entry_output(&self, entry: usize) -> Output {
+        match full_screen_window(&self.desktops[entry]) {
+            Some(window) if self.dock.separate_spaces => self.full_screen_display(window),
+            _ => self.pointed_output().clone(),
+        }
+    }
+
+    pub fn current_at(&self, location: Point<f64, Logical>) -> usize {
+        self.current_on(self.output_at(location).unwrap_or(&self.output))
+    }
+
+    pub fn shown_entry_of(&self, window: &Window) -> Option<usize> {
+        self.entry_holding(window)
+            .filter(|entry| *entry == self.current_on(&self.window_output(window)))
+    }
+
+    pub fn shown_desktop_of(&self, window: &Window) -> Option<&Space<Window>> {
+        self.shown_entry_of(window)
+            .map(|entry| &self.desktops[entry])
+    }
+
+    pub fn shows(&self, window: &Window) -> bool {
+        self.shown_entry_of(window).is_some()
+    }
+
+    pub fn window_under(
+        &self,
+        location: Point<f64, Logical>,
+    ) -> Option<(&Window, Point<i32, Logical>)> {
+        let output = self.output_at(location).unwrap_or(&self.output);
+        let desktop = &self.desktops[self.current_on(output)];
+        desktop
+            .elements()
+            .rev()
+            .filter(|window| self.on_display(window, output))
+            .find_map(|window| {
+                let drawn_at = desktop.element_location(window)? - window.geometry().loc;
+                window
+                    .is_in_input_region(&(location - drawn_at.to_f64()))
+                    .then_some((window, drawn_at))
+            })
+    }
+
+    pub fn follow_display(&mut self, window: &Window) {
+        let Some(from) = self.entry_holding(window) else {
+            return;
+        };
+        let to = self.current_on(&self.window_output(window));
+        if from == to || is_full_screen(window) {
+            return;
+        }
+        let [source, target] = self.desktops.get_disjoint_mut([from, to]).unwrap();
+        move_window(window, source, target);
+        self.toplevels_changed = true;
+        self.focus_window(window, SERIAL_COUNTER.next_serial());
+    }
+
+    pub fn on_display(&self, window: &Window, output: &Output) -> bool {
+        !self.dock.separate_spaces || self.window_output(window) == *output
+    }
+
+    pub fn shown_windows(&self) -> impl Iterator<Item = &Window> {
+        let entries = self
+            .desktops
+            .iter()
+            .enumerate()
+            .filter(|(entry, _)| self.shown(*entry));
+        entries.flat_map(move |(entry, desktop)| {
+            desktop.elements().filter(move |window| {
+                !self.dock.separate_spaces || self.current_on(&self.window_output(window)) == entry
+            })
+        })
+    }
+
+    pub fn separate_spaces_changed(&mut self) {
+        let current = self.current_on(&self.output);
+        for frames in &mut self.frames {
+            frames.view = View {
+                current,
+                slide: None,
+            };
+        }
+        self.settle_views();
+        self.rearrange_expansion();
+        self.needs_redraw = true;
+    }
+
+    pub fn settle_views(&mut self) {
+        for index in 0..self.frames.len() {
+            let output = self.frames[index].output.clone();
+            let current = self.frames[index].view.current;
+            let own = (0..=current)
+                .rev()
+                .find(|entry| self.in_view(&output, *entry));
+            if own != Some(current) {
+                self.frames[index].view = View {
+                    current: own.unwrap_or(0),
+                    slide: None,
+                };
+            }
+        }
+        for index in 0..self.desktops.len() {
+            if self.shown(index) {
+                wake(&mut self.desktops[index], &self.frames);
+            }
+        }
+        self.suspend_hidden_desktops();
+    }
+
+    pub fn strip(&self, output: &Output, now: Duration) -> (f64, f64) {
+        let view = self.view(output);
+        let target = self.rank(output, view.current) as f64;
+        view.slide.as_ref().map_or((target, 0.0), |slide| {
             slide.position.at(OMEGA, DAMPING, target, now)
         })
     }
 
     pub fn slide_held(&self) -> bool {
-        self.slide
+        self.view(self.pointed_output())
+            .slide
             .as_ref()
             .is_some_and(|slide| !slide.position.moving())
     }
 
     pub fn hold_slide(&mut self, position: f64) {
-        let slide = self.slide.get_or_insert(Slide {
+        let output = self.pointed_output().clone();
+        let slide = self.view_mut(&output).slide.get_or_insert(Slide {
             position: Spring::default(),
             carried: None,
             vacated: None,
@@ -167,42 +354,54 @@ impl State {
         self.needs_redraw = true;
     }
 
-    pub fn release_slide(&mut self, target: usize, velocity: f64, time: InputTime) {
+    pub fn release_slide(&mut self, rank: usize, velocity: f64, time: InputTime) {
+        let output = self.pointed_output().clone();
         let now = self.start_time.elapsed();
-        let from = self.strip(now).0;
-        self.go_to_desktop(target, time);
-        if let Some(slide) = &mut self.slide {
+        let from = self.strip(&output, now).0;
+        if let Some(target) = self.at_rank(&output, rank) {
+            self.go_to_desktop_on(&output, target, time);
+        }
+        if let Some(slide) = &mut self.view_mut(&output).slide {
             slide.position.motion = Some(Motion::new(from, velocity, now));
         }
     }
 
     pub fn advance_slide(&mut self, now: Duration) {
-        let width = transformed_size(&self.output).map_or(0, |size| size.w);
-        let scale = self.output.current_scale().fractional_scale();
-        let target = self.current_desktop as f64;
-        let Some(moving) = self.slide.as_mut().and_then(|slide| {
-            let stride = f64::from(stride(width, scale));
-            slide.position.advance(OMEGA, DAMPING, target, now, stride)
-        }) else {
-            return;
-        };
-        if moving {
-            self.needs_redraw = true;
-            return;
+        let mut settled = false;
+        for index in 0..self.frames.len() {
+            let output = self.frames[index].output.clone();
+            let width = transformed_size(&output).map_or(0, |size| size.w);
+            let scale = output.current_scale().fractional_scale();
+            let target = self.rank(&output, self.frames[index].view.current) as f64;
+            let Some(moving) = self.frames[index].view.slide.as_mut().and_then(|slide| {
+                let stride = f64::from(stride(width, scale));
+                slide.position.advance(OMEGA, DAMPING, target, now, stride)
+            }) else {
+                continue;
+            };
+            if moving {
+                self.needs_redraw = true;
+            } else {
+                self.frames[index].view.slide = None;
+                settled = true;
+            }
         }
-        self.slide = None;
-        if !self.expansion.strip.grown {
+        if settled && !self.expansion.strip.grown {
             self.suspend_hidden_desktops();
         }
     }
 
     pub fn suspend_hidden_desktops(&mut self) {
-        for (index, desktop) in self.desktops.iter_mut().enumerate() {
-            if index != self.current_desktop && desktop.outputs().next().is_some() {
+        if self.sliding() {
+            return;
+        }
+        for index in 0..self.desktops.len() {
+            let desktop = &self.desktops[index];
+            if !self.shown(index) && desktop.outputs().next().is_some() {
                 for window in desktop.elements() {
                     suspend(window, &self.output);
                 }
-                unmap_outputs(desktop, &self.frames);
+                unmap_outputs(&mut self.desktops[index], &self.frames);
             }
         }
     }
@@ -214,7 +413,7 @@ impl State {
     }
 
     pub fn dismiss_popups(&self) {
-        for window in self.desktops[self.current_desktop].elements() {
+        for window in self.shown_windows() {
             let toplevel = window.toplevel().unwrap();
             for (popup, _) in PopupManager::popups_for_surface(toplevel.wl_surface()) {
                 let _ = PopupManager::dismiss_popup(toplevel.wl_surface(), &popup);
@@ -222,12 +421,13 @@ impl State {
         }
     }
 
-    pub fn top_window(&self) -> Option<Window> {
-        self.desktops[self.current_desktop]
+    pub fn top_window_on(&self, output: &Output) -> Option<Window> {
+        self.desktops[self.current_on(output)]
             .elements()
             .rev()
             .filter(|window| {
                 window.alive()
+                    && self.on_display(window, output)
                     && !window
                         .panel()
                         .is_some_and(|flags| flags.contains(Panel::KeyOnlyIfNeeded))
@@ -236,8 +436,12 @@ impl State {
             .cloned()
     }
 
+    pub fn top_window(&self) -> Option<Window> {
+        self.top_window_on(&self.active_output())
+    }
+
     pub fn output_geometry(&self) -> Option<Rectangle<i32, Logical>> {
-        self.desktops[self.current_desktop].output_geometry(&self.output)
+        Some(output_geometry(&self.output))
     }
 
     pub fn work_area(&self) -> Option<Rectangle<i32, Logical>> {
@@ -245,7 +449,7 @@ impl State {
     }
 
     pub fn work_area_of(&self, output: &Output) -> Option<Rectangle<i32, Logical>> {
-        let screen = self.desktops[self.current_desktop].output_geometry(output)?;
+        let screen = output_geometry(output);
         let zone = layer_map_for_output(output).non_exclusive_zone();
         Some(Rectangle::new(screen.loc + zone.loc, zone.size))
     }
@@ -265,7 +469,10 @@ impl State {
     }
 
     pub fn window_output(&self, window: &Window) -> Output {
-        let frame = self.desktops[self.current_desktop].element_geometry(window);
+        let frame = self
+            .desktops
+            .iter()
+            .find_map(|entry| entry.element_geometry(window));
         frame
             .and_then(|frame| {
                 self.output_at(frame.loc.to_f64() + frame.size.to_f64().downscale(2.0))
@@ -275,15 +482,24 @@ impl State {
     }
 
     pub fn switch_desktop(&mut self, direction: Direction, time: InputTime) {
-        let last = self.desktops.len() - 1;
-        if let Some(target) = switch_target(direction, self.current_desktop, last) {
-            self.go_to_desktop(target, time);
+        let output = self.pointed_output().clone();
+        let current = self.current_on(&output);
+        let in_view = |entry: &usize| self.in_view(&output, *entry);
+        if let Some(target) = switch_target(direction, current, self.desktops.len(), in_view) {
+            self.go_to_desktop_on(&output, target, time);
         }
     }
 
     pub fn go_to_desktop(&mut self, target: usize, time: InputTime) {
-        if target != self.current_desktop && self.expansion.dragged.is_none() {
-            self.show_desktop(target, time);
+        self.go_to_desktop_on(&self.entry_output(target), target, time);
+    }
+
+    pub fn go_to_desktop_on(&mut self, output: &Output, target: usize, time: InputTime) {
+        if target != self.current_on(output)
+            && self.in_view(output, target)
+            && self.expansion.dragged.is_none()
+        {
+            self.show_desktop(output, target, time);
             self.rearrange_expansion();
         }
     }
@@ -307,9 +523,13 @@ impl State {
     }
 
     pub fn reindex(&mut self, index_after: impl Fn(usize) -> usize) {
-        self.current_desktop = index_after(self.current_desktop);
+        for frames in &mut self.frames {
+            frames.view = View {
+                current: index_after(frames.view.current),
+                slide: None,
+            };
+        }
         self.expansion.desktop = index_after(self.expansion.desktop);
-        self.slide = None;
         self.expansion.strip.hovered = None;
         self.expansion.strip.moving = None;
         for (_, desktop, _) in &mut self.hidden_panels {
@@ -324,8 +544,8 @@ impl State {
         reindex_origins(&self.desktops, index_after);
     }
 
-    pub fn bring_beside_current(&mut self, entry: usize) -> usize {
-        let beside = beside(self.current_desktop, entry);
+    pub fn bring_beside_current(&mut self, output: &Output, entry: usize) -> usize {
+        let beside = beside(self.current_on(output), entry);
         if beside != entry {
             self.move_entry(entry, beside);
         }
@@ -361,8 +581,12 @@ impl State {
         self.expansion
             .strip
             .remove(index, self.start_time.elapsed());
-        wake(&mut self.desktops[self.current_desktop], &self.frames);
-        if heir == self.current_desktop && !self.expansion.open {
+        for index in 0..self.desktops.len() {
+            if self.shown(index) {
+                wake(&mut self.desktops[index], &self.frames);
+            }
+        }
+        if self.shown(heir) && !self.expansion.open {
             self.focus_top_window(SERIAL_COUNTER.next_serial());
         }
         if !self.expansion.strip.grown {
@@ -373,13 +597,18 @@ impl State {
     }
 
     pub fn focus_top_window(&mut self, serial: Serial) {
-        match self.top_window() {
+        self.focus_top_window_on(&self.active_output(), serial);
+    }
+
+    pub fn focus_top_window_on(&mut self, output: &Output, serial: Serial) {
+        match self.top_window_on(output) {
             Some(window) => self.focus_window(&window, serial),
             None => self.clear_focus(serial),
         }
     }
 
-    pub fn show_desktop(&mut self, target: usize, time: InputTime) {
+    pub fn show_desktop(&mut self, output: &Output, target: usize, time: InputTime) {
+        let current = self.current_on(output);
         let pointer = self.seat.get_pointer().unwrap();
         let carried = pointer
             .with_grab(|_, grab| {
@@ -390,12 +619,12 @@ impl State {
             .flatten()
             .filter(|_| self.is_desktop(target))
             .and_then(|window| {
-                let location = self.desktops[self.current_desktop].element_location(&window)?;
+                let location = self.desktops[current].element_location(&window)?;
                 Some((window, location))
             });
         let now = self.start_time.elapsed();
-        self.slide = Some(Slide::new(
-            self.strip(now),
+        self.view_mut(output).slide = Some(Slide::new(
+            self.strip(output, now),
             now,
             carried.as_ref().map(|(window, _)| window.clone()),
             None,
@@ -403,7 +632,7 @@ impl State {
         self.growth.clear();
         match &carried {
             Some((window, _)) => {
-                self.desktops[self.current_desktop].unmap_elem(window);
+                self.desktops[current].unmap_elem(window);
                 self.by_surface
                     .remove(window.toplevel().unwrap().wl_surface());
             }
@@ -411,9 +640,11 @@ impl State {
         }
         let serial = SERIAL_COUNTER.next_serial();
         self.dismiss_popups();
-        for window in self.desktops[self.current_desktop].elements() {
-            window.set_activated(false);
-            send_changed_state(window);
+        for window in self.desktops[current].elements() {
+            if self.on_display(window, output) {
+                window.set_activated(false);
+                send_changed_state(window);
+            }
         }
         map_outputs(&mut self.desktops[target], &self.frames);
         if let Some((window, location)) = carried {
@@ -426,9 +657,9 @@ impl State {
                 state.states.unset(ToplevelState::Suspended);
             });
         }
-        self.current_desktop = target;
+        self.view_mut(output).current = target;
         if !self.expansion.open {
-            self.focus_top_window(serial);
+            self.focus_top_window_on(output, serial);
         }
         for window in self.desktops[target].elements() {
             send_changed_state(window);
@@ -444,11 +675,20 @@ mod tests {
 
     #[test]
     fn a_switch_moves_one_desktop_and_stops_at_the_first_and_the_last() {
-        assert_eq!(switch_target(Direction::Left, 0, 2), None);
-        assert_eq!(switch_target(Direction::Left, 2, 2), Some(1));
-        assert_eq!(switch_target(Direction::Right, 0, 1), Some(1));
-        assert_eq!(switch_target(Direction::Right, 1, 1), None);
-        assert_eq!(switch_target(Direction::Right, 0, 0), None);
+        let all = |_: &usize| true;
+        assert_eq!(switch_target(Direction::Left, 0, 3, all), None);
+        assert_eq!(switch_target(Direction::Left, 2, 3, all), Some(1));
+        assert_eq!(switch_target(Direction::Right, 0, 2, all), Some(1));
+        assert_eq!(switch_target(Direction::Right, 1, 2, all), None);
+        assert_eq!(switch_target(Direction::Right, 0, 1, all), None);
+    }
+
+    #[test]
+    fn a_switch_skips_the_spaces_of_other_displays() {
+        let own = |entry: &usize| *entry != 1;
+        assert_eq!(switch_target(Direction::Right, 0, 3, own), Some(2));
+        assert_eq!(switch_target(Direction::Left, 2, 3, own), Some(0));
+        assert_eq!(switch_target(Direction::Right, 0, 2, own), None);
     }
 
     #[test]

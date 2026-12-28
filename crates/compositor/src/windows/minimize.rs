@@ -254,16 +254,22 @@ impl State {
         minimized.restoring = true;
         minimized.started = started(now, reversed(now.saturating_sub(minimized.started)));
         let entry = minimized.entry;
+        let centre = minimized.location + window.geometry().size.downscale(2);
         self.needs_redraw = true;
         if !self.expansion.open {
-            self.go_to_desktop(self.restored_entry(entry), InputTime::now());
+            let output = self.output_at(centre.to_f64()).unwrap_or(&self.output);
+            self.go_to_desktop_on(
+                &output.clone(),
+                self.restored_entry(entry),
+                InputTime::now(),
+            );
         }
     }
 
     pub(crate) fn restored_entry(&self, entry: usize) -> usize {
         match self.is_desktop(entry) {
             true => entry,
-            false => self.heir(entry).unwrap_or(self.current_desktop),
+            false => self.heir(entry).unwrap_or_else(|| self.pointed_current()),
         }
     }
 
@@ -321,12 +327,12 @@ impl State {
                     .insert(window.toplevel().unwrap().wl_surface().clone(), window);
             }
             self.toplevels_changed = true;
-            if entry == self.current_desktop && !self.expansion.open {
+            if self.shown(entry) && !self.expansion.open {
                 self.focus_window(&minimized.window, SERIAL_COUNTER.next_serial());
             }
             self.arrange_expansion();
         }
-        let dock_sliding = self.slide.is_some();
+        let dock_sliding = self.view(&self.dock_output()).slide.is_some();
         for minimized in self
             .minimized
             .iter_mut()

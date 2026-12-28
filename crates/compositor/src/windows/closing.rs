@@ -150,7 +150,10 @@ impl State {
         let Some(window) = self.window_for_surface(surface).cloned() else {
             return;
         };
-        let Some(geometry) = self.desktops[self.current_desktop].element_geometry(&window) else {
+        let Some(geometry) = self
+            .shown_desktop_of(&window)
+            .and_then(|desktop| desktop.element_geometry(&window))
+        else {
             return;
         };
         let dismissal = match sheet_parent(&window) {

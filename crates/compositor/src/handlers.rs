@@ -273,7 +273,8 @@ impl XdgShellHandler for State {
         if shell_owned {
             mark_shell_owned(&window);
         }
-        self.desktops[self.current_desktop].map_element(window.clone(), (0, 0), false);
+        let entry = self.current_on(&self.active_output());
+        self.desktops[entry].map_element(window.clone(), (0, 0), false);
         self.by_surface
             .insert(window.toplevel().unwrap().wl_surface().clone(), window);
     }
@@ -351,7 +352,9 @@ impl XdgShellHandler for State {
 
     fn move_request(&mut self, surface: ToplevelSurface, _seat: WlSeat, serial: Serial) {
         if let Some((start_data, window, _)) = self.grab_start(&surface, serial) {
-            let desktop = &self.desktops[self.current_desktop];
+            let Some(desktop) = self.shown_desktop_of(&window) else {
+                return;
+            };
             let window = sheet_root(desktop, &window).clone();
             let Some(initial_location) = desktop
                 .element_location(&window)
@@ -457,7 +460,10 @@ impl XdgShellHandler for State {
         let covered = keyboard
             .current_focus()
             .and_then(|focus| self.window_for_surface(&focus).cloned())
-            .filter(|window| modal_child(&self.desktops[self.current_desktop], window).is_some());
+            .filter(|window| {
+                self.shown_desktop_of(window)
+                    .is_some_and(|desktop| modal_child(desktop, window).is_some())
+            });
         if let Some(window) = covered {
             self.focus_window(&window, SERIAL_COUNTER.next_serial());
         }
@@ -558,7 +564,7 @@ impl State {
             .window_for_surface(surface.wl_surface())
             .filter(|window| !is_full_screen(window))?
             .clone();
-        let location = self.desktops[self.current_desktop].element_location(&window)?;
+        let location = self.shown_desktop_of(&window)?.element_location(&window)?;
         Some((start_data, window, location))
     }
 
@@ -585,7 +591,11 @@ impl State {
             Some(surface)
                 if self.window_for_surface(surface).is_some() || self.is_desktop_layer(surface) =>
             {
-                let desktop = &self.desktops[self.current_desktop];
+                let entry = self
+                    .window_for_surface(surface)
+                    .and_then(|window| self.entry_holding(window))
+                    .unwrap_or_else(|| self.pointed_current());
+                let desktop = &self.desktops[entry];
                 let shown = match window_style::panel(surface) {
                     Some(_) => main_window(desktop),
                     None => (self.window_for_surface(surface))
@@ -784,9 +794,9 @@ impl XdgDialogHandler for State {
             .unwrap()
             .current_focus()
             .is_some_and(|focus| focus == *toplevel.wl_surface());
-        let window = self.desktops[self.current_desktop]
-            .elements()
-            .find(|window| window.toplevel() == Some(&toplevel))
+        let window = self
+            .window_for_surface(toplevel.wl_surface())
+            .filter(|window| self.shows(window))
             .cloned();
         if let Some(window) = window.filter(|_| holds_focus) {
             self.focus_window(&window, SERIAL_COUNTER.next_serial());
@@ -850,8 +860,7 @@ impl XdgActivationHandler for State {
             .is_some_and(|panel| panel.contains(window_style::Panel::KeyOnlyIfNeeded))
         {
             self.activate_toplevel(&window);
-        } else if !self.expansion.open && self.entry_holding(&window) == Some(self.current_desktop)
-        {
+        } else if !self.expansion.open && self.shows(&window) {
             window.set_activated(true);
             send_changed_state(&window);
             let keyboard = self.seat.get_keyboard().unwrap();

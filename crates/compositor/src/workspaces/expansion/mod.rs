@@ -8,11 +8,13 @@ use std::time::Duration;
 
 use smithay::backend::input::InputTime;
 use smithay::desktop::{Space, layer_map_for_output};
+use smithay::output::Output;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::wayland_server::Resource;
 use smithay::utils::{FrameExtents, IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Size};
 use smithay::wayland::shell::xdg::ToplevelSurface;
 
+use crate::displays::output_geometry;
 use crate::effects::{app_id, with_text};
 use crate::spring::{Motion, Spring};
 use crate::state::State;
@@ -67,6 +69,7 @@ pub struct Expansion {
     pub flight: Option<Flight>,
     pub ghost: Option<Ghost>,
     work: Rectangle<i32, Logical>,
+    elsewhere: Vec<Rectangle<i32, Logical>>,
     pub revealed: bool,
     reveal: Spring,
     screen: Rectangle<i32, Logical>,
@@ -212,14 +215,19 @@ pub fn of_app(window: &Window, app: Option<&Window>) -> bool {
 fn laid_out<'a>(
     desktop: &'a Space<Window>,
     app: Option<&Window>,
+    elsewhere: &[Rectangle<i32, Logical>],
 ) -> impl DoubleEndedIterator<Item = (&'a Window, Rectangle<i32, Logical>)> {
     desktop
         .elements()
         .filter(move |window| window.alive() && of_app(window, app))
-        .filter_map(|window| {
+        .filter_map(move |window| {
             desktop
                 .element_geometry(window)
                 .filter(|frame| !frame.size.is_empty())
+                .filter(|frame| {
+                    let centre = frame.loc + frame.size.downscale(2);
+                    !elsewhere.iter().any(|screen| screen.contains(centre))
+                })
                 .map(|frame| (window, frame))
         })
 }
@@ -507,9 +515,9 @@ impl Expansion {
     ) -> Option<(&'a Window, Point<f64, Logical>, f64)> {
         let desktop = &desktops[self.desktop];
         let previewed = self.previewed.as_ref();
-        laid_out(desktop, self.app.as_ref())
+        laid_out(desktop, self.app.as_ref(), &self.elsewhere)
             .filter(|(window, _)| Some(*window) == previewed)
-            .chain(laid_out(desktop, self.app.as_ref()).rev())
+            .chain(laid_out(desktop, self.app.as_ref(), &self.elsewhere).rev())
             .find_map(|(window, frame)| {
                 let (loc, factor) = self.drawn(window, frame);
                 Rectangle::new(loc, frame.size.to_f64().upscale(factor))
@@ -607,9 +615,7 @@ impl State {
             expansion.strip = Strip::default();
             expansion.strip_in = Spring::default();
             expansion.app = None;
-            if self.slide.is_none() {
-                self.suspend_hidden_desktops();
-            }
+            self.suspend_hidden_desktops();
         }
     }
 
@@ -841,7 +847,10 @@ impl State {
     }
 
     fn carry_into_expansion(&mut self, window: Window, start_y: f64) {
-        let Some(frame) = self.desktops[self.current_desktop].element_geometry(&window) else {
+        let Some(frame) = self
+            .shown_desktop_of(&window)
+            .and_then(|desktop| desktop.element_geometry(&window))
+        else {
             return;
         };
         let location = self.seat.get_pointer().unwrap().current_location();
@@ -1257,17 +1266,26 @@ impl State {
         let Some(work) = self.work_area() else {
             return;
         };
-        let desktop = &self.desktops[self.current_desktop];
-        let Some(output) = desktop.output_geometry(&self.output) else {
+        let current = self.current_on(&self.output);
+        let desktop = &self.desktops[current];
+        let Some(output) = self.output_geometry() else {
             return;
         };
+        let sliding = self.view(&self.output).slide.is_some();
+        let (others, elsewhere): (Vec<Output>, Vec<Output>) = self
+            .outputs()
+            .filter(|other| **other != self.output && self.mirror_source(other).is_none())
+            .cloned()
+            .partition(|other| self.current_on(other) == current);
+        let elsewhere: Vec<_> = elsewhere.iter().map(output_geometry).collect();
         let expansion = &mut self.expansion;
-        let reflowed = expansion.work != work;
+        let reflowed = expansion.work != work || expansion.elsewhere != elsewhere;
         expansion.work = work;
-        let settling = expansion.desktop == self.current_desktop || self.slide.is_none();
-        expansion.desktop = self.current_desktop;
+        expansion.elsewhere = elsewhere;
+        let settling = expansion.desktop == current || !sliding;
+        expansion.desktop = current;
         if !reflowed
-            && laid_out(desktop, expansion.app.as_ref())
+            && laid_out(desktop, expansion.app.as_ref(), &expansion.elsewhere)
                 .map(|(_, frame)| frame.to_f64())
                 .eq(expansion.frames.iter().copied())
         {
@@ -1275,16 +1293,12 @@ impl State {
         }
         expansion.clear_preview();
         expansion.frames.clear();
-        expansion
-            .frames
-            .extend(laid_out(desktop, expansion.app.as_ref()).map(|(_, frame)| frame.to_f64()));
-        let others = self
-            .frames
-            .iter()
-            .map(|frames| &frames.output)
-            .filter(|other| **other != self.output);
+        expansion.frames.extend(
+            laid_out(desktop, expansion.app.as_ref(), &expansion.elsewhere)
+                .map(|(_, frame)| frame.to_f64()),
+        );
         let screens: Vec<_> = iter::once((output, expansion.area(output)))
-            .chain(others.filter_map(|other| {
+            .chain(others.iter().filter_map(|other| {
                 let screen = desktop.output_geometry(other)?;
                 let zone = layer_map_for_output(other).non_exclusive_zone();
                 let work = Rectangle::new(screen.loc + zone.loc, zone.size);
@@ -1296,13 +1310,14 @@ impl State {
             .iter()
             .map(|frame| home(*frame, screens.iter().map(|(screen, _)| *screen)))
             .collect();
-        let parents: Vec<Option<usize>> = laid_out(desktop, expansion.app.as_ref())
-            .map(|(sheet, _)| {
-                let parent = sheet_parent(sheet)?;
-                laid_out(desktop, expansion.app.as_ref())
-                    .position(|(window, _)| *window.toplevel().unwrap().wl_surface() == parent)
-            })
-            .collect();
+        let parents: Vec<Option<usize>> =
+            laid_out(desktop, expansion.app.as_ref(), &expansion.elsewhere)
+                .map(|(sheet, _)| {
+                    let parent = sheet_parent(sheet)?;
+                    laid_out(desktop, expansion.app.as_ref(), &expansion.elsewhere)
+                        .position(|(window, _)| *window.toplevel().unwrap().wl_surface() == parent)
+                })
+                .collect();
         let mut placed = vec![(Rectangle::default(), 1.0); homes.len()];
         for (index, (_, area)) in screens.iter().enumerate() {
             let (homed, frames): (Vec<usize>, Vec<_>) = homes
@@ -1336,9 +1351,10 @@ impl State {
             expansion.unsettle(&self.desktops, self.start_time.elapsed());
         }
         let before_growth = !expansion.strip.grown;
-        for (((window, frame), (slot, scale)), parent) in laid_out(desktop, expansion.app.as_ref())
-            .zip(placed)
-            .zip(parents)
+        for (((window, frame), (slot, scale)), parent) in
+            laid_out(desktop, expansion.app.as_ref(), &expansion.elsewhere)
+                .zip(placed)
+                .zip(parents)
         {
             let kept = window.user_data().get_or_insert(|| Slot {
                 loc: Cell::new((slot.loc, scale)),
@@ -1370,7 +1386,7 @@ impl State {
         else {
             return;
         };
-        let sibling = self.desktops[self.current_desktop]
+        let sibling = self.desktops[self.expansion.desktop]
             .elements()
             .find(|window| *window != app && window.alive() && of_app(window, Some(app)))
             .cloned();

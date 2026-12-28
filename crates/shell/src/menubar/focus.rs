@@ -6,7 +6,7 @@ use limitless::client::focus::limitless_focus_v1::limitless_focus_surface_v1::{
 use wayland_client::{Connection, Dispatch, QueueHandle};
 
 use crate::apps::FUSHI;
-use crate::layer::{Followed, Shell};
+use crate::layer::{Followed, Shell, bar_over};
 
 const FUSHI_MENU: &str = "/MenuBar/app";
 
@@ -41,12 +41,20 @@ impl MenuAddress {
 impl Dispatch<LimitlessFocusSurfaceV1, Shell> for Runtime {
     fn event(
         rt: &mut Self,
-        _: &LimitlessFocusSurfaceV1,
+        focus: &LimitlessFocusSurfaceV1,
         event: Event,
         _: &Shell,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        if let Event::Bar { revealed } = event {
+            if let Some((mut full_screen, mut windows)) = bar_over(rt, focus) {
+                full_screen.set_if_modified(revealed == 1);
+                windows.set_if_modified(revealed == 2);
+                rt.ping.ping();
+            }
+            return;
+        }
         let Some(followed) = rt.extension_mut::<Followed>() else {
             return;
         };
@@ -66,10 +74,6 @@ impl Dispatch<LimitlessFocusSurfaceV1, Shell> for Runtime {
             }),
             Event::Pid { pid } => followed.pid.set_if_modified(pid),
             Event::Menu { service, path } => followed.menu.set(MenuAddress { service, path }),
-            Event::Bar { revealed } => {
-                followed.over_full_screen.set_if_modified(revealed == 1);
-                followed.over_windows.set_if_modified(revealed == 2);
-            }
             _ => return,
         }
         rt.ping.ping();

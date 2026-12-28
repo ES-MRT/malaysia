@@ -297,7 +297,7 @@ impl State {
     pub fn modal_motion_held(&self) -> bool {
         REDUCED_MOTION.load(Ordering::Relaxed)
             || self.expansion.progress.value > 0.0
-            || self.slide.is_some()
+            || self.sliding()
     }
 
     pub fn advance_panels(&mut self, now: Duration) {

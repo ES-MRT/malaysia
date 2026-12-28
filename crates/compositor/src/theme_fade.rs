@@ -87,8 +87,8 @@ impl State {
             return;
         }
         let now = self.start_time.elapsed();
-        let mut undrawn: Vec<WlSurface> = self.desktops[self.current_desktop]
-            .elements()
+        let mut undrawn: Vec<WlSurface> = self
+            .shown_windows()
             .filter_map(|window| {
                 window
                     .toplevel()

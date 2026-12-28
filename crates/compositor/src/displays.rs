@@ -24,7 +24,7 @@ use crate::wallpaper::wallpapers;
 use crate::windows::frame::Window;
 use crate::windows::sheet::main_window;
 use crate::workspaces::expansion::of_app;
-use crate::workspaces::full_screen::{fills_screen, is_full_screen, roundness};
+use crate::workspaces::full_screen::{fills_screen, forget_display, is_full_screen, roundness};
 
 const GLOBAL_REMOVAL_DELAY: Duration = Duration::from_secs(10);
 
@@ -161,6 +161,17 @@ pub fn mirror_scale(mirror: &Output, source: &Output) -> f64 {
     ((pixels.w / wanted.w).min(pixels.h / wanted.h) * 120.0).floor() / 120.0
 }
 
+pub fn display_at<'a>(
+    frames: &'a [Frames],
+    mirrors: &[(Output, Output)],
+    location: Point<f64, Logical>,
+) -> Option<&'a Output> {
+    frames.iter().map(|frames| &frames.output).find(|output| {
+        !mirrors.iter().any(|(mirror, _)| mirror == *output)
+            && output_geometry(output).to_f64().contains(location)
+    })
+}
+
 pub fn map_outputs(desktop: &mut Space<Window>, frames: &[Frames]) {
     for frames in frames {
         desktop.map_output(&frames.output, frames.output.current_location());
@@ -263,10 +274,7 @@ impl State {
     }
 
     pub fn output_at(&self, location: Point<f64, Logical>) -> Option<&Output> {
-        self.outputs().find(|output| {
-            self.mirror_source(output).is_none()
-                && output_geometry(output).to_f64().contains(location)
-        })
+        display_at(&self.frames, &self.mirrors, location)
     }
 
     pub fn mirror_source(&self, output: &Output) -> Option<&Output> {
@@ -380,13 +388,15 @@ impl State {
                 self.rescale(&mirror, scale);
             }
         }
+        self.settle_views();
     }
 
     pub fn follow_full_screen(&mut self, index: usize, output: &Output) {
+        let current = self.current_on(output);
         let Backend::Drm(drm) = &mut self.backend else {
             return;
         };
-        let desktop = &self.desktops[self.current_desktop];
+        let desktop = &self.desktops[current];
         let window = desktop.elements().find(|window| {
             fills_screen(window)
                 && desktop.element_geometry(window).is_some_and(|frame| {
@@ -442,7 +452,9 @@ impl State {
 
     pub fn add_output(&mut self, output: Output, variable: bool) {
         tracing::info!(output = output.name(), "display plugged in");
-        self.frames.push(Frames::new(&output, variable));
+        let mut frames = Frames::new(&output, variable);
+        frames.view.current = self.current_on(&self.output);
+        self.frames.push(frames);
         self.rotate(&output);
         let scale = self.chosen_scale(&output);
         self.rescale(&output, scale);
@@ -476,6 +488,7 @@ impl State {
         for desktop in &mut self.desktops {
             desktop.unmap_output(output);
         }
+        forget_display(&self.desktops, output);
         self.arrange_outputs();
         self.rescue_windows(gone);
         self.needs_redraw = true;

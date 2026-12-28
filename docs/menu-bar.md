@@ -139,7 +139,9 @@ Down…, Lock Screen and Log Out «name»…. They have their own
 
 One process, `malaysia-shell menubar`, opens a bar on every display. The
 compositor tells it which window has the focus and where that window's menu is;
-the bar then reads the menu from the app itself.
+the bar then reads the menu from the app itself. It also tells each bar what its
+own display shows behind it, so only the bar over a full-screen window turns
+dark.
 
 ```mermaid
 flowchart LR

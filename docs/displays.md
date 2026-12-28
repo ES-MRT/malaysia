@@ -52,11 +52,11 @@ the same way. A window halfway shows on both.
 
 | Part | On several displays |
 |---|---|
-| Desktops | Span every display, as KWin's do. |
+| Desktops | Each display moves through them on its own: Ctrl+Left and Ctrl+Right, the swipe and a window that enters full screen change only the display under the pointer or the window. A window shows on the display that holds its centre. Turn off [Displays have separate Spaces](settings/desktop-and-dock.md#mission-control) and all displays move together. |
 | Menu bar | One on every display. It slides down from above the top edge when the display lights. |
 | Dock | On one at a time, the main one first. Hold the pointer against [its edge](dock.md#move-it-to-another-display) on another display to bring it there. |
-| Expansion | Opens on every display at once, each showing its own windows, with the Spaces bar on the main one. |
-| Full screen | From the green button or Ctrl+Alt+F: fills the window's own display and leaves the others blank, as macOS does when displays do not have separate Spaces. |
+| Expansion | Opens on every display at once, each showing its own windows, with the Spaces bar on the main one. A display that is on another Desktop than the main one keeps its windows as they are. |
+| Full screen | From the green button or Ctrl+Alt+F: fills the window's own display, and its Space belongs to that display alone; the others stay where they are. With separate Spaces off the others go blank, as on macOS. |
 | Split View | Stays on the main display. |
 | Wallpaper, Fushi's desktop | On each display. |
 
@@ -382,7 +382,7 @@ in testing: it has run on one RTX 3060.
 
 ## Limits
 
-- All displays share the same Desktops; there are no separate Spaces per display.
+- Displays share one list of Desktops: a new Desktop appears on every display, and each display shows its own windows of it. Unplug a display and its windows stay on the Desktop of the same number.
 - The roadmap lists the open points of
   [output](../ROADMAP.md#session-hardware-and-output) and what no real hardware
   has shown yet, under [Not verified](../ROADMAP.md#hardware-and-session).

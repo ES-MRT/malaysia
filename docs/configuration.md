@@ -135,6 +135,7 @@ The compositor publishes what each display offers in
 | `recent-apps` | desktop entry ids; the Dock writes it | `[]` |
 | `switch-on-activate` | `true`, `false`: activating an app shows the Desktop that holds its window | `true` |
 | `mru-spaces` | `true`, `false`: that Desktop first moves beside the current one | `true` |
+| `separate-spaces` | `true`, `false`: each display switches Desktops and full-screen Spaces on its own; off, all displays move together | `true` |
 | `top-window-drag` | `true`, `false`: a window held at the top edge opens Expansion | `true` |
 | `tile-by-edge-drag`, `tile-by-menu-bar-drag` | `true`, `false`: a window dragged to a side edge or a corner tiles, one dragged to the menu bar fills the screen | `true` |
 | `tile-by-option-drag` | `true`, `false`: with Alt held, a window tiles before it reaches the edge | `true` |

@@ -37,8 +37,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
    3. Glass containers that merge, about 9 points apart, once BarrierKit
       groups its toolbar.
    4. The toolbar place in light and at scale 2.
-3. Settings › Desktop & Dock, Mission Control: Group windows by application. Displays have separate Spaces waits for
-   Desktops of their own per display.
+3. Settings › Desktop & Dock, Mission Control: Group windows by application.
 4. `bk` components: the screen capture portal.
 5. On the real second monitor: the menu bar on every display, Expansion on
    every display, the Dock and menu bar sliding in, the active display and
@@ -132,12 +131,16 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   other CRTCs; that, displays with the same serial and the joined arrangement are
   not yet seen on real displays. A monitor without a serial is told apart by its
   connector, so its scale and refresh rate do not follow it to another port. Every display has its own menu bar, each showing the focused app's
-  menus, and all of them share one watch of each status item service; only the main
-  display's bar slides with its Desktop or reveals over a full-screen window.
-  The other displays show the current Desktop without its slide. Expansion
+  menus, and all of them share one watch of each status item service; each
+  display's bar slides with its own Desktop, and the bar reveals over a
+  full-screen window on the display under the pointer. Displays share one list
+  of Desktops and each shows its own place in it; with separate Spaces off the
+  other displays show the main one's Desktop without its slide. Expansion
   opens on every display at once with each display's own windows, but the
-  Spaces bar shows only on the main display and dragging a window from one
-  display to another in Expansion is not tried. The Dock and the menu bar
+  Spaces bar shows only on the main display, a display on another Desktop than
+  the main one keeps its windows unspread, and dragging a window from one
+  display to another in Expansion is not tried. Separate Spaces were seen only
+  nested, with the unseen second display, not on two real displays. The Dock and the menu bar
   slide in with the full-screen menu bar's spring, not the Dock's own hiding
   time. Split
   View uses the main display only. The Dock moves after the
@@ -978,7 +981,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - The first desktop after Greetings differs from a new macOS 27 account in
   what Malaysia does not have: Click wallpaper to
   reveal desktop, Spaces options (rearrange by use, switch on activate,
-  group by app, separate Spaces per display), close windows when quitting an
+  group by app), close windows when quitting an
   app, and tabs when opening documents.
 - Left from the first-boot mode: an encrypted home (systemd-homed with LUKS, for
   FileVault's part) and Screen Time on malcontent.

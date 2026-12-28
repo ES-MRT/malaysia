@@ -9,6 +9,7 @@ use crate::windows::hide::app_id_of;
 use crate::windows::sheet::{center_sheets, sheet_parent};
 use crate::windows::tiling::fits;
 use crate::windows::window_grab::resizing;
+use crate::workspaces::desktops::move_window;
 use crate::workspaces::full_screen::is_full_screen;
 
 const STEP: i32 = design::WINDOW_CASCADE_STEP;
@@ -153,6 +154,11 @@ impl State {
             previous.and_then(|previous| desktop.element_location(previous)),
         );
         self.desktops[index].relocate_element(window, at);
+        let shown = self.current_on(&display);
+        if shown != index && self.is_desktop(index) && self.is_desktop(shown) {
+            let [from, to] = self.desktops.get_disjoint_mut([index, shown]).unwrap();
+            move_window(window, from, to);
+        }
         if let Some(cut) = cut {
             self.move_resize(window, Rectangle::new(at, cut));
         }

@@ -486,8 +486,8 @@ impl State {
                     keyboard.set_focus(self, Some(layer.wl_surface().clone()), serial);
                 }
                 Some(_) => {}
-                None => match self.desktops[self.current_desktop]
-                    .element_under(pointer.current_location())
+                None => match self
+                    .window_under(pointer.current_location())
                     .filter(|_| !self.expansion.revealed && !self.editing())
                     .map(|(window, origin)| {
                         let point = pointer.current_location() - origin.to_f64();
@@ -504,7 +504,7 @@ impl State {
                         self.focus_window(&window, serial)
                     }
                     None if self.editing() => {}
-                    None if self.is_desktop(self.current_desktop) => self.clear_focus(serial),
+                    None if self.is_desktop(self.pointed_current()) => self.clear_focus(serial),
                     None if button == Some(MouseButton::Left) => {
                         self.press_divider(code, time, serial)
                     }
@@ -781,10 +781,12 @@ impl State {
                     && !self.seat.get_pointer().unwrap().is_grabbed() =>
             {
                 self.wake_desktops();
+                let output = self.pointed_output();
+                let last = self.rank(output, self.desktops.len()) - 1;
                 (
-                    self.strip(now).0,
-                    self.current_desktop as f64,
-                    (self.desktops.len() - 1) as f64,
+                    self.strip(output, now).0,
+                    self.rank(output, self.current_on(output)) as f64,
+                    last as f64,
                 )
             }
             _ => return,
@@ -863,7 +865,17 @@ impl State {
         if takes_focus {
             self.sync_hidden_panels(window.toplevel().unwrap().wl_surface().client());
         }
-        let desktop = &mut self.desktops[self.current_desktop];
+        let entry = self
+            .entry_holding(window)
+            .unwrap_or_else(|| self.pointed_current());
+        if takes_focus {
+            for other in self.shown_windows() {
+                if self.entry_holding(other) != Some(entry) && other.set_activated(false) {
+                    send_changed_state(other);
+                }
+            }
+        }
+        let desktop = &mut self.desktops[entry];
         let mut focused = window.clone();
         desktop.raise_element(&focused, takes_focus);
         while let Some(child) = child_below(desktop, &focused) {
@@ -905,7 +917,7 @@ impl State {
     }
 
     pub fn clear_focus(&mut self, serial: Serial) {
-        for window in self.desktops[self.current_desktop].elements() {
+        for window in self.shown_windows() {
             if window.set_activated(false) {
                 send_changed_state(window);
             }
@@ -981,9 +993,7 @@ impl State {
         if self.handle_under(location).is_some() {
             return None;
         }
-        let Some((window, window_location)) =
-            self.desktops[self.current_desktop].element_under(location)
-        else {
+        let Some((window, window_location)) = self.window_under(location) else {
             return self.desktop_under(
                 location,
                 WindowSurfaceType::TOPLEVEL | WindowSurfaceType::SUBSURFACE,
@@ -995,7 +1005,7 @@ impl State {
         {
             return None;
         }
-        if under_foreign_sheet(&self.desktops[self.current_desktop], window) {
+        if under_foreign_sheet(&self.desktops[self.current_at(location)], window) {
             return None;
         }
         window

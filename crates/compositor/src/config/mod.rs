@@ -75,7 +75,13 @@ impl State {
                     drm.configure_pointers(&self.mouse, &self.trackpad);
                 }
             }
-            Reader::Dock => self.dock = config::Dock::load(),
+            Reader::Dock => {
+                let separate = self.dock.separate_spaces;
+                self.dock = config::Dock::load();
+                if self.dock.separate_spaces != separate {
+                    self.separate_spaces_changed();
+                }
+            }
             Reader::Agents => self.forbid_agents(),
             Reader::Idle => {
                 self.idle.settings = config::LockScreen::load();

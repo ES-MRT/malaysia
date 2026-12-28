@@ -254,9 +254,8 @@ impl State {
     }
 
     pub fn follow_game(&mut self) {
-        let desktop = &self.desktops[self.current_desktop];
         let window = match self.game.settings.active && !self.expansion.open {
-            true => desktop.elements().find(|window| fills_screen(window)),
+            true => self.shown_windows().find(|window| fills_screen(window)),
             false => None,
         };
         let surface = window.map(|window| window.toplevel().unwrap().wl_surface());
@@ -308,7 +307,7 @@ impl State {
         }
         let shown_here = self.game.playing.as_ref().is_some_and(|playing| {
             self.window_for_surface(&playing.surface)
-                .and_then(|window| self.desktops[self.current_desktop].element_location(window))
+                .and_then(|window| self.shown_desktop_of(window)?.element_location(window))
                 .is_some_and(|location| output_geometry(output).contains(location))
         });
         if !shown_here {

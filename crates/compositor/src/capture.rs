@@ -397,7 +397,9 @@ impl State {
     }
 
     pub fn shoot_window(&mut self, destination: Destination, window: &Window, shadowed: bool) {
-        let desktop = &self.desktops[self.current_desktop];
+        let Some(desktop) = self.shown_desktop_of(window) else {
+            return;
+        };
         let main = main_window(desktop) == Some(window);
         let Some(geometry) = desktop.element_geometry(window) else {
             return;

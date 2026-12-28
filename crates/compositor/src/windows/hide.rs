@@ -193,7 +193,7 @@ impl State {
         let top = self
             .app_windows(app_id)
             .into_iter()
-            .min_by_key(|(entry, _)| usize::from(*entry != self.current_desktop))
+            .min_by_key(|(entry, _)| usize::from(!self.shown(*entry)))
             .map(|(_, window)| window);
         if let Some(window) = top {
             self.open_expansion(Some(window), InputTime::now());

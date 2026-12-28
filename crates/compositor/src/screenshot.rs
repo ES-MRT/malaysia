@@ -17,6 +17,7 @@ use smithay::wayland::selection::data_device::set_data_device_selection;
 
 use crate::capture::transformed_size;
 use crate::capture_bus;
+use crate::displays::output_geometry;
 use crate::localize::tr;
 use crate::shell_call::PLAY_SHUTTER;
 use crate::state::{Element, State};
@@ -304,14 +305,15 @@ impl State {
 
     pub fn chosen_area(&self, pointer: Point<f64, Logical>) -> Option<Rectangle<f64, Logical>> {
         let selection = self.selection.as_ref()?;
-        let desktop = &self.desktops[self.current_desktop];
         if !selection.windows {
             let (output, start) = selection.start.as_ref()?;
-            let screen = desktop.output_geometry(output)?.to_f64();
+            let screen = output_geometry(output).to_f64();
             return Some(selected_area(*start, pointer.constrain(screen)));
         }
-        let (window, _) = desktop.element_under(pointer)?;
-        desktop.element_geometry(window).map(|area| area.to_f64())
+        let (window, _) = self.window_under(pointer)?;
+        self.shown_desktop_of(window)?
+            .element_geometry(window)
+            .map(|area| area.to_f64())
     }
 
     pub fn press_selection(&mut self, at: Point<f64, Logical>) {
@@ -319,7 +321,7 @@ impl State {
         match &mut self.selection {
             Some(selection) if !selection.windows => selection.start = Some((output, at)),
             Some(_) => {
-                let pointed = self.desktops[self.current_desktop].element_under(at);
+                let pointed = self.window_under(at);
                 let window = pointed.map(|(window, _)| window.clone());
                 let selection = self.selection.take();
                 self.needs_redraw = true;

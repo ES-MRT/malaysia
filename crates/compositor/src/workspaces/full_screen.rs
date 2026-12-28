@@ -16,7 +16,7 @@ use crate::spring::{REDUCED_MOTION, Spring};
 use crate::state::State;
 use crate::windows::frame::Window;
 use crate::windows::placement::placed;
-use crate::windows::sheet::{center_sheets, main_window};
+use crate::windows::sheet::{center_sheets, sheet_root};
 use crate::windows::tiling::{filled, fits, fixed_width, forget_size, size_limits};
 use crate::windows::window_grab::{Drag, send_if_all_acked};
 use crate::workspaces::desktops::{
@@ -333,6 +333,29 @@ pub fn full_screen_window(entry: &Space<Window>) -> Option<&Window> {
     entry.elements().find(|window| is_full_screen(window))
 }
 
+pub fn in_view(entry: &Space<Window>, output: &Output, main: &Output, separate: bool) -> bool {
+    !separate
+        || full_screen_window(entry).is_none_or(|window| {
+            let display = marker(window).display.borrow();
+            display
+                .as_ref()
+                .filter(|_| side(window).is_none())
+                .unwrap_or(main)
+                == output
+        })
+}
+
+pub fn forget_display(entries: &[Space<Window>], gone: &Output) {
+    for window in entries.iter().flat_map(Space::elements) {
+        if let Some(marker) = window.user_data().get::<FullScreen>() {
+            marker
+                .display
+                .borrow_mut()
+                .take_if(|display| display == gone);
+        }
+    }
+}
+
 pub fn desktop_of(entries: &[Space<Window>], index: usize) -> Option<u32> {
     let is_desktop = |index: usize| {
         entries
@@ -546,23 +569,23 @@ impl State {
         if self.cancel_splits() {
             return;
         }
-        let current = &self.desktops[self.current_desktop];
-        let Some(output) = current.output_geometry(&self.output) else {
+        let entry = self.current_on(&self.output);
+        let current = &self.desktops[entry];
+        let Some(output) = self.output_geometry() else {
             return;
         };
-        let mut live = current
-            .elements()
-            .rev()
-            .filter(|window| window.alive() && window.toplevel().unwrap().parent().is_none());
+        let mut live = current.elements().rev().filter(|window| {
+            window.alive()
+                && window.toplevel().unwrap().parent().is_none()
+                && self.on_display(window, &self.output)
+        });
         let (Some(front), Some(other)) = (live.next().cloned(), live.next().cloned()) else {
             return;
         };
         let (left_window, right_window) = side.left_right(front, other);
         let halves = (output.size.w - design::SPLIT_DIVIDER_WIDTH) / 2;
-        let Some(tiles) =
-            split_tiles(&left_window, &right_window, halves, output.size).filter(|_| {
-                self.is_desktop(self.current_desktop) && self.desktops.len() < MAX_DESKTOPS
-            })
+        let Some(tiles) = split_tiles(&left_window, &right_window, halves, output.size)
+            .filter(|_| self.is_desktop(entry) && self.desktops.len() < MAX_DESKTOPS)
         else {
             return;
         };
@@ -607,8 +630,8 @@ impl State {
     pub fn press_divider(&mut self, button: u32, time: InputTime, serial: Serial) {
         let pointer = self.seat.get_pointer().unwrap();
         let location = pointer.current_location();
-        let current = &self.desktops[self.current_desktop];
-        let Some(output) = current.output_geometry(&self.output) else {
+        let current = &self.desktops[self.current_on(&self.output)];
+        let Some(output) = self.output_geometry() else {
             return;
         };
         let Some((left, _)) =
@@ -673,7 +696,15 @@ impl State {
     }
 
     pub fn toggle_full_screen(&mut self) {
-        let Some(window) = main_window(&self.desktops[self.current_desktop]).cloned() else {
+        let active = self.active_output();
+        let desktop = &self.desktops[self.current_on(&active)];
+        let Some(window) = desktop
+            .elements()
+            .rev()
+            .find(|window| window.panel().is_none() && self.on_display(window, &active))
+            .map(|main| sheet_root(desktop, main))
+            .cloned()
+        else {
             return;
         };
         let toplevel = window.toplevel().unwrap();
@@ -749,9 +780,7 @@ impl State {
     pub fn grow(&mut self, window: &Window, from: Option<Rectangle<f64, Logical>>, pace: Pace) {
         if let Some(from) = from
             && self.expansion.progress.value <= 0.0
-            && self.desktops[self.current_desktop]
-                .element_location(window)
-                .is_some()
+            && self.shows(window)
         {
             self.growth.retain(|growth| growth.window != *window);
             self.growth.push(Growth {
@@ -799,7 +828,7 @@ impl State {
             };
             self.needs_redraw |= moving;
         }
-        let sliding = self.slide.is_some();
+        let sliding = self.sliding();
         self.growth
             .retain(|growth| growth.progress.moving() || sliding);
     }
@@ -813,7 +842,7 @@ impl State {
             marker(window)
                 .frame
                 .get()
-                .filter(|_| own == self.current_desktop)
+                .filter(|_| self.shown(own))
                 .map(Rectangle::to_f64)
         });
         let index = self
@@ -901,7 +930,8 @@ impl State {
             self.wake_desktops();
             self.fly_to_space(index);
         } else {
-            self.show_desktop(index, time);
+            let display = self.full_screen_display(&windows[0]);
+            self.show_desktop(&display, index, time);
         }
         self.rearrange_expansion();
     }
@@ -921,6 +951,7 @@ impl State {
         else {
             return;
         };
+        let display = self.entry_output(own);
         let launched = !self
             .desktops
             .iter()
@@ -931,9 +962,9 @@ impl State {
         if self.expansion.open {
             return;
         }
-        if first != self.current_desktop {
+        if first != self.current_on(&display) {
             if launched {
-                self.show_desktop(first, InputTime::now());
+                self.show_desktop(&display, first, InputTime::now());
                 return;
             }
             window.set_activated(false);
@@ -942,7 +973,7 @@ impl State {
         self.focus_top_window(SERIAL_COUNTER.next_serial());
     }
 
-    fn full_screen_display(&self, window: &Window) -> Output {
+    pub fn full_screen_display(&self, window: &Window) -> Output {
         let display = marker(window).display.borrow().clone();
         display
             .filter(|display| side(window).is_none() && self.outputs().any(|live| live == display))
@@ -980,6 +1011,7 @@ impl State {
 
     fn leave_split(&mut self, window: &Window, partner: &Window, own: usize) {
         let origin = marker(window).origin.get();
+        let display = self.entry_output(own);
         self.promote(partner);
         marker(window).entered.set(false);
         self.toplevels_changed = true;
@@ -995,8 +1027,8 @@ impl State {
         move_window(window, from, to);
         to.relocate_element(window, location);
         center_sheets(to, window);
-        if own == self.current_desktop {
-            self.show_desktop(origin, InputTime::now());
+        if own == self.current_on(&display) {
+            self.show_desktop(&display, origin, InputTime::now());
         }
         self.rearrange_expansion();
     }
@@ -1011,13 +1043,15 @@ impl State {
             self.leave_split(window, &partner, own);
             return;
         }
-        let was_current = own == self.current_desktop;
+        let display = self.full_screen_display(window);
+        let was_current = own == self.current_on(&display);
+        let vacated = self.rank(&display, own);
         let from = self
             .growth_from(window)
             .or_else(|| Some(output_geometry(&self.full_screen_display(window)).to_f64()))
             .filter(|_| was_current);
         let now = self.start_time.elapsed();
-        let row = self.strip(now);
+        let row = self.strip(&display, now);
         marker(window).entered.set(false);
         self.toplevels_changed = true;
         forget_size(window.toplevel().unwrap());
@@ -1029,8 +1063,8 @@ impl State {
             self.cancel_splits();
         }
         self.remove_entry(own, marker(window).origin.get());
-        if was_current && self.current_desktop + 1 == own {
-            self.slide = Some(Slide::new(row, now, None, Some(own)));
+        if was_current && self.rank(&display, self.current_on(&display)) + 1 == vacated {
+            self.view_mut(&display).slide = Some(Slide::new(row, now, None, Some(vacated)));
         }
         self.grow(window, from, Pace::FullScreen);
     }

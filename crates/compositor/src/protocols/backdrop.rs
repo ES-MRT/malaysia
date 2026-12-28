@@ -16,6 +16,7 @@ use limitless::server::backdrop::limitless_backdrop_v1::limitless_backdrop_v1::{
     self, LimitlessBackdropV1,
 };
 
+use crate::displays::output_geometry;
 use crate::effects::{drop_drops, drop_pile, keep_drops, keep_pile};
 use crate::layers::{dock_plate, is_dock};
 use crate::protocols::sibling;
@@ -186,16 +187,14 @@ impl State {
     }
 
     pub fn send_backdrop(&mut self, output: &Output) {
-        if self.slide.is_none() {
+        if !self.sliding() {
             self.backdrop_pictures.clear();
         }
         if self.backdrop_followers.is_empty() {
             return;
         }
-        let index = self.facing_desktop();
-        let Some(area) = self.desktops[index].output_geometry(output) else {
-            return;
-        };
+        let index = self.facing_desktop(output);
+        let area = output_geometry(output);
         let covered = self.lock.locked() || self.edits_lock();
         let in_place = !covered && self.windows_in_place();
         let number = desktop_of(&self.desktops, index);
@@ -235,14 +234,16 @@ impl State {
         self.backdrop_followers = followers;
     }
 
-    fn facing_desktop(&self) -> usize {
-        let held = self.slide.as_ref().filter(|_| self.slide_held());
-        held.map_or(self.current_desktop, |slide| {
-            beside(
-                self.current_desktop,
+    fn facing_desktop(&self, output: &Output) -> usize {
+        let view = self.view(output);
+        let held = view.slide.as_ref().filter(|slide| !slide.position.moving());
+        held.map_or(view.current, |slide| {
+            let rank = beside(
+                self.rank(output, view.current),
                 slide.position.value,
-                self.desktops.len(),
-            )
+                self.rank(output, self.desktops.len()),
+            );
+            self.at_rank(output, rank).unwrap_or(view.current)
         })
     }
 
@@ -253,7 +254,7 @@ impl State {
     }
 
     fn keep_backdrop(&mut self, next: Option<u32>, output: &Output) {
-        if self.slide.is_none() {
+        if self.view(output).slide.is_none() {
             return;
         }
         let layers = layer_map_for_output(output);

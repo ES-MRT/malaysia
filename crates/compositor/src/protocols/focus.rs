@@ -182,10 +182,13 @@ impl State {
     }
 
     pub fn send_shell_bar(&mut self) {
-        let over = self.bar_reveal.over as u32;
         self.global_menu.followers.retain(Resource::is_alive);
         for follower in &self.global_menu.followers {
-            follower.bar(over);
+            let surface = follower
+                .data::<FocusSurface>()
+                .and_then(|focus| focus.surface.upgrade().ok());
+            let output = surface.and_then(|surface| self.layer_output(&surface));
+            follower.bar(self.bar_over(output.as_ref()) as u32);
         }
     }
 
@@ -259,7 +262,7 @@ impl Dispatch2<LimitlessFocusManagerV1, State> for FocusManager {
                 && sibling::runs_sibling(client, dhandle, "malaysia-shell")
             {
                 state.global_menu.sent.send(&resource);
-                resource.bar(state.bar_reveal.over as u32);
+                resource.bar(state.bar_over(state.layer_output(&surface).as_ref()) as u32);
                 state.global_menu.followers.push(resource.clone());
             }
             if resource.version() >= limitless_focus_surface_v1::EVT_WALLPAPER_SINCE {

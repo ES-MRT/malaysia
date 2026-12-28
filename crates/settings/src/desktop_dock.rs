@@ -208,6 +208,11 @@ pub fn pane() -> Pane {
                     "top-window-drag",
                     tr!("top-window-drag"),
                     dock.top_window_drag,
+                ))
+                .row(switch(
+                    "separate-spaces",
+                    tr!("separate-spaces"),
+                    dock.separate_spaces,
                 )),
         );
     Pane::new(
