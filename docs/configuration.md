@@ -180,6 +180,7 @@ The compositor publishes what each display offers in
 | `instant-replay` | `true`, `false`: keep the last seconds of the game | `false` |
 | `replay-seconds` | how many seconds it keeps, `5` to `120` | `30` |
 | `graphics-card` | `automatic`, or the PCI address of the [card that runs the games](graphics.md#choose-the-card-for-games) | `automatic` |
+| `fast-response` | `true`, `false`: show each frame of a game as soon as it is ready; it changes nothing until a display [offers it](settings/game-mode.md#frames) | `false` |
 | `tell-television` | `true`, `false`: marks the signal as a game while one plays | `false` |
 | `games.<id>` | `name`, `icon`, `on`, `frame-limit`, `vertical-sync` (`automatic`, `on`, `off`), `sharpness` (`none`, `medium`, `high`), `scaling` and `graphics-card` (as above, or `general`), `hdr` (`true`, `false`, or `automatic` for the display's); the desktop adds each game | `on` `true`, `hdr` `automatic`, the rest as in Game Mode |
 | `active`, `silenced` | whether it is on now, and whether it silenced notifications; the desktop keeps them | `false` |

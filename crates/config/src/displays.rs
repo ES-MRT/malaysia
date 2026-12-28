@@ -418,6 +418,7 @@ pub struct Offer {
     pub hdr: bool,
     pub image_fits: Vec<ImageFit>,
     pub game_content: bool,
+    pub fast_response: bool,
     pub refresh: u32,
     pub bits: Option<u8>,
     pub range: ColorRange,

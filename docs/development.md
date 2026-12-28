@@ -216,6 +216,23 @@ to Malaysia. It checks that:
   display off and a key turns it back on;
 - ending the session takes `WAYLAND_DISPLAY` out of the user manager.
 
+### Simulate hardware
+
+Settings shows an option only when the computer can do it. To see one without the
+hardware, give a nested session a false answer. Nothing of this is in the
+programs, so it cannot reach a user.
+
+| To simulate | Do this |
+|---|---|
+| What a display can do | Edit its entry in `$XDG_RUNTIME_DIR/malaysia/displays.toml` while the session runs: `hdr`, `image-fits`, `game-content`, `color-range`, `color-depths`, `bits`, `range`, `television` and `fast-response`. Settings follows the file. The compositor writes it again when a display changes. |
+| A battery | Put a folder with a file `type` that says `Battery` over `/sys/class/power_supply`, with `bwrap --dev-bind / / --bind <folder> /sys/class/power_supply`. |
+| Power on and off | Serve `OnBattery` of `org.freedesktop.UPower` on a private bus named in `DBUS_SYSTEM_BUS_ADDRESS`. The compositor follows it only [directly on a display](#run-directly-on-a-display). |
+| More graphics cards | Mount a folder of false cards over `/sys/class/drm`, in a mount namespace of its own. |
+
+This shows how the options look and what they save. What a connector is told needs
+a build whose `backend/signal.rs` answers for the kernel's properties; keep that
+change out of the commit.
+
 ### Test the sound
 
 `nix develop -c cargo test -p settings --bin malaysia-sound -- --ignored` checks Sound

@@ -1488,11 +1488,16 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   apps opened from the Dock were each told the card chosen for it: no game has yet
   run on that card, and no real external card was connected. Between two
   NVIDIA cards, OpenGL games always use the first.
-- Game Mode: no skipping of color filters for direct scanout. A faster response
-  that shows torn frames is left out until Smithay can flip without waiting
-  ([1325](https://github.com/Smithay/smithay/pull/1325),
-  [1948](https://github.com/Smithay/smithay/pull/1948)), so Vertical sync off gives
-  whole frames without waiting (`mailbox`), not torn ones. Tell the television was
+- Game Mode: no skipping of color filters for direct scanout. Fast response,
+  which shows torn frames, is ready in Settings and hidden: its row waits for a
+  display whose offer has `fast-response`, and the compositor never writes it.
+  Smithay lacks `wp_tearing_control_v1`
+  ([1325](https://github.com/Smithay/smithay/pull/1325)) and the flip that does not
+  wait for the refresh ([1948](https://github.com/Smithay/smithay/pull/1948),
+  [2276](https://github.com/Smithay/smithay/pull/2276)). With them, the compositor
+  has to offer it where the driver has `DRM_CAP_ATOMIC_ASYNC_PAGE_FLIP`, and flip
+  that way for the game in front. Until then Vertical sync off gives whole frames
+  without waiting (`mailbox`), not torn ones. Tell the television was
   seen to mark a simulated connector while a game is open and to clear it after: no
   television was seen to answer. The limit on battery was seen with a simulated
   battery, 30 frames a second without power and about 60 with it, not on a laptop. The frame limit,

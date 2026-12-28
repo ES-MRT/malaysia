@@ -62,6 +62,7 @@ impl Component for Options {
         let offered = use_offers();
         let hdr = offered.values().any(|offer| offer.hdr);
         let television = offered.values().any(|offer| offer.game_content);
+        let fast_response = offered.values().any(|offer| offer.fast_response);
         let settings = use_watched(|| vec![domain_path(DOMAIN)], GameMode::load);
         let settings = settings.read().clone();
         let performance = matches!(
@@ -212,6 +213,15 @@ impl Component for Options {
             )
             .row(Some(tr!("game-background-limit-detail"))),
         );
+        let frames = match fast_response {
+            true => frames.row(option(
+                "fast-response",
+                tr!("game-fast-response"),
+                tr!("game-fast-response-detail"),
+                settings.fast_response,
+            )),
+            false => frames,
+        };
         let frames = match television {
             true => frames.row(option(
                 "tell-television",

@@ -50,6 +50,7 @@ Fewer frames mean less heat, less noise and more battery.
 | Frame limit | The most frames a second a game draws. |
 | On battery | A lower limit while there is no power. It shows on a computer with a battery. The Same leaves the limit of the game. |
 | In the background | The limit of a game that stays open while you use another window, also when it is not in full screen. |
+| Fast response | Shows each frame as soon as it is ready, even while the display is still drawing the one before. The wait is shorter and the picture may look torn. It shows only with a display that can do it, and today none can: the library Malaysia is built on is missing it. |
 | Tell the television | Marks the signal as a game, so that a television can use its own game mode. What it does with it depends on the television, and the screen may go black for a moment. It shows with a display on HDMI whose driver can say it: AMD's and Intel's, not the open one of NVIDIA. |
 
 The limits in the background and on battery are for the games in the Games list

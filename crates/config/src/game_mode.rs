@@ -30,6 +30,7 @@ pub struct GameMode {
     pub instant_replay: bool,
     pub replay_seconds: u32,
     pub graphics_card: String,
+    pub fast_response: bool,
     pub tell_television: bool,
     pub active: bool,
     pub silenced: bool,
@@ -144,6 +145,7 @@ impl Default for GameMode {
             instant_replay: false,
             replay_seconds: 30,
             graphics_card: GameMode::AUTOMATIC_CARD.to_owned(),
+            fast_response: false,
             tell_television: false,
             active: false,
             silenced: false,
@@ -310,6 +312,11 @@ impl GameMode {
             "graphics-card",
             ValueKind::Text,
             "The graphics card that runs the games opened from the desktop: automatic, or a card's PCI address, such as 0000:03:00.0. A card that is not connected counts as automatic.",
+        ),
+        Setting::new(
+            "fast-response",
+            ValueKind::Switch,
+            "Game Mode shows each frame as soon as it is ready, even in the middle of a refresh, so the picture may look torn. No display offers it yet, and until one does it changes nothing.",
         ),
         Setting::new(
             "tell-television",
