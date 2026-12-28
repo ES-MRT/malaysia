@@ -190,8 +190,9 @@ leaves alone a `/usr` mounted read-only. Checking runs as you:
   so the list groups them the same way everywhere.
 - What was found is valid until the database of packages changes.
 - A restart is needed with `/system-update` (Fedora), `/run/reboot-required`
-  (Debian), when the modules of the running kernel are gone (Arch), or when the
-  update brought one of the packages above.
+  (Debian), when the modules of the running kernel are gone and those of another
+  kernel are there (Arch), or when the update brought one of the packages above.
+  Where no kernel is installed, as in WSL or a container, that asks for nothing.
 
 ### Flatpak and Snap
 

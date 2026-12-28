@@ -88,7 +88,12 @@ pub(super) fn needs_restart() -> bool {
     RESTART_MARKS
         .iter()
         .any(|mark| Path::new(mark).symlink_metadata().is_ok())
-        || !Path::new(MODULES).join(running.trim()).is_dir()
+        || kernel_was_replaced(Path::new(MODULES), running.trim())
+}
+
+fn kernel_was_replaced(modules: &Path, running: &str) -> bool {
+    let has_kernels = std::fs::read_dir(modules).is_ok_and(|mut kernels| kernels.next().is_some());
+    has_kernels && !modules.join(running).is_dir()
 }
 
 pub(super) fn common_name(name: &str, names: &[(&str, &str)]) -> String {
@@ -102,6 +107,19 @@ pub(super) fn common_name(name: &str, names: &[(&str, &str)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_restart_is_asked_when_the_running_kernel_was_replaced_not_where_none_is_installed() {
+        let modules = std::env::temp_dir().join(format!("malaysia-modules-{}", std::process::id()));
+        let running = "6.6.87-microsoft-standard-WSL2";
+        assert!(!kernel_was_replaced(&modules, running));
+        std::fs::create_dir_all(&modules).unwrap();
+        assert!(!kernel_was_replaced(&modules, running));
+        std::fs::create_dir(modules.join("6.12.9-200.fc41.x86_64")).unwrap();
+        assert!(!kernel_was_replaced(&modules, "6.12.9-200.fc41.x86_64"));
+        assert!(kernel_was_replaced(&modules, "6.11.4-301.fc41.x86_64"));
+        std::fs::remove_dir_all(&modules).unwrap();
+    }
 
     #[test]
     fn a_distribution_belongs_to_the_family_it_names_or_says_it_is_like() {
