@@ -129,23 +129,26 @@ impl App {
             .seat
             .as_ref()
             .and_then(|seat| Explorer::start(seat, qh));
-        if self.explorer.is_none() {
+        let Some(explorer) = &mut self.explorer else {
             tracing::warn!("exploring needs a keyboard");
             return;
-        }
+        };
         let universe = &scene.solar.universe;
         scene.hint = Some(match universe.on_the_ground() {
             true => "explore-ground",
             false => "explore-fly",
         });
-        for wallpaper in &mut self.wallpapers {
+        let main = self.wallpapers.iter().position(|wallpaper| {
             let shown = universe.monitor(wallpaper.output.id().protocol_id());
-            let main = shown.is_some_and(|monitor| universe.is_main(monitor));
+            shown.is_some_and(|monitor| universe.is_main(monitor))
+        });
+        for (index, wallpaper) in self.wallpapers.iter_mut().enumerate() {
             wallpaper.layer.set_layer(Layer::Overlay);
-            if main {
+            if index == main.unwrap_or(0) {
                 wallpaper
                     .layer
                     .set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
+                explorer.over = Some(wallpaper.output.id().protocol_id());
             }
             wallpaper.layer.commit();
             wallpaper.explored = true;

@@ -553,7 +553,9 @@ MiH and the noise are the only pictures it reads.
   place of flying.
 - To explore, the wallpaper raises its own layer surfaces from `Background` to
   `Overlay`, with the keyboard for itself, and puts them back on Esc or when it
-  loses the keyboard (`explore.rs` in `crates/wallpaper/src`). The compositor
+  loses the keyboard (`explore.rs` in `crates/wallpaper/src`). The keyboard goes
+  to the main display of the process, or to its first one when it starts already
+  asked to explore and has not been told its displays yet. The compositor
   lets only `malaysia-wallpaper` do it. The keys are read by their position, so
   they are the same ones in any layout. `flown` is kept in times the distance of
   the place, and is written once, on leaving.

@@ -2243,7 +2243,9 @@ scale, on a rotated output, or in the NixOS machine check.
   icon and no icon with a color. Not checked: a real mouse, touchpad or display,
   several displays on Malaysia's compositor, a display or a Desktop with its own
   wallpaper, + and −, Shift, the arrow keys, and the menu over Snow, Rain, the
-  Black hole or an added shader.
+  Black hole or an added shader. On a display with a Solar System of its own,
+  nested, Explore and Esc were tried, also when its process starts already asked
+  to explore; dragging and flying there were not.
 - Fluid Ink: seen only in the box, nested at 1280x800 on llvmpipe (software
   Vulkan), in light and dark, beside captures of the BarrierKit demo: chosen
   in Settings, moving, the four palettes, Swirl at 0 and 1, Play off and
