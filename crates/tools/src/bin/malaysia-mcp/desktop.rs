@@ -7,7 +7,7 @@ use ctappearance::{language, xdg};
 use serde_json::{Value, json};
 
 use crate::INSTRUCTIONS;
-use crate::catalog::Catalog;
+use crate::catalog::{Catalog, Provider};
 
 pub const LIST_APPS: &str = "list_apps";
 pub const DESCRIBE_DESKTOP: &str = "describe_desktop";
@@ -28,14 +28,14 @@ pub fn core_tools() -> Vec<Value> {
         json!({
             "name": LIST_APPS,
             "title": "List apps",
-            "description": "Lists every app installed in Malaysia: its desktop id, name, description, categories and search keywords, the file and link types it is the person's default app for, and, when it offers tools to AI apps, the prefix of its tool names and whether the person allowed it in Settings › Assistant. Changes nothing.",
+            "description": "Lists every app installed in Malaysia: its desktop id, name, description, categories and search keywords, the file and link types it is the person's default app for, and, when it offers tools to AI apps, the prefix of its tool names, whether the person allowed it in Settings › Assistant and, when it did not answer, the problem and what to do. Changes nothing.",
             "inputSchema": no_arguments,
             "annotations": read_only,
         }),
         json!({
             "name": DESCRIBE_DESKTOP,
             "title": "Describe the desktop",
-            "description": "Explains Malaysia, a Linux desktop modeled on macOS: a glossary of its parts (Haibara, Fushi, Expansion, the Dock, the menu bar, Control Center, Settings, .domain files) and its current state: light or dark appearance, the default apps for folders, the web, mail, text, PDF and images, and which apps offer tools and are allowed. Changes nothing.",
+            "description": "Explains Malaysia, a Linux desktop modeled on macOS: a glossary of its parts (Haibara, Fushi, Expansion, the Dock, the menu bar, Control Center, Settings, .domain files) and its current state: light or dark appearance, the default apps for folders, the web, mail, text, PDF and images, and which apps offer tools, whether each is allowed and, when one did not answer, the problem and what to do. Call it when tools you expect are missing. Changes nothing.",
             "inputSchema": no_arguments,
             "annotations": read_only,
         }),
@@ -128,9 +128,7 @@ pub fn list_apps(catalog: &Catalog, privacy: &Privacy) -> Value {
                 .providers
                 .iter()
                 .find(|provider| provider.app_id == app_id)
-                .map(|provider| {
-                    json!({"prefix": format!("{}_", provider.prefix), "allowed": privacy.agent_app(app_id).allowed})
-                });
+                .map(|provider| offer(catalog, privacy, provider));
             json!({
                 "id": app_id,
                 "name": entry.name,
@@ -143,6 +141,14 @@ pub fn list_apps(catalog: &Catalog, privacy: &Privacy) -> Value {
         })
         .collect();
     json!({"apps": apps})
+}
+
+fn offer(catalog: &Catalog, privacy: &Privacy, provider: &Provider) -> Value {
+    json!({
+        "prefix": format!("{}_", provider.prefix),
+        "allowed": privacy.agent_app(&provider.app_id).allowed,
+        "problem": catalog.problems.get(&provider.app_id),
+    })
 }
 
 pub fn describe(catalog: &Catalog, privacy: &Privacy) -> Value {
@@ -163,11 +169,9 @@ pub fn describe(catalog: &Catalog, privacy: &Privacy) -> Value {
         .providers
         .iter()
         .map(|provider| {
-            json!({
-                "app": provider.entry.name,
-                "prefix": format!("{}_", provider.prefix),
-                "allowed": privacy.agent_app(&provider.app_id).allowed,
-            })
+            let mut offer = offer(catalog, privacy, provider);
+            offer["app"] = provider.entry.name.as_str().into();
+            offer
         })
         .collect();
     let appearance = match config::appearance().scheme.is_dark() {

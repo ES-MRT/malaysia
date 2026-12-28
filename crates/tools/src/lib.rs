@@ -183,6 +183,13 @@ pub async fn admits(connection: &Connection, header: &Header<'_>) -> fdo::Result
     }
 }
 
+pub fn said(error: &zbus::Error) -> String {
+    match error {
+        zbus::Error::MethodError(_, Some(detail), _) => detail.clone(),
+        other => other.to_string(),
+    }
+}
+
 pub fn answer(result: Result<Value, String>) -> Value {
     match result {
         Ok(value) => {

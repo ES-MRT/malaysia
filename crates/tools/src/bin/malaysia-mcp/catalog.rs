@@ -8,7 +8,7 @@ use ctappearance::xdg;
 use serde_json::{Value, json};
 use zbus::blocking::Connection;
 
-use crate::desktop;
+use crate::{METHOD_TIMEOUT, desktop};
 
 pub const INTERFACE: &str = "org.malaysia.Tools1";
 pub const PROVIDERS: &str = "malaysia/tool-providers";
@@ -19,6 +19,8 @@ const LONGEST_TOOL: usize = 40;
 const LONGEST_NAME: usize = 50;
 const _: () = assert!(LONGEST_PREFIX + 1 + LONGEST_TOOL <= LONGEST_NAME);
 const ICON_PIXELS: u32 = 256;
+const NOT_STARTED: [&str; 3] = ["ServiceUnknown", "NameHasNoOwner", "Spawn."];
+const NO_ANSWER: [&str; 3] = ["NoReply", "TimedOut", "Timeout"];
 
 pub struct Provider {
     pub app_id: String,
@@ -43,6 +45,7 @@ pub struct Route {
 #[derive(Default)]
 pub struct Catalog {
     pub providers: Vec<Provider>,
+    pub problems: HashMap<String, String>,
     routes: HashMap<String, Route>,
 }
 
@@ -58,9 +61,9 @@ impl Catalog {
         let installed = desktop::installed();
         let providers = providers();
         record_new(&providers, privacy);
-        let mut offered: Vec<Offered> = match privacy.agent_control {
+        let (mut offered, problems) = match privacy.agent_control {
             true => listed_by_allowed(bus, privacy, &providers),
-            false => Vec::new(),
+            false => Default::default(),
         };
         let mut seen: HashSet<String> = [desktop::LIST_APPS, desktop::DESCRIBE_DESKTOP]
             .map(str::to_owned)
@@ -75,22 +78,46 @@ impl Catalog {
             .into_iter()
             .chain(offered.into_iter().map(|each| each.tool))
             .collect();
-        (Catalog { providers, routes }, tools)
+        let catalog = Catalog {
+            providers,
+            problems,
+            routes,
+        };
+        (catalog, tools)
     }
 
     pub fn route(&self, name: &str) -> Option<Route> {
         self.routes.get(name).cloned()
     }
+
+    pub fn missing(&self, name: &str, privacy: &Privacy) -> String {
+        let offering = self.providers.iter().find(|provider| {
+            name.strip_prefix(provider.prefix.as_str())
+                .is_some_and(|tool| tool.starts_with('_'))
+        });
+        match offering {
+            Some(provider) if !privacy.agent_app(&provider.app_id).allowed => {
+                not_allowed(&provider.entry.name)
+            }
+            Some(provider) if self.problems.contains_key(&provider.app_id) => {
+                self.problems[&provider.app_id].clone()
+            }
+            _ => format!("There is no tool {name}. List the tools again."),
+        }
+    }
+}
+
+fn not_allowed(app: &str) -> String {
+    format!(
+        "{app} is not allowed to be controlled by AI apps. Ask the person to turn it on in Settings › Assistant."
+    )
 }
 
 impl Route {
     pub fn permitted(&self, privacy: &Privacy) -> Result<(), String> {
         match privacy.agent_app(&self.app_id).allowed {
             true => Ok(()),
-            false => Err(format!(
-                "{} is not allowed to be controlled by AI apps. Ask the person to turn it on in Settings › Assistant.",
-                self.app_name
-            )),
+            false => Err(not_allowed(&self.app_name)),
         }
     }
 
@@ -108,7 +135,7 @@ impl Route {
                 &(&self.tool, arguments.to_string()),
             )
             .and_then(|reply| reply.body().deserialize())
-            .map_err(|error| format!("{} did not answer: {error}", self.app_name))?;
+            .map_err(|error| unanswered(&self.app_name, &error))?;
         serde_json::from_str(&reply)
             .map_err(|error| format!("{} answered with invalid JSON: {error}", self.app_name))
     }
@@ -204,21 +231,62 @@ fn destructive(tool: &Value) -> bool {
     hints["readOnlyHint"] != true && hints["destructiveHint"] != false
 }
 
-fn listed_by_allowed(bus: &Connection, privacy: &Privacy, providers: &[Provider]) -> Vec<Offered> {
+fn unanswered(app: &str, error: &zbus::Error) -> String {
+    let name = match error {
+        zbus::Error::MethodError(name, _, _) => name.as_str(),
+        zbus::Error::InputOutput(error) if error.kind() == std::io::ErrorKind::TimedOut => {
+            NO_ANSWER[0]
+        }
+        _ => "",
+    };
+    explained(app, name, &tools::said(error))
+}
+
+fn explained(app: &str, error_name: &str, said: &str) -> String {
+    let among = |kinds: &[&str]| kinds.iter().any(|kind| error_name.contains(kind));
+    if among(&NOT_STARTED) {
+        format!(
+            "{app} is not running and could not be started. The person must be logged in to Malaysia on this computer; then list the tools again."
+        )
+    } else if among(&NO_ANSWER) {
+        format!(
+            "{app} did not answer in {} seconds. Try once more; if it fails again, ask the person to look at the screen.",
+            METHOD_TIMEOUT.as_secs()
+        )
+    } else {
+        format!("{app} could not do it: {said}")
+    }
+}
+
+fn listed_by_allowed(
+    bus: &Connection,
+    privacy: &Privacy,
+    providers: &[Provider],
+) -> (Vec<Offered>, HashMap<String, String>) {
     std::thread::scope(|scope| {
         let asking: Vec<_> = providers
             .iter()
             .filter(|provider| privacy.agent_app(&provider.app_id).allowed)
-            .map(|provider| scope.spawn(|| offered(bus, provider)))
+            .map(|provider| (provider, scope.spawn(|| offered(bus, provider))))
             .collect();
-        asking
+        let mut problems = HashMap::new();
+        let offered = asking
             .into_iter()
-            .flat_map(|answer| answer.join().unwrap_or_default())
-            .collect()
+            .flat_map(|(provider, answer)| match answer.join() {
+                Ok(Ok(tools)) => tools,
+                Ok(Err(problem)) => {
+                    eprintln!("{problem}");
+                    problems.insert(provider.app_id.clone(), problem);
+                    Vec::new()
+                }
+                Err(_) => Vec::new(),
+            })
+            .collect();
+        (offered, problems)
     })
 }
 
-fn offered(bus: &Connection, provider: &Provider) -> Vec<Offered> {
+fn offered(bus: &Connection, provider: &Provider) -> Result<Vec<Offered>, String> {
     let listed = bus
         .call_method(
             Some(provider.bus_name.as_str()),
@@ -228,21 +296,13 @@ fn offered(bus: &Connection, provider: &Provider) -> Vec<Offered> {
             &(),
         )
         .and_then(|reply| reply.body().deserialize::<String>());
-    let tools = match listed.map(|text| serde_json::from_str::<Vec<Value>>(&text)) {
-        Ok(Ok(tools)) => tools,
-        Ok(Err(error)) => {
-            eprintln!("{} listed invalid JSON: {error}", provider.app_id);
-            return Vec::new();
-        }
-        Err(error) => {
-            eprintln!("{} did not list its tools: {error}", provider.app_id);
-            return Vec::new();
-        }
-    };
-    tools
+    let app = &provider.entry.name;
+    let tools: Vec<Value> = serde_json::from_str(&listed.map_err(|error| unanswered(app, &error))?)
+        .map_err(|error| format!("{app} listed its tools as invalid JSON: {error}"))?;
+    Ok(tools
         .into_iter()
         .filter_map(|tool| aggregated(provider, tool))
-        .collect()
+        .collect())
 }
 
 fn aggregated(provider: &Provider, mut tool: Value) -> Option<Offered> {
@@ -440,6 +500,60 @@ mod tests {
         );
         assert!(description(0).contains("use this one only when the person names Files"));
         assert_eq!(description(2), "Search");
+    }
+
+    #[test]
+    fn a_tool_that_is_not_listed_is_explained_by_what_keeps_its_app_from_offering_it() {
+        let mut catalog = Catalog {
+            providers: vec![provider("fushi")],
+            ..Default::default()
+        };
+        let mut privacy = Privacy::default();
+        assert!(
+            catalog
+                .missing("fushi_open", &privacy)
+                .contains("not allowed")
+        );
+        let allowed = config::AgentApp {
+            allowed: true,
+            ..Default::default()
+        };
+        privacy.agent_apps.insert(String::new(), allowed);
+        assert!(
+            catalog
+                .missing("fushi_open", &privacy)
+                .contains("no tool fushi_open")
+        );
+        catalog
+            .problems
+            .insert(String::new(), "Fushi is not running".to_owned());
+        assert_eq!(
+            catalog.missing("fushi_open", &privacy),
+            "Fushi is not running"
+        );
+        assert!(
+            catalog
+                .missing("fushiopen", &privacy)
+                .contains("no tool fushiopen")
+        );
+    }
+
+    #[test]
+    fn a_failed_call_says_whether_the_app_is_not_running_is_silent_or_what_it_refused() {
+        let unknown = "org.freedesktop.DBus.Error.ServiceUnknown";
+        assert!(explained("Fushi", unknown, "no .service file").contains("is not running"));
+        let exited = "org.freedesktop.DBus.Error.Spawn.ChildExited";
+        assert!(explained("Fushi", exited, "exited with 1").contains("could not be started"));
+        let silent = "org.freedesktop.DBus.Error.NoReply";
+        assert!(explained("Fushi", silent, "disconnected").contains("did not answer in 60"));
+        assert_eq!(
+            explained(
+                "Fushi",
+                "org.freedesktop.DBus.Error.AccessDenied",
+                "the person has not allowed this app"
+            ),
+            "Fushi could not do it: the person has not allowed this app"
+        );
     }
 
     #[test]

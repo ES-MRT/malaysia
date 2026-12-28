@@ -80,7 +80,7 @@ impl Session {
                 "ConnectToEIS",
                 &(),
             )
-            .map_err(failed)?;
+            .map_err(|error| tools::said(&error))?;
         let socket: zbus::zvariant::OwnedFd = reply.body().deserialize().map_err(failed)?;
         let stream = UnixStream::from(std::os::fd::OwnedFd::from(socket));
         let context = ei::Context::new(stream).map_err(failed)?;

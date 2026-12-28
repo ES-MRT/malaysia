@@ -91,7 +91,8 @@ flowchart LR
 
 - **`malaysia-mcp`** (`crates/tools/src/bin/malaysia-mcp`) is the server the AI
   app starts. It gathers the tools of every allowed app into one list and adds
-  `list_apps` and `describe_desktop`, which tell the AI app what Malaysia is.
+  `list_apps` and `describe_desktop`, which tell the AI app what Malaysia is,
+  which apps the person allowed and why an app did not answer.
 - **A provider** is a program that offers tools. Malaysia's are built on
   `crates/tools/src/lib.rs`.
 - **Why D-Bus:** any app can offer tools without a port or a configuration, and
@@ -140,7 +141,7 @@ code is `crates/compositor/src/tools.rs`.
 | `close_window` | Asks the app, as the close button does. Asks first. |
 | `move_window` | To a display or a Space. |
 | `list_displays`, `list_spaces`, `switch_space`, `show_expansion`, `show_desktop` | |
-| `take_screenshot` | A PNG of a window or a display, described as the last resort. |
+| `take_screenshot` | A PNG of a window or a display, in the display's physical pixels, described as the last resort. |
 
 - They act the way their keys and menus do: a window is brought forward (out of
   the Dock, out of a hidden app, onto its Space) before it is zoomed, tiled or
@@ -358,6 +359,12 @@ Exec=/usr/bin/example-app --gapplication-service
 
 It follows `ToolsChanged`, provider files that appear, change or go, and changes
 of `agent-control` and the allowed apps.
+
+**What an AI app is told when something fails.** A sentence that says what to
+do: the app is not allowed, the app is not running, it did not answer in 60
+seconds, the screen is locked, or the alert had no screen to show on. A tool
+of an app that did not list its tools answers with that app's problem, and
+`describe_desktop` gives it for each app.
 
 Each `malaysia-mcp` owns `org.malaysia.Mcp.p<pid>` and publishes at
 `/org/malaysia/Activity` (`org.malaysia.Activity1`) the AI app's name (`Client`)

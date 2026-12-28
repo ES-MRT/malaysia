@@ -439,8 +439,12 @@ fn compositor_tool(
     tool: &str,
     arguments: &Value,
 ) -> Result<Value, String> {
-    let unavailable =
-        |error: zbus::Error| format!("the compositor's window tools are not available ({error})");
+    let unavailable = |error: zbus::Error| {
+        format!(
+            "Malaysia's desktop did not answer ({}): the person must be logged in to Malaysia on this computer",
+            tools::said(&error)
+        )
+    };
     let reply: String = bus
         .call_method(
             Some(COMPOSITOR),

@@ -132,17 +132,24 @@ fn call(server: &Server, name: &str, arguments: &Value) -> Result<Value, String>
         return Err(consent::AGENT_CONTROL_OFF.to_owned());
     }
     match name {
-        desktop::LIST_APPS => Ok(structured(desktop::list_apps(&server.catalog(), &privacy))),
-        desktop::DESCRIBE_DESKTOP => Ok(structured(desktop::describe(&server.catalog(), &privacy))),
+        desktop::LIST_APPS | desktop::DESCRIBE_DESKTOP => {
+            server.refresh(&privacy);
+            let catalog = server.catalog();
+            Ok(structured(match name {
+                desktop::LIST_APPS => desktop::list_apps(&catalog, &privacy),
+                _ => desktop::describe(&catalog, &privacy),
+            }))
+        }
         _ => {
             let known = server.catalog().route(name);
             let route = match known {
                 Some(route) => route,
                 None => {
                     server.refresh(&privacy);
-                    let found = server.catalog().route(name);
-                    found
-                        .ok_or_else(|| format!("There is no tool {name}. List the tools again."))?
+                    let catalog = server.catalog();
+                    catalog
+                        .route(name)
+                        .ok_or_else(|| catalog.missing(name, &privacy))?
                 }
             };
             route.permitted(&privacy)?;
