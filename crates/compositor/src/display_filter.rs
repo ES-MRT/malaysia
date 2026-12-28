@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use config::{
     Accessibility, ColorCorrection, ColorFilter, ColorProfile, Displays, RAMP_STEPS,
-    SRGB_COLOR_PROFILE, local_minute,
+    SRGB_COLOR_PROFILE, local_minute, white_at,
 };
 use ctdesign::Rgba;
 use smithay::backend::allocator::Fourcc;
@@ -208,6 +208,7 @@ struct Profiled {
     output: WeakOutput,
     choice: String,
     saturation: f32,
+    temperature: f32,
     correction: Option<Correction>,
     high_range: Option<HighRange>,
 }
@@ -303,12 +304,15 @@ impl DisplayFilter {
         let correction = profiled
             .filter(|_| high_range.is_none())
             .and_then(|profiled| profiled.correction.clone());
-        let saturation = profiled.map_or(1.0, |profiled| profiled.saturation);
+        let (saturation, temperature) = profiled.map_or((1.0, 0.0), |profiled| {
+            (profiled.saturation, profiled.temperature)
+        });
         if self.filter.is_none()
             && zoomed.is_none()
             && correction.is_none()
             && high_range.is_none()
             && saturation == 1.0
+            && temperature == 0.0
         {
             self.targets.retain(|target| target.output != *output);
             return None;
@@ -352,7 +356,10 @@ impl DisplayFilter {
             texture: target.texture.clone(),
             program: program.clone(),
             filter: Filter {
-                matrix: product(filter.matrix, saturated(saturation)),
+                matrix: warmed(
+                    product(filter.matrix, saturated(saturation)),
+                    white_at(temperature),
+                ),
                 ..filter
             },
             correction,
@@ -385,6 +392,7 @@ impl State {
                 .color_profile_of(&identity, &output.name())
                 .unwrap_or_else(|| SRGB_COLOR_PROFILE.to_owned());
             let saturation = displays.saturation_of(&identity, &output.name());
+            let temperature = displays.temperature_of(&identity, &output.name());
             let high_range = match &self.backend {
                 Backend::Drm(drm) => drm.high_range(&output),
                 Backend::Winit(_) => None,
@@ -399,8 +407,9 @@ impl State {
                 .iter_mut()
                 .find(|known| known.output == output && known.choice == choice)
             {
-                if (known.saturation, known.high_range) != (saturation, high_range) {
-                    (known.saturation, known.high_range) = (saturation, high_range);
+                let wanted = (saturation, temperature, high_range);
+                if (known.saturation, known.temperature, known.high_range) != wanted {
+                    (known.saturation, known.temperature, known.high_range) = wanted;
                     filter.targets.retain(|target| target.output != output);
                     self.needs_redraw = true;
                 }
@@ -437,6 +446,7 @@ impl State {
                 output: output.downgrade(),
                 choice,
                 saturation,
+                temperature,
                 correction,
                 high_range,
             });

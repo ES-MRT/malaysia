@@ -55,9 +55,10 @@ pub use control_center::{ControlCenter, Module, ModuleSize};
 pub use ctappearance::preferences::{Change, subscribe};
 pub use ctappearance::{AppearanceConfig, load_appearance};
 pub use displays::{
-    ColorRange, Displays, Layout, Offer, RefreshRate, SATURATION, SDR_BRIGHTNESS, current_desktop,
-    current_desktop_path, display_identity, local_date, local_minute, local_time, offers,
-    publish_current_desktop, publish_offers, runtime_path, setup, wallpaper_miniature_path,
+    ColorRange, Displays, Layout, Offer, RefreshRate, SATURATION, SDR_BRIGHTNESS, TEMPERATURE,
+    current_desktop, current_desktop_path, display_identity, local_date, local_minute, local_time,
+    offers, publish_current_desktop, publish_offers, runtime_path, setup, wallpaper_miniature_path,
+    white_at,
 };
 pub use dock::{
     DOCK_ICON_SIZES, Dock, DoubleClickAction, KeptFolder, MinimizeEffect, Orientation,

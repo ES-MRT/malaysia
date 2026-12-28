@@ -178,6 +178,18 @@ impl Signal {
         }
     }
 
+    pub fn sent_range(&self) -> ColorRange {
+        self.range
+            .as_ref()
+            .and_then(|(knob, values)| values.iter().position(|value| *value == knob.now))
+            .map_or(ColorRange::Automatic, |position| ColorRange::ALL[position])
+    }
+
+    pub fn bits(&self) -> Option<u8> {
+        let (knob, _) = self.depth.as_ref()?;
+        u8::try_from(knob.now).ok()
+    }
+
     pub fn has_hdr(&self) -> bool {
         self.hdr.is_some() && self.depths.contains(&10)
     }

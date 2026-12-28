@@ -111,6 +111,7 @@ snake_case. A hand edit that breaks the file keeps the last good values.
 | `color-profile` | a table of monitor to `srgb`, `display` (its own), `display-p3`, `adobe-rgb` or the path of an ICC file | `srgb` |
 | `color-range`, `color-depth` | tables of monitor to `automatic`, `full` or `limited`, and to `0` (the driver's), `8` or `10` bits | `automatic`, `0` |
 | `saturation` | a table of monitor to 0 gray to 2 twice the color | `1` |
+| `temperature` | a table of monitor to -1 cooler to 1 warmer | `0` |
 | `hdr`, `sdr-brightness` | tables of monitor to `true` or `false`, and to the nits of white in what is not HDR, 80 to 500 | `false`, `203` |
 | `resolutions-as-list` | `true`, `false`: Settings lists every resolution instead of a few sizes | `false` |
 | `scale` | a table of monitor to a scale such as `1.25` | mutter's rule with KWin's floor at 1.2; nested, the host's |

@@ -12,8 +12,8 @@ use bk::prelude::*;
 use bk::views::feedback::Alert;
 use config::{
     Accessibility, ColorRange, Displays, Layout, OWN_COLOR_PROFILE, Offer, RefreshRate, SATURATION,
-    SDR_BRIGHTNESS, SRGB_COLOR_PROFILE, color_profile_choices, domain_path, import_color_profile,
-    offers,
+    SDR_BRIGHTNESS, SRGB_COLOR_PROFILE, TEMPERATURE, color_profile_choices, domain_path,
+    import_color_profile, offers,
 };
 use ctdesign::{SETTINGS, TABLE};
 use services::backlight::{self, Backlight};
@@ -36,6 +36,7 @@ const ROTATIONS: [u16; 4] = [0, 90, 180, 270];
 const BRIGHTNESS_TICK: Duration = Duration::from_secs(1);
 const OFFERS_TICK: Duration = Duration::from_millis(250);
 const KEEP_SECONDS: u32 = 15;
+const TEMPERATURE_MIDDLE: f32 = 0.05;
 
 pub fn pane(
     offered: &BTreeMap<String, Offer>,
@@ -75,6 +76,8 @@ pub fn pane(
         tr!("saturation"),
         tr!("contrast"),
         tr!("sdr-brightness"),
+        tr!("temperature"),
+        tr!("signal"),
     ]
     .into_iter()
     .fold(
@@ -204,6 +207,9 @@ fn display_form(
         ))),
         None => form,
     };
+    let varies = choices
+        .get(chosen)
+        .is_some_and(|(rate, _)| *rate == RefreshRate::Variable);
     let hdr = offer.hdr && stored.hdr_of(&offer.identity, display);
     let mut motion = Section::new().row(Row::new(tr!("refresh-rate")).control(RefreshChoice {
         display: offer.identity.clone(),
@@ -248,6 +254,20 @@ fn display_form(
                     .unwrap_or_default(),
             }),
         ),
+    )
+    .section(
+        Section::new().row(
+            Row::new(tr!("temperature"))
+                .detail(tr!("temperature-note"))
+                .control(Temperature {
+                    display: offer.identity.clone(),
+                    temperature: stored.temperature_of(&offer.identity, display),
+                }),
+        ),
+    )
+    .section(
+        Section::new()
+            .row(Row::value(tr!("signal"), signal(offer, varies)).detail(tr!("signal-note"))),
     )
     .section(Section::new().header(MoreSettings {
         color: advanced_color(stored, (display, offer), hdr, contrast),
@@ -464,6 +484,22 @@ fn hertz(millihertz: u32) -> String {
         .trim_end_matches('0')
         .trim_end_matches('.')
         .to_owned()
+}
+
+fn signal(offer: &Offer, varies: bool) -> String {
+    let rate = tr!("refresh-hertz", rate = hertz(offer.refresh));
+    let rate = match varies {
+        true => tr!("signal-up-to", rate = rate),
+        false => rate,
+    };
+    let bits = offer.bits.map(|bits| tr!("signal-bits", bits = bits));
+    let range = match offer.range {
+        ColorRange::Automatic => None,
+        ColorRange::Full => Some(tr!("signal-full-range").to_owned()),
+        ColorRange::Limited => Some(tr!("signal-limited-range").to_owned()),
+    };
+    let told: Vec<String> = [Some(rate), bits, range].into_iter().flatten().collect();
+    told.join(", ")
 }
 
 fn scale_captions(offer: &Offer, scales: &[f64]) -> Vec<String> {
@@ -1008,6 +1044,39 @@ impl Component for Saturation {
 }
 
 #[derive(PartialEq)]
+struct Temperature {
+    display: String,
+    temperature: f32,
+}
+
+impl Component for Temperature {
+    fn render_key(&self) -> DiffKey {
+        DiffKey::from(&self.display)
+    }
+
+    fn render(&self) -> impl IntoElement {
+        let display = self.display.clone();
+        let temperature = use_synced(self.temperature, move |temperature: f32| {
+            saved(
+                "the color temperature",
+                Displays::store_temperature(
+                    &display,
+                    match temperature.abs() < TEMPERATURE_MIDDLE {
+                        true => 0.0,
+                        false => temperature,
+                    },
+                ),
+            )
+        });
+        Slider::new(tr!("temperature"), temperature)
+            .range(TEMPERATURE)
+            .number_of_tick_marks(3)
+            .labels(&[tr!("temperature-cooler"), tr!("temperature-warmer")])
+            .continuous(false)
+    }
+}
+
+#[derive(PartialEq)]
 struct RefreshChoice {
     display: String,
     choices: Vec<(RefreshRate, String)>,
@@ -1286,6 +1355,23 @@ mod tests {
         assert_eq!(tick(KEEP_SECONDS), (14, false));
         assert_eq!(tick(1), (0, true));
         assert_eq!(tick(0), (0, false));
+    }
+
+    #[test]
+    fn the_signal_says_only_what_the_driver_tells() {
+        let offer = Offer {
+            refresh: 59_940,
+            ..Offer::default()
+        };
+        let parts = |offer: &Offer| signal(offer, false).split(", ").count();
+        assert_eq!(parts(&offer), 1);
+        assert!(signal(&offer, false).contains("59.94"));
+        let whole = Offer {
+            bits: Some(10),
+            range: ColorRange::Full,
+            ..offer
+        };
+        assert_eq!(parts(&whole), 3);
     }
 
     #[test]

@@ -36,7 +36,9 @@ use smithay::wayland::presentation::Refresh;
 use smithay::wayland::drm_syncobj::{DrmSyncobjState, supports_syncobj_eventfd};
 use smithay_drm_extras::drm_scanner::{DrmScanEvent, DrmScanner};
 
-use config::{ColorProfile, Displays, Mouse, Offer, SecondaryButton, SecondaryClick, Trackpad};
+use config::{
+    ColorProfile, ColorRange, Displays, Mouse, Offer, SecondaryButton, SecondaryClick, Trackpad,
+};
 
 use crate::backend::gpu::{self, Driver};
 use crate::backend::scale::{automatic_scale, supported_scales};
@@ -469,6 +471,15 @@ impl Drm {
             .find(|monitor| monitor.output == *output)?
             .color_profile
             .as_ref()
+    }
+
+    pub fn sent(&self, output: &Output) -> (Option<u8>, ColorRange) {
+        self.monitors
+            .iter()
+            .find(|monitor| monitor.output == *output)
+            .map_or((None, ColorRange::Automatic), |monitor| {
+                (monitor.signal.bits(), monitor.signal.sent_range())
+            })
     }
 
     pub fn high_range(&self, output: &Output) -> Option<HighRange> {

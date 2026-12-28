@@ -12,13 +12,13 @@ use smithay::reexports::wayland_server::backend::GlobalId;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, Rectangle, Size, Transform};
 
-use config::{Displays, joined, offers, publish_offers};
+use config::{ColorRange, Displays, joined, offers, publish_offers};
 
 use crate::capture::transformed_size;
 use crate::effects::{Effects, Placement, Title};
 use crate::frames::Frames;
 use crate::layers::{Placed, push_desktop};
-use crate::state::{Element, Row, State, hovered, push_shell_over_minimized};
+use crate::state::{Backend, Element, Row, State, hovered, push_shell_over_minimized};
 use crate::wallpaper::wallpapers;
 use crate::windows::frame::Window;
 use crate::windows::sheet::main_window;
@@ -399,6 +399,14 @@ impl State {
                 );
                 changed |= (offer.at, offer.rotation, offer.main) != place;
                 (offer.at, offer.rotation, offer.main) = place;
+                let refresh = output.current_mode().map_or(0, |mode| mode.refresh as u32);
+                let (bits, range) = match &self.backend {
+                    Backend::Drm(drm) => drm.sent(output),
+                    Backend::Winit(_) => (None, ColorRange::Automatic),
+                };
+                let signal = (refresh, bits, range);
+                changed |= (offer.refresh, offer.bits, offer.range) != signal;
+                (offer.refresh, offer.bits, offer.range) = signal;
             }
         }
         if changed && let Err(error) = publish_offers(&offered) {

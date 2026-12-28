@@ -69,6 +69,8 @@ the same way. A window halfway shows on both.
 | Color profile | [Matches the colors](#match-the-colors-of-your-display) of your display. |
 | Refresh rate | How many times a second the picture changes. Variable follows the app, and Variable, Full Screen Only is for a display that flickers on the desktop. They show when the display can do it. |
 | Rotation | [Turns the picture](#rotate-a-display). |
+| Color temperature | A cooler or warmer white on that display, to match two that do not look alike. Night Shift adds to it. |
+| Current signal | What the computer sends: the refresh rate, the most bits per color and the RGB range. It says only what the driver tells. |
 | Brightness | On a built-in display or a monitor that allows it. |
 | Night Shift… | [Warmer colors](#warm-the-colors-at-night-night-shift) at night. |
 | Advanced… | Range, depth, saturation and contrast. |
@@ -279,6 +281,11 @@ stays the display's own white, as in macOS.
   in `XRGB2101010`.
 - The saturation is a matrix in the [display filter](windows.md#display-filters),
   before Night Shift and the color profile.
+- The color temperature is a tint in the same pass, from white at 9300 K to white
+  at 5000 K, multiplied with Night Shift's. In the middle there is no pass.
+- `displays.toml` carries the mode's rate and the connector's `max bpc` and
+  `Broadcast RGB` for Current signal. The kernel tells the most bits, not the ones
+  in use, and does not say what an automatic range became, so the row leaves it out.
 
 ### Brightness of a monitor
 
@@ -343,7 +350,7 @@ at = { "ACM Monitor27 A1B2C3" = [0, 0], "BOE 0x0a2b @eDP-1" = [2560, 400] }
 - A mirror is written in the layout's `mirror` table
   (`mirror = { "<mirror>" = "<source>" }`), a rotation in `[rotation]` and Night
   Shift in `[night-shift]`. The color settings are in `[color-profile]`,
-  `[color-range]`, `[color-depth]` and `[saturation]`.
+  `[color-range]`, `[color-depth]`, `[saturation]` and `[temperature]`.
 - The compositor publishes what each display offers, its place and which one is
   the main in `$XDG_RUNTIME_DIR/malaysia/displays.toml`, which Settings reads.
 

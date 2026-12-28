@@ -32,6 +32,8 @@ pub struct Displays {
     #[serde(deserialize_with = "crate::valid_entries")]
     pub saturation: BTreeMap<String, f32>,
     #[serde(deserialize_with = "crate::valid_entries")]
+    pub temperature: BTreeMap<String, f32>,
+    #[serde(deserialize_with = "crate::valid_entries")]
     pub hdr: BTreeMap<String, bool>,
     #[serde(deserialize_with = "crate::valid_entries")]
     pub sdr_brightness: BTreeMap<String, u16>,
@@ -87,6 +89,11 @@ impl Displays {
             "Color saturation per display, by display id, from 0 (gray) to 2 (vivid); 1 leaves colors as they are.",
         ).read_only(),
         Setting::new(
+            "temperature",
+            ValueKind::Table,
+            "Color temperature per display, by display id, from -1 (cooler) to 1 (warmer); 0 leaves white as it is. Night Shift adds to it.",
+        ).read_only(),
+        Setting::new(
             "hdr",
             ValueKind::Table,
             "HDR per display, by display id: true sends BT.2020 colors with the PQ curve; changed in Settings, where a wrong one can be undone.",
@@ -140,6 +147,9 @@ impl Displays {
 }
 
 pub const SATURATION: RangeInclusive<f32> = 0.0..=2.0;
+pub const TEMPERATURE: RangeInclusive<f32> = -1.0..=1.0;
+const WARMEST_WHITE_KELVIN: f32 = 5000.0;
+const COOLEST_WHITE: [f32; 3] = [0.811, 0.868, 1.0];
 pub const SDR_BRIGHTNESS: RangeInclusive<u16> = 80..=500;
 const REFERENCE_WHITE: u16 = 203;
 const NIGHT_SHIFT_KELVIN: RangeInclusive<f32> = 2700.0..=6000.0;
@@ -224,11 +234,23 @@ impl NightShift {
 
     pub fn tint(&self) -> [f32; 3] {
         let (warmest, coolest) = NIGHT_SHIFT_KELVIN.into_inner();
-        let hundreds = (coolest - (coolest - warmest) * self.warmth.clamp(0.0, 1.0)) / 100.0;
-        let green = (99.470_8 * hundreds.ln() - 161.119_57) / 255.0;
-        let blue = (138.517_73 * (hundreds - 10.0).ln() - 305.044_8) / 255.0;
-        [1.0, green.clamp(0.0, 1.0), blue.clamp(0.0, 1.0)]
+        warm_white(coolest - (coolest - warmest) * self.warmth.clamp(0.0, 1.0))
     }
+}
+
+fn warm_white(kelvin: f32) -> [f32; 3] {
+    let hundreds = kelvin / 100.0;
+    let green = (99.470_8 * hundreds.ln() - 161.119_57) / 255.0;
+    let blue = (138.517_73 * (hundreds - 10.0).ln() - 305.044_8) / 255.0;
+    [1.0, green.clamp(0.0, 1.0), blue.clamp(0.0, 1.0)]
+}
+
+pub fn white_at(temperature: f32) -> [f32; 3] {
+    let farthest = match temperature < 0.0 {
+        true => COOLEST_WHITE,
+        false => warm_white(WARMEST_WHITE_KELVIN),
+    };
+    farthest.map(|channel| 1.0 - (1.0 - channel) * temperature.abs())
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -316,6 +338,9 @@ pub struct Offer {
     pub color_range: bool,
     pub color_depths: Vec<u8>,
     pub hdr: bool,
+    pub refresh: u32,
+    pub bits: Option<u8>,
+    pub range: ColorRange,
 }
 
 impl Displays {
@@ -385,6 +410,12 @@ impl Displays {
             .unwrap_or(1.0)
     }
 
+    pub fn temperature_of(&self, identity: &str, connector: &str) -> f32 {
+        chosen_for(&self.temperature, identity, connector)
+            .filter(|temperature| TEMPERATURE.contains(temperature))
+            .unwrap_or_default()
+    }
+
     pub fn hdr_of(&self, identity: &str, connector: &str) -> bool {
         chosen_for(&self.hdr, identity, connector).unwrap_or_default()
     }
@@ -415,6 +446,10 @@ impl Displays {
 
     pub fn store_saturation(display: &str, saturation: f32) -> io::Result<()> {
         crate::store_at("displays", &["saturation", display], saturation.into())
+    }
+
+    pub fn store_temperature(display: &str, temperature: f32) -> io::Result<()> {
+        crate::store_at("displays", &["temperature", display], temperature.into())
     }
 
     pub fn store_color_profile(display: &str, choice: &str) -> io::Result<()> {
@@ -609,6 +644,15 @@ mod tests {
         assert_eq!((cool[0], warm[0]), (1.0, 1.0));
         assert!(warm[1] < cool[1] && warm[2] < cool[2]);
         assert!(cool[1] - warm[1] < cool[2] - warm[2]);
+    }
+
+    #[test]
+    fn a_warmer_display_loses_blue_a_cooler_one_red_and_the_middle_changes_nothing() {
+        assert_eq!(white_at(0.0), [1.0; 3]);
+        let ([warm_red, _, warm_blue], [cool_red, _, cool_blue]) = (white_at(1.0), white_at(-1.0));
+        assert!(warm_red == 1.0 && warm_blue < 0.9);
+        assert!(cool_blue == 1.0 && cool_red < 0.9);
+        assert!(white_at(0.5)[2] > warm_blue && white_at(-0.5)[0] > cool_red);
     }
 
     #[test]
