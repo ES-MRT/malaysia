@@ -63,9 +63,9 @@ struct Knob {
 }
 
 impl Knob {
-    fn turn(&mut self, device: &DrmDevice, connector: connector::Handle, value: u64) -> bool {
+    fn turn(&mut self, device: &impl Device, connector: connector::Handle, value: u64) -> bool {
         if self.now == value {
-            return false;
+            return true;
         }
         if let Err(error) = device.set_property(connector, self.property, value) {
             tracing::warn!(%error, value, "display signal refused");
@@ -78,7 +78,7 @@ impl Knob {
 }
 
 impl Hdr {
-    fn turn_on(&mut self, device: &DrmDevice, connector: connector::Handle, peak: u16) -> bool {
+    fn turn_on(&mut self, device: &impl Device, connector: connector::Handle, peak: u16) -> bool {
         let blob = match device.create_property_blob(&HdrMetadata::up_to(peak)) {
             Ok(value) => u64::from(value),
             Err(error) => {
@@ -172,7 +172,7 @@ impl Signal {
         self.range.is_some()
     }
 
-    pub fn choose_range(&mut self, device: &DrmDevice, range: ColorRange) {
+    pub fn choose_range(&mut self, device: &impl Device, range: ColorRange) {
         if let Some((knob, values)) = &mut self.range {
             knob.turn(device, self.connector, values[range as usize]);
         }
@@ -182,20 +182,18 @@ impl Signal {
         self.hdr.is_some() && self.depths.contains(&10)
     }
 
-    pub fn choose_hdr(&mut self, device: &DrmDevice, peak: Option<u16>) -> bool {
+    pub fn choose_hdr(&mut self, device: &impl Device, peak: Option<u16>) -> Option<u16> {
         let connector = self.connector;
-        let Some(hdr) = &mut self.hdr else {
-            return false;
-        };
+        let hdr = self.hdr.as_mut()?;
         if hdr.on && peak.is_some() {
-            return true;
+            return peak;
         }
         hdr.on = peak.is_some_and(|peak| hdr.turn_on(device, connector, peak));
         if !hdr.on {
             hdr.metadata.turn(device, connector, 0);
             hdr.space.turn(device, connector, hdr.usual);
         }
-        hdr.on
+        peak.filter(|_| hdr.on)
     }
 
     pub fn forget_hdr(&mut self) {
@@ -205,17 +203,121 @@ impl Signal {
         }
     }
 
-    pub fn choose_depth(&mut self, device: &DrmDevice, depth: Option<u8>) -> bool {
+    pub fn choose_depth(&mut self, device: &impl Device, depth: Option<u8>) {
         let depth = depth.filter(|depth| self.depths.contains(depth));
-        self.depth.as_mut().is_some_and(|(knob, own)| {
-            knob.turn(device, self.connector, depth.map_or(*own, u64::from))
-        })
+        if let Some((knob, own)) = &mut self.depth {
+            knob.turn(device, self.connector, depth.map_or(*own, u64::from));
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::cell::{Cell, RefCell};
+    use std::io;
+    use std::os::fd::{AsFd, BorrowedFd};
+
+    use smithay::reexports::drm;
+    use smithay::reexports::drm::control::{ResourceHandle, from_u32};
+
     use super::*;
+
+    const METADATA: u32 = 7;
+    const SPACE: u32 = 8;
+    const USUAL: u64 = 0;
+    const WIDE: u64 = 9;
+    const BLOB: u64 = 70;
+    const PEAK: u16 = 1000;
+
+    #[derive(Default)]
+    struct Connector {
+        written: RefCell<Vec<(u32, u64)>>,
+        refused: Cell<Option<u32>>,
+    }
+
+    impl AsFd for Connector {
+        fn as_fd(&self) -> BorrowedFd<'_> {
+            unreachable!()
+        }
+    }
+
+    impl drm::Device for Connector {}
+
+    impl Device for Connector {
+        fn set_property<T: ResourceHandle>(
+            &self,
+            _: T,
+            property: property::Handle,
+            value: property::RawValue,
+        ) -> io::Result<()> {
+            if self.refused.get() == Some(property.into()) {
+                return Err(io::ErrorKind::InvalidInput.into());
+            }
+            self.written.borrow_mut().push((property.into(), value));
+            Ok(())
+        }
+
+        fn create_property_blob<T>(&self, _: &T) -> io::Result<property::Value<'static>> {
+            Ok(property::Value::Blob(BLOB))
+        }
+
+        fn destroy_property_blob(&self, _: u64) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn signal_carrying(space: u64) -> Signal {
+        let knob = |property, now| Knob {
+            property: from_u32(property).unwrap(),
+            now,
+        };
+        Signal {
+            connector: from_u32(1).unwrap(),
+            range: None,
+            depth: None,
+            hdr: Some(Hdr {
+                metadata: knob(METADATA, 0),
+                space: knob(SPACE, space),
+                usual: USUAL,
+                wide: WIDE,
+                on: false,
+            }),
+            depths: vec![8, 10],
+        }
+    }
+
+    #[test]
+    fn turning_hdr_off_puts_the_display_back_on_its_usual_signal() {
+        let connector = Connector::default();
+        let mut signal = signal_carrying(USUAL);
+        assert_eq!(signal.choose_hdr(&connector, Some(PEAK)), Some(PEAK));
+        assert_eq!(connector.written.take(), [(SPACE, WIDE), (METADATA, BLOB)]);
+        assert_eq!(signal.choose_hdr(&connector, Some(PEAK)), Some(PEAK));
+        assert!(connector.written.take().is_empty());
+        assert_eq!(signal.choose_hdr(&connector, None), None);
+        assert_eq!(connector.written.take(), [(METADATA, 0), (SPACE, USUAL)]);
+    }
+
+    #[test]
+    fn hdr_turns_on_at_the_first_try_on_a_display_left_in_the_wide_color_space() {
+        let connector = Connector::default();
+        let mut signal = signal_carrying(WIDE);
+        assert_eq!(signal.choose_hdr(&connector, Some(PEAK)), Some(PEAK));
+        assert_eq!(connector.written.take(), [(METADATA, BLOB)]);
+    }
+
+    #[test]
+    fn a_display_that_refuses_hdr_stays_on_its_usual_signal_and_is_asked_again_after_a_resume() {
+        let connector = Connector::default();
+        let mut signal = signal_carrying(USUAL);
+        connector.refused.set(Some(METADATA));
+        assert_eq!(signal.choose_hdr(&connector, Some(PEAK)), None);
+        assert_eq!(connector.written.take(), [(SPACE, WIDE), (SPACE, USUAL)]);
+        connector.refused.set(None);
+        signal.forget_hdr();
+        assert_eq!(signal.choose_hdr(&connector, Some(PEAK)), Some(PEAK));
+        assert_eq!(connector.written.take(), [(SPACE, WIDE), (METADATA, BLOB)]);
+    }
 
     #[test]
     fn hdr_metadata_has_the_size_and_the_places_the_kernel_reads() {

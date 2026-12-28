@@ -100,7 +100,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   number; it was not seen on a real display, nor was the profile read from an
   EDID. HDR was not seen on an HDR monitor, nor its signal sent by a real driver:
   its colors were measured by number, in the shaders and nested with a client of
-  `wp_color_manager_v1`, and the monitor's EDID and the kernel's metadata in tests.
+  `wp_color_manager_v1`, and the monitor's EDID, the kernel's metadata and the
+  signal turned on, off and refused in tests, against a stand-in for the connector.
   It cuts what is brighter than the display instead of compressing it as KWin
   does, and does not read HDR from DisplayID, as some laptop panels say it. RGB range and color depth
   need a GPU whose driver has `Broadcast RGB` and `max bpc`: neither the change

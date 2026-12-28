@@ -263,6 +263,9 @@ stays the display's own white, as in macOS.
   floating point, where white is 1 and an HDR highlight is more, and the last step
   of the [display filter](windows.md#display-filters) turns it into BT.2020 and PQ.
   That is one more pass over the picture, and no direct scanout, while HDR is on.
+- Turning HDR off puts `Colorspace` and the metadata back as they were, so the
+  monitor leaves its HDR mode. A connector that another session left in BT.2020
+  is taken over at the first try.
 - An app gives its colors with [`wp_color_manager_v1`](protocols.md#drawing-and-displays).
   Its reference white is drawn as bright as the white of the desktop, as in KWin.
 - What is brighter than the display is cut there, not compressed. Without HDR

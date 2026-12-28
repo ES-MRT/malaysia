@@ -506,8 +506,9 @@ impl Drm {
                 .filter(|_| displays.hdr_of(identity, &connector));
             let depth = hdr_peak.map_or(depth, |_| Some(10));
             monitor.signal.choose_depth(&self.device, depth);
-            monitor.high_range = hdr_peak
-                .filter(|_| monitor.signal.choose_hdr(&self.device, hdr_peak))
+            monitor.high_range = monitor
+                .signal
+                .choose_hdr(&self.device, hdr_peak)
                 .map(|peak| HighRange {
                     white: displays.sdr_brightness_of(identity, &connector),
                     peak,
