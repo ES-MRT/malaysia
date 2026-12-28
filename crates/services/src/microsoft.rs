@@ -97,7 +97,7 @@ pub fn sign_in() -> zbus::Result<Option<SignedIn>> {
     let access = text(&tokens, "access_token")?;
     let bearer = format!("Authorization: Bearer {access}");
     let profile = asked(PROFILE, "--header", &bearer)?;
-    let identity = text(&profile, "mail")?;
+    let identity = identity(&profile)?;
     let mut credentials = HashMap::from([
         ("authorization_code", Value::from(code)),
         ("refresh_token", text(&tokens, "refresh_token")?.into()),
@@ -192,6 +192,10 @@ fn asked(address: &str, option: &str, secret: &str) -> io::Result<Json> {
     Ok(serde_json::from_slice(&answer)?)
 }
 
+fn identity(profile: &Json) -> io::Result<String> {
+    text(profile, "mail").or_else(|_| text(profile, "userPrincipalName"))
+}
+
 fn text(answer: &Json, key: &str) -> io::Result<String> {
     answer[key]
         .as_str()
@@ -202,6 +206,16 @@ fn text(answer: &Json, key: &str) -> io::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_account_with_no_mailbox_is_known_by_its_sign_in_name() {
+        let profile = |text: &str| serde_json::from_str::<Json>(text).unwrap();
+        let mailless = profile(r#"{"mail": null, "userPrincipalName": "ana@example.com"}"#);
+        assert_eq!(identity(&mailless).unwrap(), "ana@example.com");
+        let with_mail = profile(r#"{"mail": "a@example.org", "userPrincipalName": "b"}"#);
+        assert_eq!(identity(&with_mail).unwrap(), "a@example.org");
+        assert!(identity(&profile("{}")).is_err());
+    }
 
     #[test]
     fn only_an_answer_to_the_own_address_gives_its_code() {
