@@ -164,6 +164,7 @@ pub struct Status {
     pub snaps_update_themselves: Option<bool>,
     pub step: Step,
     pub failure: Option<Failure>,
+    pub orders_done: u32,
 }
 
 pub fn order(order: Order) {
@@ -339,6 +340,7 @@ impl Worker {
             _ => failure.map(recognized),
         };
         self.refresh();
+        self.status.orders_done = self.status.orders_done.wrapping_add(1);
         self.at(Step::Idle);
     }
 
