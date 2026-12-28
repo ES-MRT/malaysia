@@ -21,7 +21,7 @@ and the round button at the top left goes back.
 | 5. Languages and Keyboard | See the language, the region and the keyboard Malaysia found. Choose Another Keyboard opens the list. On NixOS it says that the configuration includes the region, or shows the line to add. |
 | 6. Term of Address | Choose whether Malaysia speaks to you in the feminine, the masculine or the neutral. The Welcome screen uses it, in Spanish. Set Up Later is the neutral. |
 | 7. Accessibility | Open Vision for text size, contrast, transparency and pointer size, or Cognitive to reduce motion. Not Now goes on. Motor and Hearing have no setting yet. |
-| 8. Wi‑Fi Network | Click a network. A locked one asks for its password in a sheet; an open one joins with Continue. Other Network Options joins a network that is not in the list. Continue with none chosen goes on without internet. The step shows only with a Wi‑Fi device and no connection. |
+| 8. Wi‑Fi Network | Click a network. A locked one asks for its password in a sheet; an open one joins with Continue. Other Network Options joins a network that is not in the list. Continue with none chosen goes on without internet. The step shows only with a Wi‑Fi device and no connection, a cable included. A saved password that no longer works is asked for again. |
 | 9. Data & Privacy | Read that Malaysia is open source, collects no usage data, and which features use the internet. |
 | 10. Age Range | Press Child, Teenager or Adult. It is only kept for now, with your user details. |
 | 11. Your Account | See the account you are in and choose its picture: a character, or the plus for your own. On NixOS it also says what your configuration declares. From here you can [create another account](#create-another-account). |

@@ -37,6 +37,7 @@ pub enum Asked {
 pub struct Wifi {
     nm: Live<Nm>,
     preview: bool,
+    shown: State<Vec<Network>>,
     chosen: State<Vec<usize>>,
     pub asked: State<Option<Asked>>,
     pub joining: State<bool>,
@@ -47,6 +48,7 @@ pub fn use_wifi(preview: bool) -> Wifi {
     Wifi {
         nm: use_live(),
         preview,
+        shown: use_state(Vec::new),
         chosen: use_state(Vec::new),
         asked: use_state(|| None),
         joining: use_state(|| false),
@@ -77,10 +79,14 @@ impl Wifi {
 
     fn chosen_network(self) -> Option<Network> {
         let index = self.chosen.read().first().copied()?;
-        match &*self.nm.feed.peek() {
-            Feed::Ready(nm) => nm.networks.get(index).cloned(),
-            _ => None,
-        }
+        self.shown.peek().get(index).cloned()
+    }
+
+    fn follow(mut self, latest: Vec<Network>) {
+        let chosen = self.chosen.peek().first().copied();
+        let at = followed(&self.shown.peek(), chosen, &latest);
+        self.shown.set(latest);
+        self.chosen.set_if_modified(at.into_iter().collect());
     }
 
     pub fn proceed(self, advance: Callback<(), ()>) {
@@ -107,6 +113,8 @@ impl Wifi {
         let Some(device) = device else {
             return;
         };
+        let saved_is_wrong = (password.is_none() && network.security != Security::Enterprise)
+            .then(|| network.clone());
         let request = Join {
             device,
             ssid: network.ssid,
@@ -131,9 +139,13 @@ impl Wifi {
                     return advance.call(());
                 }
                 self.joining.set(false);
-                self.failure.set(Some(match joined {
-                    Ok(Joined::WrongPassword) => tr!("greetings-wifi-wrong"),
-                    _ => tr!("greetings-wifi-failed"),
+                let wrong = matches!(joined, Ok(Joined::WrongPassword));
+                if let Some(network) = saved_is_wrong.filter(|_| wrong) {
+                    self.asked.set(Some(Asked::Password(network)));
+                }
+                self.failure.set(Some(match wrong {
+                    true => tr!("greetings-wifi-wrong"),
+                    false => tr!("greetings-wifi-failed"),
                 }));
             },
         );
@@ -143,15 +155,17 @@ impl Wifi {
 fn is_needed(nm: &Feed<Nm>, preview: bool) -> bool {
     match nm {
         Feed::Ready(nm) => {
-            preview
-                || nm.wifi.is_some()
-                    && nm
-                        .current
-                        .as_ref()
-                        .is_none_or(|current| current.link != Link::Connected)
+            let links = nm.current.iter().map(|current| current.link);
+            let mut links = links.chain(nm.services.iter().map(|service| service.link));
+            preview || nm.wifi.is_some() && !links.any(|link| link == Link::Connected)
         }
         _ => preview,
     }
+}
+
+fn followed(shown: &[Network], chosen: Option<usize>, latest: &[Network]) -> Option<usize> {
+    let ssid = &shown.get(chosen?)?.ssid;
+    latest.iter().position(|network| network.ssid == *ssid)
 }
 
 fn simulated_nm() -> Nm {
@@ -220,10 +234,15 @@ impl Component for Networks {
                 }
             }
         });
-        let Feed::Ready(nm) = wifi.nm.feed.read().clone() else {
+        use_side_effect(move || {
+            if let Feed::Ready(nm) = &*wifi.nm.feed.read() {
+                wifi.follow(nm.networks.clone());
+            }
+        });
+        if !matches!(&*wifi.nm.feed.read(), Feed::Ready(_)) {
             return Text::new(tr!("greetings-wifi-unavailable")).into_element();
-        };
-        let networks = nm.networks;
+        }
+        let networks = wifi.shown.read().clone();
         let names = networks.iter().map(|network| network.name.clone());
         VStack::new()
             .cross_align(Alignment::Start)
@@ -319,6 +338,8 @@ impl Component for JoinSheet {
         let join = {
             let advance = self.advance.clone();
             move |secret: Option<Zeroizing<String>>| {
+                let mut password = password;
+                password.write().reset();
                 if ready {
                     wifi.join(network.clone(), secret, advance.clone())
                 }
@@ -412,6 +433,8 @@ impl Component for JoinSheet {
 
 #[cfg(test)]
 mod tests {
+    use services::nm::{Details, Service};
+
     use super::*;
 
     #[test]
@@ -424,5 +447,42 @@ mod tests {
         assert!(!is_needed(&Feed::Ready(Nm::default()), false));
         assert!(!is_needed(&Feed::Missing, false));
         assert!(is_needed(&Feed::Missing, true));
+    }
+
+    #[test]
+    fn wifi_is_not_asked_while_a_cable_is_connected() {
+        let cable = Service {
+            kind: 1,
+            name: None,
+            driver: String::new(),
+            ordinal: 0,
+            device: None,
+            profiles: Vec::new(),
+            link: Link::Connected,
+            automatic: true,
+            details: Details::default(),
+        };
+        let wired = Nm {
+            wifi: Some(OwnedObjectPath::try_from("/wifi").unwrap()),
+            services: vec![cable],
+            ..Nm::default()
+        };
+        assert!(!is_needed(&Feed::Ready(wired), false));
+    }
+
+    #[test]
+    fn the_chosen_network_stays_chosen_when_the_list_changes_around_it() {
+        let named = |names: &[&str]| -> Vec<Network> {
+            let network = |name: &&str| Network {
+                ssid: name.as_bytes().to_vec(),
+                ..simulated_nm().networks[0].clone()
+            };
+            names.iter().map(network).collect()
+        };
+        let shown = named(&["Guest", "Library"]);
+        let latest = named(&["Cafe", "Guest", "Library"]);
+        assert_eq!(followed(&shown, Some(1), &latest), Some(2));
+        assert_eq!(followed(&shown, Some(1), &named(&["Guest"])), None);
+        assert_eq!(followed(&shown, None, &latest), None);
     }
 }
