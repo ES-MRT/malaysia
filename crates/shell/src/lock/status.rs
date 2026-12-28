@@ -1,23 +1,91 @@
 use bk::canvas::Canvas;
+use bk::extension::Runtime;
 use bk::prelude::*;
 use bk::style::continuous_corner;
+use ctdesign::MENUBAR_HEIGHT;
 use design::{
     LOCK_PANEL_BLUR, LOCK_PANEL_GAP, LOCK_PANEL_RADIUS, LOCK_PILL_ARTWORK,
     LOCK_PILL_ARTWORK_RADIUS, LOCK_PILL_HEIGHT, LOCK_PILL_PADDING, LOCK_PILL_VEIL, LOCK_STATUS_GAP,
+    LOCK_STATUS_TOP, MENUBAR_INSET_X,
 };
 use services::bus::{Feed, Live};
 use torin::prelude::{Direction, Gaps, Position};
+use wayland_client::protocol::wl_keyboard::{self, WlKeyboard};
+use wayland_client::protocol::wl_seat::WlSeat;
+use wayland_client::{Connection, Dispatch, QueueHandle};
 
 use super::{INK, Piece, Shapes};
 use crate::localize::tr;
+use crate::menubar::greeting::Minimal;
+use crate::menubar::ink::ink_over_wallpaper;
 use crate::menubar::mpris::Playing;
 use crate::menubar::now_playing::{Playback, artwork, panel_size};
+use crate::menubar::use_bar_luma;
 use crate::menubar::waveform::Waveform;
 use crate::notifications::view::{blur_beneath, veil};
 
+thread_local! {
+    static INPUT_SOURCE: State<usize> = State::create_global(0);
+}
+
+struct Typing;
+
+pub(super) fn follow_input_source(seat: &WlSeat, qh: &QueueHandle<Runtime>) {
+    seat.get_keyboard(qh, Typing);
+}
+
+impl Dispatch<WlKeyboard, Typing> for Runtime {
+    fn event(
+        _: &mut Self,
+        _: &WlKeyboard,
+        event: wl_keyboard::Event,
+        _: &Typing,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wl_keyboard::Event::Modifiers { group, .. } = event {
+            let mut source = INPUT_SOURCE.with(|source| *source);
+            source.set_if_modified(group as usize);
+        }
+    }
+}
+
 #[derive(PartialEq)]
-pub(super) struct NowPlaying {
-    pub(super) live: Live<Playing>,
+pub(super) struct StatusBar {
+    pub(super) playing: Live<Playing>,
+}
+
+impl Component for StatusBar {
+    fn render(&self) -> impl IntoElement {
+        let opened = use_state(|| None);
+        let luma = *use_bar_luma().read();
+        let (ink, pill) = ink_over_wallpaper(luma).unwrap_or((INK, Rgba::TRANSPARENT));
+        rect()
+            .position(Position::new_absolute().right(MENUBAR_INSET_X).top(0.0))
+            .direction(Direction::Horizontal)
+            .spacing(LOCK_STATUS_GAP)
+            .child(
+                rect()
+                    .padding(Gaps::new(LOCK_STATUS_TOP, 0.0, 0.0, 0.0))
+                    .child(NowPlaying { live: self.playing }),
+            )
+            .child(
+                rect()
+                    .a11y_role(AccessibilityRole::MenuBar)
+                    .height(Size::px(MENUBAR_HEIGHT as f32))
+                    .child(Minimal {
+                        opened,
+                        ink,
+                        pill,
+                        input_source: *INPUT_SOURCE.with(|source| *source).read(),
+                    }),
+            )
+    }
+}
+
+#[derive(PartialEq)]
+struct NowPlaying {
+    live: Live<Playing>,
 }
 
 impl Component for NowPlaying {

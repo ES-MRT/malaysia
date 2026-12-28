@@ -167,7 +167,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - The lock screen was matched against a default macOS 26 VM (light mode
   only) in the box at 1920×1200: date, time, field, name, banners, the stack
   and the Now Playing pill measure within 2 pixels. It has no help
-  button, Wi‑Fi or input source items and no timer pills. The clock is glass in the shape of its digits: its
+  button and no timer pills. Its input source, battery and Wi‑Fi items open no
+  menu, so a network cannot be joined there; what macOS's open while locked was
+  not seen, nor a Mac with a battery. The clock is glass in the shape of its digits: its
   lens, blur, color and edges, and the tint of the date, were measured on a
   macOS 27 virtual machine over two wallpapers, and it grows with the height of
   the display. Its digits are Malaysia's own drawings in six typefaces, which cover

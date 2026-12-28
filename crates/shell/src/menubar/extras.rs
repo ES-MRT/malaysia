@@ -23,7 +23,7 @@ use services::bus::{Feed, report, run, use_live};
 use services::ddc;
 use services::nm::{self, Nm};
 use services::poll::{changes_in, use_awaited};
-use services::power::{POWER_SAVER, Profiles, Supply};
+use services::power::{Profiles, Supply};
 use services::sound::{self, Volume};
 use torin::prelude::{Alignment, Area, Direction, Size};
 
@@ -528,14 +528,9 @@ impl Component for Extras {
             && shown.battery.is_some()
             && shows.battery
         {
-            let low_power = matches!(
-                &*profiles.feed.read(),
-                Feed::Ready(profiles) if profiles.active == POWER_SAVER
-            );
-            let glyph = battery::bar_svg(shown, low_power, ink, shows.battery_percentage);
             items.push(item(
                 "battery",
-                glyph.map(|svg| Glyph::Battery(svg.into_bytes().into())),
+                battery::in_bar(shown, &profiles.feed.read(), ink, shows.battery_percentage),
                 None,
                 tr!("battery"),
                 menu(move || match &*supply.feed.read() {

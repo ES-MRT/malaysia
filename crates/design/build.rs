@@ -462,7 +462,6 @@ LOCK_BANNER_PADDING f32 shell.lock.banner-padding
 LOCK_STACK_PEEK f32 shell.lock.stack-peek
 LOCK_STACK_INSET f32 shell.lock.stack-inset
 LOCK_STATUS_TOP f32 shell.lock.status-top
-LOCK_STATUS_MARGIN f32 shell.lock.status-margin
 LOCK_STATUS_GAP f32 shell.lock.status-gap
 LOCK_PILL_HEIGHT f32 shell.lock.pill-height
 LOCK_PILL_PADDING f32 shell.lock.pill-padding

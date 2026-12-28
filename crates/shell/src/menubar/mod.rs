@@ -15,10 +15,10 @@ mod focus;
 pub(crate) mod focuses;
 mod game_mode;
 mod graphics;
-mod greeting;
+pub(crate) mod greeting;
 mod gtk;
 mod help;
-mod ink;
+pub(crate) mod ink;
 mod items;
 pub(crate) mod mpris;
 pub(crate) mod now_playing;
@@ -370,7 +370,12 @@ impl App for Bar {
                     pill,
                 })
                 .child(rect().width(Size::flex(1.0)))
-                .child(Minimal { opened, ink, pill })
+                .child(Minimal {
+                    opened,
+                    ink,
+                    pill,
+                    input_source: 0,
+                })
                 .child(rect().padding(ITEM_PADDING).child(clock_face(
                     clock::label(*clock.read(), &shows),
                     ink,
@@ -571,7 +576,7 @@ async fn follow_menu_bar(mut menu_bar: State<MenuBar>) {
     }
 }
 
-fn use_bar_luma() -> State<Option<f32>> {
+pub(crate) fn use_bar_luma() -> State<Option<f32>> {
     let bar_luma = use_state(ctappearance::load_bar_luma);
     use_hook(|| {
         spawn(async move {

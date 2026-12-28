@@ -15,8 +15,8 @@ use services::power::{
 };
 
 use super::power_source::CHARGED;
-use super::settings_pane;
 use super::status_menu::Row;
+use super::{settings_pane, status};
 use crate::localize::tr;
 
 const LOW_POWER: Rgba = ACCENT_SWATCHES[5].1;
@@ -208,13 +208,14 @@ fn rgba(color: Rgba) -> String {
     format!("rgba({r},{g},{b},{:.3})", f32::from(a) / 255.0)
 }
 
-pub(super) fn bar_svg(
+pub(super) fn in_bar(
     supply: &Supply,
-    low_power: bool,
+    profiles: &Feed<Profiles>,
     ink: Rgba,
     show_percentage: bool,
-) -> Option<String> {
+) -> Option<status::Glyph> {
     let battery = supply.battery.as_ref()?;
+    let low_power = matches!(profiles, Feed::Ready(profiles) if profiles.active == POWER_SAVER);
     let fill = match (supply.on_battery, low_power) {
         (true, true) => LOW_POWER,
         (true, false) if battery.percentage <= MENUBAR_BATTERY_LOW => {
@@ -223,13 +224,8 @@ pub(super) fn bar_svg(
         _ => ink,
     };
     let charging = matches!(battery.state, CHARGING | FULLY_CHARGED);
-    Some(svg(
-        battery.percentage,
-        ink,
-        fill,
-        charging,
-        show_percentage,
-    ))
+    let shown = svg(battery.percentage, ink, fill, charging, show_percentage);
+    Some(status::Glyph::Battery(shown.into_bytes().into()))
 }
 
 fn source(supply: &Supply) -> &'static str {

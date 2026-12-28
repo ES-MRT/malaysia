@@ -23,7 +23,7 @@ use design::{
     LOCK_BANNER_MARGIN, LOCK_BANNER_TOP, LOCK_BANNER_WIDTH, LOCK_CLOCK_HEIGHT, LOCK_CLOCK_MARGIN,
     LOCK_CLOCK_RADIUS, LOCK_DATE_FONT, LOCK_DATE_INK, LOCK_DATE_RADIUS, LOCK_DATE_TOP,
     LOCK_DATE_TRACKING, LOCK_NAME_FONT, LOCK_NAME_GAP, LOCK_PICTURE, LOCK_PICTURE_GAP,
-    LOCK_REFERENCE_HEIGHT, LOCK_STATUS_MARGIN, LOCK_STATUS_TOP, LOCK_TIME_INK,
+    LOCK_REFERENCE_HEIGHT, LOCK_TIME_INK,
 };
 use freya_core::elements::image::ImageHandle;
 use freya_core::integration::AppComponent;
@@ -93,6 +93,9 @@ pub fn run() -> Result<(), RunError> {
     let lock = manager.lock(&qh, Locker);
     let effects = globals.bind(&qh, 7..=8, ()).ok();
     let effects = effects.zip(globals.bind(&qh, 1..=5, Shell).ok());
+    if let Some(seat) = &rt.seat_handle {
+        status::follow_input_source(seat, &qh);
+    }
     rt.extension = Some(Extension {
         state: Box::new(()),
         hooks: ExtensionHooks {
@@ -308,16 +311,7 @@ impl App for LockScreen {
                         time_is_over,
                     }),
             )
-            .child(
-                rect()
-                    .position(
-                        Position::new_absolute()
-                            .right(LOCK_STATUS_MARGIN)
-                            .top(LOCK_STATUS_TOP),
-                    )
-                    .cross_align(Alignment::End)
-                    .child(status::NowPlaying { live: playing }),
-            )
+            .child(status::StatusBar { playing })
             .child(
                 rect()
                     .position(

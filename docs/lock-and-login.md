@@ -91,8 +91,14 @@ says.
 
 ### What works while locked
 
+![The status items of the lock screen, with the music open](images/lock-music.webp)
+
 - The volume, brightness and track keys, and the sleep key.
-- **Music.** A pill at the top right shows what plays. Click it for the buttons.
+- **The top right of the menu bar.** The language the keyboard types in, the
+  battery and Wi‑Fi. Look there first when a right password is refused: the keys
+  of [another input source](settings/keyboard-and-pointers.md) may be on, and its
+  shortcut changes it here too. They only show; a click opens nothing.
+- **Music.** A pill beside them shows what plays. Click it for the buttons.
 - **Power.** The Sleep, Restart and Shut Down buttons, if you turned them on in
   Settings › Lock Screen. Restart and Shut Down ask for a second press. One that
   needs an administrator does not show.
@@ -138,7 +144,8 @@ password is right.
 |---|---|
 | `crates/compositor/src/lock.rs` | The state of the lock, the watch and the fades. |
 | `crates/compositor/src/logind.rs`, `idle.rs` | Sleep, idle and logind. |
-| `crates/shell/src/lock/` | The screen: field, banners, Now Playing and the buttons. |
+| `crates/shell/src/lock/` | The screen: field, banners, status items, Now Playing and the buttons. |
+| `crates/shell/src/menubar/greeting.rs` | The short menu bar that the lock screen and Greetings share. |
 | `crates/services/src/lock_clock.rs`, `numerals.rs` | The large clock, which Settings draws small too, and the shapes of its digits. |
 | `crates/shell/src/pam.rs` | The password check. |
 
@@ -199,6 +206,9 @@ sequenceDiagram
   `DURATION_BASE`.
 - **Each display** holds its own lock surface at its size, and the keys go to
   the one under the pointer.
+- **The status items** are the menu bar's own, without their menus: the color
+  over the wallpaper and the battery's percentage are the bar's. The input source
+  is the active group of the keyboard, which `wl_keyboard` tells.
 - **The glass** of the field, the banners and Now Playing is the compositor's
   limitless glass, shaped by the client with per-shape radii. Banners are 344
   points wide. A click on Now Playing opens the menu bar's panel under it.

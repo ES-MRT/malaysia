@@ -24,7 +24,7 @@ use torin::prelude::{Alignment, Area, Direction, Position, Size};
 
 use super::Requests;
 
-pub(super) type Opened = State<Option<(String, PopupId)>>;
+pub(crate) type Opened = State<Option<(String, PopupId)>>;
 pub(super) type Dismissed = Rc<dyn Fn()>;
 pub(super) type Opener = Callback<(Area, Dismissed), Option<PopupId>>;
 

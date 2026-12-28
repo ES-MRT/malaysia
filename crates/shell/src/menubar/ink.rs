@@ -4,7 +4,7 @@ use design::{
     MENUBAR_TITLE_OPEN_OVER_DARK, MENUBAR_TITLE_OPEN_OVER_LIGHT,
 };
 
-pub(super) fn ink_over_wallpaper(luma: Option<f32>) -> Option<(Rgba, Rgba)> {
+pub(crate) fn ink_over_wallpaper(luma: Option<f32>) -> Option<(Rgba, Rgba)> {
     luma.map(|luma| match luma > MENUBAR_DARK_INK_ABOVE {
         true => (MENUBAR_INK_OVER_LIGHT, MENUBAR_TITLE_OPEN_OVER_LIGHT),
         false => (MENUBAR_INK_OVER_DARK, MENUBAR_TITLE_OPEN_OVER_DARK),
