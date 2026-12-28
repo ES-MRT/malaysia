@@ -49,6 +49,11 @@ fn video_ticks(elapsed: Duration) -> u64 {
     (elapsed.as_micros() * u128::from(VIDEO_TICKS.get()) / 1_000_000) as u64
 }
 
+fn shown_ticks(started: Duration, since: Duration, until: Duration) -> u32 {
+    let shown_at = |moment: Duration| video_ticks(moment.saturating_sub(started));
+    shown_at(until).saturating_sub(shown_at(since)).max(1) as u32
+}
+
 pub enum Encoder {
     Hardware(Box<HardwareEncoder>),
     Software(Box<MemoryEncoder>),
@@ -180,6 +185,7 @@ struct Writer {
 pub struct Replay {
     span: Duration,
     kept: VecDeque<Piece>,
+    trimmed: Duration,
 }
 
 enum Store {
@@ -241,11 +247,7 @@ impl Writer {
                 keyframe,
                 since,
                 until,
-            } => {
-                let shown_at = |moment: Duration| video_ticks(moment.saturating_sub(started));
-                let duration = shown_at(*until).saturating_sub(shown_at(*since)) as u32;
-                self.write_picture(packet, *keyframe, duration)
-            }
+            } => self.write_picture(packet, *keyframe, shown_ticks(started, *since, *until)),
             Piece::Sound { packet, since } => {
                 let Some(elapsed) = since.checked_sub(started) else {
                     return Ok(());
@@ -343,19 +345,23 @@ impl Replay {
         )
     }
 
+    fn oldest_shown(&self, ended: Duration) -> Duration {
+        ended.saturating_sub(self.span + KEYFRAME_INTERVAL)
+    }
+
     fn keep(&mut self, piece: Piece) {
-        let ended = match &piece {
-            Piece::Picture {
-                keyframe: true,
-                until,
-                ..
-            } => Some(*until),
-            _ => None,
-        };
+        let ended = piece.until();
         self.kept.push_back(piece);
-        if let Some(start) = ended.and_then(|ended| self.start_of_last(ended)) {
-            self.kept.retain(|piece| piece.since() >= start);
+        if ended < self.trimmed + KEYFRAME_INTERVAL {
+            return;
         }
+        self.trimmed = ended;
+        let start = self.start_of_last(ended).unwrap_or_default();
+        let heard = self.oldest_shown(ended);
+        self.kept.retain(|piece| match piece {
+            Piece::Picture { since, .. } => *since >= start,
+            Piece::Sound { since, .. } => *since >= start.max(heard),
+        });
     }
 }
 
@@ -363,6 +369,13 @@ impl Piece {
     fn since(&self) -> Duration {
         match self {
             Piece::Picture { since, .. } | Piece::Sound { since, .. } => *since,
+        }
+    }
+
+    fn until(&self) -> Duration {
+        match self {
+            Piece::Picture { until, .. } => *until,
+            Piece::Sound { since, .. } => *since + SOUND_BLOCK,
         }
     }
 }
@@ -391,6 +404,7 @@ impl Film {
         let replay = Replay {
             span,
             kept: VecDeque::new(),
+            trimmed: Duration::ZERO,
         };
         Film::new(Store::Memory(replay), encoder)
     }
@@ -467,7 +481,7 @@ impl Film {
             .or(held.as_ref().map(Piece::since))
             .ok_or("the display gave no picture")?;
         let mut writer = Writer::create(path)?;
-        writer.start(start)?;
+        writer.start(start.max(replay.oldest_shown(ended)))?;
         for piece in replay.kept.iter().chain(&held) {
             if piece.since() >= start {
                 writer.write(piece)?;
@@ -509,6 +523,7 @@ mod tests {
         let mut replay = Replay {
             span: second(4),
             kept: VecDeque::new(),
+            trimmed: Duration::ZERO,
         };
         for at in 0..10 {
             replay.keep(Piece::Sound {
@@ -523,6 +538,26 @@ mod tests {
             });
         }
         assert_eq!(replay.start_of_last(second(10)), Some(second(6)));
-        assert_eq!(replay.kept.front().map(Piece::since), Some(second(4)));
+        assert_eq!(replay.kept.front().map(Piece::since), Some(second(6)));
+        for at in 10..610 {
+            replay.keep(Piece::Sound {
+                packet: Bytes::new(),
+                since: second(at),
+            });
+        }
+        let heard = |piece: &&Piece| matches!(piece, Piece::Sound { .. });
+        let sounds: Vec<Duration> = replay.kept.iter().filter(heard).map(Piece::since).collect();
+        assert_eq!(sounds.first(), Some(&second(603)));
+        assert_eq!(replay.kept.len() - sounds.len(), 2);
+        assert_eq!(replay.start_of_last(second(610)), Some(second(8)));
+        assert_eq!(replay.oldest_shown(second(610)), second(604));
+    }
+
+    #[test]
+    fn a_picture_from_before_the_clip_lasts_one_tick_and_the_one_across_its_start_only_its_part() {
+        let second = Duration::from_secs;
+        assert_eq!(shown_ticks(second(604), second(8), second(9)), 1);
+        assert_eq!(shown_ticks(second(604), second(9), second(610)), 6 * 90_000);
+        assert_eq!(shown_ticks(second(604), second(605), second(606)), 90_000);
     }
 }
