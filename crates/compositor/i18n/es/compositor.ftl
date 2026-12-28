@@ -12,3 +12,4 @@ screen-recording = Grabación de pantalla { $date } a las { $time }{ $evening ->
        *[none] {""}
     }
 frames-per-second = FPS
+lowest-frames = 1 % más bajo

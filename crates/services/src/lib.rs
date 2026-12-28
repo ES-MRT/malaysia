@@ -21,6 +21,7 @@ pub mod groups;
 pub mod hostname;
 pub mod ipp;
 pub mod keyboards;
+pub mod load;
 pub mod locale;
 pub mod lock_clock;
 pub mod lock_layout;

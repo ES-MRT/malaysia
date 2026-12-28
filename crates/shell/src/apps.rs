@@ -119,12 +119,15 @@ impl App {
         if self.entry.exec.is_empty() || played.is_none() && !listed {
             return None;
         }
+        let card = played
+            .and_then(|(_, game)| game.graphics_card.as_ref())
+            .unwrap_or(&settings.graphics_card);
         let sync = played.map(|(_, game)| game.vertical_sync.environment());
         let variables: Vec<String> = sync
             .into_iter()
             .flatten()
             .map(|variable| (*variable).to_owned())
-            .chain(games::environment(&gpu::cards(), &settings.graphics_card))
+            .chain(games::environment(&gpu::cards(), card))
             .collect();
         (!variables.is_empty()).then(|| format!("env {} {}", variables.join(" "), self.entry.exec))
     }

@@ -71,7 +71,8 @@ pub use fluid_ink::{
 };
 pub use focus::{Focus, Focuses, Schedule};
 pub use game_mode::{
-    Game, GameMode, GameModeChoice, GameOverlay, GameScaling, Sharpness, VerticalSync, store_game,
+    Game, GameFigures, GameMode, GameModeChoice, GameOverlay, GameScaling, Sharpness, VerticalSync,
+    store_game,
 };
 pub use haibara::{AppsLayout, Haibara};
 pub use keyboard::{

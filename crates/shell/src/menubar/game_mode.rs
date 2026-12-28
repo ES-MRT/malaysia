@@ -4,11 +4,14 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
-use config::{Change, Focuses, GameMode, GameModeChoice, GameOverlay, store, store_game};
+use config::{
+    Change, Focuses, GameFigures, GameMode, GameModeChoice, GameOverlay, store, store_game,
+};
 use freya_core::prelude::*;
 use futures_channel::mpsc::UnboundedSender;
 use services::bus::{Feed, Presence, presence, system};
 use services::gpu;
+use services::load::{Processor, memory_in_use};
 use services::power::{PERFORMANCE, POWER_SAVER, hold_performance, read_profiles, release_profile};
 use zbus::MatchRule;
 use zbus::blocking::{Connection, MessageIterator};
@@ -44,7 +47,7 @@ pub(super) struct GameState {
     game: Option<(String, String)>,
     on: bool,
     replays: Option<u32>,
-    tells_card: bool,
+    tells: Option<GameFigures>,
 }
 
 impl GameState {
@@ -155,13 +158,13 @@ pub(super) fn watch(sender: UnboundedSender<Feed<GameState>>) {
             }
         }
         let state = settle(&bus, front.as_ref(), &mut applied);
-        let tells_card = state.tells_card;
+        let tells = state.tells;
         if sender.unbounded_send(Feed::Ready(state)).is_err() {
             return;
         }
-        let wake = match tells_card {
-            true => tell_card(&bus, &wakes),
-            false => wakes.recv().ok(),
+        let wake = match tells {
+            Some(chosen) => tell_figures(&bus, &wakes, chosen),
+            None => wakes.recv().ok(),
         };
         match wake {
             Some(Wake::Front(next)) => front = next,
@@ -171,8 +174,14 @@ pub(super) fn watch(sender: UnboundedSender<Feed<GameState>>) {
     }
 }
 
-fn tell_card(bus: &Connection, wakes: &Receiver<Wake>) -> Option<Wake> {
-    let cards = gpu::cards().into_iter();
+fn tell_figures(bus: &Connection, wakes: &Receiver<Wake>, chosen: GameFigures) -> Option<Wake> {
+    let named = GameMode::load().overlay == GameOverlay::Chosen;
+    let name = |name: &str, figure: String| match named {
+        true => format!("{name} {figure}"),
+        false => figure,
+    };
+    let mut processor = Processor::default();
+    let cards = chosen.card.then(gpu::cards).into_iter().flatten();
     let mut readers: Vec<_> = cards.map(|card| gpu::Reader::new(card, false)).collect();
     loop {
         let busiest = readers
@@ -186,9 +195,15 @@ fn tell_card(bus: &Connection, wakes: &Receiver<Wake>) -> Option<Wake> {
             .unwrap_or_default();
         let usage = busiest.usage.map(|usage| format!("{usage:.0} %"));
         let heat = busiest.temperature.map(|heat| format!("{heat:.0} °C"));
-        let figures: Vec<String> = usage.into_iter().chain(heat).collect();
-        if let Err(error) = show_game_figures(bus, &figures.join(" · ")) {
-            eprintln!("the figures of the card were not shown: {error}");
+        let card: Vec<String> = usage.into_iter().chain(heat).collect();
+        let card = (!card.is_empty()).then(|| name(tr!("game-card"), card.join(" · ")));
+        let processor = chosen.processor.then(|| processor.usage()).flatten();
+        let processor = processor.map(|usage| name(tr!("game-processor"), format!("{usage:.0} %")));
+        let memory = chosen.memory.then(memory_in_use).flatten();
+        let memory = memory.map(|gigabytes| name(tr!("game-memory"), format!("{gigabytes:.1} GB")));
+        let figures: Vec<String> = [card, processor, memory].into_iter().flatten().collect();
+        if let Err(error) = show_game_figures(bus, &figures.join("  ")) {
+            eprintln!("the figures of the computer were not shown: {error}");
         }
         match wakes.recv_timeout(FIGURES_EVERY) {
             Ok(wake) => return Some(wake),
@@ -255,7 +270,9 @@ fn settle(bus: &Connection, front: Option<&Front>, applied: &mut Applied) -> Gam
         keep("active", on);
     }
     GameState {
-        tells_card: on && settings.overlay == GameOverlay::Card && game.is_some(),
+        tells: Some(settings.figures()).filter(|figures| {
+            on && game.is_some() && (figures.card || figures.processor || figures.memory)
+        }),
         game: game.map(|game| (game.id, game.name)),
         on,
         replays: replays.filter(|_| REPLAY_KEPT.load(atomic::Ordering::Relaxed)),

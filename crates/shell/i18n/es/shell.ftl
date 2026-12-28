@@ -1137,6 +1137,9 @@ game-mode-save-replay = { $seconds ->
     [120] Guardar los últimos 2 minutos
    *[other] Guardar los últimos { $seconds } segundos
 }
+game-card = Tarjeta
+game-processor = Procesador
+game-memory = Memoria
 game-mode-reason = Se está jugando
 indicator-do-not-disturb-on = No molestar: activado
 indicator-do-not-disturb-off = No molestar: desactivado

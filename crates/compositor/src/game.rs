@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::fmt::Write;
 use std::time::Duration;
 
-use config::{GameMode, GameOverlay, GameScaling};
+use config::{GameFigures, GameMode, GameScaling};
 use smithay::backend::renderer::utils::with_renderer_surface_state;
 use smithay::output::Output;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as ToplevelState;
@@ -19,6 +19,7 @@ use crate::state::State;
 use crate::workspaces::full_screen::fills_screen;
 
 const COUNTED: Duration = Duration::from_secs(1);
+const PACED: usize = 1024;
 
 pub struct Game {
     settings: GameMode,
@@ -26,13 +27,47 @@ pub struct Game {
     background_interval: Option<Duration>,
     frames: u32,
     counted_at: Duration,
-    card: String,
+    pace: Pace,
+    computer: String,
     figures: String,
 }
 
 struct Playing {
     surface: WlSurface,
+    scaling: GameScaling,
     interval: Option<Duration>,
+}
+
+struct Pace {
+    last: Option<Duration>,
+    times: [Duration; PACED],
+    kept: usize,
+}
+
+impl Pace {
+    const NEW: Pace = Pace {
+        last: None,
+        times: [Duration::ZERO; PACED],
+        kept: 0,
+    };
+
+    fn add(&mut self, now: Duration) {
+        if let Some(last) = self.last.replace(now) {
+            self.times[self.kept % PACED] = now.saturating_sub(last);
+            self.kept += 1;
+        }
+    }
+
+    fn lowest_rate(&self) -> Option<f64> {
+        let count = self.kept.min(PACED);
+        let mut times = self.times;
+        if count == 0 {
+            return None;
+        }
+        let (_, time, _) =
+            times[..count].select_nth_unstable_by(count / 100, |one, other| other.cmp(one));
+        (!time.is_zero()).then(|| 1.0 / time.as_secs_f64())
+    }
 }
 
 #[derive(Default)]
@@ -105,7 +140,8 @@ impl Game {
             background_interval: None,
             frames: 0,
             counted_at: Duration::ZERO,
-            card: String::new(),
+            pace: Pace::NEW,
+            computer: String::new(),
             figures: String::new(),
         }
     }
@@ -135,9 +171,12 @@ impl Game {
             ) {
                 return None;
             }
-            self.frames += u32::from(in_front);
-            let interval = interval?;
             let now = monotonic_now();
+            if in_front {
+                self.frames += 1;
+                self.pace.add(now);
+            }
+            let interval = interval?;
             let last = &states.data_map.get_or_insert(LastSlot::default).0;
             last.set(next_slot(last.get(), now, interval));
             (last.get() > now).then_some(last.get())
@@ -154,9 +193,23 @@ impl Game {
         self.frames = 0;
         self.counted_at = now;
         self.figures.clear();
-        let _ = write!(self.figures, "{rate} {}", tr!("frames-per-second"));
-        if self.settings.overlay == GameOverlay::Card && !self.card.is_empty() {
-            let _ = write!(self.figures, "  {}", self.card);
+        let GameFigures {
+            frames,
+            lows,
+            card,
+            processor,
+            memory,
+        } = self.settings.figures();
+        if frames {
+            let _ = write!(self.figures, "{rate} {}", tr!("frames-per-second"));
+        }
+        if lows && let Some(lowest) = self.pace.lowest_rate() {
+            let gap = if frames { "  " } else { "" };
+            let _ = write!(self.figures, "{gap}{} {lowest:.0}", tr!("lowest-frames"));
+        }
+        if (card || processor || memory) && !self.computer.is_empty() {
+            let gap = if self.figures.is_empty() { "" } else { "  " };
+            let _ = write!(self.figures, "{gap}{}", self.computer);
         }
     }
 }
@@ -179,8 +232,8 @@ impl State {
         self.lid.has_battery && !self.lid.on_power
     }
 
-    pub fn show_card_figures(&mut self, card: String) {
-        self.game.card = card;
+    pub fn show_computer_figures(&mut self, figures: String) {
+        self.game.computer = figures;
     }
 
     pub fn follow_game(&mut self) {
@@ -198,14 +251,16 @@ impl State {
         let found = surface.and_then(|surface| {
             with_text(surface, app_id, |id| {
                 let game = settings.games.get(id)?;
+                let scaling = game.scaling.unwrap_or(settings.scaling);
                 Some((
                     Playing {
                         surface: surface.clone(),
+                        scaling,
                         interval: interval(settings.front_limit(id, on_battery)),
                     },
                     GameLook {
                         surface: surface.clone(),
-                        scaling: settings.scaling,
+                        scaling,
                         sharpness: game.sharpness,
                     },
                 ))
@@ -217,11 +272,12 @@ impl State {
         self.game.figures.clear();
         self.game.frames = 0;
         self.game.counted_at = monotonic_now();
+        self.game.pace = Pace::NEW;
         self.backend.renderer_and_effects().1.game.replace(look);
     }
 
     pub fn push_game_figures(&mut self, output: &Output) {
-        if self.game.settings.overlay == GameOverlay::None || self.lock.locked() {
+        if self.game.settings.figures() == GameFigures::default() || self.lock.locked() {
             return;
         }
         let shown_here = self.game.playing.as_ref().is_some_and(|playing| {
@@ -251,9 +307,8 @@ impl State {
         screen: Rectangle<i32, Logical>,
         location: Point<f64, Logical>,
     ) -> Option<Point<f64, Logical>> {
-        if self.game.settings.scaling != GameScaling::Whole
-            || self.game.playing.as_ref()?.surface != *surface
-        {
+        let playing = self.game.playing.as_ref()?;
+        if playing.scaling != GameScaling::Whole || playing.surface != *surface {
             return None;
         }
         let scale = self.output_at(location)?.current_scale().fractional_scale();
@@ -283,6 +338,23 @@ mod tests {
         assert_eq!(next_slot(ms(100), ms(125), INTERVAL), ms(120));
         assert_eq!(next_slot(ms(120), ms(139), INTERVAL), ms(140));
         assert_eq!(next_slot(ms(100), ms(500), INTERVAL), ms(490));
+    }
+
+    #[test]
+    fn the_lowest_rate_is_the_one_of_the_slowest_frame_in_a_hundred() {
+        let mut pace = Pace::NEW;
+        assert_eq!(pace.lowest_rate(), None);
+        let mut now = ms(0);
+        for frame in 0..=1000 {
+            now += ms(if frame % 50 == 0 { 40 } else { 10 });
+            pace.add(now);
+        }
+        assert_eq!(pace.lowest_rate().map(f64::round), Some(25.0));
+        for _ in 0..PACED {
+            now += ms(10);
+            pace.add(now);
+        }
+        assert_eq!(pace.lowest_rate().map(f64::round), Some(100.0));
     }
 
     #[test]

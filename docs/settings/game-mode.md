@@ -22,7 +22,8 @@ These change how every game looks.
 
 | Option | What it does |
 |---|---|
-| On-screen information | Writes the frames per second in a corner, alone or with the use and temperature of the graphics card. |
+| On-screen information | Writes the frames per second in a corner, alone, with the use and temperature of the graphics card, or the figures you choose. |
+| Which figures | FPS, lowest FPS, graphics card, processor and memory. It shows with Chosen by you. The lowest FPS is the rate of the slowest frame in a hundred: far below the FPS, the game stutters. |
 | Scaling | Enlarges a game with a lower resolution than the display. Integer repeats each pixel, for pixel art, with black around it. Smooth and sharp is for the rest. |
 | Instant replay | Keeps the last of what you played, with its sound, in memory. |
 | Replay length | 15 seconds, 30 seconds, 1 minute or 2 minutes. It shows with Instant replay on. |
@@ -56,11 +57,11 @@ that have Game Mode on.
 ## Change one game
 
 A game appears in Games after you play it in full screen. Options, beside it,
-leaves it out of Game Mode or gives it its own frame limit, vertical sync and
-sharpness.
+leaves it out of Game Mode or gives it its own frame limit, vertical sync,
+sharpness, graphics card and scaling. The card shows with two or more.
 
-Vertical sync applies to a game opened from Malaysia, the next time it opens. For
-a Steam game, change it in Steam.
+Vertical sync and the card apply to a game opened from Malaysia, the next time it
+opens. For a Steam game, change them in Steam.
 
 ## See also
 

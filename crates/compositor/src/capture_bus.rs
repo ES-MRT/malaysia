@@ -268,7 +268,7 @@ impl State {
             Request::FocusedDisplay(reply) => {
                 let _ = reply.send(self.active_output().name());
             }
-            Request::GameFigures(figures) => self.show_card_figures(figures),
+            Request::GameFigures(figures) => self.show_computer_figures(figures),
             Request::Cancel => self.portal_shot = None,
             Request::Stop => {
                 self.announce_stop();

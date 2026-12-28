@@ -2,16 +2,18 @@ use bk::app::use_watched;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use config::{
-    Game, GameMode, GameModeChoice, GameOverlay, GameScaling, Sharpness, StoredValue, VerticalSync,
-    domain_path, store_game,
+    Game, GameFigures, GameMode, GameModeChoice, GameOverlay, GameScaling, Sharpness, StoredValue,
+    VerticalSync, domain_path, store_game,
 };
 use services::bus::{Feed, Live, Presence, presence, run_while_shown, session};
+use services::gpu::{self, Card};
 use services::power::{self, PERFORMANCE, Profiles};
 
 use crate::controls::{
-    BLUE, LiveSwitch, StoredChoice, StoredSwitch, app_icon, embedded, keep, pane_form, saved,
-    use_synced,
+    BLUE, LiveSwitch, StoredChoice, StoredSwitch, app_icon, done_sheet, embedded, keep, pane_form,
+    saved, use_synced,
 };
+use crate::graphics;
 use crate::localize::tr;
 
 const DOMAIN: &str = "game-mode";
@@ -54,6 +56,7 @@ impl Component for Options {
             )
         });
         let opened = use_state(|| None::<String>);
+        let cards = use_state(gpu::cards);
         let settings = use_watched(|| vec![domain_path(DOMAIN)], GameMode::load);
         let settings = settings.read().clone();
         let performance = matches!(
@@ -113,7 +116,7 @@ impl Component for Options {
                     |section, (id, game)| {
                         let section = section.row(game_row(id, game, opened));
                         match opened.read().as_deref() == Some(id) {
-                            true => game_options(id, game, &settings)
+                            true => game_options(id, game, &settings, &cards.read())
                                 .into_iter()
                                 .fold(section, Section::row),
                             false => section,
@@ -122,43 +125,47 @@ impl Component for Options {
                 )
                 .footer(tr!("game-options-note")),
         };
-        let picture = Section::titled(tr!("game-picture"))
-            .row(
-                Choice::new(
-                    None,
-                    "overlay",
-                    tr!("game-overlay"),
-                    &GameOverlay::ALL,
-                    settings.overlay,
-                    |overlay| match overlay {
-                        GameOverlay::Frames => tr!("game-overlay-frames"),
-                        GameOverlay::Card => tr!("game-overlay-card"),
-                        GameOverlay::None => tr!("game-overlay-none"),
-                    },
-                )
-                .row(None),
+        let picture = Section::titled(tr!("game-picture")).row(
+            Choice::new(
+                None,
+                "overlay",
+                tr!("game-overlay"),
+                &GameOverlay::ALL,
+                settings.overlay,
+                |overlay| match overlay {
+                    GameOverlay::Frames => tr!("game-overlay-frames"),
+                    GameOverlay::Card => tr!("game-overlay-card"),
+                    GameOverlay::Chosen => tr!("game-overlay-chosen"),
+                    GameOverlay::None => tr!("game-overlay-none"),
+                },
             )
-            .row(
-                Choice::new(
-                    None,
-                    "scaling",
-                    tr!("game-scaling"),
-                    &GameScaling::ALL,
-                    settings.scaling,
-                    |scaling| match scaling {
-                        GameScaling::None => tr!("game-scaling-none"),
-                        GameScaling::Whole => tr!("game-scaling-whole"),
-                        GameScaling::Sharp => tr!("game-scaling-sharp"),
-                    },
-                )
-                .row(Some(tr!("game-scaling-detail"))),
+            .row(None),
+        );
+        let picture = match settings.overlay {
+            GameOverlay::Chosen => picture.row(
+                Row::new(tr!("game-figures"))
+                    .detail(figures_list(settings.figures()))
+                    .control(ChooseFigures),
+            ),
+            _ => picture,
+        }
+        .row(
+            Choice::new(
+                None,
+                "scaling",
+                tr!("game-scaling"),
+                &GameScaling::ALL,
+                settings.scaling,
+                scaling_name,
             )
-            .row(option(
-                "instant-replay",
-                tr!("game-replay"),
-                tr!("game-replay-detail"),
-                settings.instant_replay,
-            ));
+            .row(Some(tr!("game-scaling-detail"))),
+        )
+        .row(option(
+            "instant-replay",
+            tr!("game-replay"),
+            tr!("game-replay-detail"),
+            settings.instant_replay,
+        ));
         let picture = match settings.instant_replay {
             true => picture.row(
                 Choice::counted(
@@ -253,7 +260,119 @@ fn game_name(id: &str, game: &Game) -> String {
     }
 }
 
-fn game_options(id: &str, game: &Game, settings: &GameMode) -> Vec<Row> {
+fn named_figures(figures: GameFigures) -> [(&'static str, &'static str, bool); 5] {
+    [
+        ("overlay-frames", tr!("game-figure-frames"), figures.frames),
+        ("overlay-lows", tr!("game-figure-lows"), figures.lows),
+        ("overlay-card", tr!("game-figure-card"), figures.card),
+        (
+            "overlay-processor",
+            tr!("game-figure-processor"),
+            figures.processor,
+        ),
+        ("overlay-memory", tr!("game-figure-memory"), figures.memory),
+    ]
+}
+
+fn figures_list(figures: GameFigures) -> String {
+    let shown: Vec<&str> = named_figures(figures)
+        .into_iter()
+        .filter_map(|(_, name, on)| on.then_some(name))
+        .collect();
+    match shown.is_empty() {
+        true => tr!("game-overlay-none").to_owned(),
+        false => shown.join(" · "),
+    }
+}
+
+#[derive(PartialEq)]
+struct ChooseFigures;
+
+impl Component for ChooseFigures {
+    fn render(&self) -> impl IntoElement {
+        let mut open = use_state(|| false);
+        rect()
+            .child(
+                Button::new(tr!("game-figures-choose"))
+                    .on_press(move |_| open.set(true))
+                    .control_size(ControlSize::Small),
+            )
+            .sheet(open, move || FiguresSheet { open }.into_element())
+    }
+}
+
+#[derive(PartialEq)]
+struct FiguresSheet {
+    open: State<bool>,
+}
+
+impl Component for FiguresSheet {
+    fn render(&self) -> impl IntoElement {
+        let settings = use_watched(|| vec![domain_path(DOMAIN)], GameMode::load);
+        let figures = settings.read().figures();
+        let section = named_figures(figures).into_iter().fold(
+            Section::titled(tr!("game-figures")),
+            |section, (key, label, on)| {
+                section.row(Row::new(label).control(StoredSwitch {
+                    domain: DOMAIN,
+                    key,
+                    label,
+                    on,
+                }))
+            },
+        );
+        done_sheet(Form::new().section(section), self.open)
+    }
+}
+
+fn scaling_name(scaling: GameScaling) -> &'static str {
+    match scaling {
+        GameScaling::None => tr!("game-scaling-none"),
+        GameScaling::Whole => tr!("game-scaling-whole"),
+        GameScaling::Sharp => tr!("game-scaling-sharp"),
+    }
+}
+
+fn own_scaling(id: &str, chosen: Option<GameScaling>) -> Choice {
+    let general = (None, GameMode::GENERAL);
+    let own = GameScaling::ALL.map(|(scaling, stored)| (Some(scaling), stored));
+    let all: Vec<_> = std::iter::once(general).chain(own).collect();
+    Choice::new(
+        Some(id),
+        "scaling",
+        tr!("game-scaling"),
+        &all,
+        chosen,
+        |scaling| scaling.map_or(tr!("game-general-scaling"), scaling_name),
+    )
+}
+
+fn own_card(id: &str, chosen: Option<&str>, cards: &[Card]) -> Choice {
+    let first = [
+        (GameMode::GENERAL, tr!("game-general-card")),
+        (GameMode::AUTOMATIC_CARD, tr!("graphics-automatic")),
+    ];
+    let first = first.map(|(stored, name)| (stored.to_owned(), name.to_owned()));
+    let cards = cards
+        .iter()
+        .map(|card| (card.id.clone(), graphics::name(card, None)));
+    let all: Vec<(String, String)> = first.into_iter().chain(cards).collect();
+    Choice {
+        game: Some(id.to_owned()),
+        key: "graphics-card",
+        label: tr!("game-graphics-card"),
+        chosen: all
+            .iter()
+            .position(|(stored, _)| Some(stored.as_str()) == chosen)
+            .unwrap_or_default(),
+        choices: all
+            .into_iter()
+            .map(|(stored, name)| (stored.into(), name))
+            .collect(),
+    }
+}
+
+fn game_options(id: &str, game: &Game, settings: &GameMode, cards: &[Card]) -> Vec<Row> {
     let stored = id.to_owned();
     let on = Row::new(tr!("game-mode")).control(LiveSwitch {
         size: ControlSize::Mini,
@@ -301,6 +420,10 @@ fn game_options(id: &str, game: &Game, settings: &GameMode) -> Vec<Row> {
         )
         .row(None),
     );
+    if cards.len() > 1 && !id.starts_with(STEAM_GAME) {
+        rows.push(own_card(id, game.graphics_card.as_deref(), cards).row(None));
+    }
+    rows.push(own_scaling(id, game.scaling).row(None));
     rows
 }
 

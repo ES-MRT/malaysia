@@ -170,7 +170,8 @@ The compositor publishes what each display offers in
 |---|---|---|
 | `mode` | `automatic`, `on`, `off` | `automatic` |
 | `performance-profile`, `silence-notifications`, `pause-indexing` | `true`, `false` | `true` |
-| `overlay` | `none`, `frames`, `card`: what is written over the game | `none` |
+| `overlay` | `none`, `frames`, `card`, `chosen`: what is written over the game | `none` |
+| `overlay-frames`, `overlay-lows`, `overlay-card`, `overlay-processor`, `overlay-memory` | `true`, `false`: the figures of `chosen` | `true` |
 | `frame-limit` | the most frames per second, `0` for no limit | `0` |
 | `battery-frame-limit` | the most without power, when it is lower than the limit of the game; `0` adds none | `0` |
 | `background-frame-limit` | the most while another window is in front, `0` for no limit | `0` |
@@ -178,7 +179,7 @@ The compositor publishes what each display offers in
 | `instant-replay` | `true`, `false`: keep the last seconds of the game | `false` |
 | `replay-seconds` | how many seconds it keeps, `5` to `120` | `30` |
 | `graphics-card` | `automatic`, or the PCI address of the [card that runs the games](graphics.md#choose-the-card-for-games) | `automatic` |
-| `games.<id>` | `name`, `icon`, `on`, `frame-limit`, `vertical-sync` (`automatic`, `on`, `off`), `sharpness` (`none`, `medium`, `high`); the desktop adds each game | `on` `true`, the rest as in Game Mode |
+| `games.<id>` | `name`, `icon`, `on`, `frame-limit`, `vertical-sync` (`automatic`, `on`, `off`), `sharpness` (`none`, `medium`, `high`), `scaling` and `graphics-card` (as above, or `general`); the desktop adds each game | `on` `true`, the rest as in Game Mode |
 | `active`, `silenced` | whether it is on now, and whether it silenced notifications; the desktop keeps them | `false` |
 
 ### `haibara`

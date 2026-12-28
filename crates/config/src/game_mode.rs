@@ -3,7 +3,8 @@ use std::io;
 use std::path::PathBuf;
 
 use ctappearance::preferences::{Setting, ValueKind};
-use serde::{Deserialize, Serialize};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer, Serialize};
 
 const DOMAIN: &str = "game-mode";
 
@@ -15,6 +16,11 @@ pub struct GameMode {
     pub silence_notifications: bool,
     pub pause_indexing: bool,
     pub overlay: GameOverlay,
+    pub overlay_frames: bool,
+    pub overlay_lows: bool,
+    pub overlay_card: bool,
+    pub overlay_processor: bool,
+    pub overlay_memory: bool,
     pub frame_limit: u32,
     pub battery_frame_limit: u32,
     pub background_frame_limit: u32,
@@ -44,6 +50,16 @@ pub enum GameOverlay {
     None,
     Frames,
     Card,
+    Chosen,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct GameFigures {
+    pub frames: bool,
+    pub lows: bool,
+    pub card: bool,
+    pub processor: bool,
+    pub memory: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -82,6 +98,10 @@ pub struct Game {
     pub frame_limit: Option<u32>,
     pub vertical_sync: VerticalSync,
     pub sharpness: Sharpness,
+    #[serde(deserialize_with = "unless_general")]
+    pub scaling: Option<GameScaling>,
+    #[serde(deserialize_with = "unless_general")]
+    pub graphics_card: Option<String>,
 }
 
 impl Default for Game {
@@ -93,6 +113,8 @@ impl Default for Game {
             frame_limit: None,
             vertical_sync: VerticalSync::Automatic,
             sharpness: Sharpness::None,
+            scaling: None,
+            graphics_card: None,
         }
     }
 }
@@ -105,6 +127,11 @@ impl Default for GameMode {
             silence_notifications: true,
             pause_indexing: true,
             overlay: GameOverlay::None,
+            overlay_frames: true,
+            overlay_lows: true,
+            overlay_card: true,
+            overlay_processor: true,
+            overlay_memory: true,
             frame_limit: 0,
             battery_frame_limit: 0,
             background_frame_limit: 0,
@@ -136,9 +163,10 @@ impl GameModeChoice {
 }
 
 impl GameOverlay {
-    pub const ALL: [(GameOverlay, &str); 3] = [
+    pub const ALL: [(GameOverlay, &str); 4] = [
         (GameOverlay::Frames, "frames"),
         (GameOverlay::Card, "card"),
+        (GameOverlay::Chosen, "chosen"),
         (GameOverlay::None, "none"),
     ];
 }
@@ -185,6 +213,7 @@ impl Sharpness {
 
 impl GameMode {
     pub const AUTOMATIC_CARD: &str = "automatic";
+    pub const GENERAL: &str = "general";
     pub const FRAME_LIMITS: [u32; 5] = [0, 30, 60, 120, 144];
     pub const BATTERY_FRAME_LIMITS: [u32; 4] = [0, 30, 40, 60];
     pub const BACKGROUND_FRAME_LIMITS: [u32; 5] = [0, 10, 20, 30, 60];
@@ -213,8 +242,33 @@ impl GameMode {
         ),
         Setting::new(
             "overlay",
-            ValueKind::Choice(&["none", "frames", "card"]),
-            "What Game Mode writes over the game: nothing, the frames per second, or also the use and temperature of the graphics card.",
+            ValueKind::Choice(&["none", "frames", "card", "chosen"]),
+            "What Game Mode writes over the game: nothing, the frames per second, also the use and temperature of the graphics card, or the figures of the overlay- switches.",
+        ),
+        Setting::new(
+            "overlay-frames",
+            ValueKind::Switch,
+            "The chosen overlay has the frames per second.",
+        ),
+        Setting::new(
+            "overlay-lows",
+            ValueKind::Switch,
+            "The chosen overlay has the lowest frames per second: the rate of the slowest frame in a hundred.",
+        ),
+        Setting::new(
+            "overlay-card",
+            ValueKind::Switch,
+            "The chosen overlay has the use and temperature of the graphics card.",
+        ),
+        Setting::new(
+            "overlay-processor",
+            ValueKind::Switch,
+            "The chosen overlay has the use of the processor.",
+        ),
+        Setting::new(
+            "overlay-memory",
+            ValueKind::Switch,
+            "The chosen overlay has the memory in use.",
         ),
         Setting::new(
             "frame-limit",
@@ -266,7 +320,7 @@ impl GameMode {
         Setting::new(
             "games",
             ValueKind::Table,
-            "The games that filled the screen, by app id: name, icon, on (whether Game Mode turns on for them), frame-limit, vertical-sync and sharpness.",
+            "The games that filled the screen, by app id: name, icon, on (whether Game Mode turns on for them), frame-limit, vertical-sync, sharpness, and scaling and graphics-card, which are general or as in Game Mode.",
         )
         .read_only(),
     ];
@@ -288,6 +342,24 @@ impl GameMode {
             .get(game)
             .and_then(|game| game.frame_limit)
             .unwrap_or(self.frame_limit)
+    }
+
+    pub fn figures(&self) -> GameFigures {
+        match self.overlay {
+            GameOverlay::None => GameFigures::default(),
+            GameOverlay::Frames | GameOverlay::Card => GameFigures {
+                frames: true,
+                card: self.overlay == GameOverlay::Card,
+                ..GameFigures::default()
+            },
+            GameOverlay::Chosen => GameFigures {
+                frames: self.overlay_frames,
+                lows: self.overlay_lows,
+                card: self.overlay_card,
+                processor: self.overlay_processor,
+                memory: self.overlay_memory,
+            },
+        }
     }
 
     pub fn front_limit(&self, game: &str, on_battery: bool) -> u32 {
@@ -319,6 +391,18 @@ impl GameMode {
     }
 }
 
+fn unless_general<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned,
+{
+    let value = toml::Value::deserialize(deserializer)?;
+    match value.as_str() == Some(GameMode::GENERAL) {
+        true => Ok(None),
+        false => value.try_into().map(Some).map_err(serde::de::Error::custom),
+    }
+}
+
 pub fn store_game(app_id: &str, key: &str, value: impl Into<toml::Value>) -> io::Result<()> {
     crate::store_at(DOMAIN, &["games", app_id, key], value.into())
 }
@@ -342,6 +426,26 @@ mod tests {
         assert_eq!(runs(&settings), [false, true, true, true]);
         settings.mode = GameModeChoice::Off;
         assert_eq!(runs(&settings), [false; 4]);
+    }
+
+    #[test]
+    fn a_game_follows_the_general_scaling_and_card_until_it_has_its_own() {
+        let settings: GameMode = crate::tolerant(
+            "[games.quake]\nscaling = \"whole\"\ngraphics-card = \"0000:03:00.0\"\n\
+             [games.chess]\nscaling = \"general\"\ngraphics-card = \"general\"\n[games.old]\non = true"
+                .parse()
+                .unwrap(),
+        );
+        let own = |game: &str| {
+            let game = &settings.games[game];
+            (game.scaling, game.graphics_card.as_deref())
+        };
+        assert_eq!(
+            own("quake"),
+            (Some(GameScaling::Whole), Some("0000:03:00.0"))
+        );
+        assert_eq!(own("chess"), (None, None));
+        assert_eq!(own("old"), (None, None));
     }
 
     #[test]
