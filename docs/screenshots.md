@@ -116,14 +116,16 @@ take a window alone even when another covers it.
 - The toolbar is `crates/shell/src/screenshot/`, and the compositor's side is
   `capture_bus.rs` and `screenshot.rs` in `crates/compositor/src/`.
 - `org.malaysia.Capture1` has `TakeScreen`, `TakeArea`, `TakeWindow`, `Windows`,
-  `NewRecording`, `Cancel` and `Stop`; the `Capturing` property, which names the
-  programs that capture; and the `Saved` signal.
+  `FocusedDisplay`, `NewRecording`, `Cancel` and `Stop`; the `Capturing`
+  property, which names the programs that capture; and the `Saved` and `Stopped`
+  signals. `Stopped` says that the person stopped the captures.
 - It answers only Malaysia's own programs and does nothing while the screen is
   locked. The toolbar and the thumbnail are left out of every picture.
 - `TakeScreen`, `TakeArea` and `Windows` name their display and refuse one that
   is not plugged in. `Windows` with an empty name answers for the display that
-  holds the pointer. A window is taken at the scale of the display that holds
-  its centre.
+  holds the pointer, and `FocusedDisplay` names the one of the window that has
+  the keyboard. A window is taken at the scale of the display that holds its
+  centre.
 - The toolbar opens through `Open` on `org.malaysia.Screenshot`, which
   `malaysia-shell screenshot --open` calls. Other apps ask for a picture through
   [the portal](portals.md#screenshot), and one that asks to choose opens the
@@ -173,6 +175,15 @@ sequenceDiagram
 - **Sound.** With the microphone on, `parec` gives it and it is written as an
   Opus track. Silence fills the time the microphone gave nothing.
 - **The end.** SIGTERM, SIGINT and the end of its capture all finish the file.
+- **Instant replay.** With [Instant replay](settings/game-mode.md) on, the
+  toolbar's process runs the recorder with `--replay 30` on the display of the
+  game. It keeps the last 30 seconds in memory and writes them when `SaveReplay`
+  on `org.malaysia.Screenshot` asks. A clip is at most two seconds longer, also
+  after a still screen, and older sound is dropped as it comes. When a lock, an
+  unplugged display or a failed save ends the recorder, it starts again within
+  two seconds on the display the game is on by then; after the stop item of the
+  menu bar it stays off until the game is entered again. `ReplayKept` tells Game
+  Mode whether a recorder runs.
 
 | File in `crates/record/src/` | Does |
 |---|---|

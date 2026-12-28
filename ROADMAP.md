@@ -1487,7 +1487,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   real game or on a real GPU. Turning Game Mode off in the middle of a game was
   seen nested with a terminal as the game: its sharpening leaves at once. The
   scaling leaving was not seen. Instant replay encodes in software where the driver
-  has no VA-API encoder, as NVIDIA's.
+  has no VA-API encoder, as NVIDIA's. Its display, the stop item, a failed save,
+  an unplugged display and a lock were seen with a stand-in game nested in the
+  box; that it starts again after an unlock was not seen, as the box cannot
+  unlock.
 - BarrierKit has no trackpad or at sign symbol, and the Mouse tile does not
   take its mouse yet: those tiles take the nearest one.
 - Layout: the window, sidebar, search field, rows, cards and bar follow

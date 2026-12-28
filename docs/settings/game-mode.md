@@ -28,7 +28,9 @@ These change how every game looks.
 | Instant replay | Keeps the last 30 seconds with their sound in memory. |
 
 To save a replay, press Shift+Super+6, or choose Save the Last 30 Seconds in the
-Game Mode menu.
+Game Mode menu. The replay is of the display the game is on. The menu offers it
+while the last seconds are kept: the stop item of the menu bar ends the replay
+until you enter the game again.
 
 ## Change one game
 

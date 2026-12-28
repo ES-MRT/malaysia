@@ -39,6 +39,7 @@ pub enum Request {
         copy: bool,
     },
     Windows(String, oneshot::Sender<Listing>),
+    FocusedDisplay(oneshot::Sender<String>),
     GameFigures(String),
     Cancel,
     Stop,
@@ -128,6 +129,19 @@ impl Service {
         })
     }
 
+    async fn focused_display(
+        &self,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] bus: &zbus::Connection,
+    ) -> fdo::Result<String> {
+        let (reply, named) = oneshot::channel();
+        self.ask(Request::FocusedDisplay(reply), header, bus)
+            .await?;
+        named
+            .await
+            .map_err(|_| fdo::Error::Failed("the screen is locked".to_owned()))
+    }
+
     async fn new_recording(
         &self,
         #[zbus(header)] header: Header<'_>,
@@ -173,6 +187,9 @@ impl Service {
 
     #[zbus(signal)]
     async fn saved(emitter: &SignalEmitter<'_>, path: &str) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn stopped(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
 }
 
 pub fn serve(requests: Sender<Request>) -> zbus::Result<zbus::blocking::Connection> {
@@ -248,9 +265,24 @@ impl State {
                 });
                 let _ = reply.send((output.name(), screen.size.into(), frames.collect()));
             }
+            Request::FocusedDisplay(reply) => {
+                let _ = reply.send(self.active_output().name());
+            }
             Request::GameFigures(figures) => self.show_card_figures(figures),
             Request::Cancel => self.portal_shot = None,
-            Request::Stop => self.stop_captures(),
+            Request::Stop => {
+                self.announce_stop();
+                self.stop_captures();
+            }
+        }
+    }
+
+    fn announce_stop(&self) {
+        let Some(bus) = &self.capture_bus else {
+            return;
+        };
+        if let Err(error) = bus.emit_signal(None::<&str>, PATH, INTERFACE, "Stopped", &()) {
+            tracing::warn!(%error, "the shell was not told that the person stopped the captures");
         }
     }
 

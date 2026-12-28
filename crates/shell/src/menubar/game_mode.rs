@@ -1,4 +1,5 @@
 use std::cmp::Ordering;
+use std::sync::atomic::{self, AtomicBool};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::Duration;
@@ -71,6 +72,8 @@ static WAKES: LazyLock<Wakes> = LazyLock::new(|| {
     (sender, Mutex::new(Some(receiver)))
 });
 
+static REPLAY_KEPT: AtomicBool = AtomicBool::new(false);
+
 struct Game {
     id: String,
     name: String,
@@ -125,6 +128,10 @@ pub(super) fn watch(sender: UnboundedSender<Feed<GameState>>) {
         if matches!(change, Change::Keys { domain, .. } if domain == DOMAIN) {
             let _ = WAKES.0.send(Wake::Changed);
         }
+    });
+    crate::screenshot::follow_replay(|recording| {
+        REPLAY_KEPT.store(recording, atomic::Ordering::Relaxed);
+        let _ = WAKES.0.send(Wake::Changed);
     });
     let registrations = bus.clone();
     std::thread::spawn(move || {
@@ -244,7 +251,7 @@ fn settle(bus: &Connection, front: Option<&Front>, applied: &mut Applied) -> Gam
         tells_card: on && settings.overlay == GameOverlay::Card && game.is_some(),
         game: game.map(|game| (game.id, game.name)),
         on,
-        replays,
+        replays: replays && REPLAY_KEPT.load(atomic::Ordering::Relaxed),
     }
 }
 

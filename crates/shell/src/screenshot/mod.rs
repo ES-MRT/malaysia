@@ -48,6 +48,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
 };
+use zbus::object_server::SignalEmitter;
 use zbus::zvariant::DynamicType;
 use zbus::{MatchRule, MessageStream};
 
@@ -200,22 +201,31 @@ impl Calls {
     async fn save_replay(&self) {
         replay::save().await;
     }
+
+    #[zbus(signal)]
+    async fn replay_kept(emitter: &SignalEmitter<'_>, recording: bool) -> zbus::Result<()>;
 }
 
 async fn serve() -> zbus::Result<()> {
     let connection = connection().await?;
     connection.object_server().at(PATH, Calls).await?;
     connection.request_name(NAME).await?;
-    let saved = MatchRule::builder()
+    let told = MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .sender(CAPTURE)?
         .interface(CAPTURE_INTERFACE)?
-        .member("Saved")?
         .build();
-    let mut saved = MessageStream::for_match_rule(saved, &connection, None).await?;
-    while let Some(message) = saved.next().await {
-        if let Ok(path) = message?.body().deserialize::<String>() {
-            call(Call::Saved(path.into()));
+    let mut told = MessageStream::for_match_rule(told, &connection, None).await?;
+    while let Some(message) = told.next().await {
+        let message = message?;
+        match message.header().member().map(|member| member.as_str()) {
+            Some("Saved") => {
+                if let Ok(path) = message.body().deserialize::<String>() {
+                    call(Call::Saved(path.into()));
+                }
+            }
+            Some("Stopped") => replay::keep(false).await,
+            _ => {}
         }
     }
     Ok(())
@@ -231,6 +241,29 @@ pub fn keep_replay(wanted: bool) -> zbus::Result<()> {
 
 pub fn save_replay() -> zbus::Result<()> {
     tell("SaveReplay", &())
+}
+
+pub fn follow_replay(kept: impl Fn(bool) + Send + 'static) {
+    std::thread::spawn(move || {
+        let followed = async_io::block_on(async {
+            let told = MatchRule::builder()
+                .msg_type(zbus::message::Type::Signal)
+                .sender(NAME)?
+                .interface(NAME)?
+                .member("ReplayKept")?
+                .build();
+            let mut told = MessageStream::for_match_rule(told, &connection().await?, None).await?;
+            while let Some(message) = told.next().await {
+                if let Ok(recording) = message?.body().deserialize::<bool>() {
+                    kept(recording);
+                }
+            }
+            zbus::Result::Ok(())
+        });
+        if let Err(error) = followed {
+            eprintln!("the replay is not followed: {error}");
+        }
+    });
 }
 
 fn tell<B>(member: &str, body: &B) -> zbus::Result<()>
