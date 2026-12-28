@@ -360,6 +360,15 @@ Exec=/usr/bin/example-app --gapplication-service
 It follows `ToolsChanged`, provider files that appear, change or go, and changes
 of `agent-control` and the allowed apps.
 
+**Where it may start.** It reaches the session through the session bus: the
+address in `DBUS_SESSION_BUS_ADDRESS`, or else `$XDG_RUNTIME_DIR/bus`, or else
+`/run/user/<uid>/bus`. Started outside the session, over SSH or from a
+service, it lacks what the session set, `WAYLAND_DISPLAY` among them. It reads
+the environment that systemd's user manager holds, which `malaysia-session`
+fills, and starts itself again with each variable it lacked, so that the alert
+opens on the session's screen. Without a bus it answers the first request with
+an error that says so, and ends.
+
 **What an AI app is told when something fails.** A sentence that says what to
 do: the app is not allowed, the app is not running, it did not answer in 60
 seconds, the screen is locked, or the alert had no screen to show on. A tool

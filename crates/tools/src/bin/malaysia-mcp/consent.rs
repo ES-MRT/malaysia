@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, PoisonError};
 
@@ -7,6 +8,7 @@ use serde_json::Value;
 use crate::catalog::Route;
 
 pub const AGENT_CONTROL_OFF: &str = "The person has not allowed AI apps to control Malaysia. Ask them to turn on the Assistant in Settings › Assistant.";
+const NO_SCREEN: &str = "Malaysia could not ask the person: it found no Malaysia session on this computer's screen. Ask them to log in to Malaysia there, then try again.";
 const ALERT: &str = "agent-alert";
 const LONGEST_VALUE: usize = 120;
 const LONGEST_LABEL: usize = 60;
@@ -20,6 +22,9 @@ pub fn ask(
 ) -> Result<(), String> {
     if !route.destructive || privacy.agent_changes_without_asking {
         return Ok(());
+    }
+    if !session_screen_open() {
+        return Err(NO_SCREEN.to_owned());
     }
     let details = details(arguments, &route.arguments)?;
     let _asked = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
@@ -37,7 +42,7 @@ pub fn ask(
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .spawn()
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| format!("Malaysia could not ask the person ({error}); tell them."))?;
     let _alive_while_we_wait = alert.stdin.take();
     let allowed = alert.wait().is_ok_and(|status| status.success());
     allowed.then_some(()).ok_or_else(|| {
@@ -46,6 +51,13 @@ pub fn ask(
             route.title, route.app_name
         )
     })
+}
+
+fn session_screen_open() -> bool {
+    let socket = std::env::var_os("XDG_RUNTIME_DIR")
+        .zip(std::env::var_os("WAYLAND_DISPLAY"))
+        .map(|(runtime, display)| PathBuf::from(runtime).join(display));
+    socket.is_some_and(|socket| socket.exists())
 }
 
 fn details(arguments: &Value, declared: &[String]) -> Result<String, String> {
