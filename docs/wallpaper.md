@@ -664,7 +664,7 @@ Custom.
 
 A change of the settings draws each display again with the swap chain and the
 pipelines it already has; they are made again only when the size of a display
-changes.
+changes. A display whose frame cannot be drawn is tried again a second later.
 
 ### Thumbnails
 

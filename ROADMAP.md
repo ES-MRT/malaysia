@@ -773,7 +773,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   background there. How long a real GPU takes is not measured.
 - A change of the settings that keeps the swap chain was measured nested, on two
   virtual displays without a GPU: a redraw of Fluid Ink went from 34 to 20
-  milliseconds a display. A real GPU is not measured.
+  milliseconds a display. A real GPU is not measured. A frame that fails was
+  provoked by hand there; a surface lost on a real GPU is not checked.
 - The entrances and exits of the effects were seen on one nested display. The
   cost of two effects at once on a real GPU, and several displays, are not
   checked. An effect that is on at login appears without an entrance.

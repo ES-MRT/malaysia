@@ -86,6 +86,7 @@ const OWN_DESKTOP: &str = "MALAYSIA_WALLPAPER_DESKTOP";
 const OWN_DISPLAY: &str = "MALAYSIA_WALLPAPER_DISPLAY";
 const OWN_ON_LOCK: &str = "MALAYSIA_WALLPAPER_ON_LOCK";
 const LEAVES_AFTER: Duration = Duration::from_secs(3);
+const DRAWS_AGAIN_AFTER: Duration = Duration::from_secs(1);
 
 struct OwnWallpaper {
     spot: WallpaperSpot,
@@ -168,11 +169,12 @@ impl Wallpaper {
         self.pixels.unwrap_or(self.size)
     }
 
-    fn due_in(&self) -> Duration {
-        match self.stirred {
+    fn due_in(&self, animated: bool) -> Option<Duration> {
+        let waits = self.configured() && !self.awaiting_frame && (animated || self.outdated);
+        waits.then(|| match self.stirred && !self.outdated {
             true => Duration::ZERO,
             false => self.rested_at.saturating_duration_since(Instant::now()),
-        }
+        })
     }
 
     fn pace(&self, travels: bool) -> Pace {
@@ -232,7 +234,8 @@ impl Wallpaper {
             gpu.draw(target, buffer, above, request_frame)
         };
         if !self.awaiting_frame {
-            self.size = (0, 0);
+            self.outdated = true;
+            self.rested_at = self.drawn_at + DRAWS_AGAIN_AFTER;
         }
         self.tell_piles(gpu.snow_with_windows());
         self.tell_drops(gpu.rain_over_windows());
@@ -341,21 +344,21 @@ struct Remembered {
 }
 
 impl App {
-    fn next_draw(&self) -> Option<Duration> {
+    fn animated(&self) -> bool {
         let moving = self.video.is_some() || self.gpu.animated();
         let still = (self.motion_reduced || self.paused) && self.explorer.is_none();
-        if still || !moving {
-            return None;
-        }
-        self.wallpapers
-            .iter()
-            .filter(|wallpaper| wallpaper.configured() && !wallpaper.awaiting_frame)
-            .map(Wallpaper::due_in)
-            .min()
+        moving && !still
+    }
+
+    fn next_draw(&self) -> Option<Duration> {
+        let animated = self.animated();
+        let due = |wallpaper: &Wallpaper| wallpaper.due_in(animated);
+        self.wallpapers.iter().filter_map(due).min()
     }
 
     fn next_frame(&mut self) {
-        let Some(video) = self.video.as_mut() else {
+        let animated = self.animated();
+        let Some(video) = self.video.as_mut().filter(|_| animated) else {
             return;
         };
         let mut rewound = false;
@@ -881,8 +884,9 @@ impl App {
     }
 
     fn draw_due(&mut self, qh: &QueueHandle<App>) {
+        let animated = self.animated();
         for wallpaper in &mut self.wallpapers {
-            if wallpaper.due_in().is_zero() {
+            if wallpaper.due_in(animated) == Some(Duration::ZERO) {
                 wallpaper.draw(&mut self.gpu, qh);
             }
         }
