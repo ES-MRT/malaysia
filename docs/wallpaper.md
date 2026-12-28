@@ -29,6 +29,8 @@ collection. Click it again to close it.
 
 ### Add an effect
 
+![The effects, each drawn over your wallpaper](images/wallpaper-effects.webp)
+
 An effect is drawn over any wallpaper. Press Effects… and choose [Snow](#snow),
 [Rain](#rain), [Black Hole](#black-hole) or your own [shader](shaders.md). The
 button then says which one is on. Press an effect again to take it away, or None
@@ -118,6 +120,8 @@ display's, then the Desktop's.
 
 ### Keep a scene you like
 
+![The menu of the animated wallpaper](images/wallpaper-menu.webp)
+
 Choose Save to Desktop in the menu of the animated wallpaper, in the menu bar, or
 in Settings › Wallpaper. Each display's wallpaper goes to the Desktop folder as a
 PNG at the full size of that display, without windows, Dock or menu bar. With
@@ -159,10 +163,14 @@ the Solar System.
 
 ### Fluid Ink
 
+![Seven to Three, Nanami and Black Flash, in light and in dark](images/fluid-ink-palettes.webp)
+
 Colored ink flows in water, on paper in light and glowing in dark. Seven to
 Three, the first palette, is mostly blues with some gold, Nanami adds red to
 them, and Black Flash is black and red. These three have six inks, a warm white
 paper and a night of their own. Four brushes draw by themselves on each display.
+
+![The palettes of Fluid Ink](images/fluid-ink-palette.webp)
 
 | Tab | Option | What it does |
 |---|---|---|

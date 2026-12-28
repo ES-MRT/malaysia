@@ -89,6 +89,13 @@ with the Spaces bar on top.
 
 Settings › Desktop & Dock can turn off opening it with a window held at the top.
 
+### See the desktop
+
+![The desktop with every window out of the way](images/show-desktop.webp)
+
+Press Super+F11 or click the wallpaper: every window moves off the display, and
+a dim, rounded frame goes around the wallpaper. Do it again to bring them back.
+
 ### Work on several Desktops
 
 A Desktop is a screenful of windows. You can have up to 16 Desktops and
