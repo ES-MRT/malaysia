@@ -46,7 +46,7 @@ enum Access {
 
 #[derive(Clone, PartialEq)]
 pub(super) struct Use {
-    pub(super) icon: Option<PathBuf>,
+    icon: Option<PathBuf>,
     name: String,
     line: String,
     pane: &'static str,

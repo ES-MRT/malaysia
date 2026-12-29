@@ -104,8 +104,8 @@ it is a plain symbol while nothing plays.
 
 ### Activity
 
-A capsule with the icon of the first app and the number of apps, only while there
-is something to list. Its panel has a row per app, the AI apps first, with its
+A capsule with two blue windows under a pointer and the number of apps, only while
+there is something to list. Its panel has a row per app, the AI apps first, with its
 icon, its name and what it uses:
 
 - the microphone;

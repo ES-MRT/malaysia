@@ -4,7 +4,7 @@ use std::time::Duration;
 use bk::menu::pop_up_tracking;
 use bk::prelude::{Animation, with_animation};
 use bk::style::text;
-use bk::symbol::{Image, Symbol};
+use bk::symbol::{Image, Symbol, TemplateRenderingMode};
 use config::{Enhancements, MenuBar};
 use ctdesign::{HEADLINE, Rgba};
 use design::{
@@ -58,6 +58,7 @@ use crate::haibara;
 use crate::localize::tr;
 
 const GAME_MODE: &[u8] = include_bytes!("symbols/bar-game-mode.svg");
+const ACTIVITY: &[u8] = include_bytes!("symbols/bar-activity.svg");
 const VPN: &[u8] = include_bytes!("symbols/bar-vpn.svg");
 const NOW_PLAYING: &[u8] = include_bytes!("symbols/bar-now-playing.svg");
 const HAIBARA: &[u8] = include_bytes!("symbols/bar-haibara.svg");
@@ -301,8 +302,9 @@ impl Component for Extras {
                 }),
             ));
         }
-        if let Some(first) = uses.read().first() {
-            let count = uses.read().len().to_string();
+        let used = uses.read().len();
+        if used > 0 {
+            let count = used.to_string();
             let width =
                 MENUBAR_CAPSULE_CONTENT + MENUBAR_CAPSULE_COUNT_GAP + label_width(&count, HEADLINE);
             capsules_width += capsule_item_width(width + 2.0 * MENUBAR_CAPSULE_PADDING_X);
@@ -311,11 +313,15 @@ impl Component for Extras {
                 tr!("activity"),
                 rect()
                     .spacing(MENUBAR_CAPSULE_COUNT_GAP)
-                    .maybe_child(first.icon.clone().map(|icon| {
-                        Image::contents_of_file(icon)
+                    .child(
+                        Image::data(ACTIVITY)
+                            .rendering_mode(TemplateRenderingMode::Template)
                             .size(MENUBAR_CAPSULE_CONTENT)
-                            .app_icon()
-                    }))
+                            .color(Rgba {
+                                a: 1.0,
+                                ..MENUBAR_CAPSULE_RIM_ACTIVITY
+                            }),
+                    )
                     .child(text(count, HEADLINE, MENUBAR_CAPSULE_INK)),
                 width,
                 MENUBAR_CAPSULE_RIM_ACTIVITY,
