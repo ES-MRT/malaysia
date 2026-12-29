@@ -3,12 +3,12 @@ use bk::choices::ChoiceCards;
 use bk::prelude::*;
 use config::{CLOCK_WEIGHTS, ClockTypeface, LockScreen};
 use freya_engine::prelude::FontMgr;
-use services::lock_clock::{Digits, large_numerals};
+use services::lock_clock::{Digits, has_one_weight, large_numerals};
 use services::marked_slider::{MarkedSlider, NO_CAPTION};
 
 use crate::controls::{choice_popup, keep, use_synced};
 use crate::localize::tr;
-use crate::lock_fonts::{FontSheet, has_one_weight, own_digits, store_font};
+use crate::lock_fonts::{FontSheet, own_digits, store_font};
 use crate::lock_screen::{DOMAIN, use_settings};
 
 const POPOVER: (f32, f32) = (468.0, 158.0);

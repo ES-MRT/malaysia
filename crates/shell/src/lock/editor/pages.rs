@@ -1,5 +1,6 @@
 use std::ops::RangeInclusive;
 
+use bk::app::use_task;
 use bk::choices::{ChoiceCards, ColorWell};
 use bk::prelude::*;
 use bk::theme::resolved;
@@ -12,8 +13,9 @@ use design::{
     LOCK_EDITOR_COLORS, LOCK_EDITOR_FONTS_HEIGHT, LOCK_EDITOR_SWATCH, LOCK_EDITOR_TYPEFACE,
     WIDGET_OUTLINE,
 };
+use freya_engine::prelude::FontMgr;
 use services::bus::run_while_shown;
-use services::lock_clock::{Digits, large_numerals, own_fonts};
+use services::lock_clock::{Digits, has_one_weight, large_numerals, own_fonts};
 use services::marked_slider::{MarkedSlider, NO_CAPTION};
 
 use super::Desk;
@@ -160,6 +162,9 @@ impl Component for ClockPage {
                 run_while_shown(own_fonts, move |families| fonts.set(families));
             }
         });
+        let own_font_has_one_weight = use_task(custom.clock_font.clone(), false, |family| {
+            family.is_some_and(|family| has_one_weight(&FontMgr::default(), &family))
+        });
         let shown = use_choice(desk, &[true, false], !hidden, |draft, shown| {
             draft.show_large_clock = shown;
         });
@@ -276,7 +281,10 @@ impl Component for ClockPage {
         let cards = cards
             .option(tr!("lock-edit-own-font"), ringed(own, own_sample))
             .disabled(hidden);
-        let single = custom.clock_font.is_none() && draft.clock_typeface == ClockTypeface::Rail;
+        let single = match custom.clock_font {
+            Some(_) => *own_font_has_one_weight.read(),
+            None => draft.clock_typeface == ClockTypeface::Rail,
+        };
         let weight_note = match single {
             true => tr!("lock-edit-one-weight"),
             false => "",

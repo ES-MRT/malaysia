@@ -9,9 +9,9 @@ use bk::prelude::*;
 use bk::views::feedback::SheetButtons;
 use config::{ClockTypeface, LockScreen};
 use ctappearance::xdg;
-use freya_engine::prelude::{FontMgr, FontStyle, SkData};
+use freya_engine::prelude::{FontMgr, SkData};
 use people::spinner;
-use services::lock_clock::{Digits, large_numerals, own_fonts};
+use services::lock_clock::{Digits, has_one_weight, large_numerals, own_fonts};
 use torin::prelude::Gaps;
 
 use crate::controls::saved;
@@ -29,22 +29,6 @@ const FORMATS: [&str; 3] = ["ttf", "otf", "ttc"];
 struct Face {
     family: String,
     one_weight: bool,
-}
-
-pub fn has_one_weight(fonts: &FontMgr, family: &str) -> bool {
-    let mut styles = fonts.match_family(family);
-    let mut weights = (0..styles.count()).map(|index| styles.style(index).0.weight());
-    let first = weights.next();
-    let several = weights.any(|weight| Some(weight) != first);
-    let varies = || {
-        let face = fonts.match_family_style(family, FontStyle::normal());
-        let axes = face.and_then(|face| face.variation_design_parameters());
-        axes.is_some_and(|axes| {
-            axes.iter()
-                .any(|axis| axis.tag == ('w', 'g', 'h', 't').into())
-        })
-    };
-    !several && !varies()
 }
 
 fn faces(added: Vec<String>) -> Option<Vec<Face>> {

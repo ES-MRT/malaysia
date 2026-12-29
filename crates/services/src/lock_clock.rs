@@ -150,6 +150,22 @@ pub fn own_fonts() -> Vec<String> {
     families
 }
 
+pub fn has_one_weight(fonts: &FontMgr, family: &str) -> bool {
+    let mut styles = fonts.match_family(family);
+    let mut weights = (0..styles.count()).map(|index| styles.style(index).0.weight());
+    let first = weights.next();
+    let several = weights.any(|weight| Some(weight) != first);
+    let varies = || {
+        let face = fonts.match_family_style(family, FontStyle::normal());
+        let axes = face.and_then(|face| face.variation_design_parameters());
+        axes.is_some_and(|axes| {
+            axes.iter()
+                .any(|axis| axis.tag == ('w', 'g', 'h', 't').into())
+        })
+    };
+    !several && !varies()
+}
+
 fn own_face(family: &str, weight: f32) -> Option<Typeface> {
     let style = FontStyle::new(Weight::from(weight as i32), Width::NORMAL, Slant::Upright);
     let face = FONTS.with_borrow_mut(|fonts| {

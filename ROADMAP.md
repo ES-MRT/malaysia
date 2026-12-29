@@ -221,6 +221,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   seen with a test player, without sound. The fit of the editor's menu was seen
   with the clock at the top or on a side; a tall clock in the middle of a short
   screen, where no band has the menu's least height, was not tried.
+  Not seen on a screen: the preview in Settings with the date hidden and
+  something beside it, its Sleep, Restart and Shut Down labels, and Weight greyed
+  in the editor for an own font with one weight.
 - The idle lock has one time, not one for the battery and one for the power
   adapter as the display sleep has, and no screen saver or dimming comes first. An idle
   inhibitor still counts when other windows cover its own whole. Display sleep turns off the
