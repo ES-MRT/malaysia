@@ -36,6 +36,10 @@ screen locks, and the password does not open it until there is time again. The
 screen also locks when the count of their time cannot be saved, and stays locked
 while it cannot be read.
 
+The limit itself is the administrator's and they cannot change it, but their own
+session keeps the count: someone who opens a text session or deletes
+`time-used.toml` gets past the daily limit. The pane says so under Time limits.
+
 ### Delete a user
 
 1. Click their ⓘ, then Delete User….
