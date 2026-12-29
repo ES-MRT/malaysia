@@ -68,12 +68,11 @@ pub(super) fn shown(shows: UserShown) -> (Option<String>, Option<Glyph>) {
 }
 
 pub(super) fn rows() -> Vec<Row> {
-    let login = login();
+    let own = own();
     let passwd = std::fs::read_to_string("/etc/passwd").unwrap_or_default();
     let mut listed = accounts(&passwd);
-    if !listed.iter().any(|account| account.login == login) {
-        listed.insert(0, own());
-    }
+    listed.retain(|account| account.login != own.login);
+    listed.insert(0, own.clone());
     let users = live::<Vec<accounts::User>>();
     users.start(accounts::watch);
     let feed = users.feed.read();
@@ -88,7 +87,7 @@ pub(super) fn rows() -> Vec<Row> {
         .into_iter()
         .map(|account| Row::Person {
             picture: picture(&account.login),
-            current: account.login == login,
+            current: account.login == own.login,
             name: account.name,
         })
         .collect();

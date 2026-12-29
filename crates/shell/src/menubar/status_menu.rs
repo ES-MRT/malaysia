@@ -11,8 +11,10 @@ use ctdesign::{BODY, CALLOUT, CAPTION, HEADLINE, MENU_POPOVER};
 use design::{
     CONTROL_CENTER_LIT, CONTROL_CENTER_OFF_GLASS, MENUBAR_STATUS_MENU_HEADER,
     MENUBAR_STATUS_MENU_ICON, MENUBAR_STATUS_MENU_ICON_FILL_LIGHT,
-    MENUBAR_STATUS_MENU_ICON_INK_LIGHT, MENUBAR_STATUS_MENU_INSET, MENUBAR_STATUS_MENU_ROW,
-    MENUBAR_STATUS_MENU_RULE_GAP, MENUBAR_STATUS_MENU_WIDTH, shell_palette,
+    MENUBAR_STATUS_MENU_ICON_INK_LIGHT, MENUBAR_STATUS_MENU_INSET, MENUBAR_STATUS_MENU_OWN_GAP,
+    MENUBAR_STATUS_MENU_OWN_PICTURE, MENUBAR_STATUS_MENU_OWN_ROW, MENUBAR_STATUS_MENU_OWN_TOP,
+    MENUBAR_STATUS_MENU_ROW, MENUBAR_STATUS_MENU_RULE_GAP, MENUBAR_STATUS_MENU_WIDTH,
+    shell_palette,
 };
 use freya_core::prelude::*;
 use services::portrait::portrait;
@@ -78,6 +80,7 @@ impl Row {
 
     pub(super) fn height(&self) -> f32 {
         match self {
+            Row::Person { current: true, .. } => MENUBAR_STATUS_MENU_OWN_ROW,
             Row::Title { .. }
             | Row::Heading(..)
             | Row::Person { .. }
@@ -191,14 +194,34 @@ impl Component for MenuRow {
             Row::Person {
                 name,
                 picture,
-                current,
-            } => row
+                current: true,
+            } => rect()
+                .width(Size::fill())
+                .height(Size::px(self.row.height()))
+                .padding(Gaps::new(
+                    MENUBAR_STATUS_MENU_OWN_TOP,
+                    MENUBAR_STATUS_MENU_INSET,
+                    0.0,
+                    MENUBAR_STATUS_MENU_INSET,
+                ))
+                .cross_align(Alignment::Center)
+                .spacing(MENUBAR_STATUS_MENU_OWN_GAP)
+                .child(portrait(
+                    picture.clone(),
+                    name,
+                    MENUBAR_STATUS_MENU_OWN_PICTURE,
+                ))
+                .child(text(name.clone(), CALLOUT, menu.fg).text_overflow(TextOverflow::Ellipsis))
+                .into_element(),
+            Row::Person { name, picture, .. } => row
                 .spacing(ICON_GAP)
                 .child(portrait(picture.clone(), name, MENUBAR_STATUS_MENU_ICON))
-                .child(rect().width(Size::flex(1.0)).child({
-                    let ink = if *current { menu.fg } else { menu.disabled_fg };
-                    text(name.clone(), BODY, ink).text_overflow(TextOverflow::Ellipsis)
-                }))
+                .child(
+                    rect().width(Size::flex(1.0)).child(
+                        text(name.clone(), BODY, menu.disabled_fg)
+                            .text_overflow(TextOverflow::Ellipsis),
+                    ),
+                )
                 .into_element(),
             Row::Separator | Row::Rule => {
                 let (below, inset) = match self.row {

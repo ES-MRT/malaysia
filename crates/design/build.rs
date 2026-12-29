@@ -315,6 +315,10 @@ MENUBAR_STATUS_MENU_SLIDER_ROW f32 shell.menubar.status-menu.slider-row
 MENUBAR_STATUS_MENU_SLIDER_SYMBOL f32 shell.menubar.status-menu.slider-symbol
 MENUBAR_STATUS_MENU_SLIDER_GAP f32 shell.menubar.status-menu.slider-gap
 MENUBAR_STATUS_MENU_RULE_GAP f32 shell.menubar.status-menu.rule-gap
+MENUBAR_STATUS_MENU_OWN_ROW f32 shell.menubar.status-menu.own-row
+MENUBAR_STATUS_MENU_OWN_PICTURE f32 shell.menubar.status-menu.own-picture
+MENUBAR_STATUS_MENU_OWN_TOP f32 shell.menubar.status-menu.own-top
+MENUBAR_STATUS_MENU_OWN_GAP f32 shell.menubar.status-menu.own-gap
 MENUBAR_SOUND_ENHANCEMENTS_WIDTH f32 shell.menubar.sound-enhancements.width
 MENUBAR_SOUND_ENHANCEMENTS_FADER f32 shell.menubar.sound-enhancements.fader
 MENUBAR_SOUND_ENHANCEMENTS_TONE_LABEL f32 shell.menubar.sound-enhancements.tone-label

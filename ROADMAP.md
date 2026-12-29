@@ -1182,7 +1182,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Sound's menu bar panel lists no output devices (Control Center's expanded
   Sound does); Fast User Switching cannot switch to another account without a
   display manager; Settings has no per-app «Allow in the Menu Bar» list; no
-  seconds, flashing separators or analog clock. The user, VPN and Timer glyphs
+  seconds, flashing separators or analog clock. The Mac's Fast User Switching
+  panel was seen with one account only, so where Malaysia puts the others is its
+  own choice. The user, VPN and Timer glyphs
   are drawn, not fitted to a Mac capture; Keyboard Brightness draws
   `light.max` with no capture to check it against, and its slider's ends
   are the display's two suns; Control Center's small Display tile and the
