@@ -1305,8 +1305,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Dock: no fan on a side edge. A kept folder is not followed when a folder
   above it is renamed, when it moves while the Dock is not running, or on
   another disk (following it there would keep the disk from being ejected); it
-  shows "?". The place of Remove over a dragged icon is the Dock label's own, not
-  compared with a Mac. The icon chosen with
+  shows "?". An app asks for attention only through `xdg_activation_v1`: the
+  `urgent` of a LauncherEntry is not read, and a Dock that restarts forgets who asked. The bounce scales with the icon, which
+  macOS was measured at one size only, and the place of Remove over a dragged
+  icon is the Dock label's own, not compared with a Mac. The icon chosen with
   Ctrl+F3 grows but does not darken as macOS's does, and the growth jumps from one
   icon to the next. The gap, the dark plate over the icon that takes a drop and
   Haibara closing as an app is dragged out are not compared with a Mac.

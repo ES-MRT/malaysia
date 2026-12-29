@@ -273,7 +273,7 @@ impl State {
             return self.activate_toplevel(&open);
         }
         if let Some((_, call)) = SHELL_CALLS.iter().find(|(action, _)| *action == shortcut) {
-            let _ = self.shell_calls.send(call);
+            let _ = self.shell_calls.send((call, None));
             return;
         }
         if let Some((_, layout)) = LAYOUTS.iter().find(|(action, _)| *action == shortcut) {
@@ -316,7 +316,9 @@ impl State {
                 self.start_selection(destination(copies));
                 self.toggle_window_selection();
             }
-            Action::Sleep if self.keys.apple_keyboard => _ = self.shell_calls.send(&DO_NOT_DISTURB),
+            Action::Sleep if self.keys.apple_keyboard => {
+                _ = self.shell_calls.send((&DO_NOT_DISTURB, None))
+            }
             Action::Sleep => {
                 if let Some(logind) = &self.lock.logind {
                     logind.suspend();

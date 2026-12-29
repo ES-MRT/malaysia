@@ -50,7 +50,7 @@ use config::{Dock as Settings, Notifications, Orientation, StackDisplay, StackSo
 use ctappearance::{appearance_path, load_appearance, xdg};
 use ctdesign::{BODY, CAPTION, POPOVER, PopoverMetrics};
 use design::{
-    DOCK_BOUNCE_HEIGHT, DOCK_DOT_CENTER_INSET, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL_ARROW_FILLET,
+    DOCK_ATTENTION_HOPS, DOCK_DOT_CENTER_INSET, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL_ARROW_FILLET,
     DOCK_LABEL_ARROW_HEIGHT, DOCK_LABEL_ARROW_TIP_RADIUS, DOCK_LABEL_ARROW_WIDTH, DOCK_LABEL_GAP,
     DOCK_LABEL_PADDING_X, DOCK_LABEL_PADDING_Y, DOCK_LABEL_RADIUS, DOCK_LABEL_SUBTITLE_PADDING_Y,
     DOCK_MENU_ARROW_FILLET, DOCK_MENU_ARROW_TIP_RADIUS, DOCK_MENU_RADIUS, shell_palette,
@@ -130,7 +130,8 @@ pub fn run() -> Result<(), RunError> {
 }
 
 fn depth(metrics: &Metrics, icon: f32, largesize: f32, orientation: Orientation) -> u32 {
-    let headroom = (largesize - icon).max(DOCK_BOUNCE_HEIGHT * icon) + label_space(orientation);
+    let [[_, _, highest_hop], _] = DOCK_ATTENTION_HOPS;
+    let headroom = (largesize - icon).max(highest_hop * icon) + label_space(orientation);
     (EDGE_GAP + metrics.thickness + headroom).ceil() as u32
 }
 
@@ -394,7 +395,7 @@ impl App for Dock {
         let label_name = use_hook(|| Rc::new(RefCell::new(None::<(Item, Option<String>)>)));
         let label_text = use_state(LabelText::default);
         let stack_popups = use_hook(|| Rc::new(stack::Shown::default()));
-        use_hook(|| focus::follow(focused));
+        use_hook(|| focus::follow(focused, bounces));
         use_made(stack::forget_pictures).read();
         let now = Instant::now();
 
@@ -476,6 +477,7 @@ impl App for Dock {
             .filter(|_| hovering);
         let lens = use_hook(|| Rc::new(Cell::new(None::<f32>)));
         let arming = use_hook(|| Rc::new(Cell::new(false)));
+        let hop_armed = use_hook(|| Rc::new(Cell::new(false)));
         if pointer_main.is_some() && !stack_shown {
             lens.set(pointer_main);
         }
@@ -492,9 +494,18 @@ impl App for Dock {
         let slide = -(EDGE_GAP + metrics.thickness) * (1.0 - shown);
         let poofing = (*poof.read()).filter(|(_, at)| now.duration_since(*at) < POOF_TIME);
         let animating = poofing.is_some()
-            || bounces.peek().active()
+            || bounces.peek().active(now)
             || reveal.read().moving(now, hide_time)
             || magnify.read().moving(now, motion::MAGNIFY);
+        if let Some(wait) = bounces.peek().next_hop(now).filter(|_| !animating)
+            && !hop_armed.replace(true)
+        {
+            Timers::get().after(wait, move || {
+                hop_armed.set(false);
+                let mut bounces = bounces;
+                bounces.write();
+            });
+        }
 
         let exclusive = match current.autohide {
             true => motion::REVEAL_STRIP.ceil() as i32,
@@ -581,9 +592,7 @@ impl App for Dock {
         let mut slides = slides.borrow_mut();
         let share = slides.step(now);
         let bounce_lift = |item: &Item| match item {
-            Item::App(id) if current.launchanim => {
-                bounces.peek().lift(id, now) * DOCK_BOUNCE_HEIGHT * icon
-            }
+            Item::App(id) => bounces.peek().lift(id, now) * icon,
             _ => 0.0,
         };
         let drawn = match magnified > 0.0 {

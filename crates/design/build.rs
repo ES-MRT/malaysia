@@ -864,6 +864,8 @@ DOCK_MINIMIZE_SCALE_MS u64 shell.dock.minimize-scale-ms
 DOCK_MINIMIZE_PINCH f32 shell.dock.minimize-pinch
 DOCK_BOUNCE_MS u64 shell.dock.bounce-ms
 DOCK_BOUNCE_HEIGHT f32 shell.dock.bounce-height
+DOCK_ATTENTION_HOPS [[f32;3];2] shell.dock.attention-hops
+DOCK_ATTENTION_CYCLE_MS u64 shell.dock.attention-cycle-ms
 DOCK_LAUNCH_TIMEOUT_MS u64 shell.dock.launch-timeout-ms
 DOCK_ICON f32 shell.dock.icon
 DOCK_TILE_SIZE f32 shell.dock.tile-size

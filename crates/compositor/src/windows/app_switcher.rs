@@ -51,7 +51,7 @@ impl State {
 
     pub fn call_switcher(&mut self, call: &'static ShellCall) {
         if !self.app_switcher.held && self.exclusive_surface().is_some() {
-            let _ = self.shell_calls.send(&TOGGLE_SEARCH);
+            let _ = self.shell_calls.send((&TOGGLE_SEARCH, None));
         }
         if !self.app_switcher.held {
             self.close_menus();
@@ -61,7 +61,7 @@ impl State {
             held,
             app_chosen: held,
         };
-        let _ = self.shell_calls.send(call);
+        let _ = self.shell_calls.send((call, None));
     }
 
     fn close_menus(&self) {
@@ -77,7 +77,7 @@ impl State {
 
     pub fn finish_switch(&mut self) {
         if std::mem::take(&mut self.app_switcher.held) {
-            let _ = self.shell_calls.send(&ACTIVATE_APP);
+            let _ = self.shell_calls.send((&ACTIVATE_APP, None));
         }
     }
 

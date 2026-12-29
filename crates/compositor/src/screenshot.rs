@@ -260,7 +260,7 @@ impl State {
     ) {
         let kept = matches!(destination, Destination::Folder | Destination::Clipboard);
         if kept {
-            let _ = self.shell_calls.send(&PLAY_SHUTTER);
+            let _ = self.shell_calls.send((&PLAY_SHUTTER, None));
         }
         let pointer = kept && Screenshot::load().show_pointer;
         let shot = |destination, output: &Output, area| Shot {

@@ -56,10 +56,11 @@ use smithay::wayland::xdg_activation::{
 use smithay::wayland::xdg_foreign::{XdgForeignHandler, XdgForeignState};
 
 use crate::displays::output_geometry;
-use crate::effects::DESTROYED_POPUP_FADE;
+use crate::effects::{DESTROYED_POPUP_FADE, app_id, with_text};
 use crate::layers::bar_bottom;
 use crate::protocols::{sibling, window_style};
 use crate::screenshot::{CopiedPng, PNG, send_png};
+use crate::shell_call::ASK_ATTENTION;
 use crate::spring::REDUCED_MOTION;
 use crate::state::{ClientState, DndIcon, State};
 use crate::windows::frame::Window;
@@ -70,6 +71,7 @@ use crate::windows::sheet::{
 };
 use crate::windows::window_grab::{Drag, WindowGrab};
 use crate::workspaces::desktops::send_changed_state;
+use crate::workspaces::expansion::of_app;
 use crate::workspaces::full_screen::is_full_screen;
 
 const ACTIVATION_TOKEN_LIFETIME: Duration = Duration::from_secs(10);
@@ -77,6 +79,8 @@ const ACTIVATION_TOKEN_LIFETIME: Duration = Duration::from_secs(10);
 struct Mapped;
 
 struct Listed(Cell<bool>);
+
+struct HeldFocus;
 
 impl CompositorHandler for State {
     fn compositor_state(&mut self) -> &mut CompositorState {
@@ -827,7 +831,10 @@ impl XdgActivationHandler for State {
     fn token_created(&mut self, _token: XdgActivationToken, data: XdgActivationTokenData) -> bool {
         self.xdg_activation_state
             .retain_tokens(|_, token| token.timestamp.elapsed() < ACTIVATION_TOKEN_LIFETIME);
-        self.token_holds_focus(&data)
+        if self.token_holds_focus(&data) {
+            data.user_data.insert_if_missing(|| HeldFocus);
+        }
+        true
     }
 
     fn request_activation(
@@ -837,12 +844,6 @@ impl XdgActivationHandler for State {
         surface: WlSurface,
     ) {
         self.xdg_activation_state.remove_token(&token);
-        if data.timestamp.elapsed() >= ACTIVATION_TOKEN_LIFETIME
-            || self.pressed_since(&data)
-            || self.exclusive_surface().is_some()
-        {
-            return;
-        }
         let Some(window) = self
             .window_for_surface(&surface)
             .or_else(|| {
@@ -856,6 +857,14 @@ impl XdgActivationHandler for State {
         else {
             return;
         };
+        if data.user_data.get::<HeldFocus>().is_none()
+            || data.timestamp.elapsed() >= ACTIVATION_TOKEN_LIFETIME
+            || self.pressed_since(&data)
+            || self.exclusive_surface().is_some()
+        {
+            self.ask_attention(window);
+            return;
+        }
         if !window
             .panel()
             .is_some_and(|panel| panel.contains(window_style::Panel::KeyOnlyIfNeeded))
@@ -878,6 +887,26 @@ impl XdgForeignHandler for State {
 }
 
 impl State {
+    fn ask_attention(&mut self, window: Window) {
+        let active = self.active_window();
+        if window.user_data().get::<Mapped>().is_none()
+            || active
+                .iter()
+                .chain(&self.asking_attention)
+                .any(|known| of_app(&window, Some(known)))
+        {
+            return;
+        }
+        if let Some(id) = with_text(
+            window.toplevel().unwrap().wl_surface(),
+            app_id,
+            str::to_owned,
+        ) {
+            let _ = self.shell_calls.send((&ASK_ATTENTION, Some(id)));
+            self.asking_attention.push(window);
+        }
+    }
+
     fn token_holds_focus(&self, data: &XdgActivationTokenData) -> bool {
         let keyboard = self.seat.get_keyboard().unwrap();
         let (Some((serial, seat)), Some(surface), Some(focus), Some(last_enter)) = (

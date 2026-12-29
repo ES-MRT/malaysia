@@ -429,6 +429,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         button_layout: Default::default(),
         global_menu: GlobalMenu::default(),
         toplevel_followers: Vec::new(),
+        asking_attention: Vec::new(),
         toplevels_changed: false,
         backdrop_followers: Vec::new(),
         backdrop_pictures: Vec::new(),

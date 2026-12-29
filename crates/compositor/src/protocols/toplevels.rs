@@ -20,6 +20,7 @@ use crate::windows::frame::Window;
 use crate::windows::hide::Hidden;
 use crate::windows::minimize::Minimized;
 use crate::windows::sheet::{attached, system_window};
+use crate::workspaces::expansion::of_app;
 use crate::workspaces::full_screen::fills_screen;
 
 pub const VERSION: u32 = 2;
@@ -171,6 +172,12 @@ impl State {
 
     pub fn refresh_toplevels(&mut self) {
         let active = self.active_window();
+        self.asking_attention.retain(|window| {
+            window.alive()
+                && active
+                    .as_ref()
+                    .is_none_or(|active| !of_app(window, Some(active)))
+        });
         let windows = || listed_windows(&self.desktops, &self.minimized, &self.hidden);
         let hidden = |listed: &Listed| {
             listed.window.alive()

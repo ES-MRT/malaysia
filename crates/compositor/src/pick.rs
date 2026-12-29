@@ -335,7 +335,7 @@ impl State {
             Request::Screenshot(..) if self.lock.locked() => {}
             Request::Screenshot(handle, reply, true) => {
                 self.portal_shot = Some((handle, Destination::Portal(reply)));
-                let _ = self.shell_calls.send(&OPEN_SCREENSHOT);
+                let _ = self.shell_calls.send((&OPEN_SCREENSHOT, None));
             }
             Request::Screenshot(_, reply, false) => {
                 self.take_screenshot(Destination::Portal(reply), None)

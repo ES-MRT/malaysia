@@ -590,7 +590,7 @@ impl State {
         };
         match read_texture(self.backend.renderer(), &mut texture, Fourcc::Abgr8888) {
             Ok(mapping) => {
-                let _ = self.shell_calls.send(&PLAY_SHUTTER);
+                let _ = self.shell_calls.send((&PLAY_SHUTTER, None));
                 self.readbacks.push(Readback {
                     mapping,
                     target: Target::Picture(destination),

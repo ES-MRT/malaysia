@@ -17,6 +17,8 @@ ones, the kept folders, a picture of each minimized window and the Trash.
 - Point at an icon to see its name. Under Fushi it also says Running in
   background when it has no window.
 - An app's red badge is its count, such as unread messages.
+- An app that wants you while another one is in front bounces, a high hop and a
+  low one every two seconds, until you go to it.
 
 A click on the Dock while a menu is open only closes it.
 
@@ -126,7 +128,7 @@ flowchart LR
   dock["malaysia-shell dock"] <-->|"foreign toplevel:<br/>list, activate, minimize"| comp["compositor"]
   dock -->|"limitless_effects_v1<br/>glass plate"| comp
   dock -->|"limitless_expansion_v1<br/>Show All Windows, Hide"| comp
-  comp -->|"org.malaysia.Dock<br/>Focus, ToggleHiding"| dock
+  comp -->|"org.malaysia.Dock<br/>Focus, ToggleHiding,<br/>AskAttention"| dock
   comp -->|"org.malaysia.Switcher"| sw["app switcher"]
   store["dock.domain"] --> dock
   store --> comp
@@ -153,6 +155,17 @@ flowchart LR
 The plate is clear Liquid Glass over whatever is behind the Dock, which only the
 compositor has. Its blur grows with `NSGlassTintAmount` while its tone stays, as
 macOS 27's does.
+
+### Asking for attention
+
+An app asks to come forward with `xdg_activation_v1`. When its token was not made
+with the keyboard's focus, is older than ten seconds or than the last click, or a
+panel holds the keyboard, the compositor leaves the windows as they are. If the
+window is on screen or put away and its app is not the active one, it calls
+`AskAttention` with the app's id, once until the app becomes active, where KWin and mutter mark the window as
+demanding attention. The Dock repeats macOS's bounce, hops of 48 and 16 for a
+59-point icon every 2.01 s, until a window of the app is active or it has none
+left. Animate opening applications does not turn it off.
 
 ### Magnification and icons
 

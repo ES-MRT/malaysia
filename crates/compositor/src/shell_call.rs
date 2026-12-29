@@ -29,6 +29,11 @@ pub const TOGGLE_DOCK_HIDING: ShellCall = ShellCall {
     ..FOCUS_DOCK
 };
 
+pub const ASK_ATTENTION: ShellCall = ShellCall {
+    member: "AskAttention",
+    ..FOCUS_DOCK
+};
+
 pub const TOGGLE_NOTIFICATION_CENTER: ShellCall = ShellCall {
     name: "org.malaysia.Notifications",
     path: "/org/malaysia/Notifications",
@@ -103,11 +108,13 @@ const fn media_key(member: &'static str) -> ShellCall {
     }
 }
 
-pub fn spawn() -> Sender<&'static ShellCall> {
-    let (calls, wanted) = channel::<&'static ShellCall>();
+pub type Call = (&'static ShellCall, Option<String>);
+
+pub fn spawn() -> Sender<Call> {
+    let (calls, wanted) = channel::<Call>();
     std::thread::spawn(move || {
         let mut bus = None;
-        for call in wanted {
+        for (call, app_id) in wanted {
             if bus.is_none() {
                 bus = zbus::blocking::Connection::session()
                     .inspect_err(|error| tracing::warn!(%error, call.name, "no session bus"))
@@ -116,7 +123,8 @@ pub fn spawn() -> Sender<&'static ShellCall> {
             let Some(connection) = &bus else {
                 continue;
             };
-            if let Err(error) = message(call).and_then(|message| connection.send(&message)) {
+            if let Err(error) = message(call, app_id).and_then(|message| connection.send(&message))
+            {
                 tracing::warn!(%error, call.name, call.member, "the shell call did not arrive");
                 bus = None;
             }
@@ -125,10 +133,13 @@ pub fn spawn() -> Sender<&'static ShellCall> {
     calls
 }
 
-fn message(call: &ShellCall) -> zbus::Result<zbus::Message> {
-    zbus::Message::method_call(call.path, call.member)?
+fn message(call: &ShellCall, app_id: Option<String>) -> zbus::Result<zbus::Message> {
+    let message = zbus::Message::method_call(call.path, call.member)?
         .destination(call.name)?
         .interface(call.name)?
-        .with_flags(zbus::message::Flags::NoReplyExpected)?
-        .build(&())
+        .with_flags(zbus::message::Flags::NoReplyExpected)?;
+    match app_id {
+        Some(app_id) => message.build(&(app_id,)),
+        None => message.build(&()),
+    }
 }

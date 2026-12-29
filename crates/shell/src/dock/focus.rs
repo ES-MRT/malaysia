@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::time::Instant;
 
 use bk::extension::connection;
 use config::Dock as Settings;
@@ -6,15 +7,26 @@ use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use futures_util::StreamExt;
 
+use super::motion::Bounces;
+
 const NAME: &str = "org.malaysia.Dock";
 const PATH: &str = "/org/malaysia/Dock";
 
-struct Dock(UnboundedSender<()>);
+enum Asked {
+    Focus,
+    Attention(String),
+}
+
+struct Dock(UnboundedSender<Asked>);
 
 #[zbus::interface(name = "org.malaysia.Dock")]
 impl Dock {
     fn focus(&self) {
-        let _ = self.0.unbounded_send(());
+        let _ = self.0.unbounded_send(Asked::Focus);
+    }
+
+    fn ask_attention(&self, app_id: String) {
+        let _ = self.0.unbounded_send(Asked::Attention(app_id));
     }
 
     fn toggle_hiding(&self) {
@@ -31,23 +43,26 @@ impl Dock {
     }
 }
 
-async fn serve(focuses: UnboundedSender<()>) -> zbus::Result<()> {
+async fn serve(calls: UnboundedSender<Asked>) -> zbus::Result<()> {
     let connection = connection().await?;
-    connection.object_server().at(PATH, Dock(focuses)).await?;
+    connection.object_server().at(PATH, Dock(calls)).await?;
     connection.request_name(NAME).await?;
     std::future::pending().await
 }
 
-pub fn follow(mut focused: State<Option<usize>>) {
-    let (focuses, mut asked) = unbounded();
+pub fn follow(mut focused: State<Option<usize>>, mut bounces: State<Bounces>) {
+    let (calls, mut asked) = unbounded();
     std::thread::spawn(move || {
-        if let Err(error) = async_io::block_on(serve(focuses)) {
-            eprintln!("⌃F3 does not reach the Dock: {error}");
+        if let Err(error) = async_io::block_on(serve(calls)) {
+            eprintln!("the compositor does not reach the Dock: {error}");
         }
     });
     spawn(async move {
-        while asked.next().await.is_some() {
-            focused.set(Some(0));
+        while let Some(asked) = asked.next().await {
+            match asked {
+                Asked::Focus => focused.set(Some(0)),
+                Asked::Attention(id) => bounces.write().ask_attention(id, Instant::now()),
+            }
         }
     });
 }

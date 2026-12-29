@@ -7,12 +7,15 @@ use std::time::{Duration, Instant};
 use bk::theme::color;
 use config::Dock as Settings;
 use ctdesign::ease_in_out;
-use design::{DOCK_BOUNCE_MS, DOCK_LAUNCH_TIMEOUT_MS};
+use design::{
+    DOCK_ATTENTION_CYCLE_MS, DOCK_ATTENTION_HOPS, DOCK_BOUNCE_HEIGHT, DOCK_BOUNCE_MS,
+    DOCK_LAUNCH_TIMEOUT_MS,
+};
 use freya_core::prelude::*;
 use torin::prelude::{Position, Size};
 
 use crate::apps::App as DesktopApp;
-use crate::toplevels::Toplevel;
+use crate::toplevels::{Toplevel, app_windows};
 
 pub const MAGNIFY: Duration = Duration::from_millis(120);
 pub const RECENTS: usize = 3;
@@ -115,7 +118,11 @@ struct Bounce {
 }
 
 #[derive(Clone, Default)]
-pub struct Bounces(Rc<RefCell<Vec<Bounce>>>, Arc<Mutex<Vec<String>>>);
+pub struct Bounces(
+    Rc<RefCell<Vec<Bounce>>>,
+    Arc<Mutex<Vec<String>>>,
+    Rc<RefCell<Vec<(String, Instant)>>>,
+);
 
 impl PartialEq for Bounces {
     fn eq(&self, other: &Bounces) -> bool {
@@ -132,6 +139,13 @@ impl Bounces {
                 since: now,
                 until: None,
             });
+        }
+    }
+
+    pub fn ask_attention(&self, id: String, now: Instant) {
+        let mut asking = self.2.borrow_mut();
+        if asking.iter().all(|(known, _)| *known != id) {
+            asking.push((id, now));
         }
     }
 
@@ -160,20 +174,48 @@ impl Bounces {
             }
             bounce.until.is_none_or(|until| now < until)
         });
+        self.2.borrow_mut().retain(|(id, since)| {
+            let waiting = app_windows(toplevels, id).next().is_some()
+                && !app_windows(toplevels, id).any(|window| window.active);
+            waiting || attention_lift(now.saturating_duration_since(*since)) > 0.0
+        });
     }
 
     pub fn lift(&self, id: &str, now: Instant) -> f32 {
-        self.0
+        let launch = self
+            .0
             .borrow()
             .iter()
             .find(|bounce| bounce.id == id)
             .map_or(0.0, |bounce| {
-                bounce_lift(now.saturating_duration_since(bounce.since))
+                bounce_lift(now.saturating_duration_since(bounce.since)) * DOCK_BOUNCE_HEIGHT
+            });
+        let attention = self
+            .2
+            .borrow()
+            .iter()
+            .find(|(known, _)| known == id)
+            .map_or(0.0, |(_, since)| {
+                attention_lift(now.saturating_duration_since(*since))
+            });
+        launch.max(attention)
+    }
+
+    pub fn active(&self, now: Instant) -> bool {
+        let [.., [start, length, _]] = DOCK_ATTENTION_HOPS;
+        !self.0.borrow().is_empty()
+            || self.2.borrow().iter().any(|(_, since)| {
+                attention_cycle(now.saturating_duration_since(*since)) < start + length
             })
     }
 
-    pub fn active(&self) -> bool {
-        !self.0.borrow().is_empty()
+    pub fn next_hop(&self, now: Instant) -> Option<Duration> {
+        self.2
+            .borrow()
+            .iter()
+            .map(|(_, since)| attention_cycle(now.saturating_duration_since(*since)))
+            .reduce(f32::max)
+            .map(|at| Duration::from_secs_f32((DOCK_ATTENTION_CYCLE_MS as f32 - at) / 1000.0))
     }
 }
 
@@ -181,6 +223,20 @@ pub fn bounce_lift(elapsed: Duration) -> f32 {
     let phase = (elapsed.as_secs_f32() / BOUNCE.as_secs_f32()).fract();
     let rise = 1.0 - (2.0 * phase - 1.0).abs();
     1.0 - (1.0 - rise) * (1.0 - rise)
+}
+
+fn attention_cycle(elapsed: Duration) -> f32 {
+    (elapsed.as_millis() % u128::from(DOCK_ATTENTION_CYCLE_MS)) as f32
+}
+
+fn attention_lift(elapsed: Duration) -> f32 {
+    let at = attention_cycle(elapsed);
+    DOCK_ATTENTION_HOPS
+        .iter()
+        .find(|[start, length, _]| (*start..start + length).contains(&at))
+        .map_or(0.0, |[start, length, height]| {
+            height * (std::f32::consts::PI * (at - start) / length).sin()
+        })
 }
 
 pub fn remembered<'a>(
@@ -230,6 +286,16 @@ mod tests {
         assert_eq!(bounce_lift(Duration::ZERO), 0.0);
         assert_eq!(bounce_lift(BOUNCE / 2), 1.0);
         assert!(bounce_lift(BOUNCE.mul_f32(0.99)) < 0.05);
+    }
+
+    #[test]
+    fn an_app_that_asks_for_attention_hops_high_then_low_then_rests_until_the_next_cycle() {
+        let at = |ms| attention_lift(Duration::from_millis(ms));
+        let icon = design::DOCK_ICON;
+        assert!((at(220) * icon - 48.0).abs() < 0.1);
+        assert!((at(645) * icon - 16.0).abs() < 0.1);
+        assert_eq!([at(0), at(480), at(800), at(2000)], [0.0; 4]);
+        assert_eq!(at(2010 + 220), at(220));
     }
 
     #[test]
