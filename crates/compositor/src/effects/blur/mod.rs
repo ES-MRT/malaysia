@@ -21,8 +21,8 @@ mod probe;
 pub mod water;
 
 pub use material::{
-    DOCK, DOCK_TRIM, HAIBARA, MODULE_VEIL, Material, NO_TRIM, PANEL, PANEL_TRIM, POCKET,
-    SOFT_POCKET, STRIP, Trim, material, wallpaper_color,
+    DOCK, DOCK_TRIM, MODULE_VEIL, Material, NO_TRIM, PANEL, PANEL_TRIM, POCKET, SOFT_POCKET, STRIP,
+    Trim, material, wallpaper_color,
 };
 pub use probe::Probe;
 
@@ -100,7 +100,6 @@ pub fn compile(renderer: &mut GlesRenderer) -> Result<Option<Programs>, GlesErro
                 UniformName::new("arrow", UniformType::_4f),
                 UniformName::new("arrow_slope", UniformType::_1f),
                 UniformName::new("arrow_edge", UniformType::_1f),
-                UniformName::new("luma_cap", UniformType::_1f),
             ],
         )?,
     }))
@@ -621,7 +620,6 @@ impl RenderElement<GlesRenderer> for Backdrop {
                     [cos, sin, 0.0, 0.0]
                 }),
                 Uniform::new("channel_mix", material.mix),
-                Uniform::new("luma_cap", material.luma_cap.unwrap_or(-1.0)),
                 Uniform::new("rim", self.trim.rim),
                 Uniform::new("rim_rows", [scale, self.trim.glow_depth.max(1.0) * scale]),
                 Uniform::new("outline", self.trim.outline.premultiplied()),

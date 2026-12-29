@@ -949,16 +949,9 @@ HAIBARA_IDLE_MS u64 shell.haibara.idle-ms
 HAIBARA_APPS_OPEN_MS u64 shell.haibara.apps-open-ms
 HAIBARA_APPS_CLOSE_MS u64 shell.haibara.apps-close-ms
 HAIBARA_APPS_ZOOM f32 shell.haibara.apps-zoom
+HAIBARA_GLASS_BLUR_CLEAR f32 shell.haibara.glass-blur-clear
 HAIBARA_GLASS_BLUR_LIGHT f32 shell.haibara.glass-blur-light
 HAIBARA_GLASS_BLUR_DARK f32 shell.haibara.glass-blur-dark
-HAIBARA_GLASS_SATURATION_LIGHT f32 shell.haibara.glass-saturation-light
-HAIBARA_GLASS_SATURATION_DARK f32 shell.haibara.glass-saturation-dark
-HAIBARA_GLASS_TINT_LIGHT Rgba shell.haibara.glass-tint-light
-HAIBARA_GLASS_TINT_DARK Rgba shell.haibara.glass-tint-dark
-HAIBARA_GLASS_LIFT_LIGHT f32 shell.haibara.glass-lift-light
-HAIBARA_GLASS_LIFT_DARK f32 shell.haibara.glass-lift-dark
-HAIBARA_GLASS_LUMA_CAP_LIGHT f32 shell.haibara.glass-luma-cap-light
-HAIBARA_GLASS_LUMA_CAP_DARK f32 shell.haibara.glass-luma-cap-dark
 HAIBARA_SELECTION Rgba shell.haibara.selection
 HAIBARA_TOP_HIT_LIGHT Rgba shell.haibara.top-hit-light
 HAIBARA_TOP_HIT_DARK Rgba shell.haibara.top-hit-dark

@@ -123,6 +123,9 @@ take the other, and Fushi searches the same index without the bar.
 - Each action has an id: `wifi`, `lock`, `org.malaysia.Settings/displays`,
   `<app-id>/<action-id>`. AI apps get `search` and `run_action`; see [Tools for
   AI apps](ai-tools.md).
+- Its glass follows the Liquid Glass slider of [Appearance](settings/appearance.md).
+  Its tone is the regular glass at the slider's place, and its blur goes from
+  10.5 points at the clear end to 17 in light and 24 in dark at the tinted one.
 - Its place is in `~/.config/malaysia/haibara-position`. The last 64 opened
   items and 16 searches are in `~/.local/share/malaysia/haibara-history`.
 

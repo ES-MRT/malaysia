@@ -1642,6 +1642,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   from a short extension table, not the MIME database; the last row hands
   Fushi a `.savedSearch` that Fushi only selects; no GNOME `SearchProvider2`
   or KDE `krunner1` results or network results.
+- Haibara's glass is macOS 27's in tone within about 5 levels at both ends of
+  the Liquid Glass slider in dark and at the tinted end in light, by
+  calculation. The light clear end has no gray ramp of the Mac to compare; the
+  blur between the ends is a straight line, not measured.
 - Agents: `malaysia-mcp` keeps no activity log and serves no MCP resources.
   The alert shows every declared argument as JSON, each cut at 120
   characters, one alert at a time; a tool that asks first refuses an argument

@@ -482,6 +482,28 @@ pub fn keep_rim_inside(look: &mut Look) {
     }
 }
 
+pub fn haibara(dark: bool, tint_amount: f32) -> Look {
+    let mut look = look(
+        Style::Regular,
+        dark,
+        false,
+        true,
+        f32::MAX,
+        None,
+        tint_amount,
+    );
+    let clear = design::HAIBARA_GLASS_BLUR_CLEAR;
+    let tinted = [
+        design::HAIBARA_GLASS_BLUR_LIGHT,
+        design::HAIBARA_GLASS_BLUR_DARK,
+    ][usize::from(dark)];
+    let sigma = clear + (tinted - clear) * tint_amount;
+    look[0] = [0.0, 1.0, 0.0, 0.0];
+    look[FILL + 1..BLUR].fill([0.0; 4]);
+    look[BLUR] = [sigma, sigma, 0.0, 0.0];
+    look
+}
+
 pub fn letters(radius: u32) -> Look {
     let is_flat = radius <= design::LOCK_DATE_RADIUS;
     let [white, black, saturation] = if is_flat {

@@ -1164,21 +1164,6 @@ impl Effects {
                     continue;
                 }
                 let shape = self.shape(area, radius as f32 * scale as f32);
-                if haibara && !self.transparency_reduced {
-                    frame.push(Element::Backdrop(Backdrop {
-                        id: id.clone(),
-                        commit: plate.commit,
-                        area,
-                        shape,
-                        material: blur::HAIBARA[tone],
-                        trim: blur::NO_TRIM,
-                        scale,
-                        opacity,
-                        programs: programs.clone(),
-                        probe: None,
-                    }));
-                    continue;
-                }
                 if !self.transparency_reduced
                     && let Some(program) = &self.glass
                 {
@@ -1187,15 +1172,18 @@ impl Effects {
                     let shorter = (area.size.w.min(area.size.h) as f64 / scale) as f32;
                     let is_card = style == Style::Regular && rect.size.h > 2 * radius as i32;
                     let shorter = if is_card { f32::MAX } else { shorter };
-                    let mut look = blur::glass::look(
-                        style,
-                        self.dark,
-                        false,
-                        true,
-                        shorter,
-                        None,
-                        self.glass_tint,
-                    );
+                    let mut look = match haibara {
+                        true => blur::glass::haibara(self.dark, self.glass_tint),
+                        false => blur::glass::look(
+                            style,
+                            self.dark,
+                            false,
+                            true,
+                            shorter,
+                            None,
+                            self.glass_tint,
+                        ),
+                    };
                     if dock {
                         look[blur::glass::FACE] =
                             [design::DOCK_GLASS_FACE_LIGHT, design::DOCK_GLASS_FACE_DARK][tone];
