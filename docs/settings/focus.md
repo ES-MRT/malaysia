@@ -16,7 +16,7 @@ Do Not Disturb is always there. Click a Focus to change it.
 | Allowed Apps | Allow Some Apps lets through only the ones you turn on. Silence Some Apps silences only those. |
 | Time Sensitive notifications | Lets urgent ones through from an app that is not allowed. |
 | Set a Schedule | Turns the Focus on by itself, at the hours and weekdays you choose. |
-| Delete Focus… | Takes away one you added. |
+| Delete Focus… | Asks first, then takes away one you added and goes back to the list. |
 
 What a Focus silences goes to Notification Center, without a sound.
 

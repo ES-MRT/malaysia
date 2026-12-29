@@ -2,10 +2,12 @@ use bk::app::use_watched;
 use bk::buttons::MenuButton;
 use bk::compact::{Face, ToggleGroup};
 use bk::menu::{MenuIcon, MenuItem};
-use bk::patterns::settings::Pane;
+use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
+use bk::views::feedback::Alert;
 use config::{Focus, Focuses, Notifications, Schedule, domain_path};
 use ctdesign::Rgba;
+use torin::prelude::Position;
 
 use crate::controls::{
     BLUE, CYAN, GREEN, INDIGO, app_icon, done_sheet, minutes, saved, time, time_field, time_label,
@@ -103,6 +105,7 @@ fn mode_page(kind: &'static str, focus: Focus) -> Pane {
     let mut choosing = use_state(|| false);
     let mut timing = use_state(|| false);
     let mut chosen = use_state(|| 0usize);
+    let mut removing = use_state(|| false);
     let (symbol, tint) = tile(kind);
     let allowed = Section::new()
         .header(
@@ -138,7 +141,11 @@ fn mode_page(kind: &'static str, focus: Focus) -> Pane {
                     open: timing,
                 }
                 .into_element()
-            }),
+            })
+            .maybe_child(removing.read().then_some(RemoveFocus {
+                kind,
+                open: removing,
+            })),
     );
     let schedules = focus
         .schedules
@@ -177,14 +184,39 @@ fn mode_page(kind: &'static str, focus: Focus) -> Pane {
         .section(schedules);
     let form = match kind == Focuses::DO_NOT_DISTURB {
         true => form,
-        false => form.section(Section::new().row(Row::destructive(
-            tr!("focus-remove"),
-            move |()| {
-                let _ = saved("the Focus", Focuses::remove_mode(kind));
-            },
-        ))),
+        false => form.section(
+            Section::new().row(Row::destructive(tr!("focus-remove"), move |()| {
+                removing.set(true)
+            })),
+        ),
     };
     Pane::new(page_id(kind), title(kind), symbol, tint, form)
+}
+
+#[derive(PartialEq)]
+struct RemoveFocus {
+    kind: &'static str,
+    open: State<bool>,
+}
+
+impl Component for RemoveFocus {
+    fn render(&self) -> impl IntoElement {
+        let kind = self.kind;
+        let link = PageLink::current();
+        rect()
+            .position(Position::new_absolute())
+            .alert(self.open, move || {
+                Alert::new(tr!("focus-remove-question"), "")
+                    .confirm(tr!("focus-remove-confirm"), move |_| {
+                        if saved("the Focus", Focuses::remove_mode(kind)).is_ok()
+                            && let Some(link) = link
+                        {
+                            link.replace("focus");
+                        }
+                    })
+                    .destructive()
+            })
+    }
 }
 
 fn apps_summary(focus: &Focus) -> String {
