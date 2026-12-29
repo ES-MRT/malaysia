@@ -1,7 +1,7 @@
 use super::install::{Commands, command};
 use super::packages::common_name;
 use super::{Change, Failure, GLIBC, KERNEL, MESA, NVIDIA, cache, told};
-use crate::cups::output;
+use crate::command::output;
 
 const APT: &str = "apt-get";
 const KERNEL_IMAGE: &str = "linux-image-";

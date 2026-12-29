@@ -4,8 +4,8 @@ use std::time::Duration;
 use config::SoftwareUpdate;
 
 use super::{Failure, Update, cache, told};
-use crate::cups::output;
-use crate::groups::on_path;
+use crate::command::on_path;
+use crate::command::output;
 
 const FLATPAK: &str = "flatpak";
 const FLATHUB: &str = "flathub";

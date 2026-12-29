@@ -4,8 +4,8 @@ use std::path::Path;
 
 use super::sensors::{hwmon, number};
 use super::{Brand, Card, is_pci_address, name_of};
-use crate::cups::output;
-use crate::groups::{can_ask_an_administrator, installed};
+use crate::command::output;
+use crate::command::{can_ask_an_administrator, installed};
 
 pub const ARGUMENT: &str = "--power-limit";
 const NVIDIA_TOOL: &str = "nvidia-smi";

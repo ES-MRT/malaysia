@@ -28,8 +28,8 @@ pub use packages::Family;
 pub use restart::{Finished, finished};
 
 use crate::bus::Feed;
+use crate::command::output;
 use crate::computer::{os_release_field, os_release_text};
-use crate::cups::output;
 use crate::firewall;
 use inputs::{Input, Inputs, channel_name, of_lock, published};
 

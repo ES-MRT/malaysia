@@ -3,14 +3,13 @@ use std::ffi::CStr;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use crate::bus::Feed;
+use crate::command::{DISMISSED, installed, output};
 use crate::ipp::{self, Attributes, JOB, MIME, Message, NAME, PRINTER, URI, Value, keyword};
 
 const DRIVERLESS: [&str; 3] = ["ipp://", "ipps://", "dnssd://"];
 const REFUSED: [&str; 3] = ["authori", "authenti", "forbidden"];
-pub(crate) const DISMISSED: &str = "dismissed";
 
 const PRINT_JOB: u16 = 0x0002;
 const CANCEL_JOB: u16 = 0x0008;
@@ -348,27 +347,13 @@ fn administer(program: &str, arguments: &[&str]) -> io::Result<()> {
 }
 
 fn as_administrator(program: &str, arguments: &[&str]) -> io::Result<()> {
-    let program = crate::groups::installed(program).ok_or(io::ErrorKind::NotFound)?;
+    let program = installed(program).ok_or(io::ErrorKind::NotFound)?;
     match output(
         "pkexec",
         &[&[&*program.to_string_lossy()], arguments].concat(),
     ) {
         Err(error) if !error.to_string().contains(DISMISSED) => Err(error),
         _ => Ok(()),
-    }
-}
-
-pub(crate) fn output(program: &str, arguments: &[&str]) -> io::Result<String> {
-    let output = Command::new(program)
-        .args(arguments)
-        .env("LC_ALL", "C.UTF-8")
-        .stdin(Stdio::null())
-        .output()?;
-    match output.status.success() {
-        true => Ok(String::from_utf8_lossy(&output.stdout).into_owned()),
-        false => Err(io::Error::other(
-            String::from_utf8_lossy(&output.stderr).trim().to_owned(),
-        )),
     }
 }
 

@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 
 use super::install::Commands;
 use super::{Change, Failure, GLIBC, KERNEL, MESA, NVIDIA, SYSTEMD, arch, debian, fedora, seconds};
+use crate::command::on_path;
 use crate::computer::{os_release_field, os_release_text};
-use crate::groups::on_path;
 
 const FAMILIES: [(&str, Family); 4] = [
     ("arch", Family::Arch),

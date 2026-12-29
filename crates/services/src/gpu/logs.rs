@@ -11,8 +11,8 @@ use super::libraries::{Libraries, Support};
 use super::redact::Private;
 use super::sensors::crash_dump;
 use super::{Card, Fan, Reader, libraries};
-use crate::cups::output;
-use crate::groups::{can_ask_an_administrator, installed};
+use crate::command::output;
+use crate::command::{can_ask_an_administrator, installed};
 
 const JOURNAL: &str = "journalctl";
 const MOST_LINES: &str = "--lines=20000";

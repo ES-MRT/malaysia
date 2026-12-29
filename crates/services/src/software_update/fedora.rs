@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use super::install::{Commands, command};
 use super::packages::common_name;
 use super::{Change, Failure, KERNEL, MESA, NVIDIA, told};
-use crate::cups::output;
+use crate::command::output;
 
 const NAMES: [(&str, &str); 3] = [
     ("kernel-core", KERNEL),

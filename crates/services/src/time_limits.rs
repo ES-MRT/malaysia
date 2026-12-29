@@ -2,7 +2,7 @@ use std::io;
 
 use config::TimeLimits;
 
-use crate::cups::output;
+use crate::command::output;
 
 const SHELL: &str = "/bin/sh";
 const WRITE: &str = include_str!("write-time-limits.sh");

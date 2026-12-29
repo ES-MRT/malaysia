@@ -1,8 +1,8 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::command::output;
 use crate::computer::runs_nixos;
-use crate::cups::output;
 
 const PROFILES: &str = "/nix/var/nix/profiles";
 const CHOSEN: &str = "/nix/var/nix/profiles/system";

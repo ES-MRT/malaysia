@@ -3,7 +3,7 @@ use std::process::{Command, Stdio};
 use super::install::{Commands, command};
 use super::packages::common_name;
 use super::{Change, Failure, KERNEL, NVIDIA, build, told};
-use crate::groups::on_path;
+use crate::command::on_path;
 
 const CHECK: &str = "checkupdates";
 const CHECK_PACKAGE: &str = "pacman-contrib";

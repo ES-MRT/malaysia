@@ -6,6 +6,7 @@ pub mod battery_history;
 pub mod bluez;
 pub mod bus;
 pub mod camera;
+mod command;
 pub mod computer;
 pub mod contact_card;
 pub mod cups;

@@ -1,20 +1,12 @@
 use std::io;
 use std::ops::RangeInclusive;
-use std::path::{Path, PathBuf};
 
-use crate::cups::{DISMISSED, output};
+use crate::command::{DISMISSED, can_ask_an_administrator, installed, output};
 
 const FILE: &str = "/etc/group";
 const PEOPLE: RangeInclusive<u32> = 1000..=29999;
 const TOOLS: [&str; 3] = ["groupadd", "gpasswd", "groupdel"];
 const NOT_AUTHORIZED: &str = "Not authorized";
-const SYSTEM: [&str; 5] = [
-    "/run/current-system/sw/bin",
-    "/usr/sbin",
-    "/usr/bin",
-    "/sbin",
-    "/bin",
-];
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Group {
@@ -55,15 +47,6 @@ pub fn supported() -> bool {
     can_ask_an_administrator() && TOOLS.iter().all(|tool| installed(tool).is_some())
 }
 
-pub(crate) fn can_ask_an_administrator() -> bool {
-    on_path("pkexec")
-}
-
-pub(crate) fn on_path(tool: &str) -> bool {
-    let folders = std::env::var_os("PATH").unwrap_or_default();
-    std::env::split_paths(&folders).any(|folder| folder.join(tool).is_file())
-}
-
 pub fn create(name: &str) -> io::Result<()> {
     administer("groupadd", &["--", name])
 }
@@ -98,13 +81,6 @@ pub fn refused(error: &io::Error) -> bool {
 fn administer(tool: &str, arguments: &[&str]) -> io::Result<()> {
     let tool = installed(tool).ok_or(io::ErrorKind::NotFound)?;
     output("pkexec", &[&[&*tool.to_string_lossy()], arguments].concat()).map(drop)
-}
-
-pub(crate) fn installed(tool: &str) -> Option<PathBuf> {
-    SYSTEM
-        .iter()
-        .map(|folder| Path::new(folder).join(tool))
-        .find(|path| path.is_file())
 }
 
 #[cfg(test)]
