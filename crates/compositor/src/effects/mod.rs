@@ -931,7 +931,9 @@ impl Effects {
         opacity: f32,
         frame: &mut Vec<Element>,
     ) {
-        frame.extend(Pile::on(surface, corner, scale, opacity, &self.pile).map(Element::Pile));
+        Pile::each_on(surface, corner, scale, opacity, &self.pile, |pile| {
+            frame.push(Element::Pile(pile));
+        });
     }
 
     fn push_water(

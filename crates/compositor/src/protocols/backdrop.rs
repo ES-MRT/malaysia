@@ -129,7 +129,7 @@ impl Dispatch2<LimitlessBackdropV1, State> for Followed {
         else {
             return;
         };
-        let Some(surface) = state.covered_surface(resource, frame) else {
+        let Some((surface, output)) = state.covered_surface(resource, frame) else {
             return;
         };
         match request {
@@ -137,13 +137,19 @@ impl Dispatch2<LimitlessBackdropV1, State> for Followed {
                 cell, depth, cells, ..
             } => {
                 let renderer = state.backend.renderer();
-                _ = keep_pile(renderer, &surface, resource.id(), (cell, depth), &cells)
-                    .inspect_err(|error| tracing::warn!(%error, "a pile is not drawn"));
+                _ = keep_pile(
+                    renderer,
+                    &surface,
+                    (resource.id(), output),
+                    (cell, depth),
+                    &cells,
+                )
+                .inspect_err(|error| tracing::warn!(%error, "a pile is not drawn"));
             }
             limitless_backdrop_v1::Request::Drops {
                 rained_on, drops, ..
             } => {
-                keep_drops(&surface, resource.id(), rained_on != 0, &drops);
+                keep_drops(&surface, (resource.id(), output), rained_on != 0, &drops);
             }
             _ => {}
         }
@@ -168,7 +174,11 @@ impl Dispatch2<LimitlessBackdropV1, State> for Followed {
 }
 
 impl State {
-    fn covered_surface(&self, teller: &LimitlessBackdropV1, frame: i32) -> Option<WlSurface> {
+    fn covered_surface(
+        &self,
+        teller: &LimitlessBackdropV1,
+        frame: i32,
+    ) -> Option<(WlSurface, Output)> {
         let follower = self
             .backdrop_followers
             .iter()
@@ -177,13 +187,14 @@ impl State {
         if frame == DOCK {
             let layers = layer_map_for_output(&output);
             let dock = layers.layers().find(|layer| is_dock(layer))?;
-            return Some(dock.wl_surface().clone());
+            let dock = dock.wl_surface().clone();
+            drop(layers);
+            return Some((dock, output));
         }
         self.by_surface
-            .iter()
-            .find(|(surface, _)| window_id(surface) == frame)
-            .filter(|(_, window)| self.window_output(window) == output)
-            .map(|(surface, _)| surface.clone())
+            .keys()
+            .find(|surface| window_id(surface) == frame)
+            .map(|surface| (surface.clone(), output))
     }
 
     pub fn send_backdrop(&mut self, output: &Output) {
@@ -322,9 +333,8 @@ impl State {
         let Some(screen) = desktop.output_geometry(output).filter(|_| shown.is_some()) else {
             return frames;
         };
-        for window in desktop.elements().rev() {
-            if let Some(area) = desktop.element_geometry(window)
-                && let Some(toplevel) = window.toplevel()
+        for (window, area) in self.sight().seen(output, index) {
+            if let Some(toplevel) = window.toplevel()
                 && area.overlaps(screen)
             {
                 let id = window_id(toplevel.wl_surface());

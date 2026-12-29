@@ -20,7 +20,8 @@ Command key of a Mac keyboard and the Windows key of any other.
    Double-click a window's title bar to can choose Minimize or Do Nothing.
 
 A window also crosses to a display above or below. While you drag it, its top
-stays under the menu bar of the display the pointer is on.
+stays under the menu bar of the display the pointer is on. A window across two
+displays is seen whole, [each display with its part](displays.md).
 
 ### Close, minimize and quit
 

@@ -9,6 +9,7 @@ use smithay::backend::renderer::gles::{
 };
 use smithay::backend::renderer::utils::CommitCounter;
 use smithay::backend::renderer::{ImportMem, Texture};
+use smithay::output::Output;
 use smithay::reexports::wayland_server::backend::ObjectId;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::user_data::UserDataMap;
@@ -30,6 +31,7 @@ pub fn compile(renderer: &mut GlesRenderer) -> Result<GlesTexProgram, GlesError>
 
 struct Kept {
     teller: ObjectId,
+    output: Output,
     id: Id,
     commit: CommitCounter,
     texture: GlesTexture,
@@ -37,12 +39,12 @@ struct Kept {
     depth: u32,
 }
 
-type Slot = RefCell<Option<Kept>>;
+type Slot = RefCell<Vec<Kept>>;
 
 pub fn keep_pile(
     renderer: &mut GlesRenderer,
     surface: &WlSurface,
-    teller: ObjectId,
+    (teller, output): (ObjectId, Output),
     (cell, depth): (u32, u32),
     cells: &[u8],
 ) -> Result<(), GlesError> {
@@ -53,13 +55,14 @@ pub fn keep_pile(
         .collect();
     let size = Size::from((texels.len() as i32, 1));
     with_states(surface, |states| {
-        let slot = states.data_map.get_or_insert(|| Slot::new(None));
+        let slot = states.data_map.get_or_insert(Slot::default);
         let mut kept = slot.borrow_mut();
+        let before = kept.iter().position(|kept| kept.output == output);
+        let before = before.map(|at| kept.swap_remove(at));
         if texels.is_empty() {
-            *kept = None;
             return Ok(());
         }
-        let (id, mut commit, texture) = match kept.take() {
+        let (id, mut commit, texture) = match before {
             Some(kept) => (kept.id, kept.commit, Some(kept.texture)),
             None => (Id::new(), CommitCounter::default(), None),
         };
@@ -72,8 +75,9 @@ pub fn keep_pile(
             None => renderer.import_memory(texels, Fourcc::Abgr8888, size, false)?,
         };
         commit.increment();
-        *kept = Some(Kept {
+        kept.push(Kept {
             teller,
+            output,
             id,
             commit,
             texture,
@@ -87,7 +91,7 @@ pub fn keep_pile(
 pub fn drop_pile(surface: &WlSurface, teller: &ObjectId) {
     with_states(surface, |states| {
         if let Some(slot) = states.data_map.get::<Slot>() {
-            slot.borrow_mut().take_if(|kept| kept.teller == *teller);
+            slot.borrow_mut().retain(|kept| kept.teller != *teller);
         }
     });
 }
@@ -102,32 +106,36 @@ pub struct Pile {
 }
 
 impl Pile {
-    pub fn on(
+    pub fn each_on(
         surface: &WlSurface,
         corner: Point<i32, Physical>,
         scale: f64,
         opacity: f32,
         program: &GlesTexProgram,
-    ) -> Option<Pile> {
+        mut push: impl FnMut(Pile),
+    ) {
         with_states(surface, |states| {
-            let slot = states.data_map.get::<Slot>()?.borrow();
-            let kept = slot.as_ref()?;
-            let width = f64::from(kept.texture.width() * kept.cell);
-            let area = Rectangle::new(
-                Point::from((0.0, f64::from(kept.depth) - TALLEST)),
-                Size::from((width, TALLEST)),
-            );
-            let mut area: Rectangle<i32, Physical> = area.to_physical_precise_round(scale);
-            area.loc += corner;
-            Some(Pile {
-                id: kept.id.clone(),
-                commit: kept.commit,
-                texture: kept.texture.clone(),
-                area,
-                opacity,
-                program: program.clone(),
-            })
-        })
+            let Some(slot) = states.data_map.get::<Slot>().map(RefCell::borrow) else {
+                return;
+            };
+            for kept in slot.iter() {
+                let width = f64::from(kept.texture.width() * kept.cell);
+                let area = Rectangle::new(
+                    Point::from((0.0, f64::from(kept.depth) - TALLEST)),
+                    Size::from((width, TALLEST)),
+                );
+                let mut area: Rectangle<i32, Physical> = area.to_physical_precise_round(scale);
+                area.loc += corner;
+                push(Pile {
+                    id: kept.id.clone(),
+                    commit: kept.commit,
+                    texture: kept.texture.clone(),
+                    area,
+                    opacity,
+                    program: program.clone(),
+                });
+            }
+        });
     }
 }
 

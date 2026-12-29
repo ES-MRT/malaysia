@@ -140,7 +140,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Spaces bar shows only on the main display, a display on another Desktop than
   the main one keeps its windows unspread, and dragging a window from one
   display to another in Expansion is not tried. Separate Spaces were seen only
-  nested, with the unseen second display, not on two real displays. The Dock and the menu bar
+  nested, with the unseen second display, not on two real displays; the same goes
+  for a window across two displays, on one Desktop or on two. The Dock and the menu bar
   slide in with the full-screen menu bar's spring, not the Dock's own hiding
   time. Split
   View uses the main display only. The Dock moves after the
@@ -829,8 +830,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   checked. An effect that is on at login appears without an entrance.
   While Desktops slide, the one leaving shows a still of its wallpaper, so
   its flakes stop for that moment and, without `with-windows`, the Dock's
-  snow slides with it. A window across two displays wears the snow of the one
-  its middle is on. Windows' and Dock's snow back after an unlock was not seen
+  snow slides with it. A window across two displays wears the snow and the
+  rain of both, seen nested only. Windows' and Dock's snow back after an unlock was not seen
   on screen. The snow's automatic detail was not seen on a real GPU nor on a
   battery, and what each level saves was not measured; it notices only late
   frames, not a fan or a warm computer. A
