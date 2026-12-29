@@ -825,6 +825,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   virtual displays without a GPU: a redraw of Fluid Ink went from 34 to 20
   milliseconds a display. A real GPU is not measured. A frame that fails was
   provoked by hand there; a surface lost on a real GPU is not checked.
+- Choosing another effect no longer stops the wallpaper: nested, on two displays
+  with an RTX 3060 and a debug build, the longest wait between two frames went
+  from 420 to 86 milliseconds with the black hole and from 1.2 seconds to under
+  75 milliseconds with the Solar System. Real displays are not measured.
 - The entrances and exits of the effects were seen on one nested display. The
   cost of two effects at once on a real GPU, and several displays, are not
   checked. An effect that is on at login appears without an entrance.

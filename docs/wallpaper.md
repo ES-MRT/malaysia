@@ -694,6 +694,13 @@ A change of the settings draws each display again with the swap chain and the
 pipelines it already has; they are made again only when the size of a display
 changes. A display whose frame cannot be drawn is tried again a second later.
 
+When you choose another effect or animated wallpaper, the one on screen keeps
+moving while the new one is built, and the change starts when it is ready.
+`workshop.rs` in `crates/wallpaper/src` builds each on a thread of its own with
+its pipelines, and one more thread writes the thumbnails, the miniature and the
+colors in the order they were asked. Only the first wallpaper of a session is
+built before it is drawn.
+
 ### Thumbnails
 
 It makes the tiles of Settings, 320 pixels wide, in

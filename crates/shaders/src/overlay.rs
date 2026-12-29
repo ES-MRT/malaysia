@@ -68,6 +68,7 @@ impl Effect {
     }
 }
 
+#[derive(Clone)]
 pub struct Choices {
     pub shader: WallpaperShader,
     pub weather: WallpaperShader,
