@@ -55,6 +55,10 @@ Changing them needs systemd-timedated.
 1. Click Add App….
 2. Choose the app. It opens the next time you log in.
 
+Removing an app that Settings added takes it off the list. An entry that you or
+an app wrote in `~/.config/autostart` is kept and only turned off, with
+`Hidden=true`.
+
 ## See also
 
 - [Update the computer](../software-update.md#update-the-computer)
