@@ -413,8 +413,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Not seen: a display at 2x or between 1x and 2x, a real GPU, the `accent` and
   `wallpaper` styles and Increase Contrast. How far they are from macOS is the
   kit's own distance, in BarrierKit's `docs/research/macos-control-metrics.md`.
-  The lights `malaysia-prefsd` gives GTK apps and Firefox have none of the
-  three yet.
+  The lights `malaysia-prefsd` gives GTK 4, GTK 3 and Firefox have the glow
+  and the glyph's color too: seen in the box at 1x in gtk4-demo,
+  gtk3-icon-browser and Firefox 162 with the CSS written by hand into their
+  settings, not served by the portal, in light and dark. At rest no pixel of
+  their core is more than 6 levels from the kit's. The edge of their × is up
+  to 53 away, since CSS cannot blend it with plus darker; a pressed light
+  grows in GTK 4 and Firefox with a sharp edge, and not at all in GTK 3.
 - A kept app comes back with the same window, where a macOS app may open a new
   one, so nothing asks to save on closing. Log Out does not ask either.
 - A hidden app that starts playing after it was hidden keeps its low share of

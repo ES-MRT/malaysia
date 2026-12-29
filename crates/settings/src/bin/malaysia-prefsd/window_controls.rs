@@ -1,6 +1,7 @@
 use ctappearance::traffic::{ButtonVisual, Glyph, TrafficInput, rounded, visual};
 use ctdesign::{
-    ButtonKind, Rgba, Segment, TITLEBAR, TRAFFIC_GLYPHS, TRAFFIC_RING_WIDTH, TrafficLooks,
+    ButtonKind, Rgba, Segment, TITLEBAR, TRAFFIC_GLOW, TRAFFIC_GLYPHS, TRAFFIC_PRESS,
+    TRAFFIC_RING_WIDTH, TrafficLooks,
 };
 
 use crate::portal::css_color;
@@ -42,8 +43,7 @@ fn lights(
     )
 }
 
-fn glyph(index: usize, color: Rgba) -> String {
-    let ink = css_color(color);
+fn glyph(index: usize, ink: &str) -> String {
     let stroke = TRAFFIC_GLYPHS.stroke;
     let lines = |segments: &[Segment], cap: &str| -> String {
         segments
@@ -101,7 +101,10 @@ fn svg_gradient(id: &str, colors: &[Rgba]) -> String {
             )
         })
         .collect();
-    format!("<linearGradient id='{id}' x1='0' y1='0' x2='0' y2='1'>{stops}</linearGradient>")
+    format!(
+        "<linearGradient id='{id}' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='0' y2='{}'>{stops}</linearGradient>",
+        TITLEBAR.buttons.diameter
+    )
 }
 
 fn svg(body: &str) -> String {
@@ -128,8 +131,25 @@ impl Light {
             true => pressed_fill(&self.visual, self.backdrop),
             false => self.visual.fill,
         };
+        let glow = self.glow(&fill).map_or(String::new(), |[core, rim]| {
+            let stop = |at: f32, color: Rgba| {
+                format!(
+                    "<stop offset='{at}' stop-color='{}' stop-opacity='{}'/>",
+                    css_color(Rgba { a: 1.0, ..color }),
+                    color.a
+                )
+            };
+            format!(
+                "<radialGradient id='glow' gradientUnits='userSpaceOnUse' cx='{radius}' cy='{}' r='{}'>{}{}{}</radialGradient><rect width='{diameter}' height='{diameter}' fill='url(#glow)'/>",
+                TRAFFIC_GLOW.center_y,
+                TRAFFIC_GLOW.radius,
+                stop(0.0, core),
+                stop(TRAFFIC_GLOW.middle, rim),
+                stop(1.0, Rgba { a: 0.0, ..rim }),
+            )
+        });
         svg(&format!(
-            "<defs>{}{}<mask id='disc'><circle cx='{radius}' cy='{radius}' r='{radius}' fill='white'/></mask></defs><g mask='url(#disc)'><rect width='{diameter}' height='{diameter}' fill='url(#fill)'/><path fill='url(#ring)' fill-rule='evenodd' d='M0 0 H{diameter} V{diameter} H0 Z M{TRAFFIC_RING_WIDTH} {radius} a{inner} {inner} 0 1 0 {across} 0 a{inner} {inner} 0 1 0 -{across} 0 Z'/>{}</g>",
+            "<defs>{}{}<mask id='disc'><circle cx='{radius}' cy='{radius}' r='{radius}' fill='white'/></mask></defs><g mask='url(#disc)'><rect width='{diameter}' height='{diameter}' fill='url(#fill)'/>{glow}<path fill='url(#ring)' fill-rule='evenodd' d='M0 0 H{diameter} V{diameter} H0 Z M{TRAFFIC_RING_WIDTH} {radius} a{inner} {inner} 0 1 0 {across} 0 a{inner} {inner} 0 1 0 -{across} 0 Z'/>{}</g>",
             svg_gradient("fill", &fill),
             svg_gradient("ring", &self.visual.ring),
             self.glyph(),
@@ -137,10 +157,32 @@ impl Light {
     }
 
     fn glyph(&self) -> String {
-        self.visual
-            .glyph
-            .map(|color| glyph(self.index, color))
-            .unwrap_or_default()
+        let Some(color) = self.visual.glyph else {
+            return String::new();
+        };
+        let darker = self.visual.glyph_darker;
+        if darker.a == 0.0 {
+            return glyph(self.index, &css_color(color));
+        }
+        let ink = self
+            .visual
+            .fill
+            .map(|fill| dodged(plus_darker(darker, fill), self.backdrop, self.visual.dodge));
+        format!(
+            "<defs>{}</defs>{}",
+            svg_gradient("ink", &ink),
+            glyph(self.index, "url(#ink)")
+        )
+    }
+
+    fn glow(&self, fill: &[Rgba; 4]) -> Option<[Rgba; 2]> {
+        let glow = self.visual.glow;
+        let at = TRAFFIC_GLOW.center_y / TITLEBAR.buttons.diameter as f32 * 3.0;
+        let stop = (at as usize).min(2);
+        let under = fill[stop].mix(fill[stop + 1], at - stop as f32);
+        glow.iter()
+            .any(|color| color.a > 0.0)
+            .then(|| added_over(glow, under, 1.0 - self.visual.dodge))
     }
 
     fn glyph_svg(&self) -> String {
@@ -170,8 +212,19 @@ impl Light {
         let beneath = [fill[0], fill[1].mix(fill[2], 0.5), fill[3]];
         let rim = [0, 1, 2]
             .map(|at| beneath[at].mix(over(ring[at], beneath[at]), TRAFFIC_RING_WIDTH / RIM));
+        let glow = self.glow(&fill).map_or(String::new(), |[core, rim]| {
+            format!(
+                "radial-gradient(circle {}px at 50% {}px, {}, {} {}%, {} 100%), {CLEAR}, ",
+                TRAFFIC_GLOW.radius,
+                TRAFFIC_GLOW.center_y,
+                css_color(core),
+                css_color(rim),
+                TRAFFIC_GLOW.middle * 100.0,
+                css_color(Rgba { a: 0.0, ..rim }),
+            )
+        });
         let disc = format!(
-            "{}, {}",
+            "{glow}{}, {}",
             css_gradient(fill.into_iter().zip([0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0])),
             css_gradient(rim.into_iter().zip([0.0, 0.5, 1.0]))
         );
@@ -262,15 +315,49 @@ fn picture_name(index: usize, state: &str) -> String {
 
 fn pressed_fill(visual: &ButtonVisual, backdrop: Rgba) -> [Rgba; 4] {
     visual.fill.map(|color| {
-        let dodge = |channel: f32, ground: f32| {
-            ((channel * color.a + ground * (1.0 - color.a)) / (1.0 - visual.dodge)).min(1.0)
-        };
-        Rgba {
-            r: dodge(color.r, backdrop.r),
-            g: dodge(color.g, backdrop.g),
-            b: dodge(color.b, backdrop.b),
-            a: 1.0,
-        }
+        let premultiplied = [color.r, color.g, color.b].map(|channel| channel * color.a);
+        dodged((premultiplied, color.a), backdrop, visual.dodge)
+    })
+}
+
+fn dodged((color, alpha): ([f32; 3], f32), backdrop: Rgba, dodge: f32) -> Rgba {
+    let [r, g, b] = [backdrop.r, backdrop.g, backdrop.b];
+    let lifted =
+        |channel: f32, ground: f32| ((channel + ground * (1.0 - alpha)) / (1.0 - dodge)).min(1.0);
+    Rgba {
+        r: lifted(color[0], r),
+        g: lifted(color[1], g),
+        b: lifted(color[2], b),
+        a: 1.0,
+    }
+}
+
+fn plus_darker(ink: Rgba, below: Rgba) -> ([f32; 3], f32) {
+    let both = ink.a * below.a;
+    let channel =
+        |ink_channel: f32, under: f32| (ink_channel * ink.a + under * below.a - both).max(0.0);
+    (
+        [
+            channel(ink.r, below.r),
+            channel(ink.g, below.g),
+            channel(ink.b, below.b),
+        ],
+        ink.a + below.a - both,
+    )
+}
+
+fn added_over(added: [Rgba; 2], below: Rgba, dimming: f32) -> [Rgba; 2] {
+    let lights =
+        added.map(|color| [color.r, color.g, color.b].map(|light| light * color.a / dimming));
+    let under = [below.r, below.g, below.b];
+    let share = lights
+        .iter()
+        .flat_map(|light| (0..3).map(|at| light[at] / (1.0 - under[at]).max(f32::EPSILON)))
+        .fold(f32::EPSILON, f32::max)
+        .min(1.0);
+    lights.map(|light| {
+        let [r, g, b] = [0, 1, 2].map(|at| (under[at] + light[at] / share).min(1.0));
+        Rgba { r, g, b, a: share }
     })
 }
 
@@ -282,6 +369,7 @@ struct Selectors {
     pressed: &'static str,
     inactive: &'static str,
     disc: &'static str,
+    grows_pressed: bool,
 }
 
 const GTK4: Selectors = Selectors {
@@ -292,6 +380,7 @@ const GTK4: Selectors = Selectors {
     pressed: "windowcontrols > button.{}:active:not(:disabled) > image",
     inactive: "windowcontrols > button:backdrop > image, windowcontrols > button:disabled > image",
     disc: "-gtk-icon-size: {i}px; min-width: {i}px; min-height: {i}px; padding: {w}px; color: transparent; border: none;",
+    grows_pressed: true,
 };
 
 const GTK3: Selectors = Selectors {
@@ -302,6 +391,7 @@ const GTK3: Selectors = Selectors {
     pressed: "headerbar button.titlebutton.{}:active:not(:disabled)",
     inactive: "headerbar button.titlebutton:backdrop, headerbar button.titlebutton:disabled",
     disc: "min-width: {i}px; min-height: {i}px; padding: {w}px; margin: 0; border: none;",
+    grows_pressed: false,
 };
 
 const FIREFOX: Selectors = Selectors {
@@ -312,6 +402,7 @@ const FIREFOX: Selectors = Selectors {
     pressed: ".titlebar-buttonbox .{}:hover:active:not([disabled]) > .toolbarbutton-icon",
     inactive: ".titlebar-button:-moz-window-inactive > .toolbarbutton-icon",
     disc: "min-width: {d}px; min-height: {d}px; transition: none;",
+    grows_pressed: true,
 };
 
 fn gtk_names(kind: ButtonKind) -> &'static [&'static str] {
@@ -369,9 +460,13 @@ fn push_lights(rule: &mut dyn FnMut(&str, String), looks: &TrafficLooks, selecto
             &selector(selectors.hovered),
             image(&picture_name(index, "hovered")),
         );
+        let grown = match selectors.grows_pressed {
+            true => format!(" transform: scale({});", TRAFFIC_PRESS.scale),
+            false => String::new(),
+        };
         rule(
             &selector(selectors.pressed),
-            image(&picture_name(index, "pressed")),
+            image(&picture_name(index, "pressed")) + &grown,
         );
     }
     rule(selectors.inactive, image(UNLIT));
@@ -502,6 +597,38 @@ mod tests {
             let discs = images.matches("linear-gradient").count();
             assert_eq!(discs, clip.split(", ").count(), "{}", light.name);
             assert!(clip.ends_with("border-box;"));
+        }
+    }
+
+    #[test]
+    fn a_glow_laid_over_its_light_adds_to_it_and_a_darker_glyph_takes_from_it() {
+        let below = Rgba {
+            r: 0.2,
+            g: 0.7,
+            b: 0.0,
+            a: 1.0,
+        };
+        let glow = Rgba {
+            r: 0.3,
+            g: 0.1,
+            b: 0.3,
+            a: 1.0,
+        };
+        let [layer, _] = added_over([glow, glow], below, 1.0);
+        let shown = over(layer, below);
+        for (shown, sum) in [(shown.r, 0.5), (shown.g, 0.8), (shown.b, 0.3)] {
+            assert!((shown - sum).abs() < 1e-4);
+        }
+        let darker = Rgba {
+            r: 0.5,
+            g: 0.0,
+            b: 0.1,
+            a: 0.5,
+        };
+        let (inked, alpha) = plus_darker(darker, below);
+        assert_eq!(alpha, 1.0);
+        for (inked, left) in [(inked[0], 0.0), (inked[1], 0.2), (inked[2], 0.0)] {
+            assert!((inked - left).abs() < 1e-4);
         }
     }
 

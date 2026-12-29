@@ -182,6 +182,12 @@ wallpaper's dominant color.
 - They have the colors of the resolved `traffic_lights`, the glyph on hover over
   the group, the pressed fill, and the unlit gray in backdrop and for a disabled
   button.
+- In dark each light carries the round glow of BarrierKit's lights, one more
+  gradient over its fill. A glyph has the color BarrierKit's plus-darker blend
+  leaves at its center, and brightens with its light when pressed; its edge is
+  smoothed over the light, where BarrierKit's is harder.
+- A pressed light grows to 16 px in GTK 4 and in Firefox, with a sharp edge.
+  GTK 3 cannot scale a button and keeps it at 14.
 - Each light is a 14 px disc in plain CSS with one layer at its edge, so the
   edge is smoothed once. Only its glyph is an SVG: an app without an SVG loader
   shows the light without its glyph.
