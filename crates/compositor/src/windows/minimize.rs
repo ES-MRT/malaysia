@@ -19,7 +19,12 @@ use crate::windows::sheet::{modal_child, sheet_parent};
 use crate::workspaces::desktops::send_changed_state;
 use crate::workspaces::full_screen::is_full_screen;
 
-const DURATION: Duration = Duration::from_millis(design::DOCK_MINIMIZE_MS);
+const fn duration(effect: MinimizeEffect) -> Duration {
+    Duration::from_millis(match effect {
+        MinimizeEffect::Genie | MinimizeEffect::Suck => design::DOCK_MINIMIZE_MS,
+        MinimizeEffect::Scale => design::DOCK_MINIMIZE_SCALE_MS,
+    })
+}
 
 pub struct Minimized {
     pub window: Window,
@@ -38,7 +43,8 @@ pub struct Minimized {
 
 impl Minimized {
     fn moved(&self, now: Duration) -> f32 {
-        (now.saturating_sub(self.started).as_secs_f32() / DURATION.as_secs_f32()).min(1.0)
+        let elapsed = now.saturating_sub(self.started);
+        (elapsed.as_secs_f32() / duration(self.effect).as_secs_f32()).min(1.0)
     }
 
     fn travelled(&self, now: Duration) -> f32 {
@@ -162,15 +168,15 @@ fn nearest_edge(slot: Rectangle<f64, Logical>, output: Rectangle<i32, Logical>) 
     .0
 }
 
-fn started(now: Duration, elapsed: Duration) -> Duration {
+fn started(effect: MinimizeEffect, now: Duration, elapsed: Duration) -> Duration {
     match REDUCED_MOTION.load(Ordering::Relaxed) {
-        true => now.saturating_sub(DURATION),
+        true => now.saturating_sub(duration(effect)),
         false => now.saturating_sub(elapsed),
     }
 }
 
-fn reversed(elapsed: Duration) -> Duration {
-    DURATION.saturating_sub(elapsed)
+fn reversed(effect: MinimizeEffect, elapsed: Duration) -> Duration {
+    duration(effect).saturating_sub(elapsed)
 }
 
 fn fitted(slot: Rectangle<f64, Logical>, picture: Size<f64, Logical>) -> Rectangle<f64, Logical> {
@@ -208,6 +214,7 @@ impl State {
         send_changed_state(window);
         self.release_popups(window);
         let sheets = self.take_sheets(entry, window);
+        let effect = self.dock.minimize_effect;
         self.minimized.push(Minimized {
             window: window.clone(),
             entry,
@@ -216,9 +223,9 @@ impl State {
             area,
             sheets,
             slot: None,
-            effect: self.dock.minimize_effect,
+            effect,
             restoring: false,
-            started: started(self.start_time.elapsed(), Duration::ZERO),
+            started: started(effect, self.start_time.elapsed(), Duration::ZERO),
             id: Id::new(),
             commit: CommitCounter::default(),
         });
@@ -252,7 +259,9 @@ impl State {
             return;
         };
         minimized.restoring = true;
-        minimized.started = started(now, reversed(now.saturating_sub(minimized.started)));
+        let effect = minimized.effect;
+        let elapsed = reversed(effect, now.saturating_sub(minimized.started));
+        minimized.started = started(effect, now, elapsed);
         let entry = minimized.entry;
         let centre = minimized.location + window.geometry().size.downscale(2);
         self.needs_redraw = true;
@@ -373,8 +382,11 @@ mod tests {
 
     #[test]
     fn restoring_at_30_percent_continues_from_30_percent_and_after_the_end_starts_at_0() {
-        assert_eq!(reversed(DURATION * 3 / 10), DURATION * 7 / 10);
-        assert_eq!(reversed(DURATION * 2), Duration::ZERO);
+        for effect in [MinimizeEffect::Genie, MinimizeEffect::Scale] {
+            let whole = duration(effect);
+            assert_eq!(reversed(effect, whole * 3 / 10), whole * 7 / 10);
+            assert_eq!(reversed(effect, whole * 2), Duration::ZERO);
+        }
     }
 
     #[test]

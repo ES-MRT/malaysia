@@ -51,58 +51,86 @@ pub fn eased(elapsed: Duration, milliseconds: u32, [x1, y1, x2, y2]: [f32; 4]) -
     ctdesign::cubic_bezier(x1, y1, x2, y2, progress(elapsed, milliseconds))
 }
 
-fn alert_scale(elapsed: Duration) -> f32 {
-    let growing = elapsed.saturating_sub(Duration::from_millis(u64::from(
-        ctdesign::GLASS_ALERT_SCALE_START_MS,
-    )));
-    let grown = eased(
-        growing,
-        ctdesign::GLASS_ALERT_PEAK_MS - ctdesign::GLASS_ALERT_SCALE_START_MS,
-        ctdesign::GLASS_ALERT_SCALE_IN_CURVE,
-    );
-    let settling = elapsed.saturating_sub(Duration::from_millis(u64::from(
-        ctdesign::GLASS_ALERT_PEAK_MS,
-    )));
-    let settled = ctdesign::ease_in_out(progress(
-        settling,
-        ctdesign::GLASS_ALERT_PRESENT_MS - ctdesign::GLASS_ALERT_PEAK_MS,
-    ));
-    let peak = ctdesign::GLASS_ALERT_PEAK_SCALE;
-    let start = ctdesign::GLASS_ALERT_START_SCALE;
-    start + (peak - start) * grown + (1.0 - peak) * settled
+struct AlertMotion {
+    start_scale: f32,
+    peak_scale: f32,
+    scale_start_ms: u32,
+    peak_ms: u32,
+    scale_in_curve: [f32; 4],
+    present_ms: u32,
+    settle: fn(f32) -> f32,
+    fade_in_ms: u32,
+    fade_in_curve: [f32; 4],
 }
 
-fn presented(alert: bool, elapsed: Duration) -> Option<Presented> {
-    let milliseconds = elapsed.as_millis();
-    match alert {
-        true => {
-            let longest = ctdesign::GLASS_ALERT_FADE_IN_MS.max(ctdesign::GLASS_ALERT_PRESENT_MS);
-            (milliseconds < u128::from(longest)).then(|| Presented {
-                opacity: eased(
-                    elapsed,
-                    ctdesign::GLASS_ALERT_FADE_IN_MS,
-                    ctdesign::GLASS_ALERT_FADE_IN_CURVE,
-                ),
-                lift: 0.0,
-                scale: f64::from(alert_scale(elapsed)),
-            })
-        }
-        false => {
-            let longest = ctdesign::GLASS_SHEET_FADE_IN_MS.max(ctdesign::GLASS_SHEET_SLIDE_IN_MS);
-            (milliseconds < u128::from(longest)).then(|| {
-                let slid = eased(
-                    elapsed,
-                    ctdesign::GLASS_SHEET_SLIDE_IN_MS,
-                    ctdesign::GLASS_SHEET_SLIDE_IN_CURVE,
-                );
-                Presented {
-                    opacity: progress(elapsed, ctdesign::GLASS_SHEET_FADE_IN_MS),
-                    lift: f64::from(ctdesign::GLASS_SHEET_OFFSET * (1.0 - slid)),
-                    scale: 1.0,
-                }
-            })
-        }
+const SHEET_ALERT: AlertMotion = AlertMotion {
+    start_scale: ctdesign::GLASS_ALERT_START_SCALE,
+    peak_scale: ctdesign::GLASS_ALERT_PEAK_SCALE,
+    scale_start_ms: ctdesign::GLASS_ALERT_SCALE_START_MS,
+    peak_ms: ctdesign::GLASS_ALERT_PEAK_MS,
+    scale_in_curve: ctdesign::GLASS_ALERT_SCALE_IN_CURVE,
+    present_ms: ctdesign::GLASS_ALERT_PRESENT_MS,
+    settle: ctdesign::ease_in_out,
+    fade_in_ms: ctdesign::GLASS_ALERT_FADE_IN_MS,
+    fade_in_curve: ctdesign::GLASS_ALERT_FADE_IN_CURVE,
+};
+
+const LONE_ALERT: AlertMotion = AlertMotion {
+    start_scale: design::WINDOW_ALERT_START_SCALE,
+    peak_scale: design::WINDOW_ALERT_PEAK_SCALE,
+    scale_start_ms: design::WINDOW_ALERT_SCALE_START_MS,
+    peak_ms: design::WINDOW_ALERT_PEAK_MS,
+    scale_in_curve: design::WINDOW_ALERT_SCALE_IN_CURVE,
+    present_ms: design::WINDOW_ALERT_PRESENT_MS,
+    settle: |progress| {
+        let [x1, y1, x2, y2] = design::WINDOW_ALERT_SETTLE_CURVE;
+        ctdesign::cubic_bezier(x1, y1, x2, y2, progress)
+    },
+    fade_in_ms: design::WINDOW_ALERT_FADE_IN_MS,
+    fade_in_curve: design::WINDOW_ALERT_FADE_IN_CURVE,
+};
+
+impl AlertMotion {
+    fn scale(&self, elapsed: Duration) -> f32 {
+        let since = |start: u32| elapsed.saturating_sub(Duration::from_millis(u64::from(start)));
+        let grown = eased(
+            since(self.scale_start_ms),
+            self.peak_ms - self.scale_start_ms,
+            self.scale_in_curve,
+        );
+        let settled = (self.settle)(progress(
+            since(self.peak_ms),
+            self.present_ms - self.peak_ms,
+        ));
+        self.start_scale
+            + (self.peak_scale - self.start_scale) * grown
+            + (1.0 - self.peak_scale) * settled
     }
+
+    fn presented(&self, elapsed: Duration) -> Option<Presented> {
+        let longest = self.fade_in_ms.max(self.present_ms);
+        (elapsed.as_millis() < u128::from(longest)).then(|| Presented {
+            opacity: eased(elapsed, self.fade_in_ms, self.fade_in_curve),
+            lift: 0.0,
+            scale: f64::from(self.scale(elapsed)),
+        })
+    }
+}
+
+fn presented_sheet(elapsed: Duration) -> Option<Presented> {
+    let longest = ctdesign::GLASS_SHEET_FADE_IN_MS.max(ctdesign::GLASS_SHEET_SLIDE_IN_MS);
+    (elapsed.as_millis() < u128::from(longest)).then(|| {
+        let slid = eased(
+            elapsed,
+            ctdesign::GLASS_SHEET_SLIDE_IN_MS,
+            ctdesign::GLASS_SHEET_SLIDE_IN_CURVE,
+        );
+        Presented {
+            opacity: progress(elapsed, ctdesign::GLASS_SHEET_FADE_IN_MS),
+            lift: f64::from(ctdesign::GLASS_SHEET_OFFSET * (1.0 - slid)),
+            scale: 1.0,
+        }
+    })
 }
 
 pub fn presenting(window: &Window) -> Option<Presented> {
@@ -307,10 +335,11 @@ impl State {
         for desktop in &self.desktops {
             let mut has_sheets = false;
             for window in desktop.elements() {
-                if sheet_parent(window).is_none() {
+                let is_sheet = sheet_parent(window).is_some();
+                if !is_sheet && !asks_the_person(window) {
                     continue;
                 }
-                has_sheets = true;
+                has_sheets |= is_sheet;
                 if !shown(window.toplevel().unwrap().wl_surface()) {
                     continue;
                 }
@@ -318,8 +347,13 @@ impl State {
                     started: now,
                     drawn: Cell::new(None),
                 });
-                let drawn = presented(is_alert(window), now.saturating_sub(presenting.started))
-                    .filter(|_| !held);
+                let elapsed = now.saturating_sub(presenting.started);
+                let drawn = match (is_sheet, is_alert(window)) {
+                    (false, _) => LONE_ALERT.presented(elapsed),
+                    (true, true) => SHEET_ALERT.presented(elapsed),
+                    (true, false) => presented_sheet(elapsed),
+                };
+                let drawn = drawn.filter(|_| !held);
                 presenting.drawn.set(drawn);
                 moving |= drawn.is_some();
             }
@@ -338,5 +372,29 @@ impl State {
             }
         }
         self.needs_redraw |= moving;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_alert_without_a_parent_grows_past_its_size_and_settles_as_macos_measures_it() {
+        let measured = [
+            (46, 0.03),
+            (101, 0.13),
+            (158, 0.34),
+            (212, 0.71),
+            (268, 1.19),
+            (296, 1.14),
+            (351, 1.05),
+            (410, 1.005),
+        ];
+        for (milliseconds, scale) in measured {
+            let drawn = LONE_ALERT.scale(Duration::from_millis(milliseconds));
+            assert!((drawn - scale).abs() < 0.02, "{milliseconds} ms: {drawn}");
+        }
+        assert!(LONE_ALERT.presented(Duration::from_millis(430)).is_none());
     }
 }

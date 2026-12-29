@@ -258,6 +258,15 @@ WINDOW_ZOOM_LONGEST_S f32 window.zoom.longest-s
 WINDOW_ZOOM_SECONDS_PER_LOG f32 window.zoom.seconds-per-log
 WINDOW_ZOOM_LOG_STEP f32 window.zoom.log-step
 WINDOW_CLOSE_SCALE f32 window.close-scale
+WINDOW_ALERT_START_SCALE f32 window.alert.start-scale
+WINDOW_ALERT_PEAK_SCALE f32 window.alert.peak-scale
+WINDOW_ALERT_SCALE_START_MS u32 window.alert.scale-start-ms
+WINDOW_ALERT_PEAK_MS u32 window.alert.peak-ms
+WINDOW_ALERT_SCALE_IN_CURVE [f32;4] window.alert.scale-in-curve
+WINDOW_ALERT_PRESENT_MS u32 window.alert.present-ms
+WINDOW_ALERT_SETTLE_CURVE [f32;4] window.alert.settle-curve
+WINDOW_ALERT_FADE_IN_MS u32 window.alert.fade-in-ms
+WINDOW_ALERT_FADE_IN_CURVE [f32;4] window.alert.fade-in-curve
 MENUBAR_INSET_X f32 shell.menubar.inset-x
 MENUBAR_LARGE_TEXT u32 shell.menubar.large-text
 MENUBAR_ITEM_PADDING_X f32 shell.menubar.item-padding-x
@@ -835,6 +844,7 @@ ACCESSORY_QUOTE [[f32;5];2] shell.accessory.quote
 ACCESSORY_QUOTE_LINE [f32;5] shell.accessory.quote-line
 ACCESSORY_BESIDE [f32;3] shell.accessory.beside
 DOCK_MINIMIZE_MS u64 shell.dock.minimize-ms
+DOCK_MINIMIZE_SCALE_MS u64 shell.dock.minimize-scale-ms
 DOCK_MINIMIZE_PINCH f32 shell.dock.minimize-pinch
 DOCK_BOUNCE_MS u64 shell.dock.bounce-ms
 DOCK_BOUNCE_HEIGHT f32 shell.dock.bounce-height

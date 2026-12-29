@@ -186,7 +186,8 @@ The bar is in `crates/compositor/src/windows/title_bar.rs`.
   follow their own `should_terminate_after_last_window_closed`.
 - **Yellow.** `windows/minimize.rs` bends the window with the Genie effect toward
   the edge the Dock sits on. `mineffect = "suck"` pours it through a point
-  instead; the Dock's menu does not offer it, as macOS hides it.
+  instead; the Dock's menu does not offer it, as macOS hides it. The Genie and
+  Suck take 500 ms, and Scale 180 ms.
 - **With a modal dialog open** over a window, its red light is grey and does
   nothing. Yellow and green stay lit and work, and the dialog minimizes, goes
   full screen and comes back with its window. The compositor does this on its own
@@ -243,6 +244,10 @@ the entries it shows.
 - A modal child window (`xdg_wm_dialog_v1`) is a sheet: it animates in and out
   and stays centered on its window when its size changes. Opened from a menu, it
   takes the keyboard when the menu closes. See `windows/sheet.rs`.
+- An alert of the desktop with no window of its own (a password, a permission,
+  Shut Down) grows from its centre past its size and settles in 430 ms, as
+  macOS's do. With Reduce Motion it just appears. The values are
+  `window.alert` in `crates/design/tokens.json`.
 - A sheet and its window move together, whichever is dragged.
 - Under a sheet of another process, such as the portal's Open and Save panels,
   the compositor dims the window and keeps clicks from it; a sheet of the app

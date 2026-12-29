@@ -329,7 +329,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 - A titled window fades and shrinks to 98 % on close; a panel and a
   full-screen window disappear at once. A window opens with no motion: the two
-  macOS passes disagree on its 2 % scale.
+  macOS passes disagree on its 2 % scale. An alert with no parent window opens
+  with macOS's growth, for the desktop's own alerts only; it and the 180 ms of
+  the Scale effect were not seen on screen.
 - Every window is cut to its window geometry, so a client's own shadow (GTK)
   is not shown. A rotated or flipped buffer is drawn square.
 - Directly on NVIDIA, the display with Vesktop froze once; it has not happened
@@ -1979,7 +1981,8 @@ scale, on a rotated output, or in the NixOS machine check.
   BarrierKit.
 - Alerts: light, the inspector's fills, the toolbar rim from `ctdesign`, a
   64-point glass.
-- Sheet and alert animations (step 77): Reduce Motion on screen.
+- Sheet and alert animations (step 77) and an alert with no parent: Reduce
+  Motion on screen.
 - Appearance fade: seen nested for light to dark and back and for a new
   wallpaper through the portal; not seen for an accent, on a second display,
   with Reduce Motion or on DRM. An app that does not redraw for the new look
