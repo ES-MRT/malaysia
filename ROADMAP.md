@@ -199,7 +199,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   closing a laptop's lid has not been tried. The lock's 750 ms fade is the middle
   of the 0.5 to 1 second noted by eye on a macOS 26 virtual machine, not on
   macOS 27, and the 30 seconds that turn a locked display off come from there
-  too; neither was seen here on screen. The older lock and unlock fades were
+  too. In the box the clock, the picture and the field fade in together while
+  the desktop fades out; the 30 seconds need DRM and were not seen. The older lock and unlock fades were
   seen only nested, the unlock with a test lock client, not on DRM. The blinking
   cursor of its field redraws the display about 5 times a second, but only for
   30 seconds after the last key: in the box (debug build, llvmpipe) 300 frames a
@@ -331,7 +332,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   full-screen window disappear at once. A window opens with no motion: the two
   macOS passes disagree on its 2 % scale. An alert with no parent window opens
   with macOS's growth, for the desktop's own alerts only; it and the 180 ms of
-  the Scale effect were not seen on screen.
+  the Scale effect were seen in the box in single frames, not timed.
 - Every window is cut to its window geometry, so a client's own shadow (GTK)
   is not shown. A rotated or flipped buffer is drawn square.
 - Directly on NVIDIA, the display with Vesktop froze once; it has not happened
@@ -733,7 +734,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   grays, and within 4 of the Mac's modules and cards on 27 and 27.3 (6 with the
   slider tinted, on the virtual machine); the pills are about 6 darker than the
   Mac's. The panel behind them does not dim the wallpaper
-  by 10 % as the Mac's does. The new tone is computed, not yet seen on screen.
+  by 10 % as the Mac's does. In the box a module over white reads 187, as computed.
   Control Center's gallery while editing is regular glass under clear
   modules, as on macOS 27 (2026-12-22, Light and Dark at 0.5): the mean of its
   content is within 9 levels of the Mac's in both, over a wallpaper that is
@@ -1255,7 +1256,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   public captures of macOS 27; City Digital, World Clock, Date and the medium
   and large Batteries were not seen there. Its place over the Dock and its
   veil are measured on macOS 27 in light and dark, and so is the gray of a
-  widget's remove button, not seen on Malaysia's screen; how much it blurs is not,
+  widget's remove button, seen in the box in light and dark; how much it blurs is not,
   and a glass widget that shows past its top and one side keeps only the glass of
   the larger part; its app icons are Malaysia's drawings, it has no Widgets on the
   Desktop card with its picture atop All Widgets, and opens on every display
@@ -1627,7 +1628,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   speaks no items, has no menu bar item and does nothing while the screen is
   locked; its window was laid out without a capture of the Mac's, so which
   group holds each feature is a choice, it has no Hearing group because Malaysia
-  has none of its features, and its closing when it loses the focus was not seen.
+  has none of its features. In the box the first click outside closes it.
   Display
   contrast has no measured macOS curve; its maximum of 2 is a choice.
 - Menus: no Hide, Hide Others, Show All or Services on Linux (BarrierKit).
@@ -1981,7 +1982,7 @@ scale, on a rotated output, or in the NixOS machine check.
   macOS 27.3 shows 37 to 61 %, with a light line inside the top and bottom; in
   dark the light line of a popover's top and bottom is +16 levels, where a macOS
   virtual machine shows +50. Both wait for values in `ctdesign`. The popover's
-  sharp edge beside its arrow was not seen on screen yet.
+  sharp edge beside its arrow was seen in the box at scale 1 only.
 - Popup frames (steps 63, 64, 67): the arrow on other edges or near a corner,
   the appear spring from the tip, light, tooltips, a sheet opened as a popup
   (it gets the menu's shadow), the rim rows against Finder.
@@ -2164,8 +2165,7 @@ scale, on a rotated output, or in the NixOS machine check.
   app, ×, Clear All and a click to the app, each kept or closed as above, and
   Settings switching an app to Temporary. One panel at a time: seen there with
   Control Center, Sound and a menu, by clicks and over D-Bus, not on two
-  displays. Not seen with a real app, or on DRM, nor the text that fades out
-  before a card's buttons.
+  displays. Not seen with a real app, or on DRM.
 - Settings' panes over real services: seen only in the box, most of them saying
   that their service is missing, or against stand-ins. Not run: sound,
   brightness, printers, a fingerprint reader, AccountsService, GeoClue's agent,
@@ -2447,7 +2447,8 @@ scale, on a rotated output, or in the NixOS machine check.
   of a macOS 27 virtual machine. Over a light wallpaper the panel keeps less
   of the color behind it than the Mac's.
 - The Timer's capsule and panel, Activity's symbol and the large picture of Fast
-  User Switching: not seen on a screen. The timer was measured on two pictures of
+  User Switching were seen in the box, in light and dark, the picture as an
+  initial only. The timer was measured on two pictures of
   an ended one in a macOS 27 virtual machine, so the orange time while it runs,
   and the time in place of the name in its open panel, are not. There is no pause.
 - Recording one window and pausing: seen in the box only, nested at 1280x800
