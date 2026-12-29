@@ -190,10 +190,10 @@ keys](configuration.md#privacy).
   `agent-control` on for itself.
 
 **Who a provider answers.** Only unsandboxed callers. One of Malaysia's own
-programs, whose executable sits beside the provider's, is answered. Any other is
-answered only while `agent-control` is on and the provider's app is allowed in
-`agent-apps`, and never for a tool that destroys while Ask Before Changing
-Anything is on.
+programs, whose executable sits beside the provider's and has one of Malaysia's
+names (`malaysia-…`, `haibara…`), is answered. Any other is answered only while
+`agent-control` is on and the provider's app is allowed in `agent-apps`, and
+never for a tool that destroys while Ask Before Changing Anything is on.
 
 **Why:** only `malaysia-mcp` shows that alert, so a program that called the
 provider directly would skip it.

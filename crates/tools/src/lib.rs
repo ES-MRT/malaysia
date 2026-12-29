@@ -1,4 +1,5 @@
 use std::io;
+use std::path::Path;
 
 use base64::Engine;
 use config::Privacy;
@@ -13,6 +14,7 @@ pub const PATH: &str = "/org/malaysia/Tools1";
 pub const INTERFACE: &str = "org.malaysia.Tools1";
 pub const COMPOSITOR: &str = "org.malaysia.Compositor.Tools";
 pub const SETTINGS_APP: &str = "org.malaysia.Settings";
+const OWN_NAMES: [&str; 2] = ["malaysia-", "haibara"];
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Effect {
@@ -150,9 +152,13 @@ fn sandboxed(pid: u32) -> bool {
 
 pub fn own_program(pid: u32) -> Option<String> {
     let program = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
-    let ours = std::env::current_exe().ok()?;
-    (program.parent() == ours.parent()).then_some(())?;
-    Some(program.file_name()?.to_string_lossy().into_owned())
+    beside(&program, &std::env::current_exe().ok()?)
+}
+
+fn beside(program: &Path, ours: &Path) -> Option<String> {
+    let name = program.file_name()?.to_string_lossy().into_owned();
+    let named_as_ours = OWN_NAMES.iter().any(|own| name.starts_with(own));
+    (program.parent() == ours.parent() && named_as_ours).then_some(name)
 }
 
 fn permitted(privacy: &Privacy, app_id: &str, effect: Effect) -> Result<(), &'static str> {
@@ -243,6 +249,19 @@ pub fn switch(arguments: &Value, key: &str) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_program_of_malaysia_installed_beside_this_one_is_its_own() {
+        let ours = Path::new("/usr/bin/malaysia-shell");
+        let own = |program: &str| beside(Path::new(program), ours);
+        assert_eq!(
+            own("/usr/bin/malaysia-mcp").as_deref(),
+            Some("malaysia-mcp")
+        );
+        assert_eq!(own("/usr/bin/haibarad").as_deref(), Some("haibarad"));
+        assert_eq!(own("/usr/bin/python3"), None);
+        assert_eq!(own("/home/ana/malaysia-mcp"), None);
+    }
 
     #[test]
     fn an_answer_that_is_not_an_object_is_wrapped_so_structured_content_stays_an_object() {
