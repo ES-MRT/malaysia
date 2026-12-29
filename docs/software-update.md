@@ -149,8 +149,10 @@ lasts only for that, so closing Settings does not stop it. Its polkit action is
 `org.freedesktop.systemd1.manage-units`. It runs fixed commands:
 
 - Flakes: `nixos-rebuild boot --store-path` with the system already built, so
-  what is installed is what was shown. Then the new lock goes to the folder of
-  the configuration.
+  what is installed is what was shown. Only when that worked, the same unit
+  copies the new lock to the folder of the configuration, so closing Settings
+  meanwhile cannot leave a lock that is ahead of the system. A lock file that
+  is yours is written as you, not as root.
 - Channels: `nixos-rebuild boot --upgrade`.
 - Going back: `nix-env --switch-generation` and that system's
   `switch-to-configuration boot`.
@@ -166,9 +168,8 @@ Update Tonight gives systemd the same commands in
 half hour from 2 to 4. `ConditionACPower` and `wait-for-night.sh`, which reads
 the locked state of each session from logind, decide whether to go on. The unit
 installs, then stops its timer and asks for a restart that respects inhibitors;
-an install that fails leaves the timer running for the next half hour. A lock
-file that is yours is written as you, not as root. Both units live in `/run`, so
-they end with the computer.
+an install that fails leaves the timer running for the next half hour. Both
+units live in `/run`, so they end with the computer.
 
 It then writes `restart.json` in the cache folder with the boot in which it was
 installed. At the next login `malaysia-shell notifications` reads it, checks that

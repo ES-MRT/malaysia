@@ -158,9 +158,9 @@ fn refused(error: zbus::Error) -> Failure {
     }
 }
 
-pub(super) fn run(commands: Commands, started: impl FnOnce()) -> Result<(), Failure> {
+pub(super) fn run(commands: Commands) -> Result<(), Failure> {
     let finished = Connection::system()
-        .and_then(|bus| watch(&bus, commands, started))
+        .and_then(|bus| watch(&bus, commands))
         .map_err(refused)?;
     match finished {
         true => Ok(()),
@@ -201,7 +201,7 @@ fn unit(commands: Commands) -> Unit {
     ]
 }
 
-fn watch(bus: &Connection, commands: Commands, started: impl FnOnce()) -> zbus::Result<bool> {
+fn watch(bus: &Connection, commands: Commands) -> zbus::Result<bool> {
     let rule = MatchRule::builder()
         .msg_type(Type::Signal)
         .sender(SYSTEMD)?
@@ -219,7 +219,6 @@ fn watch(bus: &Connection, commands: Commands, started: impl FnOnce()) -> zbus::
         "StartTransientUnit",
         &(UNIT, "fail", unit(commands), auxiliary),
     )?;
-    started();
     let result = |message: Message| {
         let (_, path, _, result): (u32, OwnedObjectPath, String, String) =
             message.body().deserialize().ok()?;

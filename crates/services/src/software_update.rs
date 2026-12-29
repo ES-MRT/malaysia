@@ -695,7 +695,7 @@ impl Worker {
     fn install_packages(&mut self, family: Family) -> Result<(), Failure> {
         let before = family.installed().ok_or(Failure::Unanswered)?;
         self.at(Step::Installing);
-        install::run(family.install(), || {})?;
+        install::run(family.install())?;
         if family.asks_restart(&self.status.changes) {
             restart::expect(&before, None);
         }
@@ -710,7 +710,7 @@ impl Worker {
     fn install_system(&mut self) -> Result<(), Failure> {
         if self.status.source == Source::Channel {
             self.at(Step::Installing);
-            return install::run(install::channel(), || {});
+            return install::run(install::channel());
         }
         self.refresh();
         if self.status.prepared.is_none() {
@@ -725,30 +725,12 @@ impl Worker {
         else {
             return Ok(());
         };
-        let (kept, own) = (
-            cache("flake.lock").ok_or(Failure::Unanswered)?,
-            folder.join("flake.lock"),
-        );
-        let belongs_to_root = *belongs_to_root;
+        let (own, belongs_to_root) = (folder.join("flake.lock"), *belongs_to_root);
         let (Some(system), true) = (built(), self.status.prepared.is_some()) else {
             return Ok(());
         };
         self.at(Step::Installing);
-        if writable(&own) {
-            let before = std::fs::read(&own).map_err(told)?;
-            let after = std::fs::read(&kept).map_err(told)?;
-            let commands = install::prepared(&system, None);
-            return install::run(commands, || keep_lock(&own, &after)).inspect_err(|failure| {
-                if *failure != Failure::NotAuthorized {
-                    keep_lock(&own, &before);
-                }
-            });
-        }
-        if !belongs_to_root {
-            return install::run(install::prepared(&system, None), || {});
-        }
-        let stored = stored_lock()?;
-        install::run(install::prepared(&system, Some((&stored, &own))), || {})
+        install::run(keeping_lock(&system, &own, belongs_to_root)?)
     }
 
     fn tonight(&mut self) -> Result<(), Failure> {
@@ -765,17 +747,7 @@ impl Worker {
             return Ok(());
         };
         let own = folder.join("flake.lock");
-        let mine = writable(&own);
-        let mut commands = install::prepared(&system, None);
-        if mine || *belongs_to_root {
-            let stored = stored_lock()?;
-            commands = install::prepared(&system, Some((&stored, &own)));
-        }
-        if mine {
-            let keeps_lock = commands.pop().map(install::as_me);
-            commands.extend(keeps_lock);
-        }
-        install::tonight(commands)?;
+        install::tonight(keeping_lock(&system, &own, *belongs_to_root)?)?;
         restart::expect(&system, self.status.date.as_deref());
         Ok(())
     }
@@ -797,7 +769,7 @@ impl Worker {
             return Ok(());
         }
         self.at(Step::Installing);
-        install::run(install::generation(number), || {})?;
+        install::run(install::generation(number))?;
         restart::forget();
         Ok(())
     }
@@ -819,10 +791,22 @@ impl Worker {
     }
 }
 
-fn keep_lock(file: &Path, contents: &[u8]) {
-    if let Err(error) = std::fs::write(file, contents) {
-        eprintln!("{} was not written: {error}", file.display());
+fn keeping_lock(
+    system: &Path,
+    own: &Path,
+    belongs_to_root: bool,
+) -> Result<install::Commands, Failure> {
+    let mine = writable(own);
+    if !mine && !belongs_to_root {
+        return Ok(install::prepared(system, None));
     }
+    let stored = stored_lock()?;
+    let mut commands = install::prepared(system, Some((&stored, own)));
+    if mine {
+        let keeps_lock = commands.pop().map(install::as_me);
+        commands.extend(keeps_lock);
+    }
+    Ok(commands)
 }
 
 fn writable(file: &Path) -> bool {
