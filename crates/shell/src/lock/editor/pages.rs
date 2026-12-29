@@ -408,7 +408,7 @@ impl Component for WallpaperPage {
         let same = desk.same_wallpaper;
         let shares = *same.read();
         let choose = move |_| {
-            let Some(settings) = settings_app("wallpaper") else {
+            let Some(settings) = settings_app("lock-screen") else {
                 return eprintln!("System Settings is not installed");
             };
             if desk.save() {
