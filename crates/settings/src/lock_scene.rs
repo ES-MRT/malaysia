@@ -14,8 +14,8 @@ use design::{
     LOCK_FOOT_GAP, LOCK_MESSAGE_WIDTH, LOCK_NAME_FONT, LOCK_NAME_GAP, LOCK_PICTURE,
     LOCK_PICTURE_GAP, LOCK_PILL_ARTWORK, LOCK_PILL_ARTWORK_RADIUS, LOCK_PILL_HEIGHT,
     LOCK_PILL_PADDING, LOCK_PILL_VEIL, LOCK_PLACEHOLDER_INK, LOCK_PLAYER_WAVEFORM_STEP,
-    LOCK_POWER_BUTTON, LOCK_POWER_SYMBOL, LOCK_POWER_WIDTH, LOCK_REFERENCE_HEIGHT,
-    LOCK_SONG_RADIUS, LOCK_STATUS_TOP, MENUBAR_INSET_X,
+    LOCK_POWER_BUTTON, LOCK_POWER_FONT, LOCK_POWER_GAP, LOCK_POWER_SYMBOL, LOCK_POWER_WIDTH,
+    LOCK_REFERENCE_HEIGHT, LOCK_SONG_RADIUS, LOCK_STATUS_TOP, MENUBAR_INSET_X,
 };
 use people::portrait::portrait;
 use services::lock_clock::{Digits, inks, large_numerals, time};
@@ -177,14 +177,18 @@ impl Look {
         let (hour, minute) = (now.tm_hour as u32, now.tm_min as u32);
         let time = time(hour, minute, MenuBar::load().clock_24_hour);
         let date = date_text(custom.date);
-        let date_width = date.as_ref().map_or(0.0, |date| {
-            let letters = LOCK_DATE_FONT.size as f32;
+        let letters = LOCK_DATE_FONT.size as f32;
+        let written_width = date.as_ref().map_or(0.0, |date| {
             let weight = FontWeight::from(LOCK_DATE_FONT.weight as i32);
             let tracked = LOCK_DATE_TRACKING * date.chars().count() as f32;
-            let beside = beside_date(custom.beside_date).map_or(0.0, |_| letters + LOCK_BESIDE_GAP);
-            let width = measure_text_weight(date, letters, weight) + tracked + beside;
-            width * size.height / LOCK_REFERENCE_HEIGHT
+            measure_text_weight(date, letters, weight) + tracked
         });
+        let beside_width = match (custom.beside_date, &date) {
+            (BesideDate::Nothing, _) => 0.0,
+            (_, None) => letters,
+            (_, Some(_)) => LOCK_BESIDE_GAP + letters,
+        };
+        let date_width = (written_width + beside_width) * size.height / LOCK_REFERENCE_HEIGHT;
         let clock_width = |stretch: f32| digits.stretched(stretch).width(&time);
         let placed = place(&Scene {
             screen: *size,
@@ -362,7 +366,7 @@ fn person(look: &Look, area: Area, scale: f32) -> Element {
         .into_element()
 }
 
-fn power_button(symbol: Symbol) -> Element {
+fn power_button((symbol, title): (Symbol, &'static str)) -> Element {
     let disc = rect()
         .width(Size::px(LOCK_POWER_BUTTON))
         .height(Size::px(LOCK_POWER_BUTTON))
@@ -373,12 +377,19 @@ fn power_button(symbol: Symbol) -> Element {
     rect()
         .width(Size::px(LOCK_POWER_WIDTH))
         .cross_align(Alignment::Center)
+        .spacing(LOCK_POWER_GAP)
         .child(disc)
+        .child(text(title, LOCK_POWER_FONT, WHITE))
         .into_element()
 }
 
 fn foot(look: &Look, area: Area) -> Element {
-    let power = [Symbol::Moon, Symbol::ArrowClockwise, Symbol::Power].map(power_button);
+    let power = [
+        (Symbol::Moon, tr!("lock-sleep")),
+        (Symbol::ArrowClockwise, tr!("lock-restart")),
+        (Symbol::Power, tr!("lock-shut-down")),
+    ]
+    .map(power_button);
     put(area)
         .padding(Gaps::new(LOCK_FOOT_GAP, 0.0, LOCK_FOOT_BOTTOM, 0.0))
         .main_align(Alignment::End)
@@ -403,25 +414,25 @@ impl Drawn {
         self.digits.can_stretch()
     }
 
-    fn date(&self, area: Area) -> Option<Element> {
+    fn date(&self, area: Area) -> Element {
         let growth = self.placed.growth;
         let font = LOCK_DATE_FONT.scaled(growth);
         let size = LOCK_DATE_FONT.size as f32 * growth;
         let [ink, _] = inks(&self.custom);
         let beside = beside_date(self.custom.beside_date)
             .map(|symbol| Image::system(symbol).size(size).color(ink));
-        let written = text(self.date.clone()?, font, ink)
-            .letter_spacing(LOCK_DATE_TRACKING * growth)
-            .max_lines(1);
-        Some(
-            put(area)
-                .direction(Direction::Horizontal)
-                .center()
-                .spacing(LOCK_BESIDE_GAP * growth)
-                .child(written)
-                .maybe_child(beside)
-                .into_element(),
-        )
+        let written = self.date.clone().map(|date| {
+            text(date, font, ink)
+                .letter_spacing(LOCK_DATE_TRACKING * growth)
+                .max_lines(1)
+        });
+        put(area)
+            .direction(Direction::Horizontal)
+            .center()
+            .spacing(LOCK_BESIDE_GAP * growth)
+            .maybe_child(written)
+            .maybe_child(beside)
+            .into_element()
     }
 
     fn pieces(&self, look: &Look, shown: &Shown) -> Vec<Element> {
@@ -434,7 +445,7 @@ impl Drawn {
         if let Some(player) = &self.player {
             pieces.extend(player_pieces(player, &self.custom, shown.size));
         }
-        pieces.extend(placed.date.and_then(|area| self.date(area)));
+        pieces.extend(placed.date.map(|area| self.date(area)));
         pieces.extend(placed.clock.map(|clock| {
             let digits = self.digits.stretched(clock.stretch);
             let [_, ink] = inks(&self.custom);
