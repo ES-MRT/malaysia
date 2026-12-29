@@ -425,6 +425,7 @@ feature-mouse-keys = Mouse Keys
 cc-hearing = Hearing
 cc-text-size = Text Size
 cc-voice-control = Voice Control
+cc-timer-repeat = Repeat
 cc-timer-ended = Your timer has ended.
 cc-search-controls = Search controls
 cc-all-controls = All Controls

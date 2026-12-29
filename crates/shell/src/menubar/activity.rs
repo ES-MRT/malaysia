@@ -5,7 +5,7 @@ use bk::platform::PopupHandle;
 use bk::style::text;
 use bk::symbol::{Image, Symbol};
 use bk::theme::color;
-use ctdesign::{BODY, SUBHEADLINE};
+use ctdesign::{BODY, Rgba, SUBHEADLINE};
 use design::{
     ACTIVITY_BUTTON, ACTIVITY_BUTTON_FILL, ACTIVITY_GAP, ACTIVITY_GLYPH, ACTIVITY_ICON,
     ACTIVITY_INSET_X, ACTIVITY_PADDING_Y, ACTIVITY_ROW, ACTIVITY_SEPARATOR_INSET, ACTIVITY_WIDTH,
@@ -259,23 +259,32 @@ pub(super) fn row(index: usize, icon: Option<Element>, name: String, line: Strin
 }
 
 pub(super) fn button(symbol: Symbol, label: &'static str, pressed: impl Fn() + 'static) -> Rect {
+    let image = Image::system(symbol)
+        .size(ACTIVITY_GLYPH)
+        .color(palette().fg);
+    round_button(image, ACTIVITY_BUTTON, ACTIVITY_BUTTON_FILL, label, pressed)
+}
+
+pub(super) fn round_button(
+    image: Image,
+    side: f32,
+    fill: Rgba,
+    label: &'static str,
+    pressed: impl Fn() + 'static,
+) -> Rect {
     rect()
         .a11y_role(AccessibilityRole::Button)
         .a11y_alt(label)
-        .width(Size::px(ACTIVITY_BUTTON))
-        .height(Size::px(ACTIVITY_BUTTON))
-        .corner_radius(ACTIVITY_BUTTON / 2.0)
-        .background(color(ACTIVITY_BUTTON_FILL))
+        .width(Size::px(side))
+        .height(Size::px(side))
+        .corner_radius(side / 2.0)
+        .background(color(fill))
         .center()
         .on_press(move |event: Event<PressEventData>| {
             event.stop_propagation();
             pressed()
         })
-        .child(
-            Image::system(symbol)
-                .size(ACTIVITY_GLYPH)
-                .color(palette().fg),
-        )
+        .child(image)
 }
 
 #[cfg(test)]

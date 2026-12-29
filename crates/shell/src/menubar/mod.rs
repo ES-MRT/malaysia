@@ -33,6 +33,7 @@ mod sound_enhancements;
 mod status;
 pub(crate) mod status_menu;
 pub(crate) mod system_menu;
+mod timer;
 mod title;
 pub(crate) mod tray;
 mod vpn;

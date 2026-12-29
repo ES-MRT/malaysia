@@ -33,36 +33,49 @@ fn clocks() -> MutexGuard<'static, Clocks> {
     CLOCKS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn clock_text(seconds: u64) -> String {
+pub(in crate::menubar) fn clock_text(seconds: u64) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
-pub(in crate::menubar) fn timer_left() -> Option<String> {
+pub(in crate::menubar) fn timer_left() -> Option<u64> {
     clocks()
         .timer_ends
         .map(|ends| ends.saturating_duration_since(Instant::now()))
-        .map(|left| clock_text(left.as_secs() + u64::from(left.subsec_nanos() > 0)))
+        .map(|left| left.as_secs() + u64::from(left.subsec_nanos() > 0))
 }
 
 pub(super) fn timer(glyph: Glyph) -> Look {
-    let value = timer_left();
-    Look::toggle(glyph, value.is_some(), value, toggle_timer)
+    let running = timer_left().filter(|left| *left > 0);
+    Look::toggle(
+        glyph,
+        running.is_some(),
+        running.map(clock_text),
+        toggle_timer,
+    )
 }
 
-static TIMER_TOGGLES: Requests<()> = Requests::new();
+static TIMER_CHANGES: Requests<()> = Requests::new();
 
-pub(in crate::menubar) fn timer_toggles() -> UnboundedReceiver<()> {
-    TIMER_TOGGLES.receiver()
+pub(in crate::menubar) fn timer_changes() -> UnboundedReceiver<()> {
+    TIMER_CHANGES.receiver()
 }
 
-pub(in crate::menubar) fn toggle_timer() {
-    TIMER_TOGGLES.send_all(());
-    let mut running = clocks();
-    if running.timer_ends.take().is_some() {
-        return;
+fn toggle_timer() {
+    match timer_left() {
+        Some(1..) => stop_timer(),
+        _ => start_timer(),
     }
+}
+
+pub(in crate::menubar) fn stop_timer() {
+    clocks().timer_ends = None;
+    TIMER_CHANGES.send_all(());
+}
+
+pub(in crate::menubar) fn start_timer() {
     let ends = Instant::now() + TIMER;
-    running.timer_ends = Some(ends);
+    clocks().timer_ends = Some(ends);
+    TIMER_CHANGES.send_all(());
     let (app, summary, body) = (
         tr!("cc-category-clock").to_owned(),
         tr!("cc-timer").to_owned(),
@@ -70,12 +83,9 @@ pub(in crate::menubar) fn toggle_timer() {
     );
     std::thread::spawn(move || {
         std::thread::sleep(TIMER);
-        let mut running = clocks();
-        if running.timer_ends != Some(ends) {
+        if clocks().timer_ends != Some(ends) {
             return;
         }
-        running.timer_ends = None;
-        drop(running);
         if let Err(error) = notify(&app, "", &summary, &body) {
             eprintln!("the timer notification was not posted: {error}");
         }

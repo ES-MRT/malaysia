@@ -47,7 +47,7 @@ at that pane.
 | Sound | The volume, Output with the devices, Sound Enhancements and Sound Settings…. |
 | Focus | A moon, or the glyph of the Focus that is on. Its menu turns each on for an hour, until this evening or until turned off. |
 | Game Mode | Only while it is on. |
-| Timer | The time left. A click starts or stops it. |
+| Timer | [Its capsule](#timer) while it runs. Set to always show, a symbol the rest of the time, and a click starts it. |
 | Graphics | How much the [graphics card](graphics.md) is used; with several, the busiest one or [the one you choose](graphics.md#show-it-in-the-menu-bar). Its menu has, for each card, the temperature, the power, the fan and the memory; the three programs that use them most; Show in Games, which turns on the figures over a game; and Graphics Settings…. |
 | Animated wallpaper | Only while one moves on a display, the main one first. Its menu is that of the wallpaper: with [Fluid Ink](wallpaper.md#fluid-ink), Drop Ink, Clear, the palette and the speed; with the [Solar System](wallpaper.md#explore-space), Explore Space, the place, the camera, the speed and the events. All have Play, [Save to Desktop](wallpaper.md#keep-a-scene-you-like) and Customize…. |
 | Fast User Switching | The full name, account name or an icon. Its menu has your picture, large, over your name, then the other accounts that can sign in, and Login Window…, which locks the session. |
@@ -116,6 +116,13 @@ icon, its name and what it uses:
 
 The gear of a row opens Settings at its page: Screen Recording, Assistant or the
 Assistant's apps, and Privacy & Security for the microphone, which has no page.
+
+### Timer
+
+A capsule with the time left, in orange, shows while [Control Center's
+timer](control-center.md) runs. When the timer ends, the capsule stays with 0:00 in red
+until you close it. Click it for a button that repeats the timer from the start and
+one that closes it.
 
 ### Screen Recording
 
@@ -366,7 +373,7 @@ the logo and the App Store, and the clock reads as its («Mon Dec 14  4:20 PM»,
 
 **Capsules**
 
-- The three sit left of the other status items and are never hidden when the bar
+- The capsules sit left of the other status items and are never hidden when the bar
   is full. While its panel is open a capsule shows an up chevron. The panel is
   dark glass in Light and Dark, centred under the capsule.
 - A capsule is 24 points tall on a black veil. A 1-point rim runs inside it:

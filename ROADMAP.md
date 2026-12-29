@@ -2432,6 +2432,10 @@ scale, on a rotated output, or in the NixOS machine check.
   the capsule's fills and the dark panel in light come from the Timer capsule
   of a macOS 27 virtual machine. Over a light wallpaper the panel keeps less
   of the color behind it than the Mac's.
+- The Timer's capsule and panel, Activity's symbol and the large picture of Fast
+  User Switching: not seen on a screen. The timer was measured on two pictures of
+  an ended one in a macOS 27 virtual machine, so the orange time while it runs,
+  and the time in place of the name in its open panel, are not. There is no pause.
 - Recording one window and pausing: seen in the box only, nested at 1280x800
   on llvmpipe, encoded in software, with stand-in windows and a tone in place
   of the microphone. Seen in the frames of the videos: a window moved, covered,

@@ -51,14 +51,15 @@ use super::status::{
     panel,
 };
 use super::status_menu::{Row, StatusMenu, menu_size};
+use super::timer::{self, TimerPanel};
 use super::tray::{self, TrayItem, Twin};
 use super::waveform::{WAVEFORM_WIDTH, Waveform};
 use super::{fast_user, sound_enhancements, vpn, wifi};
 use crate::haibara;
 use crate::localize::tr;
 
-const GAME_MODE: &[u8] = include_bytes!("symbols/bar-game-mode.svg");
 const ACTIVITY: &[u8] = include_bytes!("symbols/bar-activity.svg");
+const GAME_MODE: &[u8] = include_bytes!("symbols/bar-game-mode.svg");
 const VPN: &[u8] = include_bytes!("symbols/bar-vpn.svg");
 const NOW_PLAYING: &[u8] = include_bytes!("symbols/bar-now-playing.svg");
 const HAIBARA: &[u8] = include_bytes!("symbols/bar-haibara.svg");
@@ -139,16 +140,16 @@ impl Component for Extras {
         });
         use_hook(move || {
             spawn(async move {
-                let mut toggles = control_center::timer_toggles();
+                let mut changes = control_center::timer_changes();
                 let mut timer_left = timer_left;
                 loop {
                     let left = control_center::timer_left();
                     let tick = match left {
-                        Some(_) => async_io::Timer::after(TICK),
-                        None => async_io::Timer::never(),
+                        Some(1..) => async_io::Timer::after(TICK),
+                        _ => async_io::Timer::never(),
                     };
                     timer_left.set_if_modified(left);
-                    select(toggles.next(), tick).await;
+                    select(changes.next(), tick).await;
                 }
             })
         });
@@ -353,6 +354,25 @@ impl Component for Extras {
                         live: printing,
                     });
                     Some(panel(area, size, dismissed, content, false))
+                }),
+            ));
+        }
+        let left = *timer_left.read();
+        if let Some(left) = left
+            && shows.timer.shows(true)
+        {
+            let (width, content) = timer::compact(left);
+            capsules_width += capsule_item_width(width + 2.0 * MENUBAR_CAPSULE_PADDING_X);
+            capsules.push(capsule_item(
+                "timer",
+                tr!("cc-timer"),
+                content,
+                width,
+                MENUBAR_CAPSULE_RIM_STRONG,
+                Callback::new(move |(item, dismissed): (Area, Dismissed)| {
+                    let area = capsule::under(item, timer::PANEL_SIZE.0);
+                    let content = AppComponent::new(TimerPanel { left: timer_left });
+                    Some(panel(area, timer::PANEL_SIZE, dismissed, content, false))
                 }),
             ));
         }
@@ -602,16 +622,14 @@ impl Component for Extras {
                 now_playing,
             ));
         }
-        let timer = timer_left.read().clone();
-        if shows.timer.shows(timer.is_some()) {
-            widened += item_width(timer.as_deref(), true) - MENUBAR_STATUS_ITEM_WIDTH;
+        if left.is_none() && shows.timer.shows(false) {
             items.push(item(
                 "timer",
                 bar(TIMER),
-                timer,
+                None,
                 tr!("cc-timer"),
                 Callback::new(|_| {
-                    control_center::toggle_timer();
+                    control_center::start_timer();
                     None
                 }),
             ));

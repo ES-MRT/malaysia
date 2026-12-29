@@ -407,6 +407,7 @@ MENUBAR_CAPSULE_INK Rgba shell.menubar.capsule.ink
 MENUBAR_CAPSULE_RIM Rgba shell.menubar.capsule.rim
 MENUBAR_CAPSULE_RIM_STRONG Rgba shell.menubar.capsule.rim-strong
 MENUBAR_CAPSULE_RIM_ACTIVITY Rgba shell.menubar.capsule.rim-activity
+MENUBAR_CAPSULE_TIMER_GAP f32 shell.menubar.capsule.timer-gap
 MENUBAR_CAPSULE_RIM_STRONG_BELOW f32 shell.menubar.capsule.rim-strong-below
 MENUBAR_CAPSULE_PANEL_RADIUS f32 shell.menubar.capsule.panel-radius
 MENUBAR_CAPSULE_PANEL_VEIL Rgba shell.menubar.capsule.panel-veil
@@ -420,6 +421,15 @@ ACTIVITY_GAP f32 shell.menubar.activity.gap
 ACTIVITY_BUTTON f32 shell.menubar.activity.button
 ACTIVITY_GLYPH f32 shell.menubar.activity.glyph
 ACTIVITY_BUTTON_FILL Rgba shell.menubar.activity.button-fill
+TIMER_WIDTH f32 shell.menubar.timer.width
+TIMER_HEIGHT f32 shell.menubar.timer.height
+TIMER_INSET_X f32 shell.menubar.timer.inset-x
+TIMER_BUTTON f32 shell.menubar.timer.button
+TIMER_BUTTON_GAP f32 shell.menubar.timer.button-gap
+TIMER_GLYPH f32 shell.menubar.timer.glyph
+TIMER_REPEAT_FILL Rgba shell.menubar.timer.repeat-fill
+TIMER_CLOSE_FILL Rgba shell.menubar.timer.close-fill
+TIMER_FONT Font shell.menubar.timer.font
 NOW_PLAYING_WIDTH f32 shell.menubar.now-playing.width
 NOW_PLAYING_ARTWORK f32 shell.menubar.now-playing.artwork
 NOW_PLAYING_ARTWORK_RADIUS f32 shell.menubar.now-playing.artwork-radius
