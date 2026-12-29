@@ -107,9 +107,14 @@ impl Component for Networks {
                 return;
             };
             let (mut joining, mut failed, mut failing) = (joining, failed, failing);
+            let ssid = request.ssid.clone();
             run_while_shown(
                 move || system().and_then(|bus| nm::join(&bus, request)),
                 move |result| {
+                    let latest = joining.peek().clone();
+                    if latest != Some(ssid) {
+                        return;
+                    }
                     joining.set(None);
                     match (result, network) {
                         (Ok(Joined::Connected), _) => {}
