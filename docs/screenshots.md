@@ -34,6 +34,7 @@ Add Ctrl to any of them to copy the picture instead of saving it.
    too. A glass bar shows near the bottom of the display that holds the pointer.
 2. Choose Capture Entire Screen, Capture Selected Window or Capture Selected
    Portion.
+   Rest the pointer on a tool to read its name above it.
 3. Press Capture or Return. Escape or the close button leaves without a picture.
 
 It starts in the mode used last, and unplugging a display closes it.

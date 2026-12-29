@@ -2040,13 +2040,17 @@ scale, on a rotated output, or in the NixOS machine check.
   the dim, dashes and handles of a selection, the Options menu's sections
   and checkmarks, and the thumbnail's size, frame, place and fade. Not
   measured, and set by eye or from Apple's own description: all of it in the
+  the label over a tool,
   dark appearance; the menu while a record tool is chosen; how long each
   motion takes
   (the highlight's fade, the bar's resize, the thumbnail's fade and slide);
   how the bar opens and closes, which here has no motion; the countdown; the
   window mode's tint and pointer; the size readout; the thumbnail's shadow
   beyond a rough fit, a thumbnail taller than wide, and its way out, which
-  was not seen. The symbols are Malaysia's own and the menu bar item is from
+  was not seen; how long the pointer rests before a tool's label, here the one
+  second of BarrierKit's help tags; and whether the close button and Options
+  have a label, here they have none. The label was not seen on
+  Malaysia's screen. The symbols are Malaysia's own and the menu bar item is from
   memory of macOS. A recording that fails was seen with stand-ins for the
   recorder, one that writes and exits 28 and one that exits 1 with nothing
   written; a disk truly full was not tried.

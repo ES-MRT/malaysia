@@ -14,7 +14,7 @@ use std::time::Duration;
 use bk::canvas::{Canvas, CanvasContext};
 use bk::drag::{DragPayload, use_drag_source};
 use bk::extension::connection;
-use bk::menu::{CheckState, MenuItem, pop_up_tracking};
+use bk::menu::{CheckState, MenuItem, measure_text_weight, pop_up_tracking};
 use bk::platform::{PopupId, Popups, RunError};
 use bk::prelude::{Animation, Button, ControlSize, Palette, use_animated, use_animated_opacity};
 use bk::style::{continuous_corner, text};
@@ -22,19 +22,20 @@ use bk::styles::{ButtonStyle, CornerStyle, Shape};
 use bk::symbol::{Image, Symbol, TemplateRenderingMode};
 use bk::theme::{color, resolved};
 use config::Screenshot;
-use ctdesign::{BODY, CAPTION, HAIRLINE, HEADLINE, Rgba};
+use ctdesign::{BODY, CAPTION, HAIRLINE, HEADLINE, Rgba, SUBHEADLINE, TOOLTIP};
 use design::{
     SCREENSHOT_BAR_BOTTOM, SCREENSHOT_BAR_HEIGHT, SCREENSHOT_BAR_LEADING, SCREENSHOT_BAR_RADIUS,
     SCREENSHOT_BAR_TRAILING, SCREENSHOT_BORDER, SCREENSHOT_BORDER_GAP, SCREENSHOT_BORDER_WIDTH,
     SCREENSHOT_CHEVRON, SCREENSHOT_CLOSE, SCREENSHOT_CLOSE_GAP, SCREENSHOT_DASH, SCREENSHOT_DIM,
     SCREENSHOT_GAP, SCREENSHOT_HANDLE, SCREENSHOT_HANDLE_FILL, SCREENSHOT_HANDLE_REACH,
-    SCREENSHOT_MODE_MS, SCREENSHOT_OPTIONS_GAP, SCREENSHOT_RECORD_GAP, SCREENSHOT_RULE_GAP,
-    SCREENSHOT_RULE_HEIGHT, SCREENSHOT_THUMBNAIL_BORDER, SCREENSHOT_THUMBNAIL_BOTTOM,
-    SCREENSHOT_THUMBNAIL_DRAG_SCALE, SCREENSHOT_THUMBNAIL_EDGE, SCREENSHOT_THUMBNAIL_FADE_MS,
-    SCREENSHOT_THUMBNAIL_LEAVE_MS, SCREENSHOT_THUMBNAIL_MARGIN, SCREENSHOT_THUMBNAIL_MS,
-    SCREENSHOT_THUMBNAIL_RADIUS, SCREENSHOT_THUMBNAIL_SHADOW, SCREENSHOT_THUMBNAIL_SHADOW_BLUR,
-    SCREENSHOT_THUMBNAIL_SHADOW_Y, SCREENSHOT_THUMBNAIL_WIDTH, SCREENSHOT_TOOL_GLYPH,
-    SCREENSHOT_TOOL_HEIGHT, SCREENSHOT_TOOL_RADIUS, SCREENSHOT_TOOL_WIDTH, SCREENSHOT_WINDOW_TINT,
+    SCREENSHOT_LABEL_GAP, SCREENSHOT_MODE_MS, SCREENSHOT_OPTIONS_GAP, SCREENSHOT_RECORD_GAP,
+    SCREENSHOT_RULE_GAP, SCREENSHOT_RULE_HEIGHT, SCREENSHOT_THUMBNAIL_BORDER,
+    SCREENSHOT_THUMBNAIL_BOTTOM, SCREENSHOT_THUMBNAIL_DRAG_SCALE, SCREENSHOT_THUMBNAIL_EDGE,
+    SCREENSHOT_THUMBNAIL_FADE_MS, SCREENSHOT_THUMBNAIL_LEAVE_MS, SCREENSHOT_THUMBNAIL_MARGIN,
+    SCREENSHOT_THUMBNAIL_MS, SCREENSHOT_THUMBNAIL_RADIUS, SCREENSHOT_THUMBNAIL_SHADOW,
+    SCREENSHOT_THUMBNAIL_SHADOW_BLUR, SCREENSHOT_THUMBNAIL_SHADOW_Y, SCREENSHOT_THUMBNAIL_WIDTH,
+    SCREENSHOT_TOOL_GLYPH, SCREENSHOT_TOOL_HEIGHT, SCREENSHOT_TOOL_RADIUS, SCREENSHOT_TOOL_WIDTH,
+    SCREENSHOT_WINDOW_TINT,
 };
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
@@ -899,6 +900,34 @@ fn glyph(svg: &'static [u8], ink: Rgba) -> Image {
         .size(SCREENSHOT_TOOL_GLYPH)
 }
 
+fn tool_label(title: &'static str) -> Rect {
+    let resolved = resolved();
+    let (fill, ink) = match (resolved.scheme.is_dark(), resolved.contrast) {
+        (false, false) => (TOOLTIP.bg_light, TOOLTIP.ink_light),
+        (true, false) => (TOOLTIP.bg_dark, TOOLTIP.ink_dark),
+        (false, true) => (TOOLTIP.bg_contrast_light, TOOLTIP.ink_contrast_light),
+        (true, true) => (TOOLTIP.bg_contrast_dark, TOOLTIP.ink_contrast_dark),
+    };
+    let weight = FontWeight::from(SUBHEADLINE.weight as i32);
+    let written = measure_text_weight(title, SUBHEADLINE.size as f32, weight).ceil();
+    let width = written + 2.0 * TOOLTIP.padding_x;
+    let height = SUBHEADLINE.line_height as f32 + 2.0 * TOOLTIP.padding_y;
+    let above_tool = (SCREENSHOT_BAR_HEIGHT - SCREENSHOT_TOOL_HEIGHT) / 2.0 + SCREENSHOT_LABEL_GAP;
+    rect()
+        .interactive(false)
+        .position(
+            Position::new_absolute()
+                .left(((SCREENSHOT_TOOL_WIDTH - width) / 2.0).round())
+                .top(-above_tool - height),
+        )
+        .width(Size::px(width))
+        .height(Size::px(height))
+        .center()
+        .corner_radius(TOOLTIP.radius)
+        .background(color(fill))
+        .child(text(title, SUBHEADLINE, ink))
+}
+
 #[derive(PartialEq)]
 struct Tool {
     title: &'static str,
@@ -912,9 +941,27 @@ impl Component for Tool {
         let lit = use_animated_opacity(f32::from(u8::from(self.chosen)), MODE_CHANGE);
         let palette = Palette::current();
         let on_press = self.on_press.clone();
+        let mut labelled = use_state(|| false);
+        let mut hovers = use_state(|| 0u32);
+        let mut unlabel = move || {
+            *hovers.write() += 1;
+            labelled.set_if_modified(false);
+        };
         rect()
             .a11y_role(AccessibilityRole::Button)
             .a11y_alt(self.title)
+            .on_pointer_enter(move |_| {
+                unlabel();
+                let hover = *hovers.peek();
+                spawn(async move {
+                    async_io::Timer::after(Duration::from_millis(TOOLTIP.delay_ms)).await;
+                    if *hovers.peek() == hover {
+                        labelled.set(true);
+                    }
+                });
+            })
+            .on_pointer_leave(move |_| unlabel())
+            .on_pointer_down(move |_| unlabel())
             .width(Size::px(SCREENSHOT_TOOL_WIDTH))
             .height(Size::px(SCREENSHOT_TOOL_HEIGHT))
             .center()
@@ -925,6 +972,7 @@ impl Component for Tool {
             }))
             .on_press(move |_| on_press.call(()))
             .child(glyph(self.svg, palette.label))
+            .maybe_child(labelled.read().then(|| tool_label(self.title)))
     }
 }
 
