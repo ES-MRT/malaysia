@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -594,6 +594,14 @@ fn use_trial(
 ) -> (State<usize>, Trial) {
     let trial = use_state(|| None::<usize>);
     let stored = use_hook(|| Rc::new(Cell::new(current)));
+    let store = Rc::new(store);
+    let unanswered = use_hook(|| Rc::new(RefCell::new(None)));
+    unanswered.replace((*trial.read()).map(|previous| (store.clone(), previous)));
+    use_drop(move || {
+        if let Some((store, previous)) = unanswered.take() {
+            let _ = store(previous);
+        }
+    });
     let selection = use_synced(current, move |chosen| {
         store(chosen)?;
         let mut trial = trial;

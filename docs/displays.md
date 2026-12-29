@@ -136,8 +136,10 @@ With HDR in Yes, Color profile is dimmed and Color depth is not shown: the displ
 does its own correction, and gets 10 bits.
 
 A new resolution, refresh rate, rotation, HDR, picture fit, RGB range or color depth asks «Keep this display setting?». If
-you do not answer, it goes back by itself after 15 seconds, so a picture you
-cannot see never stays.
+you do not answer, it goes back by itself after 15 seconds, or at once when its
+display is unplugged or you leave its page, so a picture you cannot see does not
+stay. Settings is what puts it back: if Settings is ended in those seconds, the
+new setting stays.
 
 ### Mirror a display
 
