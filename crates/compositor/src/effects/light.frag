@@ -21,7 +21,7 @@ uniform vec3 metrics;
 uniform vec2 press;
 uniform vec4 glyph;
 uniform vec4 glyph_darker;
-uniform float glyph_radius;
+uniform vec2 glyph_stroke;
 uniform vec4 glyph_starts;
 uniform vec4 glyph_middles;
 uniform vec4 glyph_ends;
@@ -57,6 +57,12 @@ float triangle_distance(vec2 point, vec2 a, vec2 b, vec2 c) {
     return inside ? -outline : outline;
 }
 
+float bar_distance(vec2 point, vec2 start, vec2 end) {
+    float reach = length(end - start);
+    float along = dot(point - start, end - start) / reach;
+    return max(abs(turn(point, start, end)) / reach, glyph_stroke.x + max(-along, along - reach));
+}
+
 vec4 premultiplied(vec4 color) {
     return vec4(color.rgb * color.a, color.a);
 }
@@ -83,11 +89,13 @@ vec4 resting(vec2 point, float point_size) {
     glow.a *= 1.0 - clamp((spread - glow_shape.z) / (1.0 - glow_shape.z), 0.0, 1.0);
 
     vec2 glyph_point = point + radius;
-    float glyph_distance = min(
-        triangle_distance(glyph_point, glyph_starts.xy, glyph_middles.xy, glyph_ends.xy),
-        triangle_distance(glyph_point, glyph_starts.zw, glyph_middles.zw, glyph_ends.zw)
-    );
-    float inked = clamp((glyph_radius - glyph_distance) * point_size + 0.5, 0.0, 1.0);
+    float glyph_distance = glyph_stroke.y > 0.0
+        ? bar_distance(glyph_point, glyph_starts.xy, glyph_ends.xy)
+        : min(
+            triangle_distance(glyph_point, glyph_starts.xy, glyph_middles.xy, glyph_ends.xy),
+            triangle_distance(glyph_point, glyph_starts.zw, glyph_middles.zw, glyph_ends.zw)
+        );
+    float inked = clamp((glyph_stroke.x - glyph_distance) * point_size + 0.5, 0.0, 1.0);
 
     vec4 body = min(premultiplied(fill) + premultiplied(glow), vec4(1.0));
     body = over(ring_color, ring, body);

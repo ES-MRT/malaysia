@@ -407,7 +407,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - The lights of Malaysia's title bar carry BarrierKit's round glow in dark, its
   plus-darker glyphs and, below 2x, its enlarged pressed light: seen in the box
   at 1x beside Settings, in light and dark, at rest, hovered and pressed. At
-  rest in dark no pixel of their core is more than 4 levels from the kit's.
+  rest in dark no pixel of their core is more than 4 levels from the kit's,
+  and the minimize light hovered or pressed none more than 2; the × of close is
+  smoothed otherwise than Skia's and is up to 15 away.
   Not seen: a display at 2x or between 1x and 2x, a real GPU, the `accent` and
   `wallpaper` styles and Increase Contrast. How far they are from macOS is the
   kit's own distance, in BarrierKit's `docs/research/macos-control-metrics.md`.

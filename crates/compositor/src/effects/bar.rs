@@ -30,6 +30,7 @@ type Corners = [(f32, f32); 3];
 struct Ink {
     shapes: [Corners; 2],
     radius: f32,
+    square_ends: bool,
 }
 
 pub struct Look {
@@ -94,6 +95,7 @@ fn strokes(segments: &[Segment]) -> Ink {
             [segment.a, segment.b, segment.b]
         }),
         radius: TRAFFIC_GLYPHS.stroke / 2.0,
+        square_ends: false,
     }
 }
 
@@ -147,7 +149,7 @@ impl Bar {
                 UniformName::new("press", UniformType::_2f),
                 UniformName::new("glyph", UniformType::_4f),
                 UniformName::new("glyph_darker", UniformType::_4f),
-                UniformName::new("glyph_radius", UniformType::_1f),
+                UniformName::new("glyph_stroke", UniformType::_2f),
                 UniformName::new("glyph_starts", UniformType::_4f),
                 UniformName::new("glyph_middles", UniformType::_4f),
                 UniformName::new("glyph_ends", UniformType::_4f),
@@ -158,10 +160,14 @@ impl Bar {
             look: Look::new(&appearance),
             light,
             close: strokes(TRAFFIC_GLYPHS.close),
-            minimize: strokes(TRAFFIC_GLYPHS.minimize),
+            minimize: Ink {
+                square_ends: true,
+                ..strokes(TRAFFIC_GLYPHS.minimize)
+            },
             zoom: Ink {
                 shapes: std::array::from_fn(|index| arc_centres(&TRAFFIC_GLYPHS.zoom[index])),
                 radius: TRAFFIC_GLYPHS.zoom_corner,
+                square_ends: false,
             },
         })
     }
@@ -229,7 +235,10 @@ impl Bar {
                 Uniform::new("press", [visual.scale, visual.dodge]),
                 Uniform::new("glyph", straight(visual.glyph.unwrap_or(Rgba::TRANSPARENT))),
                 Uniform::new("glyph_darker", straight(glyph_darker)),
-                Uniform::new("glyph_radius", ink.radius),
+                Uniform::new(
+                    "glyph_stroke",
+                    [ink.radius, f32::from(u8::from(ink.square_ends))],
+                ),
                 Uniform::new("glyph_starts", corners(0)),
                 Uniform::new("glyph_middles", corners(1)),
                 Uniform::new("glyph_ends", corners(2)),
