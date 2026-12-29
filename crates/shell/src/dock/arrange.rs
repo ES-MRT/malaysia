@@ -140,6 +140,14 @@ pub fn reordered<'a>(
     order
 }
 
+pub fn removable(item: &Item, kept: &[String]) -> bool {
+    match item {
+        Item::App(id) => id != FUSHI && kept.contains(id),
+        Item::Folder(_) => true,
+        _ => false,
+    }
+}
+
 pub fn apps_after_drop(
     drag: &Drag,
     kept: &[String],
@@ -151,7 +159,7 @@ pub fn apps_after_drop(
         return None;
     };
     let was_kept = kept.contains(dragged);
-    if off && (dragged == FUSHI || !was_kept) {
+    if off && !removable(&drag.item, kept) {
         return None;
     }
     let order = reordered(items, rest, kept.len(), Some(drag), off);

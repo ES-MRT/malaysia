@@ -796,6 +796,22 @@ impl App for Dock {
                     .into(),
             );
         }
+        let anchor_over = |main: f32, size: f32, lift: f32| {
+            let [x, y, width, height] = frame.place(main - size / 2.0, 0.0, size, lift);
+            (
+                x.round() as i32,
+                y.round() as i32,
+                width.round() as u32,
+                height.round() as u32,
+            )
+        };
+        let warning = dragged
+            .as_ref()
+            .filter(|drag| off && arrange::removable(&drag.item, kept))
+            .map(|drag| Shown {
+                text: (tr!("dock-remove").to_owned(), None),
+                anchor: anchor_over(drag.at.0, icon, drag.at.1 + icon / 2.0 + DOCK_LABEL_GAP),
+            });
         let wanted_label = hovered
             .filter(|_| open_menu.read().is_none() && !stack_open)
             .and_then(|index| {
@@ -813,19 +829,17 @@ impl App for Dock {
                     }
                     _ => false,
                 };
-                let [x, y, width, height] =
-                    frame.place(at.center() - at.size / 2.0, 0.0, at.size, lift);
                 Some(Shown {
                     text: (name, in_background.then(|| tr!("running-in-background"))),
-                    anchor: (
-                        x.round() as i32,
-                        y.round() as i32,
-                        width.round() as u32,
-                        height.round() as u32,
-                    ),
+                    anchor: anchor_over(at.center(), at.size, lift),
                 })
             });
-        show_label(&label_popup, label_text, wanted_label, frame.orientation);
+        show_label(
+            &label_popup,
+            label_text,
+            warning.or(wanted_label),
+            frame.orientation,
+        );
         let drawn_with_menu = *open_menu.read();
 
         rect()

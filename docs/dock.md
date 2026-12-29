@@ -25,7 +25,8 @@ A click on the Dock while a menu is open only closes it.
 1. Right-click an open app and choose Options ▸ Keep in Dock, or drag it among
    the kept ones.
 2. Drag an icon to change its place, or a folder among the folders.
-3. Drag it off the Dock to remove it, or choose Options ▸ Remove from Dock.
+3. Drag it off the Dock until Remove appears over it and let go, or choose
+   Options ▸ Remove from Dock.
 
 An app dragged out of Haibara's Apps view is kept where you drop it; Haibara
 closes as the drag leaves it.

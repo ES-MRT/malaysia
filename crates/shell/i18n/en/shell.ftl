@@ -194,6 +194,7 @@ hide = Hide
 quit = Quit
 force-quit = Force Quit
 remove-from-dock = Remove from Dock
+dock-remove = Remove
 show-apps = Show Apps
 dock-settings = Dock Settings…
 hide-others = Hide Others
