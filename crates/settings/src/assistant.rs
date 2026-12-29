@@ -22,6 +22,7 @@ const HAIBARA: &str = "org.malaysia.Haibara";
 const APP_CONTROL: &str = "malaysia-accessibility";
 const APPS_PAGE: &str = "assistant-apps";
 const AI_APPS_PAGE: &str = "assistant-ai-apps";
+const PRIVATE: u32 = 0o600;
 const MCP_SERVERS: &str = "\"mcpServers\": {\n  \"malaysia\": { \"command\": \"malaysia-mcp\" }\n}";
 
 enum Connect {
@@ -419,6 +420,7 @@ fn edit_opencode(on: bool) -> io::Result<()> {
         .map(|file| home.join(file))
         .find(|path| path.is_file())
         .unwrap_or_else(|| home.join(TOOLS[3].config[0]));
+    let path = path.canonicalize().unwrap_or(path);
     let read = match std::fs::read_to_string(&path) {
         Ok(text) => Some(text),
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
@@ -430,18 +432,18 @@ fn edit_opencode(on: bool) -> io::Result<()> {
     };
     let edited = with_malaysia(config, on)
         .ok_or_else(|| io::Error::other(format!("{} is not a JSON object", path.display())))?;
-    match &read {
-        Some(text) => keep_backup(&path, text)?,
-        None => std::fs::create_dir_all(path.parent().unwrap_or(&home))?,
+    if let Some(text) = &read {
+        keep_backup(&path, text)?;
     }
-    std::fs::write(&path, serde_json::to_string_pretty(&edited)? + "\n")
+    let edited = serde_json::to_string_pretty(&edited)? + "\n";
+    ctappearance::replace_file(&path, edited.as_bytes(), PRIVATE)
 }
 
 fn keep_backup(path: &Path, text: &str) -> io::Result<()> {
     let backup = path.with_extension("malaysia-backup");
     match backup.exists() {
         true => Ok(()),
-        false => std::fs::write(backup, text),
+        false => ctappearance::replace_file(&backup, text.as_bytes(), PRIVATE),
     }
 }
 
