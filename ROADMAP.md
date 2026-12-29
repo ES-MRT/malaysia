@@ -851,7 +851,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - The Sun effect was seen nested on one display without a GPU, over Fluid Ink:
   its tile, the day, the night with its moon, and its sheet in Spanish, whose
   preview and the desktop followed a switch, a menu and the hour. A real GPU and
-  its cost, two displays, scale 2 and the sheet in English are not checked. Sunrise and sunset are whole hours chosen by hand, not those
+  its cost, scale 2 and the sheet in English are not checked. Under a window the
+  shade goes on, so nothing bright trails a moving one, and the shadows leave at
+  once when the desktop is revealed; seen nested on an RTX 3060 with two
+  displays, with the sun at a fixed hour. Sunrise and sunset are whole hours chosen by hand, not those
   of the place, and with the clock's time it still draws every frame. Its light
   does not reach the windows, whose shadows stay the compositor's, and the sun
   and the moon cannot be a picture of one's own. In the preview the sun is

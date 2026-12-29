@@ -261,6 +261,7 @@ impl State {
     fn windows_in_place(&self) -> bool {
         !self.expansion.open
             && self.expansion.progress.value <= 0.0
+            && self.expansion.desktop_revealed() <= 0.0
             && self.edit_space.windows_shown() >= 1.0
     }
 

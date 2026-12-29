@@ -71,7 +71,7 @@ of `malaysia-wallpaper` says why.
 | `float iFrame` | Frames drawn, from 0. |
 | `float iScale` | Pixels in one point: multiply sizes by it so they look the same on every display. |
 | `vec4 iMouse` | Where the pointer is, then its speed in pixels a second. |
-| `float iWindowCount` | How many windows the Desktop shows, at most 32; 0 in Mission Control and while locked. While Desktops slide, those of the one arriving. |
+| `float iWindowCount` | How many windows the Desktop shows, at most 32; 0 in Mission Control, while the desktop is revealed and while locked. While Desktops slide, those of the one arriving. |
 | `vec4 iWindows[32]` | Each window's left, bottom, width and height, the front one first. |
 | `vec4 iWindowSpeeds[32]` | How fast the same window moves, across and up, in `xy`. |
 | `vec4 iDate` | Year, month from 0, day, and seconds since midnight. |

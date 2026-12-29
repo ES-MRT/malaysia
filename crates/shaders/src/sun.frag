@@ -113,10 +113,20 @@ float angleBetween(vec2 from, vec2 to) {
     return atan(from.x * to.y - from.y * to.x, dot(from, to));
 }
 
+float underneath(vec2 at, vec2 toSun, vec4 box) {
+    vec2 edge = box.xy + step(0.0, toSun) * box.zw - at;
+    vec2 parts = abs(edge) / max(abs(toSun), 0.001);
+    return min(parts.x, parts.y) * length(toSun);
+}
+
 vec2 hiddenAndGrazed(vec2 at, vec2 sun, vec4 box) {
     float gap = outside(at, box);
     vec2 toSun = sun - at;
-    if (box.z < 1.0 || gap <= 0.0 || gap > length(toSun)) { return vec2(0.0); }
+    if (box.z < 1.0 || gap > length(toSun)) { return vec2(0.0); }
+    float sunNotCovered = smoothstep(0.0, 140.0 * iScale, outside(sun, box));
+    if (gap <= 0.0) {
+        return vec2(smoothstep(0.0, 140.0 * iScale, underneath(at, toSun, box)) * sunNotCovered, 0.0);
+    }
     box += vec4(0.3, 0.3, -0.6, -0.6) * CORNER * iScale;
     vec2 middle = box.xy + box.zw * 0.5 - at;
     float a = angleBetween(middle, box.xy - at);
@@ -128,7 +138,6 @@ vec2 hiddenAndGrazed(vec2 at, vec2 sun, vec4 box) {
     float atSun = angleBetween(middle, toSun);
     float disc = 60.0 * iScale / length(toSun);
     float part = clamp((min(high, atSun + disc) - max(low, atSun - disc)) / (2.0 * disc), 0.0, 1.0);
-    float sunNotCovered = smoothstep(0.0, 140.0 * iScale, outside(sun, box));
     float miss = min(abs(atSun - low), abs(atSun - high)) * length(toSun);
     float graze = exp(-miss / (110.0 * iScale)) * exp(-gap / (REACH * 1.6 * iScale));
     return vec2(smoothstep(0.0, 1.0, part) * exp(-gap / (REACH * iScale)), graze) * sunNotCovered;
