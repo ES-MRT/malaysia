@@ -404,6 +404,15 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   libadwaita. GTK 3, plain GTK 4 and Firefox bars, and a libadwaita header bar
   outside an `AdwWindow`, keep it red. The lights of GTK and Firefox were not
   looked at on a display with a scale above 1.
+- The lights of Malaysia's title bar carry BarrierKit's round glow in dark, its
+  plus-darker glyphs and, below 2x, its enlarged pressed light: seen in the box
+  at 1x beside Settings, in light and dark, at rest, hovered and pressed. At
+  rest in dark no pixel of their core is more than 4 levels from the kit's.
+  Not seen: a display at 2x or between 1x and 2x, a real GPU, the `accent` and
+  `wallpaper` styles and Increase Contrast. How far they are from macOS is the
+  kit's own distance, in BarrierKit's `docs/research/macos-control-metrics.md`.
+  The lights `malaysia-prefsd` gives GTK apps and Firefox have none of the
+  three yet.
 - A kept app comes back with the same window, where a macOS app may open a new
   one, so nothing asks to save on closing. Log Out does not ask either.
 - A hidden app that starts playing after it was hidden keeps its low share of

@@ -172,6 +172,11 @@ to back:
   `org_kde_kwin_server_decoration` for GTK 3 apps with no header bar) gets
   macOS's 32-point bar from `ctdesign`, with its buttons in the order and on the
   side of `button_layout`.
+- Its traffic lights look like BarrierKit's: in dark the lower half of each
+  light carries a round glow, a glyph darkens the light under it instead of
+  covering it, and on a display below 2x a pressed light is the resting one
+  enlarged, so its edge and its glyph are soft. The colors and the shape of
+  the glow come from `ctdesign`; `effects/light.frag` draws them.
 - GTK 4, libadwaita and BarrierKit apps keep their own bar.
 - An app that states no decoration mode at all, such as WezTerm without `TITLE`
   in its `window_decorations`, gets the bar too, unless it is a GTK app.

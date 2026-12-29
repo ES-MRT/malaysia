@@ -4,8 +4,8 @@ use ctappearance::traffic::{
     ButtonLayout, ButtonVisual, TrafficInput, button_rect, rounded, visual,
 };
 use ctdesign::{
-    ButtonKind, FocusPair, HAIRLINE, Rgba, Segment, TITLEBAR, TRAFFIC_GLYPHS, TRAFFIC_MARGIN,
-    TRAFFIC_PRESS, TRAFFIC_RING_WIDTH, TrafficLooks, Triangle,
+    ButtonKind, FocusPair, HAIRLINE, Rgba, Segment, TITLEBAR, TRAFFIC_GLOW, TRAFFIC_GLYPHS,
+    TRAFFIC_MARGIN, TRAFFIC_PRESS, TRAFFIC_RING_WIDTH, TrafficLooks, Triangle,
 };
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
 use smithay::backend::renderer::element::utils::CropRenderElement;
@@ -23,7 +23,7 @@ use crate::windows::frame::Window;
 use crate::windows::title_bar::{LightsFade, lights_fade};
 use crate::workspaces::full_screen::is_full_screen;
 
-pub type Light = Shaded<18>;
+pub type Light = Shaded<22>;
 
 type Corners = [(f32, f32); 3];
 
@@ -136,6 +136,9 @@ impl Bar {
                 UniformName::new("ring_0", UniformType::_4f),
                 UniformName::new("ring_1", UniformType::_4f),
                 UniformName::new("ring_2", UniformType::_4f),
+                UniformName::new("glow_0", UniformType::_4f),
+                UniformName::new("glow_1", UniformType::_4f),
+                UniformName::new("glow_shape", UniformType::_3f),
                 UniformName::new("halo", UniformType::_4f),
                 UniformName::new("halo_blur", UniformType::_1f),
                 UniformName::new("halo_drop", UniformType::_1f),
@@ -143,6 +146,7 @@ impl Bar {
                 UniformName::new("metrics", UniformType::_3f),
                 UniformName::new("press", UniformType::_2f),
                 UniformName::new("glyph", UniformType::_4f),
+                UniformName::new("glyph_darker", UniformType::_4f),
                 UniformName::new("glyph_radius", UniformType::_1f),
                 UniformName::new("glyph_starts", UniformType::_4f),
                 UniformName::new("glyph_middles", UniformType::_4f),
@@ -178,6 +182,10 @@ impl Bar {
         };
         let [fill_0, fill_1, fill_2, fill_3] = visual.fill.map(straight);
         let [ring_0, ring_1, ring_2] = visual.ring.map(straight);
+        let [glow_0, glow_1] = visual.glow.map(straight);
+        let glyph_darker = visual
+            .glyph
+            .map_or(Rgba::TRANSPARENT, |_| visual.glyph_darker);
         let corners = |index: usize| {
             let [first, second] = ink.shapes.map(|shape| shape[index]);
             [first.0, first.1, second.0, second.1]
@@ -196,6 +204,16 @@ impl Bar {
                 Uniform::new("ring_0", ring_0),
                 Uniform::new("ring_1", ring_1),
                 Uniform::new("ring_2", ring_2),
+                Uniform::new("glow_0", glow_0),
+                Uniform::new("glow_1", glow_1),
+                Uniform::new(
+                    "glow_shape",
+                    [
+                        TRAFFIC_GLOW.center_y,
+                        TRAFFIC_GLOW.radius,
+                        TRAFFIC_GLOW.middle,
+                    ],
+                ),
                 Uniform::new("halo", straight(halo)),
                 Uniform::new("halo_blur", lights.halo.blur),
                 Uniform::new("halo_drop", lights.halo.dy),
@@ -210,6 +228,7 @@ impl Bar {
                 ),
                 Uniform::new("press", [visual.scale, visual.dodge]),
                 Uniform::new("glyph", straight(visual.glyph.unwrap_or(Rgba::TRANSPARENT))),
+                Uniform::new("glyph_darker", straight(glyph_darker)),
                 Uniform::new("glyph_radius", ink.radius),
                 Uniform::new("glyph_starts", corners(0)),
                 Uniform::new("glyph_middles", corners(1)),
@@ -229,19 +248,19 @@ fn fading(
     if !visual.lit {
         return visual;
     }
-    let glyph = visual.glyph.or_else(|| {
-        let glyph = hovered.glyph.filter(|_| fade.glyphs > 0.0)?;
-        Some(Rgba {
-            a: glyph.a * fade.glyphs,
-            ..glyph
-        })
-    });
+    let shown = visual.glyph.map_or(fade.glyphs, |_| 1.0);
+    let faded = |color: Rgba| Rgba {
+        a: color.a * shown,
+        ..color
+    };
+    let glyph = hovered.glyph.filter(|_| shown > 0.0).map(faded);
     let held = fade
         .press
         .filter(|(pressed, _)| *pressed == kind && visual.dodge == 0.0)
         .map_or(0.0, |(_, held)| held);
     ButtonVisual {
         glyph,
+        glyph_darker: faded(visual.glyph_darker),
         scale: visual.scale + (TRAFFIC_PRESS.scale - 1.0) * held,
         dodge: visual.dodge + TRAFFIC_PRESS.dodge * held,
         ..visual
