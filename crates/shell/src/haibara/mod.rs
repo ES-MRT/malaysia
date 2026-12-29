@@ -1155,6 +1155,7 @@ impl App for Haibara {
             };
             let (hit_now, typed, strip) = (hit.clone(), typed.clone(), strip.clone());
             Row {
+                index,
                 hit: hit.clone(),
                 highlight,
                 command_held,

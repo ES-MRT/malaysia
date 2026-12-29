@@ -287,6 +287,7 @@ pub enum Highlight {
 
 #[derive(PartialEq)]
 pub struct Row {
+    pub index: usize,
     pub hit: Hit,
     pub highlight: Highlight,
     pub command_held: bool,
@@ -386,7 +387,10 @@ impl Component for Row {
     }
 
     fn render_key(&self) -> DiffKey {
-        DiffKey::from(&self.hit.key().unwrap_or_else(|| self.hit.title.clone()))
+        match self.hit.key() {
+            Some(key) => DiffKey::from(&key),
+            None => DiffKey::from(&(&self.hit.title, self.index)),
+        }
     }
 }
 
