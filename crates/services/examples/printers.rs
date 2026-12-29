@@ -20,6 +20,7 @@ const JAM: &str = "jam-";
 
 const OK: u16 = 0;
 const FORBIDDEN: u16 = 0x0403;
+const GET_DOCUMENT: u16 = 0x4027;
 const NOT_POSSIBLE: u16 = 0x0404;
 const NOT_FOUND: u16 = 0x0406;
 const UNSUPPORTED: u16 = 0x0501;
@@ -445,8 +446,18 @@ impl Office {
             .collect()
     }
 
-    fn answer(&mut self, request: &Message, document: &[u8]) -> Message {
+    fn document(&self, asked: &Attributes) -> Option<Vec<u8>> {
+        let (id, user) = (asked.number("job-id")?, asked.text("requesting-user-name")?);
+        let mut own = self.jobs.iter().filter(|job| job.user == user);
+        own.find(|job| job.id == id)?;
+        std::fs::read(self.folder.join(format!("job-{id}"))).ok()
+    }
+
+    fn answer(&mut self, request: &Message, document: &[u8]) -> (Message, Vec<u8>) {
         let asked = request.group(OPERATION).next().cloned().unwrap_or_default();
+        let kept = (request.code == GET_DOCUMENT)
+            .then(|| self.document(&asked))
+            .flatten();
         let alone = |code: u16| (code, Vec::new());
         let (code, groups) = match request.code {
             0x0002 => {
@@ -474,12 +485,16 @@ impl Office {
                     .map(|printer| (PRINTER, self.shown_printer(printer)))
                     .collect(),
             ),
+            GET_DOCUMENT => alone(match kept {
+                Some(_) => OK,
+                None => FORBIDDEN,
+            }),
             _ => alone(UNSUPPORTED),
         };
         let mut answer = Message::new(code, Attributes::default());
         answer.id = request.id;
         answer.groups.extend(groups);
-        answer
+        (answer, kept.unwrap_or_default())
     }
 }
 
@@ -506,11 +521,12 @@ fn serve(mut client: UnixStream, office: &Mutex<Office>) -> io::Result<()> {
     let body = received(&mut client)?;
     let (request, document) =
         Message::decode(&body).ok_or_else(|| io::Error::from(io::ErrorKind::InvalidData))?;
-    let answer = office
+    let (answer, kept) = office
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .answer(&request, document)
-        .encode();
+        .answer(&request, document);
+    let mut answer = answer.encode();
+    answer.extend(kept);
     write!(
         client,
         "HTTP/1.0 200 OK\r\nContent-Type: application/ipp\r\nContent-Length: {}\r\n\r\n",

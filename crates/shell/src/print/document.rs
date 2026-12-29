@@ -69,10 +69,18 @@ fn sizes_of(program: &Path, file: &Path) -> Option<Vec<(f32, f32)>> {
         .collect()
 }
 
-fn single(program: &Path, file: &Path) -> Option<Vec<u8>> {
+fn single(program: &Path, file: &Path, pixels: u32) -> Option<Vec<u8>> {
     [Kind::Picture, Kind::Svg, Kind::Text]
         .into_iter()
-        .find_map(|kind| sandbox::render_file(program, file, kind, PICTURE_PIXELS))
+        .find_map(|kind| sandbox::render_file(program, file, kind, pixels))
+}
+
+pub fn first_page(file: &Path, pixels: u32) -> Option<Vec<u8>> {
+    let program = std::env::current_exe().ok()?;
+    match is_pdf(file) {
+        true => sandbox::render_pdf_page(&program, file, 0, pixels).map(|(picture, _)| picture),
+        false => single(&program, file, pixels),
+    }
 }
 
 pub fn use_document(file: PathBuf) -> (State<Option<Document>>, Pictures, Callback<usize, ()>) {
@@ -89,7 +97,7 @@ pub fn use_document(file: PathBuf) -> (State<Option<Document>>, Pictures, Callba
             let sizes = pdf.then(|| sizes_of(&program, &file)).flatten();
             let picture = match pdf {
                 true => None,
-                false => single(&program, &file),
+                false => single(&program, &file, PICTURE_PIXELS),
             };
             let size = picture.as_deref().and_then(declared_size);
             let sizes = sizes

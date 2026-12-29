@@ -29,6 +29,7 @@ mod power;
 mod power_alert;
 mod print;
 mod print_center;
+mod print_previews;
 mod printers;
 mod restore;
 mod screenshot;

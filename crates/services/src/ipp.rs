@@ -17,7 +17,7 @@ const DEEPEST_COLLECTION: usize = 8;
 const SOCKET: &str = "/run/cups/cups.sock";
 const PORT: u16 = 631;
 const PATIENCE: Duration = Duration::from_secs(30);
-const LARGEST_ANSWER: u64 = 16 << 20;
+const LARGEST_ANSWER: u64 = 64 << 20;
 const FIRST_ERROR: u16 = 0x0400;
 const FORBIDDEN: std::ops::RangeInclusive<u16> = 0x0401..=0x0403;
 const NOT_FOUND: u16 = 0x0406;
@@ -368,7 +368,7 @@ pub fn send(
     user: &str,
     request: &Message,
     document: Option<File>,
-) -> io::Result<Message> {
+) -> io::Result<(Message, Vec<u8>)> {
     let server = server();
     let local = server.starts_with('/');
     let body = request.encode();
@@ -390,10 +390,11 @@ pub fn send(
     wire.flush()?;
     let mut answer = Vec::new();
     wire.take(LARGEST_ANSWER).read_to_end(&mut answer)?;
-    answered(&answer)
+    let (message, document) = answered(&answer)?;
+    Ok((message, document.to_vec()))
 }
 
-fn answered(answer: &[u8]) -> io::Result<Message> {
+fn answered(answer: &[u8]) -> io::Result<(Message, &[u8])> {
     let malformed = || io::Error::new(io::ErrorKind::InvalidData, "not an IPP answer");
     let end = answer
         .windows(4)
@@ -406,9 +407,9 @@ fn answered(answer: &[u8]) -> io::Result<Message> {
         "401" | "403" => return Err(io::ErrorKind::PermissionDenied.into()),
         status => return Err(io::Error::other(format!("HTTP {status}"))),
     }
-    let (message, _) = Message::decode(&answer[end + 4..]).ok_or_else(malformed)?;
+    let (message, document) = Message::decode(&answer[end + 4..]).ok_or_else(malformed)?;
     if message.code < FIRST_ERROR {
-        return Ok(message);
+        return Ok((message, document));
     }
     let kind = match message.code {
         code if FORBIDDEN.contains(&code) => io::ErrorKind::PermissionDenied,

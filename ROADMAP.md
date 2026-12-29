@@ -1961,10 +1961,9 @@ scale, on a rotated output, or in the NixOS machine check.
 ### Effects and BarrierKit apps
 
 - Print Center was used with the stand-in printers of
-  `crates/services/examples/printers.rs` only: which drawing a real printer
-  gets, and how a screen reader reads its sidebar, are not verified. On a
-  selected job the buttons stay dark, since BarrierKit's table whitens only the
-  text.
+  `crates/services/examples/printers.rs`, and the jobs' first pages also with
+  CUPS 2.4.20 on a private socket. Which drawing a real printer gets, how a
+  screen reader reads its sidebar, and a first page at scale 2 are not verified.
 - BarrierKit at its macOS 27.3 values: the picture chooser's scrolling list
   was seen from Greetings at the largest text size only, since Users & Groups
   needs AccountsService, and neither were the Delete buttons of Users &

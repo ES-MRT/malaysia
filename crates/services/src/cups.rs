@@ -21,6 +21,7 @@ const PAUSE_PRINTER: u16 = 0x0010;
 const RESUME_PRINTER: u16 = 0x0011;
 const GET_DEFAULT: u16 = 0x4001;
 const GET_PRINTERS: u16 = 0x4002;
+const GET_DOCUMENT: u16 = 0x4027;
 pub const MM_PER_INCH: f32 = 25.4;
 const LISTED_JOBS: i32 = 100;
 const LONGEST_NAME: usize = 255;
@@ -234,6 +235,12 @@ pub fn jobs(queue: Option<&str>, which: Jobs) -> io::Result<Vec<Job>> {
     Ok(answer.group(JOB).filter_map(job).collect())
 }
 
+pub fn document(job: i32) -> io::Result<Vec<u8>> {
+    let asked = on_job(job).with("document-number", Value::Integer(1));
+    let (_, document) = ask("/", GET_DOCUMENT, asked, Attributes::default(), None)?;
+    Ok(document)
+}
+
 pub fn print(queue: &str, title: &str, file: &Path, options: Attributes) -> io::Result<i32> {
     let title: String = title
         .chars()
@@ -313,10 +320,14 @@ pub fn release(job: i32) -> io::Result<()> {
 }
 
 fn manage_job(operation: u16, job: i32) -> io::Result<()> {
-    let asked = Attributes::default()
-        .with("printer-uri", uri("/"))
-        .with("job-id", Value::Integer(job));
-    call("/jobs/", operation, asked, Attributes::default(), None).map(drop)
+    call(
+        "/jobs/",
+        operation,
+        on_job(job),
+        Attributes::default(),
+        None,
+    )
+    .map(drop)
 }
 
 pub fn pause(queue: &str, paused: bool) -> io::Result<()> {
@@ -385,6 +396,16 @@ fn call(
     options: Attributes,
     document: Option<File>,
 ) -> io::Result<Message> {
+    ask(resource, operation, asked, options, document).map(|(message, _)| message)
+}
+
+fn ask(
+    resource: &str,
+    operation: u16,
+    asked: Attributes,
+    options: Attributes,
+    document: Option<File>,
+) -> io::Result<(Message, Vec<u8>)> {
     let user = user();
     let named = Value::Text(NAME, user.clone());
     let mut asked = asked;
@@ -434,6 +455,12 @@ fn path_of(queue: &str) -> String {
 
 fn on_printer(queue: &str) -> Attributes {
     Attributes::default().with("printer-uri", uri(&path_of(queue)))
+}
+
+fn on_job(job: i32) -> Attributes {
+    Attributes::default()
+        .with("printer-uri", uri("/"))
+        .with("job-id", Value::Integer(job))
 }
 
 fn asking(facts: &[&str]) -> Attributes {

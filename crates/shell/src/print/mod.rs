@@ -1,5 +1,5 @@
 mod controls;
-mod document;
+pub mod document;
 mod form;
 mod job;
 pub mod portal;

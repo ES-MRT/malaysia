@@ -10,7 +10,7 @@ use bk::main_menu::{Menu, use_menu_checked, use_menu_enabled, use_menu_label};
 use bk::menu::{CheckState, MenuItem};
 use bk::platform::WindowControls;
 use bk::prelude::*;
-use bk::sidebar::{SidebarSection, is_emphasized};
+use bk::sidebar::SidebarSection;
 use bk::views::feedback::Alert;
 use bk::views::split::{SidebarLayout, TOGGLE_SIDEBAR};
 use bk::views::table::Table;
@@ -25,17 +25,16 @@ use services::bus::{Feed, run_in_background};
 use services::cups::{self, Job, JobState, Jobs, Printer, PrinterState};
 use services::poll::use_polled;
 use services::printer_pictures::picture;
-use torin::prelude::{Content, Gaps, Position};
+use torin::prelude::{Content, Gaps};
 
 use crate::localize::tr;
 use crate::menubar::settings_pane;
+use crate::print_previews::use_previews;
 use crate::printers::{info, job_state, printer_state};
 
 const APP_ID: &str = "org.malaysia.PrintCenter";
 pub const COMMAND: &str = "print-center";
 const LOOK_AGAIN: Duration = Duration::from_secs(1);
-
-const UNSEEN: Font = Font { size: 0, ..BODY };
 
 const SHOW_PRINTER_ICONS: Action =
     Action::new("show-printer-icons", || tr!("print-show-printer-icons"));
@@ -309,13 +308,6 @@ impl Component for PrinterItem {
     fn render(&self) -> impl IntoElement {
         let printer = &self.printer;
         let place = Some(Place::Printer(printer.queue.clone()));
-        let marked = *self.chosen.read() == place && is_emphasized();
-        let ink = |role: Role| {
-            ShapeStyle::Role(match marked {
-                true => Role::OnSelectedContent,
-                false => role,
-            })
-        };
         let state = match self.is_default {
             true => tr!("print-default-printer", state = printer_state(printer)),
             false => printer_state(printer).to_owned(),
@@ -324,58 +316,46 @@ impl Component for PrinterItem {
             true => SystemColor::Yellow,
             false => SystemColor::Green,
         };
-        let dot = rect()
-            .width(Size::px(PRINT_CENTER_DOT))
-            .height(Size::px(PRINT_CENTER_DOT))
-            .corner_radius(PRINT_CENTER_DOT / 2.0)
-            .background_style(ShapeStyle::System(light));
-        let facts = VStack::new()
-            .width(Size::flex(1.0))
-            .cross_align(Alignment::Start)
-            .spacing(0.0)
-            .child(line(printer.name.clone(), BODY).foreground_style(ink(Role::Label)))
-            .maybe_child((!printer.location.is_empty()).then(|| {
-                line(printer.location.clone(), SUBHEADLINE)
-                    .foreground_style(ink(Role::SecondaryLabel))
-            }))
-            .child(
-                HStack::new()
-                    .width(Size::fill())
-                    .main_align(Alignment::Start)
-                    .spacing(SPACE_1)
-                    .cross_align(Alignment::Center)
-                    .child(dot)
-                    .child(line(state.clone(), SUBHEADLINE).foreground_style(ink(Role::Label))),
-            );
-        let drawing = self
-            .pictured
-            .then(|| Image::data(picture(printer)).frame(PRINT_CENTER_ICON, PRINT_CENTER_ICON));
-        rect()
-            .width(Size::fill())
-            .child(
-                SidebarItem::new(format!("{}, {state}", printer.name))
-                    .tag(self.chosen, place)
-                    .style(|style| SidebarItemStyle {
-                        height: PRINT_CENTER_PRINTER_HEIGHT,
-                        font: UNSEEN,
-                        selected_font: UNSEEN,
-                        ..style
-                    }),
-            )
-            .child(
-                rect()
-                    .position(Position::new_absolute().top(0.0).left(0.0))
-                    .width(Size::fill())
-                    .height(Size::px(PRINT_CENTER_PRINTER_HEIGHT))
-                    .padding(Gaps::new_symmetric(0.0, SPACE_2))
-                    .direction(Direction::Horizontal)
-                    .content(Content::flex())
-                    .cross_align(Alignment::Center)
-                    .spacing(SPACE_2)
-                    .interactive(false)
-                    .maybe_child(drawing)
-                    .child(facts),
-            )
+        let label = format!("{}, {state}", printer.name);
+        let (name, location) = (printer.name.clone(), printer.location.clone());
+        let facts = move || {
+            let dot = rect()
+                .width(Size::px(PRINT_CENTER_DOT))
+                .height(Size::px(PRINT_CENTER_DOT))
+                .corner_radius(PRINT_CENTER_DOT / 2.0)
+                .background_style(ShapeStyle::System(light));
+            VStack::new()
+                .width(Size::fill())
+                .height(Size::px(
+                    PRINT_CENTER_PRINTER_HEIGHT - 2.0 * ctdesign::SIDEBAR.item_subtitle_padding_y,
+                ))
+                .main_align(Alignment::Center)
+                .cross_align(Alignment::Start)
+                .spacing(0.0)
+                .child(line(name.clone(), BODY))
+                .maybe_child((!location.is_empty()).then(|| secondary(location.clone())))
+                .child(
+                    HStack::new()
+                        .width(Size::fill())
+                        .main_align(Alignment::Start)
+                        .spacing(SPACE_1)
+                        .cross_align(Alignment::Center)
+                        .child(dot)
+                        .child(line(state.clone(), SUBHEADLINE)),
+                )
+        };
+        let row = SidebarItem::new(label)
+            .title(facts)
+            .tag(self.chosen, place)
+            .style(|style| SidebarItemStyle {
+                tile_size: PRINT_CENTER_ICON,
+                selected_label: StateValue::new(ShapeStyle::Role(Role::OnSelectedContent)),
+                ..style
+            });
+        match self.pictured {
+            true => row.image(Image::data(picture(printer))),
+            false => row,
+        }
     }
 }
 
@@ -495,6 +475,7 @@ impl Component for Center {
                 })
                 .collect(),
         );
+        let previews = use_previews(&jobs);
         let ids: Vec<i32> = jobs.iter().map(|job| job.id).collect();
         let mut drawn = use_state(Vec::<i32>::new);
         if *drawn.peek() != ids {
@@ -619,13 +600,31 @@ impl Component for Center {
             .map(|printer| (printer.queue.clone(), printer.name.clone()))
             .collect();
         let several = printer.is_none();
+        let style = {
+            let style = TableStyle::inset_list().striped();
+            match rows {
+                JobRows::Large => TableStyle {
+                    row_height: PRINT_CENTER_ROW_HEIGHT,
+                    icon_size: PRINT_CENTER_ICON,
+                    icon_spacing: SPACE_2,
+                    ..style
+                },
+                JobRows::Compact => style,
+            }
+        };
+        let icons: Vec<Image> = jobs
+            .iter()
+            .map(|job| match previews.read().get(&job.id) {
+                Some(picture) => Image::data(picture.clone()),
+                None => Image::system(Symbol::Document),
+            })
+            .collect();
         let table = Table::new(tr!("print-jobs"), [""])
             .rows(
                 jobs.iter()
                     .map(|job| vec![format!("{}, {}", job.name, job_state(job))])
                     .collect(),
             )
-            .icons(|_| Image::system(Symbol::Document))
             .cell(0, move |row| {
                 let job = &jobs[row];
                 let named = names.iter().find(|(queue, _)| *queue == job.queue);
@@ -633,17 +632,8 @@ impl Component for Center {
                 job_row(job, rows, several.then_some(printer), failure)
             })
             .selection(selected)
-            .style(move |_| {
-                let style = TableStyle::inset_list().striped();
-                match rows {
-                    JobRows::Large => TableStyle {
-                        row_height: PRINT_CENTER_ROW_HEIGHT,
-                        icon_size: PRINT_CENTER_ICON,
-                        ..style
-                    },
-                    JobRows::Compact => style,
-                }
-            });
+            .icons(move |row| icons[row].clone())
+            .style(move |_| style.clone());
 
         let place_item =
             |label: String, value: Place| SidebarItem::new(label).tag(chosen, Some(value));
@@ -720,6 +710,7 @@ impl Component for Center {
                 SplitView::new(sidebar, detail)
                     .sidebar_width(PRINT_CENTER_SIDEBAR_WIDTH)
                     .sidebar_visible(shown)
+                    .sidebar_toggle_trailing(true)
                     .on_layout(move |sidebar: SidebarLayout| {
                         if sidebar.visible != Printing::load().show_sidebar {
                             keep(Printing::SHOW_SIDEBAR, sidebar.visible);

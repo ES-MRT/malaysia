@@ -84,7 +84,9 @@ cancels it. Click a job to open [Print Center](#print-center).
 ### Print Center
 
 The window of a printer: its name, its state and, one per row, the jobs that
-wait. The buttons at the end of a row pause or resume that job and remove it.
+wait. A job shows its first page in small, or a sheet of paper when the document
+cannot be read. The buttons at the end of a row pause or resume that job and
+remove it.
 The ones of the title bar show the printer's information, with its supply
 levels, and pause the printer.
 
@@ -243,6 +245,11 @@ same one for a file.
   (`crates/shell/src/print_center.rs`), after macOS 27.3's. A second start
   brings the open window forward, on that queue. The View menu, the button and
   Settings write the same keys of `printing.domain`, so they always agree.
+- **A job's first page** (`crates/shell/src/print_previews.rs`) comes from the
+  document CUPS keeps, asked with `CUPS-Get-Document`, so it does not matter
+  which app printed it. CUPS hands it only to the person who sent the job or to
+  an administrator. The sandbox of the print dialog's preview draws it, and
+  BarrierKit's `icon_mode` gives it the look of a file in Fushi.
 - **A printer's drawing** (`crates/services/src/printer_pictures.rs`) is an
   office copier, a fax, a laser, an ink tank or an inkjet printer, told by
   `printer-type`, `marker-types` and the model. The maker in the model picks the
