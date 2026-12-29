@@ -29,10 +29,10 @@ use crate::logind::{Logind, Request};
 use crate::protocols::sibling::{INSTALL_DIR, runs_sibling};
 use crate::spring::REDUCED_MOTION;
 use crate::state::State;
+use crate::windows::frame::shown;
 
 const LOCK_CLIENT_CHECK: Duration = Duration::from_secs(1);
 const FADE: Duration = Duration::from_millis(design::LOCK_FADE_MS);
-const SETTLE: Duration = Duration::from_millis(design::LOCK_SETTLE_MS);
 const BASE_FADE: Duration = Duration::from_millis(ctdesign::DURATION_BASE);
 
 #[derive(Clone, Copy, Default)]
@@ -74,7 +74,7 @@ pub struct Lock {
     pub logind: Option<Logind>,
     before_sleep: Vec<mpsc::Sender<()>>,
     cover: Fade,
-    settle: Duration,
+    reveal: Option<Fade>,
     uncover: Option<Fade>,
 }
 
@@ -91,7 +91,7 @@ impl Lock {
             logind: None,
             before_sleep: Vec::new(),
             cover: Fade::default(),
-            settle: Duration::ZERO,
+            reveal: None,
             uncover: None,
         }
     }
@@ -103,13 +103,28 @@ impl Lock {
         }
     }
 
-    pub fn covering(&self, now: Duration, output: &Output) -> Option<Option<&WlSurface>> {
-        (self.locked() && self.cover.done(now))
-            .then(|| self.surface_on(output).filter(|_| self.settled(now)))
+    pub fn covers(&self, now: Duration) -> bool {
+        self.locked() && self.cover.done(now)
     }
 
-    fn settled(&self, now: Duration) -> bool {
-        now.saturating_sub(self.cover.since) >= self.cover.length + self.settle
+    pub fn revealed_on(&self, output: &Output, now: Duration) -> Option<(&WlSurface, f32)> {
+        Some((self.surface_on(output)?, self.reveal?.eased(now)))
+    }
+
+    pub fn locked_since(&self) -> Option<Duration> {
+        self.locked().then_some(self.cover.since)
+    }
+
+    fn reveal_once_drawn(&mut self, now: Duration) {
+        let drawn = |surface: &LockSurface| surface.alive() && shown(surface.wl_surface());
+        if self.reveal.is_none() && self.surfaces.iter().any(|(_, surface)| drawn(surface)) {
+            let covered = self.cover.since + self.cover.length;
+            let shortest = BASE_FADE.min(self.cover.length);
+            self.reveal = Some(Fade {
+                since: now,
+                length: covered.saturating_sub(now).max(shortest),
+            });
+        }
     }
 
     pub fn locked(&self) -> bool {
@@ -167,6 +182,7 @@ impl State {
         if matches!(self.lock.phase, Phase::Unlocked) {
             self.start_cover();
             self.lock.phase = Phase::Starting;
+            self.watch_idle_once_locked();
             self.hold_seat_for_lock();
             self.watch_lock_client();
         }
@@ -220,22 +236,25 @@ impl State {
         if self.lock.uncover.is_some_and(|fade| fade.done(now)) {
             self.lock.uncover = None;
         }
-        self.needs_redraw |=
-            self.lock.uncover.is_some() || (self.lock.locked() && !self.lock.settled(now));
+        self.lock.reveal_once_drawn(now);
+        let fading = |fade: Fade| !fade.done(now);
+        self.needs_redraw |= self.lock.uncover.is_some()
+            || (self.lock.locked() && fading(self.lock.cover))
+            || self.lock.reveal.is_some_and(fading);
     }
 
     fn start_cover(&mut self) {
         let at_once = !self.lock.before_sleep.is_empty() || self.display_asleep();
-        let (fade, settle) = match (at_once, REDUCED_MOTION.load(Ordering::Relaxed)) {
-            (true, _) => (Duration::ZERO, Duration::ZERO),
-            (false, true) => (BASE_FADE, Duration::ZERO),
-            (false, false) => (FADE, SETTLE),
+        let length = match (at_once, REDUCED_MOTION.load(Ordering::Relaxed)) {
+            (true, _) => Duration::ZERO,
+            (false, true) => BASE_FADE,
+            (false, false) => FADE,
         };
         self.lock.cover = Fade {
             since: self.start_time.elapsed(),
-            length: fade,
+            length,
         };
-        self.lock.settle = settle;
+        self.lock.reveal = None;
     }
 
     pub fn lock_surface_under(
@@ -352,6 +371,7 @@ impl SessionLockHandler for State {
         self.lock.phase = Phase::Locking(confirmation);
         self.hold_seat_for_lock();
         if !watched {
+            self.watch_idle_once_locked();
             self.watch_lock_client();
         }
         if self.display_asleep() {

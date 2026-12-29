@@ -998,10 +998,11 @@ impl Effects {
         &self,
         renderer: &mut GlesRenderer,
         surface: &WlSurface,
+        opacity: f32,
         scale: f64,
         frame: &mut Vec<Element>,
     ) {
-        let cut = self.layer_cut(1.0);
+        let cut = self.layer_cut(opacity);
         self.push_tree(renderer, surface, Point::default(), &cut, scale, frame);
     }
 

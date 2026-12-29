@@ -137,8 +137,9 @@ pub struct Row<'a> {
     pub now: Duration,
     pub windows_shown: f32,
     pub pick: Option<&'a mut Pick>,
-    pub lock: Option<Option<&'a WlSurface>>,
+    pub lock: Option<(&'a WlSurface, f32)>,
     pub cover: Option<f32>,
+    pub covered: bool,
     pub primary: bool,
     pub separate: bool,
     pub scene: &'a Output,
@@ -218,15 +219,14 @@ pub fn elements(
 ) {
     let scale = output.current_scale().fractional_scale();
     let on_lock = || lock_desktop(row.layers).or(row.shown_desktop());
-    if let Some(lock) = row.lock {
-        if let Some(surface) = lock {
-            effects.push_lock(renderer, surface, scale, frame);
-        }
-        push_wallpapers(renderer, row.layers, on_lock(), 0, 1.0, scale, frame);
-        return;
+    if let Some((surface, opacity)) = row.lock {
+        effects.push_lock(renderer, surface, opacity, scale, frame);
     }
     if let Some(cover) = row.cover {
         push_wallpapers(renderer, row.layers, on_lock(), 0, cover, scale, frame);
+    }
+    if row.covered {
+        return;
     }
     let overlay = |namespace| shell_layer(row.layers, Layer::Overlay, namespace);
     let greetings = overlay("greetings").filter(|_| !row.edits_lock);
@@ -1040,7 +1040,7 @@ impl State {
         self.needs_redraw |= effects.regions_fading.take() | effects.probing.take();
         self.render_captures(&output, cursor_elements);
         self.frame_elements.clear();
-        if rendered && primary && self.lock.covering(now, &output).is_some() {
+        if rendered && primary && self.lock.covers(now) {
             self.confirm_lock();
         }
         match (&self.backend, rendered) {
@@ -1098,8 +1098,9 @@ impl State {
             now,
             windows_shown: self.edit_space.windows_shown(),
             pick: self.pick.as_mut().filter(|_| primary),
-            lock: self.lock.covering(now, output),
+            lock: self.lock.revealed_on(output, now),
             cover: self.lock.cover(now),
+            covered: self.lock.covers(now),
             primary,
             separate: self.dock.separate_spaces,
             scene: &scene,

@@ -129,6 +129,7 @@ the button does not show, and the step says why.
 
 - Press Ctrl+Super+Q, or choose Lock Screen in the system menu.
 - Or leave the computer idle: it locks by itself, and it locks before it sleeps.
+- Once locked, the display turns off after 30 seconds without input.
 
 Settings › Lock Screen has these:
 
@@ -136,7 +137,7 @@ Settings › Lock Screen has these:
 
 | Option | What it does |
 |---|---|
-| Turn display off when inactive | How long you can be away. A laptop has one time for the battery and one for the adapter. Never can shorten the life of the display. |
+| Turn display off when inactive | How long you can be away. A laptop has one time for the battery and one for the adapter. Never can shorten the life of the display, and it also holds while locked. |
 | Require password after display is turned off | Immediately, after a while, or never. |
 | User name and photo | Yours, on the lock screen. |
 | Show message when locked | A text of your own, such as who to call if you lose the computer. Set… writes it. |
@@ -346,11 +347,12 @@ sequenceDiagram
   Glass password field at the bottom.
 - **The wallpaper** is still the compositor's (pictures, HEIC and video alike),
   so it moves and matches the desktop. It fades in for `LOCK_FADE_MS`, over
-  `DURATION_BASE` with Reduce Motion, and at once before sleep.
+  `DURATION_BASE` with Reduce Motion, and at once before sleep. The clock, the
+  picture and the password fade in with it from their first frame, and end when
+  it does. If that frame comes too late they take `DURATION_BASE`.
 - **The client** hears that the session is locked from the first frame the
-  wallpaper fully covers, when the desktop is no longer drawn. `LOCK_SETTLE_MS`
-  later the lock screen shows. Unlocking fades the wallpaper out over
-  `DURATION_BASE`.
+  wallpaper fully covers, when the desktop is no longer drawn. Unlocking fades
+  the wallpaper out over `DURATION_BASE`.
 - **Each display** holds its own lock surface at its size, and the keys go to
   the one under the pointer. One without a password field passes them to the
   main display's.
@@ -403,7 +405,10 @@ Directly on DRM, the kernel's display interface, the compositor:
 - holds a logind delay inhibitor, so that the screen is locked before the system
   sleeps;
 - locks the screen and turns the display off (DPMS through KMS) after the idle
-  times. Any input turns it back on.
+  times. Any input turns it back on;
+- turns a locked display off after 30 seconds without input, or sooner if the
+  chosen time ends first. The computer still sleeps no sooner than the chosen
+  time would let it.
 
 An app can hold both off while a video plays: with the idle inhibitor of a
 window in view, or with a cookie from `Inhibit` on

@@ -16,6 +16,7 @@ use crate::screensaver::{Hold, Request};
 use crate::state::{Backend, State};
 
 const RETRY: Duration = Duration::from_millis(100);
+const LOCKED_DISPLAY_SLEEP: Duration = Duration::from_secs(30);
 const AWAKE_AFTER_DISPLAY: Duration = Duration::from_secs(60);
 const SCREEN_ON_STEP: Duration = Duration::from_secs(60);
 
@@ -55,6 +56,10 @@ fn sleeps_when_idle(energy: &Energy, has_battery: bool, on_power: bool) -> bool 
     on_battery || !energy.prevent_sleep_on_adapter
 }
 
+fn display_sleep_locked(chosen: Duration, idle: Duration, locked: Duration) -> Duration {
+    chosen.min(idle.saturating_sub(locked) + LOCKED_DISPLAY_SLEEP)
+}
+
 fn time_is_up(spent: &io::Result<Option<u16>>) -> bool {
     !matches!(spent, Ok(left) if *left != Some(0))
 }
@@ -76,15 +81,16 @@ impl State {
         self.idle.notifier.notify_activity(&self.seat);
         self.idle.last_activity = Instant::now();
         self.idle.locked_by_idle = false;
+        let woke = self.display_asleep();
         if let Backend::Drm(drm) = &mut self.backend
-            && drm.asleep()
+            && woke
         {
             drm.wake();
             tracing::info!("display awake");
             self.forget_frames_in_flight();
             self.needs_redraw = true;
         }
-        if self.idle.timer.is_none() {
+        if woke || self.idle.timer.is_none() {
             self.watch_idle();
         }
     }
@@ -111,6 +117,12 @@ impl State {
             })
             .inspect_err(|error| tracing::error!(%error, "idle timer failed"))
             .ok();
+    }
+
+    pub fn watch_idle_once_locked(&mut self) {
+        if !self.idle.locked_by_idle {
+            self.watch_idle();
+        }
     }
 
     pub fn serve_screensaver(&mut self, request: Request) {
@@ -152,8 +164,26 @@ impl State {
 
     fn sleep_wait(&self) -> Option<Duration> {
         let sleeps = sleeps_when_idle(&self.idle.energy, self.lid.has_battery, self.lid.on_power);
-        (sleeps && self.display_asleep())
-            .then(|| AWAKE_AFTER_DISPLAY.saturating_sub(self.idle.awake_since.elapsed()))
+        let chosen = self.idle.settings.display_sleep(!self.lid.on_power);
+        (sleeps && self.display_asleep()).then(|| {
+            let awake = AWAKE_AFTER_DISPLAY.saturating_sub(self.idle.awake_since.elapsed());
+            let chosen = chosen.unwrap_or_default();
+            awake.max(
+                (chosen + AWAKE_AFTER_DISPLAY).saturating_sub(self.idle.last_activity.elapsed()),
+            )
+        })
+    }
+
+    fn display_sleep(&self) -> Option<Duration> {
+        let chosen = self.idle.settings.display_sleep(!self.lid.on_power)?;
+        Some(match self.lock.locked_since() {
+            Some(since) => display_sleep_locked(
+                chosen,
+                self.idle.last_activity.elapsed(),
+                self.start_time.elapsed().saturating_sub(since),
+            ),
+            None => chosen,
+        })
     }
 
     fn sleep_computer(&mut self) {
@@ -198,10 +228,9 @@ impl State {
     }
 
     fn pending_timeouts(&self) -> impl Iterator<Item = Duration> {
-        let (settings, on_battery) = (&self.idle.settings, !self.lid.on_power);
         let lock = self.lock_timeout().filter(|_| !self.idle.locked_by_idle);
-        let sleep = settings
-            .display_sleep(on_battery)
+        let sleep = self
+            .display_sleep()
             .filter(|_| matches!(&self.backend, Backend::Drm(drm) if !drm.asleep()));
         lock.into_iter().chain(sleep)
     }
@@ -222,13 +251,12 @@ impl State {
             self.sleep_computer();
         }
         let idle = self.idle.last_activity.elapsed();
-        let on_battery = !self.lid.on_power;
         let reached = |timeout: Option<Duration>| timeout.is_some_and(|timeout| idle >= timeout);
         if !self.idle.locked_by_idle && reached(self.lock_timeout()) {
             self.idle.locked_by_idle = true;
             self.lock_session();
         }
-        if reached(self.idle.settings.display_sleep(on_battery)) {
+        if reached(self.display_sleep()) {
             self.sleep_display();
         }
     }
@@ -296,6 +324,18 @@ mod tests {
         assert_eq!(sleeps(&energy), [true, false, false, false]);
         energy.prevent_sleep_on_adapter = false;
         assert_eq!(sleeps(&energy), [true; 4]);
+    }
+
+    #[test]
+    fn a_locked_display_turns_off_thirty_seconds_after_the_lock_or_the_last_key_unless_sooner() {
+        let sleep = |chosen, idle, locked| {
+            let [chosen, idle, locked] = [chosen, idle, locked].map(Duration::from_secs);
+            display_sleep_locked(chosen, idle, locked).as_secs()
+        };
+        assert_eq!(sleep(600, 10, 10), 30);
+        assert_eq!(sleep(600, 300, 0), 330);
+        assert_eq!(sleep(600, 5, 90), 30);
+        assert_eq!(sleep(600, 595, 0), 600);
     }
 
     #[test]

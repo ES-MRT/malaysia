@@ -196,7 +196,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Dark mode and the expanded stack were not compared. Every PAM prompt is answered with the password, so a
   second factor is not asked. Nested, logind is not watched. Locking before
   sleep waits at most 4 seconds; it is checked only by the inhibitor, and
-  closing a laptop's lid has not been tried. The lock and unlock fades were
+  closing a laptop's lid has not been tried. The lock's 750 ms fade is the middle
+  of the 0.5 to 1 second noted by eye on a macOS 26 virtual machine, not on
+  macOS 27, and the 30 seconds that turn a locked display off come from there
+  too; neither was seen here on screen. The older lock and unlock fades were
   seen only nested, the unlock with a test lock client, not on DRM. The blinking
   cursor of its field redraws the display about 5 times a second, but only for
   30 seconds after the last key: in the box (debug build, llvmpipe) 300 frames a
