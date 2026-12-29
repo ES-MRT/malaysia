@@ -320,7 +320,7 @@ impl State {
         let revealing = self.expansion.desktop_revealed() > 0.0;
         let now = self.start_time.elapsed();
         let flying = self.minimized.iter().filter(|window| window.moving(now));
-        let out_of_place = revealing || flying.clone().next().is_some();
+        let out_of_place = revealing || (docked && flying.clone().next().is_some());
         let mut frames = Frames {
             space: shown.filter(|_| !out_of_place).unwrap_or(0),
             ..Frames::default()

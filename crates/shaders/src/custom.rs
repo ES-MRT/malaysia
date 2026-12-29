@@ -9,7 +9,7 @@ use crate::draw::{
 };
 use crate::options::{MOST_OPTIONS, ShaderOption, declared, written};
 use crate::overlay::{Above, Frame, Presence};
-use crate::rain::DOCK;
+use crate::snow::DOCK;
 
 const MOST_WINDOWS: usize = 32;
 const OPTIONS_AT: usize = 20 + 8 * MOST_WINDOWS;

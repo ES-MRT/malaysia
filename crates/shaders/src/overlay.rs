@@ -12,8 +12,8 @@ use crate::custom::{Custom, Layers};
 use crate::glass::{Glass, Pane};
 use crate::painter::SnowPainter;
 use crate::piles::Piles;
-use crate::rain::{DOCK, Rain};
-use crate::snow::{Ledge, OUT_OF_PLACE, Snow};
+use crate::rain::Rain;
+use crate::snow::{DOCK, Ledge, OUT_OF_PLACE, Snow};
 
 const LONGEST_STEP: f32 = 1.0 / 20.0;
 const RAINED_SECONDS: f32 = 20.0;
@@ -284,7 +284,7 @@ impl Above {
             true => (presence.part / FALLS_AWAY).min(1.0),
             false => 1.0,
         };
-        let ledges = ledges(self.space, &self.frames, &self.settled);
+        let ledges = self.frames.iter().map(Frame::ledge);
         snow.detail = self.detail;
         snow.resize(self.size);
         snow.follow(self.space, ledges);
@@ -349,7 +349,7 @@ mod tests {
     }
 
     #[test]
-    fn a_window_that_shrinks_out_of_place_carries_no_snow_and_the_dock_always_does() {
+    fn a_window_that_shrinks_out_of_place_carries_no_water_and_the_dock_always_does() {
         let mut above = Above::default();
         let mut carriers = |space, frames: [[i32; 5]; 3]| {
             let words = frames.as_flattened().iter();

@@ -2,7 +2,7 @@ use std::f32::consts::{PI, TAU};
 
 use config::{Rain as Options, RainWeather, SnowChanges, SnowDetail, SnowWeather};
 
-use crate::snow::{Ledge, OUT_OF_PLACE, random};
+use crate::snow::{DOCK, Ledge, OUT_OF_PLACE, random};
 use crate::weather::Weather;
 
 const CELL: f32 = 4.0;
@@ -29,7 +29,6 @@ const FINGER_FULL: f32 = 260.0;
 const FINGER_DROP: f32 = 6.2;
 const FLOWING: f32 = 0.02;
 const MOST_AWAY: usize = 64;
-pub const DOCK: u32 = 0;
 const CLINGS: f32 = 0.3;
 const SIDE_PACE: f32 = 0.7;
 const HANGS: f32 = 4.6;

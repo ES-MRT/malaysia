@@ -10,7 +10,7 @@ use smithay::desktop::{LayerMap, PopupManager, WindowSurfaceType};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Size};
 
-use crate::effects::Genie;
+use crate::effects::{Genie, shed_piles};
 use crate::layers::{ShellShown, drawn_at};
 use crate::spring::REDUCED_MOTION;
 use crate::state::{Element, State};
@@ -226,6 +226,7 @@ impl State {
         let Some(geometry) = self.desktops[entry].element_geometry(window) else {
             return;
         };
+        shed_piles(window.toplevel().unwrap().wl_surface());
         let scale = self.output.current_scale().fractional_scale();
         let Some((picture, area, _)) = self.picture(window, geometry, false, true, scale) else {
             return;

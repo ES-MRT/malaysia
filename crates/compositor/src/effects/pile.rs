@@ -96,6 +96,14 @@ pub fn drop_pile(surface: &WlSurface, teller: &ObjectId) {
     });
 }
 
+pub fn shed_piles(surface: &WlSurface) {
+    with_states(surface, |states| {
+        if let Some(slot) = states.data_map.get::<Slot>() {
+            slot.borrow_mut().clear();
+        }
+    });
+}
+
 pub struct Pile {
     id: Id,
     commit: CommitCounter,
