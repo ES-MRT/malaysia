@@ -230,11 +230,13 @@ City and World Clock move their second hand once a second, in full color only.
 ### Look
 
 - **Light.** Each card has macOS 27's light along its top and bottom edges,
-  which fades inward and around the corners; on glass, the glass has its own.
+  which fades inward, thins out around the corners and ends down the sides. It
+  deepens the color of a colored card instead of whitening it, and a white card
+  does not show it. On glass, the glass has its own.
 - **Dark appearance.** Calendar, Reminders and Stocks go from dark gray to
-  black. Clock's cities, Reading List and Screen Time are a lighter gray.
-  Batteries, Contacts and Shortcuts are flat. Notes have a yellow band and Tips
-  a yellow card.
+  black. Photos without a photo is black. Clock's cities, Reading List and
+  Screen Time are a lighter gray. Batteries, Contacts and Shortcuts are
+  flat. Notes have a yellow band and Tips a yellow card.
 - **Dimmed in dark.** The glass is darkened with a veil and the ink is three
   quarters of white. The labels of a plain card are fainter than a sky's or a
   dial's, as macOS 27 does.

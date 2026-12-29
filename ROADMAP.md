@@ -1227,9 +1227,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   keep their colors when the other widgets lose theirs. The cards' corner and
   their full color in Notification Center are measured on public captures of
   macOS 27; the light of their edges and their backgrounds, on a Mac at 1x in
-  the dark appearance. The light is white, where macOS tones it a little with
-  the card's color. The glass of Batteries, Clock, Contacts and Shortcuts is
-  measured on Batteries, on a Mac at 1x over one wallpaper in light and dark;
+  light and dark. The light is the same in both, so a white card does not show
+  it; at 2x it was not seen. macOS also draws the edge pixels of a corner a
+  little darker, and its corners end some 5 px sooner, which Malaysia does not
+  follow. The black line on the sides of Batteries and of a dimmed card belongs
+  to their glass: a solid card has none. The glass of Batteries, Clock,
+  Contacts and Shortcuts is measured on Batteries, on a Mac at 1x over one wallpaper in light and dark;
   with a real battery's rings it was not seen. In the light appearance the solid
   cards stay plain, as Calendar and Photos are there and the others were not
   seen, and News, Now Playing, Top Albums and Top Movies take Calendar's
