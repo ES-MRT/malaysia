@@ -594,6 +594,10 @@ fn use_trial(
 ) -> (State<usize>, Trial) {
     let trial = use_state(|| None::<usize>);
     let stored = use_hook(|| Rc::new(Cell::new(current)));
+    let given = use_hook(|| Rc::new(Cell::new(current)));
+    if given.replace(current) != current {
+        stored.set(current);
+    }
     let store = Rc::new(store);
     let unanswered = use_hook(|| Rc::new(RefCell::new(None)));
     unanswered.replace((*trial.read()).map(|previous| (store.clone(), previous)));
@@ -1207,7 +1211,11 @@ impl Component for Resolution {
     }
 
     fn render(&self) -> impl IntoElement {
-        let current = use_state(|| self.chosen);
+        let mut current = use_state(|| self.chosen);
+        let given = use_hook(|| Rc::new(Cell::new(self.chosen)));
+        if given.replace(self.chosen) != self.chosen {
+            current.set(self.chosen);
+        }
         let all = *self.show_all.read();
         let shown = match all {
             true => (0..self.scales.len()).collect(),

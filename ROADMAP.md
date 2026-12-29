@@ -155,7 +155,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   scale; for the mode, the refresh rate and the rotation only what Settings
   stores and restores is checked. The countdown runs in Settings, so a change
   is not reverted if Settings dies before it ends; that it goes back when the
-  display is unplugged or its page is left first was not seen on a screen. Adaptive sync is on for the whole
+  display is unplugged or its page is left first, and that it puts back the right
+  rate or scale after a new resolution, was not seen on a screen. Adaptive sync is on for the whole
   desktop by default, where KWin's is only full screen, which is a choice here;
   neither was seen on a display that varies. Its range comes only from an EDID range-limits descriptor. Rates read with a point (59.94), not
   the locale's comma. `wp_commit_timing` was checked only nested, where there
