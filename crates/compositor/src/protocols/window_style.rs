@@ -184,12 +184,13 @@ fn popover_facing(
 pub fn arrow(popup: &PopupSurface, scale: f64) -> Option<Arrow> {
     let (edge, tip, _, metrics) = popover_facing(popup)?;
     let scale = scale as f32;
+    let height = (metrics.arrow_height * scale).ceil();
     Some(Arrow {
         tip: tip as f32 * scale,
-        height: metrics.arrow_height * scale,
+        height,
         tip_radius: metrics.arrow_tip_radius * scale,
         fillet: metrics.arrow_fillet * scale,
-        slope: metrics.arrow_width / 2.0 / metrics.arrow_height,
+        slope: metrics.arrow_width * scale / 2.0 / height,
         edge: edge as u8 as f32,
     })
 }

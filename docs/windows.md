@@ -260,7 +260,8 @@ the entries it shows.
 ### Menus and popovers
 
 - The compositor draws the outline and shadow of menus and popovers, and a
-  popover's arrow.
+  popover's arrow. The arrow's height takes whole pixels, so the body's edge
+  beside it is as sharp as the other three.
 - A popover grows from its button with macOS's spring and closes in one frame.
 - A dismissed menu stays drawn while its app fades it out. A menu its app
   destroys fades out from its last look over 250 ms, its glass still live, unless

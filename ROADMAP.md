@@ -1946,6 +1946,11 @@ scale, on a rotated output, or in the NixOS machine check.
   which share the code.
 - Popover (step 54): timing against macOS, a flipped popover, Reduce Motion,
   two at once, one opened during a slide or in Expansion.
+- Menu and popover edges: in light the sides of a menu are black at 13 %, where
+  macOS 27.3 shows 37 to 61 %, with a light line inside the top and bottom; in
+  dark the light line of a popover's top and bottom is +16 levels, where a macOS
+  virtual machine shows +50. Both wait for values in `ctdesign`. The popover's
+  sharp edge beside its arrow was not seen on screen yet.
 - Popup frames (steps 63, 64, 67): the arrow on other edges or near a corner,
   the appear spring from the tip, light, tooltips, a sheet opened as a popup
   (it gets the menu's shadow), the rim rows against Finder.
