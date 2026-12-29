@@ -144,7 +144,8 @@ impl Effects {
         self.wanted = levels;
     }
 
-    pub fn frame(&mut self, mut sound: [f32; 2]) -> [f32; 2] {
+    pub fn frame(&mut self, sound: [f32; 2]) -> [f32; 2] {
+        let mut sound = sound.map(|sample| if sample.is_finite() { sample } else { 0.0 });
         let ceiling = sound[0].abs().max(sound[1].abs()).clamp(CEILING, 1.0);
         self.now.boost += (self.wanted.boost - self.now.boost) * self.glide;
         self.now.night += (self.wanted.night - self.now.night) * self.glide;
@@ -219,6 +220,24 @@ mod tests {
             assert_eq!(played(PLAIN, &sound), sound);
         }
         assert!(peak(&played(PLAIN, &tone(440.0, 1.5))) <= 1.0 + 1e-6);
+    }
+
+    #[test]
+    fn a_sample_that_is_not_a_number_leaves_as_silence_and_the_sound_after_it_is_whole() {
+        let every_effect = Levels {
+            boost: 1.5,
+            night: 1.0,
+            clarity: 1.0,
+            ambience: 1.0,
+        };
+        let mut sound = vec![[f32::NAN, 0.5], [f32::INFINITY, f32::NEG_INFINITY]];
+        sound.extend(tone(440.0, 0.5));
+        let plain = played(PLAIN, &sound);
+        assert_eq!(plain[..2], [[0.0, 0.5], [0.0, 0.0]]);
+        assert_eq!(plain[2..], sound[2..]);
+        let loud = played(every_effect, &sound);
+        assert!(loud.iter().flatten().all(|sample| sample.is_finite()));
+        assert!(peak(&loud[loud.len() * 3 / 4..]) > 0.1);
     }
 
     #[test]
