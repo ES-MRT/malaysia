@@ -29,6 +29,16 @@ pub const TOGGLE_DOCK_HIDING: ShellCall = ShellCall {
     ..FOCUS_DOCK
 };
 
+pub const OPEN_EXPANSION: ShellCall = ShellCall {
+    member: "ExpansionOpened",
+    ..FOCUS_DOCK
+};
+
+pub const CLOSE_EXPANSION: ShellCall = ShellCall {
+    member: "ExpansionClosed",
+    ..FOCUS_DOCK
+};
+
 pub const ASK_ATTENTION: ShellCall = ShellCall {
     member: "AskAttention",
     ..FOCUS_DOCK

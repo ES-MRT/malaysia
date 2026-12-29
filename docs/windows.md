@@ -237,7 +237,9 @@ the same `push_window`, so a video keeps playing. The compositor owns both
 because no client can see the other apps' windows. Every display keeps its own
 place in the row and its own slide (`View`, in its `Frames`); a full-screen
 Space is in the row of its display alone, so positions on a display count only
-the entries it shows.
+the entries it shows. A Dock that hides comes out while Expansion is open, on the
+spring measured in macOS, and the windows leave it room; the compositor tells it
+with `org.malaysia.Dock.ExpansionOpened` and `ExpansionClosed`.
 
 ### Sheets, alerts and panels
 

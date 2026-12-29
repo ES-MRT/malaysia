@@ -16,6 +16,7 @@ use smithay::wayland::shell::xdg::ToplevelSurface;
 
 use crate::displays::output_geometry;
 use crate::effects::{app_id, with_text};
+use crate::shell_call::{CLOSE_EXPANSION, OPEN_EXPANSION};
 use crate::spring::{Motion, Spring};
 use crate::state::State;
 use crate::windows::frame::Window;
@@ -736,6 +737,14 @@ impl State {
         } else {
             now
         };
+        if self.expansion.open != open {
+            let call = if open {
+                &OPEN_EXPANSION
+            } else {
+                &CLOSE_EXPANSION
+            };
+            let _ = self.shell_calls.send((call, None));
+        }
         self.expansion.open = open;
         self.expansion.held = false;
         self.expansion.progress.motion = Some(Motion::new(from, velocity, now));
@@ -1266,6 +1275,12 @@ impl State {
         let Some(work) = self.work_area() else {
             return;
         };
+        let hidden_dock = self.hidden_dock();
+        let beside_dock = |output: &Output, work: Rectangle<i32, Logical>| match &hidden_dock {
+            Some((holder, room)) if holder == output => work - *room,
+            _ => work,
+        };
+        let work = beside_dock(&self.output, work);
         let current = self.current_on(&self.output);
         let desktop = &self.desktops[current];
         let Some(output) = self.output_geometry() else {
@@ -1301,7 +1316,7 @@ impl State {
             .chain(others.iter().filter_map(|other| {
                 let screen = desktop.output_geometry(other)?;
                 let zone = layer_map_for_output(other).non_exclusive_zone();
-                let work = Rectangle::new(screen.loc + zone.loc, zone.size);
+                let work = beside_dock(other, Rectangle::new(screen.loc + zone.loc, zone.size));
                 Some((screen, area_within(screen, work, 0)))
             }))
             .collect();

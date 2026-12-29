@@ -95,6 +95,10 @@ SPACES_STRIP_EXIT_OMEGA f32 spring.spaces-strip-exit-omega
 SPACES_STRIP_EXIT_DAMPING f32 spring.spaces-strip-exit-damping
 EXPANSION_DROP_OMEGA f32 spring.expansion-drop-omega
 EXPANSION_DROP_DAMPING f32 spring.expansion-drop-damping
+EXPANSION_DOCK_ENTRY_OMEGA f32 spring.expansion-dock-entry-omega
+EXPANSION_DOCK_ENTRY_DAMPING f32 spring.expansion-dock-entry-damping
+EXPANSION_DOCK_EXIT_OMEGA f32 spring.expansion-dock-exit-omega
+EXPANSION_DOCK_EXIT_DAMPING f32 spring.expansion-dock-exit-damping
 SPACES_STRIP_SHADOW BoxShadow shadow.spaces-strip
 EXPANSION_MARGIN_SIDE i32 expansion.margin-side
 EXPANSION_MARGIN_TOP i32 expansion.margin-top

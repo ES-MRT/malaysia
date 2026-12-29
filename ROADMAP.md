@@ -1310,7 +1310,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   macOS was measured at one size only, and the place of Remove over a dragged
   icon is the Dock label's own, not compared with a Mac. The icon chosen with
   Ctrl+F3 grows but does not darken as macOS's does, and the growth jumps from one
-  icon to the next. The gap, the dark plate over the icon that takes a drop and
+  icon to the next. Three fingers up bring a hidden Dock out at its own pace, not
+  the fingers', and a hidden Dock that restarts in Expansion stays hidden until
+  the next opening. The gap, the dark plate over the icon that takes a drop and
   Haibara closing as an app is dragged out are not compared with a Mac.
   Login items have no page in Settings. After Ctrl+F3 a press on the window
   that is already active leaves the keyboard in the Dock until Escape: the

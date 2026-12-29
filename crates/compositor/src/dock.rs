@@ -3,11 +3,11 @@ use std::time::Duration;
 use smithay::desktop::{LayerSurface, layer_map_for_output};
 use smithay::output::Output;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
-use smithay::utils::{Logical, Point};
-use smithay::wayland::shell::wlr_layer::Anchor;
+use smithay::utils::{FrameExtents, Logical, Point};
+use smithay::wayland::shell::wlr_layer::{Anchor, ExclusiveZone};
 
 use crate::displays::output_geometry;
-use crate::layers::is_dock;
+use crate::layers::{dock_plate, is_dock};
 use crate::state::State;
 
 impl State {
@@ -24,6 +24,22 @@ impl State {
     pub fn dock_output(&self) -> Output {
         self.dock()
             .map_or_else(|| self.output.clone(), |(output, _)| output)
+    }
+
+    pub fn hidden_dock(&self) -> Option<(Output, FrameExtents<i32, Logical>)> {
+        let (output, dock) = self.dock().filter(|_| self.dock.autohide)?;
+        let layer = dock.cached_state();
+        let ExclusiveZone::Exclusive(strip) = layer.exclusive_zone else {
+            return None;
+        };
+        let plate = dock_plate(&dock).size;
+        let beside = design::DOCK_EDGE_GAP.round() as i32 - strip as i32;
+        let room = match layer.exclusive_edge {
+            Some(Anchor::LEFT) => FrameExtents::new(plate.w + beside, 0, 0, 0),
+            Some(Anchor::RIGHT) => FrameExtents::new(0, plate.w + beside, 0, 0),
+            _ => FrameExtents::new(0, 0, 0, plate.h + beside),
+        };
+        Some((output, room))
     }
 
     pub fn track_dock(&mut self, location: Point<f64, Logical>) {

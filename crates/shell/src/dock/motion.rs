@@ -4,12 +4,14 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use bk::animation::Spring;
 use bk::theme::color;
 use config::Dock as Settings;
 use ctdesign::ease_in_out;
 use design::{
     DOCK_ATTENTION_CYCLE_MS, DOCK_ATTENTION_HOPS, DOCK_BOUNCE_HEIGHT, DOCK_BOUNCE_MS,
-    DOCK_LAUNCH_TIMEOUT_MS,
+    DOCK_LAUNCH_TIMEOUT_MS, EXPANSION_DOCK_ENTRY_DAMPING, EXPANSION_DOCK_ENTRY_OMEGA,
+    EXPANSION_DOCK_EXIT_DAMPING, EXPANSION_DOCK_EXIT_OMEGA,
 };
 use freya_core::prelude::*;
 use torin::prelude::{Position, Size};
@@ -108,6 +110,46 @@ pub fn hold(tween: &mut State<Tween>, now: Instant, duration: Duration) {
     let current = *tween.peek();
     if current.moving(now, duration) {
         tween.set(Tween::at(current.value(now, duration)));
+    }
+}
+
+const RISE_SETTLED: f64 = 0.001;
+
+#[derive(Default)]
+pub struct Rise {
+    value: f64,
+    velocity: f64,
+    up: bool,
+    stepped: Option<Instant>,
+}
+
+impl Rise {
+    pub fn step(&mut self, up: bool, now: Instant) -> f32 {
+        let (omega, damping) = match self.up {
+            true => (EXPANSION_DOCK_ENTRY_OMEGA, EXPANSION_DOCK_ENTRY_DAMPING),
+            false => (EXPANSION_DOCK_EXIT_OMEGA, EXPANSION_DOCK_EXIT_DAMPING),
+        };
+        let (omega, damping) = (f64::from(omega), f64::from(damping));
+        let spring = Spring {
+            mass: 1.0,
+            stiffness: omega * omega,
+            damping: 2.0 * damping * omega,
+        };
+        let elapsed = self.stepped.replace(now).map_or(0.0, |stepped| {
+            now.saturating_duration_since(stepped).as_secs_f64()
+        });
+        let target = f64::from(u8::from(self.up));
+        spring.update(&mut self.value, &mut self.velocity, target, elapsed);
+        if !self.moving() {
+            (self.value, self.velocity) = (target, 0.0);
+        }
+        self.up = up;
+        self.value as f32
+    }
+
+    pub fn moving(&self) -> bool {
+        let left = self.value - f64::from(u8::from(self.up));
+        left.abs().max(self.velocity.abs()) > RISE_SETTLED
     }
 }
 
@@ -296,6 +338,21 @@ mod tests {
         assert!((at(645) * icon - 16.0).abs() < 0.1);
         assert_eq!([at(0), at(480), at(800), at(2000)], [0.0; 4]);
         assert_eq!(at(2010 + 220), at(220));
+    }
+
+    #[test]
+    fn the_dock_rises_with_expansion_however_long_it_waited_and_goes_back_down() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut rise = Rise::default();
+        assert_eq!(rise.step(false, at(0)), 0.0);
+        assert_eq!(rise.step(true, at(60_000)), 0.0);
+        assert!((0.4..0.6).contains(&rise.step(true, at(60_085))));
+        assert_eq!(rise.step(true, at(61_500)), 1.0);
+        assert!(!rise.moving());
+        assert_eq!(rise.step(false, at(90_000)), 1.0);
+        assert!(rise.moving());
+        assert_eq!(rise.step(false, at(91_500)), 0.0);
     }
 
     #[test]

@@ -77,7 +77,8 @@ Changes apply live.
 
 - A right click on the Dock's separator turns hiding and magnification on or off,
   sets the position and the minimize effect, and opens Dock Settings….
-- Alt+Super+D turns hiding on or off.
+- Alt+Super+D turns hiding on or off. A hidden Dock comes out by itself while
+  [Expansion](windows.md#see-everything-expansion) is open.
 
 ### Move it to another display
 
@@ -128,7 +129,7 @@ flowchart LR
   dock["malaysia-shell dock"] <-->|"foreign toplevel:<br/>list, activate, minimize"| comp["compositor"]
   dock -->|"limitless_effects_v1<br/>glass plate"| comp
   dock -->|"limitless_expansion_v1<br/>Show All Windows, Hide"| comp
-  comp -->|"org.malaysia.Dock<br/>Focus, ToggleHiding,<br/>AskAttention"| dock
+  comp -->|"org.malaysia.Dock<br/>Focus, ToggleHiding,<br/>AskAttention, ExpansionOpened,<br/>ExpansionClosed"| dock
   comp -->|"org.malaysia.Switcher"| sw["app switcher"]
   store["dock.domain"] --> dock
   store --> comp

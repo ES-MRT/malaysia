@@ -14,6 +14,7 @@ const PATH: &str = "/org/malaysia/Dock";
 
 enum Asked {
     Focus,
+    Expansion(bool),
     Attention(String),
 }
 
@@ -23,6 +24,14 @@ struct Dock(UnboundedSender<Asked>);
 impl Dock {
     fn focus(&self) {
         let _ = self.0.unbounded_send(Asked::Focus);
+    }
+
+    fn expansion_opened(&self) {
+        let _ = self.0.unbounded_send(Asked::Expansion(true));
+    }
+
+    fn expansion_closed(&self) {
+        let _ = self.0.unbounded_send(Asked::Expansion(false));
     }
 
     fn ask_attention(&self, app_id: String) {
@@ -50,7 +59,11 @@ async fn serve(calls: UnboundedSender<Asked>) -> zbus::Result<()> {
     std::future::pending().await
 }
 
-pub fn follow(mut focused: State<Option<usize>>, mut bounces: State<Bounces>) {
+pub fn follow(
+    mut focused: State<Option<usize>>,
+    mut expansion: State<bool>,
+    mut bounces: State<Bounces>,
+) {
     let (calls, mut asked) = unbounded();
     std::thread::spawn(move || {
         if let Err(error) = async_io::block_on(serve(calls)) {
@@ -61,6 +74,7 @@ pub fn follow(mut focused: State<Option<usize>>, mut bounces: State<Bounces>) {
         while let Some(asked) = asked.next().await {
             match asked {
                 Asked::Focus => focused.set(Some(0)),
+                Asked::Expansion(open) => expansion.set(open),
                 Asked::Attention(id) => bounces.write().ask_attention(id, Instant::now()),
             }
         }

@@ -73,7 +73,7 @@ use crate::toplevels::Toplevel;
 use arrange::{Landing, Load};
 use badges::Badges;
 use geometry::{Metrics, Placed, Slot, fitted_icon, layout, slot_at};
-use motion::{Bounces, Slides, Tween};
+use motion::{Bounces, Rise, Slides, Tween};
 
 const DARK_PLATE: ctdesign::Rgba = ctdesign::Rgba {
     r: 0.0,
@@ -386,6 +386,8 @@ impl App for Dock {
         let mut armed = use_state(|| false);
         let open_menu = use_state(|| None::<PopupId>);
         let bounces = use_state(Bounces::default);
+        let expansion = use_state(|| false);
+        let rise = use_hook(|| Rc::new(RefCell::new(Rise::default())));
         let slides = use_hook(|| Rc::new(RefCell::new(Slides::default())));
         let mut incoming = use_state(|| None::<(f32, Load)>);
         let landed = use_hook(|| Rc::new(RefCell::new(Vec::<PathBuf>::new())));
@@ -395,7 +397,7 @@ impl App for Dock {
         let label_name = use_hook(|| Rc::new(RefCell::new(None::<(Item, Option<String>)>)));
         let label_text = use_state(LabelText::default);
         let stack_popups = use_hook(|| Rc::new(stack::Shown::default()));
-        use_hook(|| focus::follow(focused, bounces));
+        use_hook(|| focus::follow(focused, expansion, bounces));
         use_made(stack::forget_pictures).read();
         let now = Instant::now();
 
@@ -470,7 +472,11 @@ impl App for Dock {
                 );
             }
         }
-        let shown = reveal.read().value(now, hide_time);
+        let mut rise = rise.borrow_mut();
+        let shown = reveal
+            .read()
+            .value(now, hide_time)
+            .max(rise.step(*expansion.read() && current.autohide, now));
         let magnified = magnify.read().value(now, motion::MAGNIFY);
         let pointer_main = keyed
             .or((*pointer.read()).map(|(main, _)| main))
@@ -495,6 +501,7 @@ impl App for Dock {
         let poofing = (*poof.read()).filter(|(_, at)| now.duration_since(*at) < POOF_TIME);
         let animating = poofing.is_some()
             || bounces.peek().active(now)
+            || rise.moving()
             || reveal.read().moving(now, hide_time)
             || magnify.read().moving(now, motion::MAGNIFY);
         if let Some(wait) = bounces.peek().next_hop(now).filter(|_| !animating)
