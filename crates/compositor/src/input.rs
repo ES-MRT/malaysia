@@ -1,4 +1,5 @@
 use std::any::Any;
+use std::time::Instant;
 
 use config::Action;
 use limitless::server::arrange::limitless_arrange_v1::limitless_arrange_v1::Layout;
@@ -528,7 +529,9 @@ impl State {
             self.lift_sticky_keys(time);
         }
         if state == ButtonState::Pressed {
-            self.pointer_press = pointer.current_focus().map(|focus| (serial, focus));
+            self.pointer_press = pointer
+                .current_focus()
+                .map(|focus| (serial, focus, Instant::now()));
         }
         if button == Some(MouseButton::Left) {
             if state == ButtonState::Released {

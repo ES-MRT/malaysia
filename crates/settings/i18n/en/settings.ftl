@@ -1309,6 +1309,14 @@ nearby-printers = Nearby Printers
 no-nearby-printers = No printers found yet
 nearby-printers-footer = Printers on the network that work without a driver (AirPrint, IPP Everywhere).
 adding-printer = Adding…
+print-center = Print Center
+print-center-sidebar = Show sidebar
+print-center-icons = Show printer icons
+print-center-everyone = Show everyone’s jobs
+print-center-completed = Show completed jobs in the sidebar
+print-center-rows = Row size
+print-center-rows-large = Large
+print-center-rows-compact = Compact
 
 touch-id-and-password = Touch ID & Password
 touch-id = Touch ID

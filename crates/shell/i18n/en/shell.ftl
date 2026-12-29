@@ -1322,24 +1322,39 @@ print-job-completed = Completed
 print-attention = The printer needs attention
 print-pause-printer = Pause Printer
 print-resume-printer = Resume Printer
-print-hold-job = Pause Job
-print-resume-job = Resume Job
-print-remove-job = Remove Job
+print-make-default = Make Default
+print-printer-info = Printer Info…
+print-pause-job = Pause { $name }
+print-resume-job = Resume { $name }
+print-remove-job = Remove { $name }
+print-pause-selected = Pause Selected Job
+print-resume-selected = Resume Selected Job
+print-remove-selected = Remove Selected Job
 print-center = Print Center
 print-center-failed = The Printer Did Not Do It
-print-all-printers = All Printers
+print-job = Job
 print-jobs = Print Jobs
-print-jobs-waiting = Waiting
-print-jobs-completed = Completed
-print-no-jobs = No Documents Waiting
-print-no-finished = No Completed Jobs
+print-all-jobs = All Jobs
+print-completed-jobs = Completed Jobs
+print-local-printers = Local Printers
+print-default-printer = { $state }, Default
+print-add-printer = Add Printer…
+print-no-printers = No Printers
+print-show-printer-icons = Show Printer Icons
+print-show-everyones-jobs = Show Everyone’s Jobs
+print-jobs-pending = { $jobs ->
+    [0] No Jobs Waiting
+    [one] 1 job pending
+   *[other] { $jobs } jobs pending
+}
+print-jobs-completed = { $jobs ->
+    [0] No Completed Jobs
+    [one] 1 job
+   *[other] { $jobs } jobs
+}
 print-unavailable = The print service is not running
-print-column-document = Document
-print-column-status = Status
-print-column-printer = Printer
-print-column-owner = Owner
-print-column-size = Size
-print-kilobytes = { $size } KB
+print-sent-by = Sent by { $user } · { $size } KB
+print-sent-to = Sent by { $user } to { $printer } · { $size } KB
 battery-full = Fully Charged
 battery-time-to-full = { $time } Until Full
 battery-time-left = { $time } Remaining

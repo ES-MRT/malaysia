@@ -37,7 +37,7 @@ const JOB_FACTS: [&str; 11] = [
     "time-at-creation",
     "time-at-completed",
 ];
-const PRINTER_FACTS: [&str; 11] = [
+const PRINTER_FACTS: [&str; 13] = [
     "printer-name",
     "printer-info",
     "printer-location",
@@ -49,10 +49,30 @@ const PRINTER_FACTS: [&str; 11] = [
     "marker-colors",
     "marker-levels",
     "marker-low-levels",
+    "marker-types",
+    "printer-type",
 ];
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+const STAPLE: i32 = 0x20;
+const PUNCH: i32 = 0x100;
+const BIND: i32 = 0x400;
+const SORT: i32 = 0x800;
+const FINISHES: i32 = STAPLE | PUNCH | BIND | SORT;
+const TAKES_A3: i32 = 0x2000;
+const IS_FAX: i32 = 0x40000;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum PrinterKind {
+    #[default]
+    Inkjet,
+    Laser,
+    Office,
+    Fax,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum PrinterState {
+    #[default]
     Idle,
     Printing,
     Paused,
@@ -66,7 +86,7 @@ pub struct Supply {
     pub low: bool,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Printer {
     pub queue: String,
     pub name: String,
@@ -75,6 +95,7 @@ pub struct Printer {
     pub state: PrinterState,
     pub trouble: Option<Trouble>,
     pub supplies: Vec<Supply>,
+    pub kind: PrinterKind,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -382,7 +403,7 @@ fn call(
     ipp::send(resource, &user, &request, document)
 }
 
-fn user() -> String {
+pub fn user() -> String {
     unsafe {
         let entry = libc::getpwuid(libc::getuid());
         match entry.is_null() {
@@ -435,6 +456,14 @@ fn printer(told: &Attributes) -> Option<Printer> {
     let levels = told.numbers("marker-levels");
     let low = told.numbers("marker-low-levels");
     let colors = told.texts("marker-colors");
+    let offers = told.number("printer-type").unwrap_or_default();
+    let markers = told.texts("marker-types");
+    let kind = match offers {
+        _ if offers & IS_FAX != 0 => PrinterKind::Fax,
+        _ if offers & TAKES_A3 != 0 && offers & FINISHES != 0 => PrinterKind::Office,
+        _ if markers.iter().any(|marker| marker.starts_with("toner")) => PrinterKind::Laser,
+        _ => PrinterKind::Inkjet,
+    };
     let supplies = told.texts("marker-names").into_iter().enumerate();
     Some(Printer {
         name: match said("printer-info") {
@@ -456,6 +485,7 @@ fn printer(told: &Attributes) -> Option<Printer> {
                 }
             })
             .collect(),
+        kind,
         queue,
     })
 }

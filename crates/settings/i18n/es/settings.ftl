@@ -1309,6 +1309,14 @@ nearby-printers = Impresoras cercanas
 no-nearby-printers = Aún no se encontraron impresoras
 nearby-printers-footer = Impresoras de la red que funcionan sin controlador (AirPrint, IPP Everywhere).
 adding-printer = Agregando…
+print-center = Centro de impresión
+print-center-sidebar = Mostrar la barra lateral
+print-center-icons = Mostrar los iconos de las impresoras
+print-center-everyone = Mostrar las impresiones de todos
+print-center-completed = Mostrar las impresiones completadas en la barra lateral
+print-center-rows = Tamaño de las filas
+print-center-rows-large = Grandes
+print-center-rows-compact = Compactas
 
 touch-id-and-password = Touch ID y contraseña
 touch-id = Touch ID

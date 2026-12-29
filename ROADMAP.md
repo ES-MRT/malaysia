@@ -1462,7 +1462,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   simulated printers, never with a real `cupsd` or printer. The capsule follows
   the views and symbols of macOS 27.3's Print Center; which state takes which
   color is Malaysia's reading, not seen on macOS. A failed job leaves the menu
-  bar after five seconds. Settings shows a jammed printer as paused.
+  bar after five seconds. Settings shows a jammed printer as paused. Print
+  Center follows the window and the sidebar of macOS 27.3; its job row, its
+  menus and its information sheet follow macOS's labels, not a picture. It has
+  no scanner button, no printer pools and no picture of each model.
 - Shortcuts and function keys: seen nested in the box (the sheet, a recorded
   shortcut followed at once by the compositor, the menus and Modifier Keys in
   both label styles, the volume indicator, the Print keys), not on hardware.
@@ -1957,12 +1960,17 @@ scale, on a rotated output, or in the NixOS machine check.
 
 ### Effects and BarrierKit apps
 
+- Print Center was used with the stand-in printers of
+  `crates/services/examples/printers.rs` only: which drawing a real printer
+  gets, and how a screen reader reads its sidebar, are not verified. On a
+  selected job the buttons stay dark, since BarrierKit's table whitens only the
+  text.
 - BarrierKit at its macOS 27.3 values: the picture chooser's scrolling list
   was seen from Greetings at the largest text size only, since Users & Groups
   needs AccountsService, and neither were the Delete buttons of Users &
   Groups; the usage charts of Graphics were not seen, since a virtual card
-  reports no use; the input level of Sound and a printer's supply levels were
-  not seen, since the box has no sound server or printer; the fields that say
+  reports no use; the input level of Sound was not seen, since the box has no
+  sound server; the fields that say
   Required, Optional, Unchanged or Automatic when empty, passwords among them
   (the network, VPN, Wi-Fi, 802.1X, Bluetooth, account and collection sheets),
   and the earlier systems of Software Update with their number were not seen,

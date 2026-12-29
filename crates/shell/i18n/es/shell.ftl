@@ -1309,7 +1309,7 @@ printer-open = Puerta abierta
 printer-missing-tray = Falta una bandeja
 printer-offline = Sin conexión
 printer-trouble = La impresora necesita atención
-printer-idle = Sin actividad
+printer-idle = Inactiva
 printer-printing = Imprimiendo
 printer-paused = En pausa
 print-job-page-of = Página { $page } de { $pages }
@@ -1322,24 +1322,39 @@ print-job-completed = Completada
 print-attention = La impresora necesita atención
 print-pause-printer = Pausar la impresora
 print-resume-printer = Reanudar la impresora
-print-hold-job = Pausar la tarea
-print-resume-job = Reanudar la tarea
-print-remove-job = Eliminar la tarea
+print-make-default = Usar por omisión
+print-printer-info = Información de la impresora…
+print-pause-job = Pausar { $name }
+print-resume-job = Reanudar { $name }
+print-remove-job = Eliminar { $name }
+print-pause-selected = Pausar impresión seleccionada
+print-resume-selected = Reanudar impresión seleccionada
+print-remove-selected = Eliminar impresión seleccionada
 print-center = Centro de impresión
 print-center-failed = La impresora no lo ha hecho
-print-all-printers = Todas las impresoras
-print-jobs = Tareas de impresión
-print-jobs-waiting = En espera
-print-jobs-completed = Completadas
-print-no-jobs = No hay documentos en espera
-print-no-finished = No hay tareas completadas
+print-job = Impresión
+print-jobs = Impresiones
+print-all-jobs = Todas las impresiones
+print-completed-jobs = Impresiones completadas
+print-local-printers = Impresoras locales
+print-default-printer = { $state }, Por omisión
+print-add-printer = Agregar impresora…
+print-no-printers = No hay impresoras
+print-show-printer-icons = Mostrar los iconos de las impresoras
+print-show-everyones-jobs = Mostrar las impresiones de todos
+print-jobs-pending = { $jobs ->
+    [0] No hay impresiones en espera
+    [one] 1 impresión pendiente
+   *[other] { $jobs } impresiones pendientes
+}
+print-jobs-completed = { $jobs ->
+    [0] No hay impresiones completadas
+    [one] 1 impresión
+   *[other] { $jobs } impresiones
+}
 print-unavailable = El servicio de impresión no está en marcha
-print-column-document = Documento
-print-column-status = Estado
-print-column-printer = Impresora
-print-column-owner = Propietario
-print-column-size = Tamaño
-print-kilobytes = { $size } KB
+print-sent-by = Enviado por { $user } · { $size } KB
+print-sent-to = Enviado por { $user } a { $printer } · { $size } KB
 battery-full = Carga completa
 battery-time-to-full = { $time } para la carga completa
 battery-time-left = { $time } restantes

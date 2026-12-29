@@ -1011,8 +1011,15 @@ PRINT_CENTER_WIDTH u32 shell.print-center.width
 PRINT_CENTER_HEIGHT u32 shell.print-center.height
 PRINT_CENTER_MIN_WIDTH u32 shell.print-center.min-width
 PRINT_CENTER_MIN_HEIGHT u32 shell.print-center.min-height
-PRINT_CENTER_DOCUMENT f32 shell.print-center.document
-PRINT_CENTER_STATUS f32 shell.print-center.status
+PRINT_CENTER_SIDEBAR_WIDTH f32 shell.print-center.sidebar-width
+PRINT_CENTER_PRINTER_HEIGHT f32 shell.print-center.printer-height
+PRINT_CENTER_DOT f32 shell.print-center.dot
+PRINT_CENTER_BAR_HEIGHT f32 shell.print-center.bar-height
+PRINT_CENTER_ROW_HEIGHT f32 shell.print-center.row-height
+PRINT_CENTER_ROW_BUTTON f32 shell.print-center.row-button
+PRINT_CENTER_ICON f32 shell.print-center.icon
+PRINT_CENTER_INFO_WIDTH f32 shell.print-center.info-width
+PRINT_CENTER_INFO_PICTURE f32 shell.print-center.info-picture
 PRINT_WIDTH u32 shell.print.width
 PRINT_HEIGHT u32 shell.print.height
 PRINT_SIDEBAR_WIDTH f32 shell.print.sidebar-width

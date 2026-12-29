@@ -96,7 +96,7 @@ pub use notifications::{
 };
 pub use other_desktops::OtherDesktops;
 pub use person::{Address, AgeRange, Person};
-pub use printing::{PrintSettings, Printing};
+pub use printing::{JobRows, PrintSettings, Printing};
 pub use privacy::{AgentApp, Privacy, store_agent_app};
 pub use saving::{Moment, create_named, user_folder};
 pub use screen_time::{

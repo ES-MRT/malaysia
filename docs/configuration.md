@@ -316,6 +316,9 @@ The tools AI apps use leave this domain out.
 | Key | Values | Default |
 |---|---|---|
 | `last-printer`, `last-used`, `presets` | the print dialog writes them: the queue used last, its settings and the saved presets by name | empty |
+| `show-sidebar`, `show-everyones-jobs`, `show-completed-jobs` | `true`, `false`: what [Print Center](settings/printers-and-scanners.md#change-what-print-center-shows) shows | `false` |
+| `show-printer-icons` | `true`, `false`: the drawings of its sidebar | `true` |
+| `job-rows` | `large`, `compact`: its rows | `large` |
 
 `last-used` and each preset hold `copies`, `color`, `sides`, `paper`,
 `paper-type`, `tray`, `quality`, `pages-per-sheet`, `direction`, `border`,

@@ -40,6 +40,7 @@ pub mod permissions;
 pub mod pointers;
 pub mod poll;
 pub mod power;
+pub mod printer_pictures;
 pub mod shells;
 pub mod software_update;
 pub mod sound;

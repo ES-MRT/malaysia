@@ -4,16 +4,43 @@ use std::io;
 use ctappearance::preferences::{Setting, ValueKind};
 use serde::{Deserialize, Serialize};
 
-const DOMAIN: &str = "printing";
 const PRESETS: &str = "presets";
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Printing {
     pub last_printer: String,
     pub last_used: PrintSettings,
     #[serde(deserialize_with = "crate::valid_entries")]
     pub presets: BTreeMap<String, PrintSettings>,
+    pub show_sidebar: bool,
+    pub show_printer_icons: bool,
+    pub show_everyones_jobs: bool,
+    pub show_completed_jobs: bool,
+    pub job_rows: JobRows,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum JobRows {
+    #[default]
+    Large,
+    Compact,
+}
+
+impl Default for Printing {
+    fn default() -> Printing {
+        Printing {
+            last_printer: String::new(),
+            last_used: PrintSettings::default(),
+            presets: BTreeMap::new(),
+            show_sidebar: false,
+            show_printer_icons: true,
+            show_everyones_jobs: false,
+            show_completed_jobs: false,
+            job_rows: JobRows::default(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -67,6 +94,13 @@ impl Default for PrintSettings {
 }
 
 impl Printing {
+    pub const DOMAIN: &str = "printing";
+    pub const SHOW_SIDEBAR: &str = "show-sidebar";
+    pub const SHOW_PRINTER_ICONS: &str = "show-printer-icons";
+    pub const SHOW_EVERYONES_JOBS: &str = "show-everyones-jobs";
+    pub const SHOW_COMPLETED_JOBS: &str = "show-completed-jobs";
+    pub const JOB_ROWS: &str = "job-rows";
+
     pub const SETTINGS: &[Setting] = &[
         Setting::new(
             "last-printer",
@@ -86,23 +120,48 @@ impl Printing {
             "The presets of the print dialog, by name: copies, colour, sides, paper and the rest of its settings.",
         )
         .read_only(),
+        Setting::new(
+            Self::SHOW_SIDEBAR,
+            ValueKind::Switch,
+            "Print Center shows its sidebar, with all the jobs, the completed ones and the printers.",
+        ),
+        Setting::new(
+            Self::SHOW_PRINTER_ICONS,
+            ValueKind::Switch,
+            "The printers in the sidebar of Print Center have an icon.",
+        ),
+        Setting::new(
+            Self::SHOW_EVERYONES_JOBS,
+            ValueKind::Switch,
+            "Print Center lists the jobs of every user, not only yours.",
+        ),
+        Setting::new(
+            Self::SHOW_COMPLETED_JOBS,
+            ValueKind::Switch,
+            "The sidebar of Print Center has the completed jobs.",
+        ),
+        Setting::new(
+            Self::JOB_ROWS,
+            ValueKind::Choice(&["large", "compact"]),
+            "The rows of Print Center: large, with who sent the job and its size, or compact, on one line.",
+        ),
     ];
 
     pub fn load() -> Printing {
-        crate::load(DOMAIN)
+        crate::load(Self::DOMAIN)
     }
 
     pub fn store_last(printer: &str, settings: &PrintSettings) -> io::Result<()> {
-        crate::store(DOMAIN, "last-printer", printer)?;
-        crate::store(DOMAIN, "last-used", written(settings)?)
+        crate::store(Self::DOMAIN, "last-printer", printer)?;
+        crate::store(Self::DOMAIN, "last-used", written(settings)?)
     }
 
     pub fn store_preset(name: &str, settings: &PrintSettings) -> io::Result<()> {
-        crate::store_at(DOMAIN, &[PRESETS, name], written(settings)?)
+        crate::store_at(Self::DOMAIN, &[PRESETS, name], written(settings)?)
     }
 
     pub fn delete_preset(name: &str) -> io::Result<()> {
-        crate::edit(DOMAIN, |table| {
+        crate::edit(Self::DOMAIN, |table| {
             if let Some(toml::Value::Table(presets)) = table.get_mut(PRESETS) {
                 presets.remove(name);
             }

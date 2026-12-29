@@ -48,7 +48,22 @@ pub fn job_state(job: &Job) -> String {
     }
 }
 
-pub fn supplies(printer: &Printer) -> Vec<Row> {
+pub fn info(printer: &Printer, state: Option<&'static str>) -> Vec<Row> {
+    let facts = [
+        (tr!("printer-info-name"), printer.name.as_str()),
+        (tr!("printer-info-location"), &printer.location),
+        (tr!("printer-info-model"), &printer.model),
+        (tr!("printer-info-status"), state.unwrap_or_default()),
+    ];
+    facts
+        .into_iter()
+        .filter(|(_, value)| !value.is_empty())
+        .map(|(label, value)| Row::value(label, value.to_owned()))
+        .chain(supplies(printer))
+        .collect()
+}
+
+fn supplies(printer: &Printer) -> Vec<Row> {
     printer
         .supplies
         .iter()

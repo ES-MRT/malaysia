@@ -818,7 +818,7 @@ pub struct State {
     pub needs_redraw: bool,
     pub fitted_work_area: Option<Rectangle<i32, Logical>>,
     pub popovers_unsettled: bool,
-    pub pointer_press: Option<(Serial, WlSurface)>,
+    pub pointer_press: Option<(Serial, WlSurface, Instant)>,
     pub popup_return_focus: Option<(WlSurface, Option<WlSurface>)>,
     pub frames: Vec<Frames>,
     pub suppressed_keys: Vec<Keycode>,

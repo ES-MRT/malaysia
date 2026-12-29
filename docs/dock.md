@@ -159,9 +159,10 @@ macOS 27's does.
 
 ### Asking for attention
 
-An app asks to come forward with `xdg_activation_v1`. When its token was not made
-with the keyboard's focus, is older than ten seconds or than the last click, or a
-panel holds the keyboard, the compositor leaves the windows as they are. If the
+An app asks to come forward with `xdg_activation_v1`. When its token was made
+neither with the keyboard's focus nor from a click the app got in the last ten
+seconds, is older than ten seconds or than the last click, or a panel holds the
+keyboard, the compositor leaves the windows as they are. If the
 window is on screen or put away and its app is not the active one, it calls
 `AskAttention` with the app's id, once until the app becomes active, where KWin and mutter mark the window as
 demanding attention. The Dock repeats macOS's bounce, hops of 48 and 16 for a

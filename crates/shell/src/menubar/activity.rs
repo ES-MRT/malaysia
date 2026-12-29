@@ -258,7 +258,11 @@ pub(super) fn row(index: usize, icon: Option<Element>, name: String, line: Strin
         )
 }
 
-pub(super) fn button(symbol: Symbol, label: &'static str, pressed: impl Fn() + 'static) -> Rect {
+pub(super) fn button(
+    symbol: Symbol,
+    label: impl Into<String>,
+    pressed: impl Fn() + 'static,
+) -> Rect {
     let image = Image::system(symbol)
         .size(ACTIVITY_GLYPH)
         .color(palette().fg);
@@ -269,7 +273,7 @@ pub(super) fn round_button(
     image: Image,
     side: f32,
     fill: Rgba,
-    label: &'static str,
+    label: impl Into<String>,
     pressed: impl Fn() + 'static,
 ) -> Rect {
     rect()

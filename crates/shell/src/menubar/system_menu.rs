@@ -232,11 +232,16 @@ pub(super) fn take_shortcuts() {
 }
 
 pub(crate) fn open_shell(args: &[&str]) {
-    let opened = std::env::current_exe().and_then(|shell| Command::new(shell).args(args).spawn());
-    match opened {
-        Ok(mut opened) => _ = std::thread::spawn(move || opened.wait()),
-        Err(error) => eprintln!("malaysia-shell {} did not open: {error}", args.join(" ")),
-    }
+    let args: Vec<String> = args.iter().map(ToString::to_string).collect();
+    let token = bk::portal::activation_token("");
+    std::thread::spawn(move || {
+        let token = async_io::block_on(token).map(|token| ("XDG_ACTIVATION_TOKEN", token));
+        let opened = std::env::current_exe()
+            .and_then(|shell| Command::new(shell).args(&args).envs(token).status());
+        if let Err(error) = opened {
+            eprintln!("malaysia-shell {} did not open: {error}", args.join(" "));
+        }
+    });
 }
 
 #[cfg(test)]

@@ -38,7 +38,7 @@ pub const DOMAINS: [Domain; 26] = [
     domain::<Mouse>("mouse", Mouse::SETTINGS),
     domain::<Notifications>("notifications", Notifications::SETTINGS),
     domain::<OtherDesktops>(OtherDesktops::DOMAIN, OtherDesktops::SETTINGS),
-    domain::<Printing>("printing", Printing::SETTINGS),
+    domain::<Printing>(Printing::DOMAIN, Printing::SETTINGS),
     domain::<ScreenTime>("screen-time", ScreenTime::SETTINGS),
     domain::<Screenshot>(Screenshot::DOMAIN, Screenshot::SETTINGS),
     domain::<SoftwareUpdate>(SoftwareUpdate::DOMAIN, SoftwareUpdate::SETTINGS),

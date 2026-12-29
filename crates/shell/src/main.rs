@@ -121,7 +121,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             [file, title] => Ok(print::run(file, title)?),
             _ => Err("usage: malaysia-shell print <file> <title>".into()),
         },
-        Some("print-center") => Ok(print_center::run(std::env::args().nth(2))?),
+        Some(print_center::COMMAND) => Ok(print_center::run(std::env::args().nth(2))?),
         Some("tray-item") => tray_item::run(&std::env::args().skip(2).collect::<Vec<_>>()),
         Some("power") => match std::env::args()
             .nth(2)

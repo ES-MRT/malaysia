@@ -73,14 +73,28 @@ A row exists only when the printer offers it:
 
 While a job waits or prints, the menu bar shows a capsule with a printer. Click
 it: its panel lists each job with its printer and page, and a button that
-cancels it. Click a job to open Print Center, where you pause the printer, pause
-or resume a job, or remove it.
+cancels it. Click a job to open [Print Center](#print-center).
 
 | Beside the printer | Means |
 |---|---|
 | A ring that fills | The pages printed so far. |
 | A yellow exclamation mark | The printer needs attention or the job failed. |
 | A pause sign | The job or the printer is paused. |
+
+### Print Center
+
+The window of a printer: its name, its state and, one per row, the jobs that
+wait. The buttons at the end of a row pause or resume that job and remove it.
+The ones of the title bar show the printer's information, with its supply
+levels, and pause the printer.
+
+The button beside the title shows the sidebar, which is hidden at first. It
+lists all the jobs and each printer with a drawing, its location and its state;
+its + opens Printers & Scanners settings. The Printer menu also makes a printer
+the default one, and Delete removes the selected jobs.
+
+What the window shows is chosen in
+[Printers & Scanners settings](settings/printers-and-scanners.md#change-what-print-center-shows).
 | A green check mark, for five seconds | It ended. |
 
 ## How it is built
@@ -225,8 +239,15 @@ same one for a file.
 - **The capsule** follows macOS 27.3's Print Center Live Activity
   (`crates/shell/src/menubar/printing.rs`). It asks CUPS for the jobs every 2
   seconds while one prints and every 10 at rest.
-- **Print Center** is `malaysia-shell print-center [queue]`: the waiting and the
-  completed jobs.
+- **Print Center** is `malaysia-shell print-center [queue]`
+  (`crates/shell/src/print_center.rs`), after macOS 27.3's. A second start
+  brings the open window forward, on that queue. The View menu, the button and
+  Settings write the same keys of `printing.domain`, so they always agree.
+- **A printer's drawing** (`crates/services/src/printer_pictures.rs`) is an
+  office copier, a fax, a laser, an ink tank or an inkjet printer, told by
+  `printer-type`, `marker-types` and the model. The maker in the model picks the
+  color of its details; an unknown one keeps them gray. The drawings are
+  Malaysia's own and carry no logo.
 
 To try it without a printer, this serves two simulated printers whose jobs
 advance by themselves; start the shell with `CUPS_SERVER=<socket>`:

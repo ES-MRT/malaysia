@@ -24,6 +24,8 @@ const NOT_POSSIBLE: u16 = 0x0404;
 const NOT_FOUND: u16 = 0x0406;
 const UNSUPPORTED: u16 = 0x0501;
 
+const COPIER: i32 = 0x3138;
+
 const HELD: i32 = 4;
 const PENDING: i32 = 3;
 const PROCESSING: i32 = 5;
@@ -142,6 +144,7 @@ fn colour() -> Printer {
                 "printer-make-and-model",
                 words(TEXT, "Malaysia~Stand-in~Color~MFP"),
             ),
+            ("printer-type", vec![Value::Enum(COPIER)]),
             ("color-supported", vec![Value::Boolean(true)]),
             (
                 "print-color-mode-supported",

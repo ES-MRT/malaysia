@@ -9,7 +9,7 @@ use services::ipp::{Attributes, Value};
 use super::controls::{Choice, Number, Radio, Radios, Toggle};
 use super::job::{Pages, per_sheet};
 use crate::localize::tr;
-use crate::printers::{supplies, trouble_name};
+use crate::printers::{info, trouble_name};
 
 const MOST_COPIES: usize = 999;
 const NO_FINISHING: i32 = 3;
@@ -500,26 +500,9 @@ impl Parts<'_> {
     }
 
     fn info(&self) -> Vec<Row> {
-        let Some(printer) = self.printer else {
-            return Vec::new();
-        };
-        let mut rows: Vec<Row> = [
-            (tr!("printer-info-name"), &printer.name),
-            (tr!("printer-info-location"), &printer.location),
-            (tr!("printer-info-model"), &printer.model),
-        ]
-        .into_iter()
-        .filter(|(_, value)| !value.is_empty())
-        .map(|(label, value)| Row::value(label, value.clone()))
-        .collect();
-        if let Some(trouble) = printer.trouble {
-            rows.push(Row::value(
-                tr!("printer-info-status"),
-                trouble_name(trouble),
-            ));
-        }
-        rows.extend(supplies(printer));
-        rows
+        self.printer.map_or_else(Vec::new, |printer| {
+            info(printer, printer.trouble.map(trouble_name))
+        })
     }
 
     pub fn groups(&self) -> Vec<Section> {

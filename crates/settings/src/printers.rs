@@ -1,18 +1,23 @@
 use std::io;
 use std::time::Duration;
 
+use bk::app::use_watched;
 use bk::indicator::CapacityIndicator;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::feedback::{Alert, SheetButtons};
+use config::{JobRows, Printing, domain_path};
 use ctdesign::SETTINGS;
+use design::PRINT_CENTER_ICON;
 use people::spinner;
 use services::bus::{Feed, run_in_background};
 use services::cups::{self, Jobs, Nearby, Printer, PrinterState, Printers};
 use services::poll::use_polled;
+use services::printer_pictures::picture;
 
 use crate::controls::{
-    GRAY, ask_shell, busy_header, done_sheet, embedded, pane_form, symbol, unavailable, use_synced,
+    GRAY, StoredChoice, StoredSwitch, ask_shell, busy_header, done_sheet, embedded, pane_form,
+    symbol, unavailable, use_synced,
 };
 use crate::localize::tr;
 
@@ -39,6 +44,7 @@ pub fn pane() -> Pane {
     .topic(tr!("default-printer"))
     .topic(tr!("default-paper-size"))
     .topic(tr!("add-printer"))
+    .topic(tr!("print-center"))
 }
 
 fn paper_name(paper: &str) -> String {
@@ -116,12 +122,61 @@ impl Component for Picker {
     }
 }
 
+fn print_center(kept: &Printing) -> Section {
+    let switches = [
+        (
+            Printing::SHOW_SIDEBAR,
+            tr!("print-center-sidebar"),
+            kept.show_sidebar,
+        ),
+        (
+            Printing::SHOW_PRINTER_ICONS,
+            tr!("print-center-icons"),
+            kept.show_printer_icons,
+        ),
+        (
+            Printing::SHOW_EVERYONES_JOBS,
+            tr!("print-center-everyone"),
+            kept.show_everyones_jobs,
+        ),
+        (
+            Printing::SHOW_COMPLETED_JOBS,
+            tr!("print-center-completed"),
+            kept.show_completed_jobs,
+        ),
+    ];
+    switches
+        .into_iter()
+        .fold(
+            Section::titled(tr!("print-center")),
+            |section, (key, label, on)| {
+                section.row(Row::new(label).control(StoredSwitch {
+                    domain: Printing::DOMAIN,
+                    key,
+                    label,
+                    on,
+                }))
+            },
+        )
+        .row(Row::new(tr!("print-center-rows")).control(StoredChoice {
+            domain: Printing::DOMAIN,
+            key: Printing::JOB_ROWS,
+            label: tr!("print-center-rows"),
+            choices: vec![
+                ("large", tr!("print-center-rows-large")),
+                ("compact", tr!("print-center-rows-compact")),
+            ],
+            chosen: usize::from(kept.job_rows == JobRows::Compact),
+        }))
+}
+
 #[derive(PartialEq)]
 struct PrinterList;
 
 impl Component for PrinterList {
     fn render(&self) -> impl IntoElement {
         let printers = use_polled(LOOK_AGAIN, || Feed::Loading, cups::read);
+        let kept = use_watched(|| vec![domain_path(Printing::DOMAIN)], Printing::load);
         let failure = Failure {
             reason: use_hook(|| State::create_global(String::new())),
             shown: use_hook(|| State::create_global(false)),
@@ -196,7 +251,7 @@ impl Component for PrinterList {
             let queue = printer.queue.clone();
             list = list.row(
                 Row::new(printer.name.clone())
-                    .icon(symbol(Symbol::Printer))
+                    .icon(Image::data(picture(printer)).frame(PRINT_CENTER_ICON, PRINT_CENTER_ICON))
                     .detail(match is_default(printer) {
                         true => tr!("printer-default", state = state),
                         false => state.to_owned(),
@@ -231,7 +286,11 @@ impl Component for PrinterList {
         };
         rect()
             .width(Size::fill())
-            .child(form.section(list).section(Section::new().header(add)))
+            .child(
+                form.section(list)
+                    .section(Section::new().header(add))
+                    .section(print_center(&kept.read())),
+            )
             .sheet(showing, move || match named() {
                 Some(printer) => PrinterSheet {
                     printer,

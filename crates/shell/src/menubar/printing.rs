@@ -21,6 +21,7 @@ use super::capsule::{self, palette};
 use super::status::use_fitted;
 use super::system_menu::open_shell;
 use crate::localize::tr;
+use crate::print_center::COMMAND;
 use crate::printers::{job_state, printer_state};
 
 const WHILE_PRINTING: Duration = Duration::from_secs(2);
@@ -214,7 +215,8 @@ impl App for Printouts {
                 .color(palette().fg)
                 .into_element();
             let stop = (!ended(job)).then(|| {
-                button(Symbol::XMark, tr!("print-remove-job"), move || cancel(id)).child(
+                let label = tr!("print-remove-job", name = job.name.clone());
+                button(Symbol::XMark, label, move || cancel(id)).child(
                     rect()
                         .position(Position::new_absolute().top(0.0).left(0.0))
                         .child(ring(job, printing.troubled(job), ACTIVITY_BUTTON)),
@@ -223,8 +225,8 @@ impl App for Printouts {
             row(index, Some(icon), job.name.clone(), printing.line(job))
                 .maybe_child(stop)
                 .on_press(move |_| {
+                    open_shell(&[COMMAND, &queue]);
                     PopupHandle::get().close();
-                    open_shell(&["print-center", &queue])
                 })
                 .into_element()
         });

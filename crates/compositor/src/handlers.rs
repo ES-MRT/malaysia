@@ -484,8 +484,8 @@ impl XdgShellHandler for State {
         let pressed_client = self
             .pointer_press
             .as_ref()
-            .filter(|(press, _)| *press == serial)
-            .and_then(|(_, focus)| focus.client());
+            .filter(|(press, ..)| *press == serial)
+            .and_then(|(_, focus, _)| focus.client());
         let kind = PopupKind::Xdg(surface.clone());
         let Some(root) = find_popup_root_surface(&kind).ok().filter(|root| {
             self.window_for_surface(root).is_some()
@@ -831,7 +831,7 @@ impl XdgActivationHandler for State {
     fn token_created(&mut self, _token: XdgActivationToken, data: XdgActivationTokenData) -> bool {
         self.xdg_activation_state
             .retain_tokens(|_, token| token.timestamp.elapsed() < ACTIVATION_TOKEN_LIFETIME);
-        if self.token_holds_focus(&data) {
+        if self.token_holds_focus(&data) || self.token_is_from_pressed_client(&data) {
             data.user_data.insert_if_missing(|| HeldFocus);
         }
         true
@@ -922,11 +922,25 @@ impl State {
             && surface.client() == focus.client()
     }
 
+    fn token_is_from_pressed_client(&self, data: &XdgActivationTokenData) -> bool {
+        self.pointer_press
+            .as_ref()
+            .zip(data.serial.as_ref())
+            .is_some_and(|((press, surface, at), (serial, seat))| {
+                serial == press
+                    && at.elapsed() < ACTIVATION_TOKEN_LIFETIME
+                    && Seat::from_resource(seat).as_ref() == Some(&self.seat)
+                    && surface
+                        .client()
+                        .is_some_and(|client| data.client_id == Some(client.id()))
+            })
+    }
+
     fn pressed_since(&self, data: &XdgActivationTokenData) -> bool {
         data.serial
             .as_ref()
             .zip(self.pointer_press.as_ref())
-            .is_some_and(|((token, _), (press, _))| !token.is_no_older_than(press))
+            .is_some_and(|((token, _), (press, ..))| !token.is_no_older_than(press))
     }
 }
 
