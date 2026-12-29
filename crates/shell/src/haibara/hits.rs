@@ -323,7 +323,9 @@ impl Component for Row {
             _ => (self.hit.subtitle.clone(), target, found),
         };
         let size = match icon_target {
-            Target::App(_) => APP_ICON,
+            Target::App(_)
+            | Target::Fushi(_)
+            | Target::Action(Action::Pane(_) | Action::Desktop(..)) => APP_ICON,
             _ => FILE_ICON,
         };
         let on_press = self.on_press.clone();

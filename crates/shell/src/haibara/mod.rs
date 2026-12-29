@@ -23,7 +23,7 @@ use bk::prelude::{
     StateValue, use_animated, use_animated_opacity,
 };
 use bk::style::continuous_corner;
-use bk::symbol::{Image, Symbol};
+use bk::symbol::{Image, Symbol, TemplateRenderingMode};
 use bk::theme::{color, resolved};
 use config::AppsLayout;
 use ctdesign::{LARGE_TITLE, Rgba};
@@ -62,6 +62,7 @@ const NAME: &str = "org.malaysia.Haibara";
 const PATH: &str = "/org/malaysia/Haibara";
 const DRAG_EDGE: f32 = 8.0;
 const BROWSED: [View; 4] = [View::Apps, View::Files, View::Actions, View::Clipboard];
+const ACTIONS: &[u8] = include_bytes!("symbols/actions.svg");
 const VIEW_KEYS: [&str; 4] = ["1", "2", "3", "4"];
 const FILE_MANAGER: &str = "org.freedesktop.FileManager1";
 const FILE_MANAGER_PATH: &str = "/org/freedesktop/FileManager1";
@@ -331,6 +332,47 @@ pub fn outline(view: Rect, dark: bool) -> Rect {
                 design::HAIBARA_SHADOW_DARK,
             ))),
     )
+}
+
+fn title(view: View) -> &'static str {
+    match view {
+        View::Search => tr!("placeholder"),
+        View::Apps => tr!("apps"),
+        View::Files => tr!("files"),
+        View::Actions => tr!("actions"),
+        View::Clipboard => tr!("clipboard"),
+    }
+}
+
+fn glyph(view: View) -> Image {
+    match view {
+        View::Search => Image::system(Symbol::MagnifyingGlass),
+        View::Apps => Image::system(Symbol::AppStore),
+        View::Files => Image::system(Symbol::Folder),
+        View::Actions => Image::data(ACTIONS).rendering_mode(TemplateRenderingMode::Template),
+        View::Clipboard => Image::system(Symbol::DocOnDoc),
+    }
+    .size(GLYPH)
+}
+
+#[derive(PartialEq)]
+struct LabelCaret(SearchField);
+
+impl Component for LabelCaret {
+    fn render(&self) -> impl IntoElement {
+        let system = Palette::system();
+        let inked = Palette {
+            accent: system.label,
+            ..system
+        };
+        let mut palette = use_provide_context(|| State::create(inked));
+        palette.set_if_modified(inked);
+        self.0.render()
+    }
+
+    fn render_key(&self) -> DiffKey {
+        self.0.render_key()
+    }
 }
 
 fn show_in_fushi(member: &'static str, hit: &Hit) {
@@ -957,15 +999,8 @@ impl App for Haibara {
             font: LARGE_TITLE,
             ..style
         };
-        let (glyph, placeholder) = match view {
-            View::Search => (Symbol::MagnifyingGlass, tr!("placeholder")),
-            View::Apps => (Symbol::AppStore, tr!("apps")),
-            View::Files => (Symbol::Folder, tr!("files")),
-            View::Actions => (Symbol::Bolt, tr!("actions")),
-            View::Clipboard => (Symbol::DocOnDoc, tr!("clipboard")),
-        };
         let field_id = use_hook(AccessibilityId::new_unique);
-        let field = SearchField::new(session.query, placeholder)
+        let field = SearchField::new(session.query, title(view))
             .style(field_style)
             .auto_focus(true)
             .a11y_id(field_id)
@@ -1089,7 +1124,7 @@ impl App for Haibara {
                 rect()
                     .width(Size::fill())
                     .padding(Gaps::new(0.0, menu_room, 0.0, 0.0))
-                    .child(field),
+                    .child(LabelCaret(field)),
             )
             .child(
                 rect()
@@ -1098,11 +1133,7 @@ impl App for Haibara {
                             .left(GLYPH_INSET)
                             .top((BAR - GLYPH) / 2.0),
                     )
-                    .child(
-                        Image::system(glyph)
-                            .size(GLYPH)
-                            .color(palette.secondary_label),
-                    ),
+                    .child(glyph(view).color(palette.secondary_label)),
             )
             .maybe_child(completion)
             .maybe_child(field_icon)
@@ -1221,15 +1252,8 @@ impl App for Haibara {
             .child(body);
         let buttons = BROWSED
             .into_iter()
-            .zip([
-                Symbol::AppStore,
-                Symbol::Folder,
-                Symbol::Bolt,
-                Symbol::DocOnDoc,
-            ])
-            .zip([tr!("apps"), tr!("files"), tr!("actions"), tr!("clipboard")])
-            .map(|((target, symbol), name)| (symbol, target, name))
-            .map(|(symbol, target, name)| {
+            .map(|target| {
+                let name = title(target);
                 edge(rect(), dark)
                     .opacity(revealed)
                     .a11y_role(AccessibilityRole::Button)
@@ -1241,11 +1265,7 @@ impl App for Haibara {
                     .background(color(floating))
                     .center()
                     .on_press(move |_| session.browse(target))
-                    .child(
-                        Image::system(symbol)
-                            .size(GLYPH)
-                            .color(palette.secondary_label),
-                    )
+                    .child(glyph(target).color(palette.secondary_label))
                     .help(name)
                     .into_element()
             })

@@ -918,6 +918,8 @@ HAIBARA_FILE_ICON f32 shell.haibara.file-icon
 HAIBARA_FIELD_ICON f32 shell.haibara.field-icon
 HAIBARA_TITLE_INSET f32 shell.haibara.title-inset
 HAIBARA_CHIP_HEIGHT f32 shell.haibara.chip-height
+HAIBARA_CHIP_RADIUS f32 shell.haibara.chip-radius
+HAIBARA_CHIP_LIGHT Rgba shell.haibara.chip-light
 HAIBARA_BUTTON f32 shell.haibara.button
 HAIBARA_BUTTON_PITCH f32 shell.haibara.button-pitch
 HAIBARA_HOVER_FIELD f32 shell.haibara.hover-field

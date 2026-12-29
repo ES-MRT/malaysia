@@ -3,12 +3,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use bk::prelude::{Palette, ScrollPosition, ScrollView};
 use bk::symbol::Image;
-use bk::theme::color;
+use bk::theme::{color, resolved};
 use ctappearance::byte_count;
-use ctdesign::{BODY, CALLOUT, HEADLINE, SUBHEADLINE, TITLE_2, TITLE_3};
+use ctdesign::{BODY, CALLOUT, HEADLINE, TITLE_2, TITLE_3};
 use design::{
-    HAIBARA_APPS_CELL_HEIGHT as CELL_HEIGHT, HAIBARA_CHIP_HEIGHT as CHIP,
-    HAIBARA_DIVIDER_INSET as INSET, HAIBARA_FILES_COLUMNS as COLUMNS,
+    HAIBARA_APPS_CELL_HEIGHT as CELL_HEIGHT, HAIBARA_CHIP_HEIGHT as CHIP, HAIBARA_CHIP_LIGHT,
+    HAIBARA_CHIP_RADIUS, HAIBARA_DIVIDER_INSET as INSET, HAIBARA_FILES_COLUMNS as COLUMNS,
     HAIBARA_QUICK_LOOK_HEIGHT as LOOK_HEIGHT, HAIBARA_QUICK_LOOK_WIDTH as LOOK_WIDTH,
     HAIBARA_ROW_RADIUS as RADIUS, HAIBARA_WIDTH,
 };
@@ -92,18 +92,19 @@ pub fn chip(label: &str, on: bool, on_press: impl FnMut(Event<PressEventData>) +
     let palette = Palette::current();
     let (fill, ink) = match on {
         true => (palette.accent, palette.on_accent),
-        false => (palette.system_fill, palette.secondary_label),
+        false if resolved().scheme.is_dark() => (palette.system_fill, palette.secondary_label),
+        false => (HAIBARA_CHIP_LIGHT, palette.secondary_label),
     };
     rect()
         .a11y_role(AccessibilityRole::Button)
         .a11y_alt(label.to_owned())
         .height(Size::px(CHIP))
         .padding(Gaps::new_symmetric(0.0, CHIP / 3.0))
-        .corner_radius(CHIP / 2.0)
+        .corner_radius(HAIBARA_CHIP_RADIUS)
         .background(color(fill))
         .center()
         .on_press(on_press)
-        .child(bk::style::text(label.to_owned(), SUBHEADLINE, ink))
+        .child(bk::style::text(label.to_owned(), TITLE_3, ink))
 }
 
 fn heading(title: &str) -> Rect {

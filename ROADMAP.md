@@ -1634,8 +1634,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   recordings and are estimated; the keyboard selection's #678cf6 was measured
   with the blue accent only, so other accents keep their own color; typing
   right after Escape leaves a view can be lost while the field takes the
-  focus back; no drag of a result out of the list; no filter chips in the
-  results list; Actions lists only the toggles, logind's actions, the Settings
+  focus back; no drag of a result out of the list; Actions lists only the
+  toggles, logind's actions, the Settings
   panes and the apps' `[Desktop Action]`s, with no suggestions, quick keys,
   parameters or app intents, and its English titles were not read on a Mac;
   Clipboard has no history, by design until opted in; the file icons come
@@ -1645,7 +1645,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Haibara's glass is macOS 27's in tone within about 5 levels at both ends of
   the Liquid Glass slider in dark and at the tinted end in light, by
   calculation. The light clear end has no gray ramp of the Mac to compare; the
-  blur between the ends is a straight line, not measured.
+  blur between the ends is a straight line, not measured. The caret takes the
+  text's color: the Mac's is white in dark, and gray in the only light capture,
+  which may be a step of its blink. The light fill of the filter chips is a
+  lower bound, read over a nearly white panel.
 - Agents: `malaysia-mcp` keeps no activity log and serves no MCP resources.
   The alert shows every declared argument as JSON, each cut at 120
   characters, one alert at a time; a tool that asks first refuses an argument

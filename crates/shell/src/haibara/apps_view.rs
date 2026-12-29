@@ -288,7 +288,7 @@ impl Component for AppsView {
             .child(
                 rect()
                     .width(Size::fill())
-                    .height(Size::px(CHIP + INSET))
+                    .height(Size::px(CHIP + 1.5 * INSET))
                     .child(
                         ScrollView::new()
                             .direction(Direction::Horizontal)
@@ -302,12 +302,7 @@ impl Component for AppsView {
                             ),
                     ),
             )
-            .child(
-                ScrollView::new()
-                    .controller(controller)
-                    .top_line(true)
-                    .children(contents),
-            )
+            .child(ScrollView::new().controller(controller).children(contents))
     }
 }
 
