@@ -348,7 +348,11 @@ fn administer(program: &str, arguments: &[&str]) -> io::Result<()> {
 }
 
 fn as_administrator(program: &str, arguments: &[&str]) -> io::Result<()> {
-    match output("pkexec", &[&[program], arguments].concat()) {
+    let program = crate::groups::installed(program).ok_or(io::ErrorKind::NotFound)?;
+    match output(
+        "pkexec",
+        &[&[&*program.to_string_lossy()], arguments].concat(),
+    ) {
         Err(error) if !error.to_string().contains(DISMISSED) => Err(error),
         _ => Ok(()),
     }
