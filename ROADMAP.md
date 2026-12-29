@@ -635,6 +635,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   does not blur the last point inside the edge, as the reference does. While a
   popover grows or Expansion is open, glass is a flat veil, except an alert's.
   A 64-point glass takes the full tone delta with no blur.
+- A glass that fills its popup or shell surface, as the panels of the menu
+  bar's capsules, draws no outer rim, where macOS draws one outside the view,
+  and rounds with a plain arc: a surface that drew a continuous corner over it
+  would show the glass at the ends of the arc. Under a dark veil over light
+  glass the pixels along the arc are about 10 levels lighter than one
+  antialiased edge would be, as the glass and the veil are blended one after
+  the other.
 - Toolbar place: drawn only in dark; light, Reduce Transparency and a large
   not-main glass use the generic glass. Not measured, drawn as the protocol
   reads: the outline between top and ends, the toolbar lens, clear glass with a
@@ -1916,6 +1923,10 @@ scale, on a rotated output, or in the NixOS machine check.
   a glass taller than the GPU's texture limit, which freezes the frame; the
   path when the shader does not compile; per-capsule blits and four blur
   passes per large glass on a hardware GPU.
+- The corners of the capsule panels: seen nested on llvmpipe at scale 1, in
+  light and dark, on Now Playing and Activity. Not seen: scale 2 and
+  fractional scales, a hardware GPU, and the Printing and recording panels,
+  which share the code.
 - Popover (step 54): timing against macOS, a flipped popover, Reduce Motion,
   two at once, one opened during a slide or in Expansion.
 - Popup frames (steps 63, 64, 67): the arrow on other edges or near a corner,

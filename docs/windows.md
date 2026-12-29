@@ -298,6 +298,12 @@ Fushi's desktop. The compositor draws it (`effects/blur/`).
 
 - Each rect of a glass may take its own style (`set_styles`), as Control
   Center's clear modules over its regular gallery.
+- A glass that fills its whole popup or shell surface, as the panels of the
+  menu bar's capsules, has a clean corner. It draws no rim outside its shape,
+  which the surface would cut at its straight edges and leave only in the
+  corners, and it rounds with the plain arc that the surface's own picture
+  draws over it, not the continuous corner. A window's glass keeps both, as
+  the compositor cuts a window's corner itself.
 - With Reduce Transparency each region is an opaque fill instead, which keeps
   the wallpaper tint while Tint window background with wallpaper color is on.
 - When a window gains or loses main, its regions fade between their two looks

@@ -2125,7 +2125,7 @@ impl Effects {
                 continue;
             };
             let glass_scale = scale * cut.expansion;
-            let shape = self.shape(
+            let mut shape = self.shape(
                 placed(rect, surface.loc, origin, scale, cut.expansion),
                 radius as f32 * glass_scale as f32,
             );
@@ -2159,11 +2159,17 @@ impl Effects {
             };
             let (inactive, active) = (looked(false), looked(true));
             let shown = if unblurred { focus } else { 1.0 };
-            let look = std::array::from_fn(|vector| {
+            let mut look = std::array::from_fn(|vector| {
                 std::array::from_fn(|lane| {
                     inactive[vector][lane] * (1.0 - shown) + active[vector][lane] * shown
                 })
             });
+            let fills_its_surface =
+                cut.window.is_none() && masking.is_none() && shape.bounds.contains_rect(clip);
+            if fills_its_surface {
+                blur::glass::keep_rim_inside(&mut look);
+                shape.curve = Curve::new(0.0);
+            }
             let outset = blur::glass::outset(glass_scale);
             let outsets = FrameExtents::new(outset, outset, outset, outset);
             let clip = match visible.is_empty() {

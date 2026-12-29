@@ -463,6 +463,14 @@ pub fn keep_whole_blur_fill(look: &mut Look, dark: bool, shorter: f32, tint_amou
     }
 }
 
+pub fn keep_rim_inside(look: &mut Look) {
+    let first_outside = (-RIM_START / RIM_FINE_STEP) as usize;
+    let (profiles, _) = look[FILL + 1..BLUR].as_flattened_mut()[24..].as_chunks_mut::<SENT_BINS>();
+    for profile in profiles {
+        profile[first_outside..].fill(0.0);
+    }
+}
+
 pub fn letters(radius: u32) -> Look {
     let is_flat = radius <= design::LOCK_DATE_RADIUS;
     let [white, black, saturation] = if is_flat {
@@ -867,6 +875,33 @@ mod tests {
                         );
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn a_rim_kept_inside_is_whole_to_a_quarter_point_inside_and_nothing_from_a_quarter_outside() {
+        let whole = look(Style::Regular, false, false, true, 36.0, None, 0.0);
+        let mut inside = whole;
+        keep_rim_inside(&mut inside);
+        let (whole, inside) = (
+            whole[3..BLUR].as_flattened(),
+            inside[3..BLUR].as_flattened(),
+        );
+        assert_eq!(whole[..24], inside[..24]);
+        for profile in [24, 24 + SENT_BINS] {
+            let (whole, inside) = (
+                &whole[profile..][..SENT_BINS],
+                &inside[profile..][..SENT_BINS],
+            );
+            let bin = |distance: f32| (distance - RIM_START) / RIM_FINE_STEP - 0.5;
+            for step in 0..=31 {
+                let at = bin(-0.25 - step as f32 * 0.25);
+                assert_eq!(tent(at, whole), tent(at, inside));
+            }
+            assert_ne!(tent(bin(-0.25), inside), 0.0);
+            for distance in [0.25, 0.75, 1.25] {
+                assert_eq!(tent(bin(distance), inside), 0.0);
             }
         }
     }
