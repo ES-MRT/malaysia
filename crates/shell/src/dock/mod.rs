@@ -437,7 +437,15 @@ impl App for Dock {
             orientation: current.orientation,
             depth,
         };
-        let hovering = (pointer.read().is_some() || open_menu.read().is_some() || stack_shown)
+        let keyed = focused
+            .read()
+            .and_then(|at| rest_placed.get(at))
+            .map(Placed::center)
+            .filter(|_| largesize > icon);
+        let hovering = (pointer.read().is_some()
+            || keyed.is_some()
+            || open_menu.read().is_some()
+            || stack_shown)
             && drag.read().as_ref().is_none_or(|drag| !drag.moving);
         let shown_target = !current.autohide
             || *armed.read()
@@ -463,7 +471,9 @@ impl App for Dock {
         }
         let shown = reveal.read().value(now, hide_time);
         let magnified = magnify.read().value(now, motion::MAGNIFY);
-        let pointer_main = (*pointer.read()).map(|(main, _)| main).filter(|_| hovering);
+        let pointer_main = keyed
+            .or((*pointer.read()).map(|(main, _)| main))
+            .filter(|_| hovering);
         let lens = use_hook(|| Rc::new(Cell::new(None::<f32>)));
         let arming = use_hook(|| Rc::new(Cell::new(false)));
         if pointer_main.is_some() && !stack_shown {
@@ -769,6 +779,7 @@ impl App for Dock {
             move |_| focused.set_if_modified(None),
         );
         if let Some(index) = *focused.read()
+            && largesize <= icon
             && let Some(at) = placed.get(index)
         {
             let base = EDGE_GAP + slide + (metrics.thickness - icon) / 2.0;

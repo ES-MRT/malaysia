@@ -87,6 +87,8 @@ unplugged, the Dock returns to the main one.
 
 Ctrl+F3 gives it the keyboard. The arrow keys choose an icon, Return opens it and
 Escape leaves, as do a press on the Dock and another window becoming active.
+With Magnification on, the chosen icon grows as it does under the pointer;
+without it, a plate marks it.
 
 ## App switcher
 

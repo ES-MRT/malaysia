@@ -1305,7 +1305,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Dock: no fan on a side edge. A kept folder is not followed when a folder
   above it is renamed, when it moves while the Dock is not running, or on
   another disk (following it there would keep the disk from being ejected); it
-  shows "?". The gap, the dark plate over the icon that takes a drop and
+  shows "?". The icon chosen with
+  Ctrl+F3 grows but does not darken as macOS's does, and the growth jumps from one
+  icon to the next. The gap, the dark plate over the icon that takes a drop and
   Haibara closing as an app is dragged out are not compared with a Mac.
   Login items have no page in Settings. After Ctrl+F3 a press on the window
   that is already active leaves the keyboard in the Dock until Escape: the
