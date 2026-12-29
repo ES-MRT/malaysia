@@ -188,7 +188,10 @@ impl EapDraft {
                 .row(field(
                     tr!("server-name"),
                     self.domain,
-                    tr!("field-optional"),
+                    match self.authority.read().is_some() {
+                        true => tr!("field-optional"),
+                        false => tr!("field-required"),
+                    },
                 ));
         }
         form.section(server.footer(match *self.checks_server.read() {

@@ -668,6 +668,14 @@ impl Eap {
     pub fn is_complete(&self) -> bool {
         !self.identity.trim().is_empty()
             && (self.method != "tls" || (self.certificate.is_some() && self.key.is_some()))
+            && !self.trusts_any_server()
+    }
+
+    fn trusts_any_server(&self) -> bool {
+        self.is_certified()
+            && self.checks_server
+            && self.authority.is_none()
+            && self.domain.trim().is_empty()
     }
 }
 
@@ -884,6 +892,10 @@ mod tests {
         let mut eap = Eap::read(&Settings::new());
         assert!(eap.checks_server && !eap.is_complete());
         eap.identity = "ana".into();
+        assert!(!eap.is_complete());
+        eap.domain = "radius.example.org".into();
+        assert!(eap.is_complete());
+        eap.domain.clear();
         eap.authority = Some("/etc/ca.pem".into());
         assert!(eap.is_complete());
         let mut settings = Settings::new();
