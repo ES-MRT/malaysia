@@ -122,7 +122,11 @@ fn edit(path: &Path, change: impl Fn(Option<&str>) -> Option<Option<String>>) ->
     if path.is_symlink() {
         return Ok(());
     }
-    let text = fs::read_to_string(path).ok();
+    let text = match fs::read_to_string(path) {
+        Ok(text) => Some(text),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
     match change(text.as_deref()) {
         None => Ok(()),
         Some(Some(text)) => replace(path, &text),
@@ -185,6 +189,17 @@ mod tests {
             }
             assert_eq!(without_line("a {}\n", "ours", edge), None);
         }
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_as_text_is_left_as_it_is() {
+        let file = std::env::temp_dir().join(format!("malaysia-latin-{}.css", std::process::id()));
+        let latin = b"/* caf\xe9 */\n";
+        fs::write(&file, latin).unwrap();
+        let added = edit(&file, |text| with_line(text, "ours", Edge::First));
+        assert!(added.is_err());
+        assert_eq!(fs::read(&file).unwrap(), latin);
+        fs::remove_file(&file).unwrap();
     }
 
     #[test]

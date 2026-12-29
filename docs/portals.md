@@ -242,6 +242,9 @@ Each Firefox profile is a folder with a `prefs.js` under
   `widget.gtk.global-menu.wayland.enabled` to `user.js` as marked last lines,
   unless `prefs.js` already has them.
 
+A `userChrome.css` or `user.js` that cannot be read as text is left as it is,
+with a warning in the log.
+
 Off, prefsd writes nothing and takes away only what it added: the stylesheet,
 the `@import` (the whole `userChrome.css` if prefsd made it) and its `user.js`
 lines with the copies Firefox keeps in `prefs.js`. Those last two wait while
