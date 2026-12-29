@@ -26,6 +26,8 @@ What a Focus silences goes to Notification Center, without a sound.
 2. Set From and To.
 3. In Repeat, choose the days.
 
+To take a schedule away, click it, then Delete Schedule…. It asks first.
+
 To turn one on by hand, use [Control
 Center](../notifications.md#silence-everything-for-a-while-focus).
 

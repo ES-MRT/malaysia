@@ -10,8 +10,8 @@ use ctdesign::Rgba;
 use torin::prelude::Position;
 
 use crate::controls::{
-    BLUE, CYAN, GREEN, INDIGO, app_icon, done_sheet, minutes, saved, time, time_field, time_label,
-    use_synced,
+    BLUE, CYAN, GREEN, INDIGO, app_icon, done, done_sheet, embedded, minutes, saved, time,
+    time_field, time_label, use_synced,
 };
 use crate::localize::tr;
 use crate::notifications::SectionHeader;
@@ -408,17 +408,24 @@ impl Component for ScheduleSheet {
                     .row(Row::new(tr!("focus-repeat")).control(repeat)),
             );
         let mut open = self.open;
-        let form = form.section(Section::new().row(Row::destructive(
-            tr!("focus-remove-schedule"),
-            move |()| {
-                let _ = change(kind, |focus| {
-                    if index < focus.schedules.len() {
-                        focus.schedules.remove(index);
-                    }
-                });
-                open.set(false);
-            },
-        )));
-        done_sheet(form, self.open)
+        let mut removing = use_state(|| false);
+        let form = form.section(
+            Section::new().row(Row::destructive(tr!("focus-remove-schedule"), move |()| {
+                removing.set(true)
+            })),
+        );
+        let closing = done(open).alert(removing, move || {
+            Alert::new(tr!("focus-remove-schedule-question"), "")
+                .confirm(tr!("focus-remove-schedule-confirm"), move |_| {
+                    let _ = change(kind, |focus| {
+                        if index < focus.schedules.len() {
+                            focus.schedules.remove(index);
+                        }
+                    });
+                    open.set(false);
+                })
+                .destructive()
+        });
+        embedded(form.section(Section::new().header(closing))).into_element()
     }
 }

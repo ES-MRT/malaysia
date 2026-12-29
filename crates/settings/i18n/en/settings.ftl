@@ -887,6 +887,8 @@ time-of-day = { $time } { $evening ->
 }
 focus-add-schedule = Add Schedule…
 focus-remove-schedule = Delete Schedule…
+focus-remove-schedule-question = Do you want to delete this schedule?
+focus-remove-schedule-confirm = Delete Schedule
 schedule = Schedule
 focus-from = From:
 focus-to = To:
