@@ -1252,7 +1252,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Widget gallery: its size, list, previews, dial and rings are measured on
   public captures of macOS 27; City Digital, World Clock, Date and the medium
   and large Batteries were not seen there. Its place over the Dock and its
-  veil are measured on macOS 27 in light and dark; how much it blurs is not,
+  veil are measured on macOS 27 in light and dark, and so is the gray of a
+  widget's remove button, not seen on Malaysia's screen; how much it blurs is not,
   and a glass widget that shows past its top and one side keeps only the glass of
   the larger part; its app icons are Malaysia's drawings, it has no Widgets on the
   Desktop card with its picture atop All Widgets, and opens on every display

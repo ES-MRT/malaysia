@@ -253,6 +253,7 @@ City and World Clock move their second hand once a second, in full color only.
   colored by warmth.
 - **Photos.** Featured and Album write the folder and the year of the photo's
   file over it, and their button opens the photo.
+- **Remove button.** Light gray with a darker line, in both appearances.
 - **Shortcuts and Contacts.** Shortcuts are colored tiles, one that fills the
   small card when it is the only one, and Contacts round initials.
 

@@ -359,7 +359,7 @@ static EDIT_REQUESTS: Requests<bool> = Requests::new();
 
 pub(crate) use controls::notify;
 pub(super) use controls::{timer_left, timer_toggles, toggle_timer};
-pub(crate) use edit::badge;
+pub(crate) use edit::{badge, inked_badge};
 pub(crate) use gallery::{BLUE, GREEN, ORANGE, PINK, PURPLE, row_style, tint};
 
 pub(super) fn edit_requests() -> UnboundedReceiver<bool> {

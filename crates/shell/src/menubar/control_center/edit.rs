@@ -351,6 +351,10 @@ fn context_menu(edit: Edit, control: Control, at: (f32, f32)) {
 }
 
 pub(crate) fn badge(fill: Rgba, symbol: Symbol) -> Rect {
+    inked_badge(fill, CONTROL_CENTER_BADGE_INK, symbol)
+}
+
+pub(crate) fn inked_badge(fill: Rgba, ink: Rgba, symbol: Symbol) -> Rect {
     let [x, y] = CONTROL_CENTER_BADGE_OFFSET;
     rect()
         .position(
@@ -364,7 +368,7 @@ pub(crate) fn badge(fill: Rgba, symbol: Symbol) -> Rect {
         .background(color(fill))
         .center()
         .a11y_role(AccessibilityRole::Button)
-        .child(Glyph::Symbol(symbol).image(CONTROL_CENTER_BADGE_INK, CAPTION))
+        .child(Glyph::Symbol(symbol).image(ink, CAPTION))
 }
 
 fn lift() -> Vec<ShadowStyle> {

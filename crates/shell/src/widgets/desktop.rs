@@ -15,8 +15,8 @@ use bk::symbol::{Image, Symbol};
 use bk::theme::{color, resolved};
 use config::{DimWidgets, ScreenTime, Widget, Widgets, display_identity};
 use design::{
-    CONTROL_CENTER_BADGE_FILL, CONTROL_CENTER_REFLOW_MS, NOTIFICATION_MARGIN, NOTIFICATION_WIDTH,
-    WIDGET_GALLERY_CORNER, WIDGET_GAP, WIDGET_OUTLINE, WIDGET_RADIUS,
+    CONTROL_CENTER_REFLOW_MS, NOTIFICATION_MARGIN, NOTIFICATION_WIDTH, WIDGET_GALLERY_CORNER,
+    WIDGET_GAP, WIDGET_OUTLINE, WIDGET_RADIUS, WIDGET_REMOVE_FILL, WIDGET_REMOVE_INK,
 };
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
@@ -38,7 +38,7 @@ use crate::haibara::place::dock_edges;
 use crate::layer::{self, GLASS_OUTLINE_ROOM, Strip, StripHandle};
 use crate::localize::tr;
 use crate::menubar::clock::use_clock;
-use crate::menubar::control_center::badge;
+use crate::menubar::control_center::inked_badge;
 use crate::notifications::view::{pill, veil};
 use crate::toplevels::Toplevel;
 
@@ -840,7 +840,7 @@ impl Component for Slot {
             ))
             .on_key_down(keys)
             .maybe_child((!self.lifted).then(|| {
-                badge(CONTROL_CENTER_BADGE_FILL, Symbol::Minus)
+                inked_badge(WIDGET_REMOVE_FILL, WIDGET_REMOVE_INK, Symbol::Minus)
                     .layer(BADGE_LAYER)
                     .a11y_alt(tr!("widgets-remove"))
                     .on_press(move |_| edit.remove(spot))

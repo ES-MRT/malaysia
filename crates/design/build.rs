@@ -661,6 +661,8 @@ WIDGET_BAND f32 shell.widget.band
 WIDGET_PADDING f32 shell.widget.padding
 WIDGET_GAP f32 shell.widget.gap
 WIDGET_OUTLINE f32 shell.widget.outline
+WIDGET_REMOVE_FILL Rgba shell.widget.remove-fill
+WIDGET_REMOVE_INK Rgba shell.widget.remove-ink
 WIDGET_INSET f32 shell.widget.inset
 WIDGET_RING f32 shell.widget.ring
 WIDGET_GALLERY_WIDTH f32 shell.widget.gallery-width
