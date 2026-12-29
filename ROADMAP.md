@@ -1616,7 +1616,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   other pointer or head control; the speeds, delays and first step are choices,
   not measured. The accessibility shortcut has no triple press of Touch ID,
   speaks no items, has no menu bar item and does nothing while the screen is
-  locked; its window was laid out without a capture of the Mac's. Display
+  locked; its window was laid out without a capture of the Mac's, so which
+  group holds each feature is a choice, it has no Hearing group because Malaysia
+  has none of its features, and its closing when it loses the focus was not seen.
+  Display
   contrast has no measured macOS curve; its maximum of 2 is a choice.
 - Menus: no Hide, Hide Others, Show All or Services on Linux (BarrierKit).
 
@@ -2041,7 +2044,6 @@ scale, on a rotated output, or in the NixOS machine check.
   the dim, dashes and handles of a selection, the Options menu's sections
   and checkmarks, and the thumbnail's size, frame, place and fade. Not
   measured, and set by eye or from Apple's own description: all of it in the
-  the label over a tool,
   dark appearance; the menu while a record tool is chosen; how long each
   motion takes
   (the highlight's fade, the bar's resize, the thumbnail's fade and slide);

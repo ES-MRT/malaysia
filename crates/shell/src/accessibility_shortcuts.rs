@@ -16,6 +16,29 @@ use crate::menubar::{settings_app, settings_pane};
 
 const APP_ID: &str = "org.malaysia.AccessibilityShortcuts";
 const SETTINGS_PAGE: &str = "accessibility-shortcut";
+type Title = fn() -> &'static str;
+
+const GROUPS: [(Title, &[AccessibilityFeature]); 2] = [
+    (
+        || tr!("greetings-vision"),
+        &[
+            AccessibilityFeature::Zoom,
+            AccessibilityFeature::InvertColors,
+            AccessibilityFeature::ColorFilters,
+            AccessibilityFeature::IncreaseContrast,
+            AccessibilityFeature::ReduceTransparency,
+            AccessibilityFeature::ReduceMotion,
+        ],
+    ),
+    (
+        || tr!("greetings-motor"),
+        &[
+            AccessibilityFeature::StickyKeys,
+            AccessibilityFeature::SlowKeys,
+            AccessibilityFeature::MouseKeys,
+        ],
+    ),
+];
 
 pub fn run() -> Result<(), RunError> {
     let instance = match bk::app::launch(APP_ID) {
@@ -82,6 +105,16 @@ impl Component for FeatureSwitch {
 
 fn shortcuts_view(instance: Option<Instance>) -> impl IntoElement {
     use_hook(|| instance.as_ref().map(Instance::listen));
+    let status = WindowControls::get().status;
+    let mut seen = use_state(|| (false, false));
+    use_side_effect(move || {
+        let activated = status.read().activated;
+        let (rested, focused) = *seen.peek();
+        if focused && !activated {
+            WindowControls::get().close();
+        }
+        seen.set((rested || !activated, rested && activated));
+    });
     let settings = use_watched(
         || {
             ["accessibility", "appearance", "keyboard"]
@@ -91,18 +124,23 @@ fn shortcuts_view(instance: Option<Instance>) -> impl IntoElement {
         || (Accessibility::load(), load_appearance(), Keyboard::load()),
     );
     let (accessibility, appearance, keyboard) = &*settings.read();
-    let features =
-        accessibility
-            .shortcut_features
+    let features = GROUPS.iter().fold(Form::new(), |form, (heading, group)| {
+        let mut chosen = group
             .iter()
-            .fold(Section::new(), |section, feature| {
-                let title = LOADER.get(&format!("feature-{}", feature.key()));
-                section.row(Row::new(title.clone()).control(FeatureSwitch {
-                    feature: *feature,
-                    title,
-                    on: feature.on(accessibility, appearance, keyboard),
-                }))
-            });
+            .filter(|feature| accessibility.shortcut_features.contains(feature))
+            .peekable();
+        if chosen.peek().is_none() {
+            return form;
+        }
+        form.section(chosen.fold(Section::titled(heading()), |section, feature| {
+            let title = LOADER.get(&format!("feature-{}", feature.key()));
+            section.row(Row::new(title.clone()).control(FeatureSwitch {
+                feature: *feature,
+                title,
+                on: feature.on(accessibility, appearance, keyboard),
+            }))
+        }))
+    });
     VStack::new()
         .width(Size::fill())
         .height(Size::fill())
@@ -116,7 +154,7 @@ fn shortcuts_view(instance: Option<Instance>) -> impl IntoElement {
             rect()
                 .width(Size::fill())
                 .height(Size::flex(1.0))
-                .child(Form::new().section(features)),
+                .child(features),
         )
         .child(
             VStack::new()
@@ -147,4 +185,15 @@ fn shortcuts_view(instance: Option<Instance>) -> impl IntoElement {
                         ),
                 ),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_feature_of_the_shortcut_is_in_one_group() {
+        let grouped = GROUPS.map(|(_, group)| group).concat();
+        assert_eq!(grouped, AccessibilityFeature::ALL);
+    }
 }

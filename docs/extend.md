@@ -158,7 +158,7 @@ once, so the whole desktop changes from one file.
 1. Put the value in `crates/design/tokens.json`:
 
    ```json
-   "accessibility-shortcuts": { "width": 400, "height": 472, "padding": 20 }
+   "accessibility-shortcuts": { "width": 400, "height": 534, "padding": 20 }
    ```
 
 2. Give it a name and a type in `CONSTANTS` of `crates/design/build.rs`:

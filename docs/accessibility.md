@@ -122,8 +122,8 @@ non-blinking cursor keeps the insertion point lit.
 
 Press Alt+Super+F5, or Accessibility Shortcuts in
 [Control Center](control-center.md). A window shows one switch for each feature
-you chose in Settings › Accessibility › Shortcut. Tab and Space work in it, and
-Escape closes it.
+you chose in Settings › Accessibility › Shortcut, under Vision and Motor. Tab and
+Space work in it. Done, Escape or a click outside closes it.
 
 - With one feature chosen, the keys turn it on or off without the window.
 - With none chosen, they open that page of Settings.
