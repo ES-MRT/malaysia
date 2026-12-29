@@ -544,8 +544,11 @@ impl Component for HiddenSheet {
             });
         let mut section = Section::new()
             .row(
-                Row::new(tr!("network-name"))
-                    .control(TextField::new(name, tr!("field-required")).auto_focus(true)),
+                Row::new(tr!("network-name")).control(
+                    TextField::new(name, tr!("network-name"))
+                        .prompt(tr!("field-required"))
+                        .auto_focus(true),
+                ),
             )
             .row(Row::new(tr!("security")).control(kinds));
         if security != Security::Open && !enterprise {
@@ -750,8 +753,11 @@ impl Component for HotspotSheet {
         };
         let section = Section::new()
             .row(
-                Row::new(tr!("network-name"))
-                    .control(TextField::new(name, tr!("field-required")).disabled(is_on)),
+                Row::new(tr!("network-name")).control(
+                    TextField::new(name, tr!("network-name"))
+                        .prompt(tr!("field-required"))
+                        .disabled(is_on),
+                ),
             )
             .row(
                 Row::new(tr!("password"))

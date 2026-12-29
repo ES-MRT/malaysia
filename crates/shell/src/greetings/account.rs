@@ -1,7 +1,7 @@
 use bk::password::PasswordField;
 use bk::prelude::*;
 use bk::styles::TextFieldStyle;
-use ctdesign::{FOOTNOTE, HEADLINE, MONO, SPACE_3, TEXT_FIELD};
+use ctdesign::{FOOTNOTE, HEADLINE, MONO, SPACE_3};
 use design::{
     ACCOUNT_PICTURE_LARGE, GREETINGS_ACCOUNT_FACES_TOP, GREETINGS_ACCOUNT_FIELD_GAP,
     GREETINGS_ACCOUNT_FIELD_HEIGHT, GREETINGS_ACCOUNT_FIELD_NOTE_GAP,
@@ -13,7 +13,7 @@ use people::{Face, Faces, agreed, hash, login_for, login_is_valid, told, typed};
 use services::accounts::{self, User, own_id};
 use services::bus::run_authorized;
 use services::nixos::{self, Nixos};
-use torin::prelude::{Gaps, Position};
+use torin::prelude::Gaps;
 
 use super::Choices;
 use super::old_disk::System;
@@ -238,27 +238,9 @@ pub struct Fields {
     pub asks_role: bool,
 }
 
-fn secret(field: State<PasswordField>, label: &'static str) -> Element {
+fn secret(field: State<PasswordField>, label: &'static str) -> SecureField {
     let width = (GREETINGS_ACCOUNT_FIELD_WIDTH - GREETINGS_ACCOUNT_PASSWORDS_GAP) / 2.0;
-    let line = ctdesign::BODY.line_height as f32;
-    rect()
-        .width(Size::px(width))
-        .child(SecureField::new(field, label))
-        .maybe_child((!typed(field)).then(|| {
-            rect()
-                .position(
-                    Position::new_absolute()
-                        .left(TEXT_FIELD.padding_x)
-                        .top((GREETINGS_ACCOUNT_FIELD_HEIGHT - line) / 2.0),
-                )
-                .interactive(Interactive::No)
-                .child(bk::style::text(
-                    label,
-                    ctdesign::BODY,
-                    Palette::current().secondary_label,
-                ))
-        }))
-        .into_element()
+    SecureField::new(field, label).width(Size::px(width))
 }
 
 impl Component for Fields {

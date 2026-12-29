@@ -9,7 +9,7 @@ use bk::styles::{ButtonStyle, ControlStyle, SidebarItemStyle};
 use bk::symbol::{Image, Symbol};
 use bk::theme::{color, resolved};
 use config::{Widget, WidgetKind, WidgetSize};
-use ctdesign::{BODY, CAPTION, HAIRLINE, HEADLINE, SIDEBAR, TITLE_3};
+use ctdesign::{BODY, CAPTION, HAIRLINE, HEADLINE, SIDEBAR_ICON_WIDTHS, TITLE_3};
 use design::{
     CONTROL_CENTER_LABEL_GAP, CONTROLS_GALLERY_GAP, CONTROLS_GALLERY_INSET,
     CONTROLS_GALLERY_SIDEBAR, WIDGET_GALLERY_BLUR, WIDGET_GALLERY_CORNER, WIDGET_GALLERY_HEIGHT,
@@ -157,8 +157,9 @@ impl App {
 }
 
 fn icon_overhang() -> f32 {
-    let row = row_style(SidebarItemStyle::tengen()).accessible(&resolved());
-    (row.tile_size - SIDEBAR.app_icon as f32) / 2.0
+    let appearance = resolved();
+    let row = row_style(SidebarItemStyle::tengen()).accessible(&appearance);
+    (row.tile_size - SIDEBAR_ICON_WIDTHS[appearance.sidebar_icon_size as usize]) / 2.0
 }
 
 pub(crate) fn gallery_row(style: SidebarItemStyle) -> SidebarItemStyle {
@@ -176,29 +177,6 @@ pub(crate) fn tile_row(style: SidebarItemStyle) -> SidebarItemStyle {
         spacing: style.spacing,
         ..gallery_row(style)
     }
-}
-
-fn app_row(style: SidebarItemStyle) -> SidebarItemStyle {
-    SidebarItemStyle {
-        symbol_size: 0.0,
-        ..gallery_row(style)
-    }
-}
-
-pub(crate) fn app_item(item: SidebarItem, app: App) -> Rect {
-    let row = app_row(SidebarItemStyle::tengen()).accessible(&resolved());
-    let side = row.tile_size;
-    rect().width(Size::fill()).child(item.style(app_row)).child(
-        rect()
-            .position(
-                Position::new_absolute()
-                    .left(row.padding_x - icon_overhang())
-                    .top((row.height - side) / 2.0),
-            )
-            .layer(1)
-            .interactive(false)
-            .child(Image::data(app.icon()).frame(side, side)),
-    )
 }
 
 pub(super) fn gallery_area(screen: Size2D, right: f32, shown: f32) -> Area {
@@ -262,10 +240,11 @@ impl Component for Gallery {
                 .into_element(),
         )
         .chain(App::ALL.map(|shown| {
-            let row = SidebarItem::new(shown.title())
-                .symbol(Symbol::SquareGrid)
-                .tag(app, Some(shown));
-            app_item(row, shown).into_element()
+            SidebarItem::new(shown.title())
+                .image(Image::data(shown.icon()))
+                .tag(app, Some(shown))
+                .style(tile_row)
+                .into_element()
         }));
         let sidebar = rect()
             .width(Size::px(CONTROLS_GALLERY_SIDEBAR))

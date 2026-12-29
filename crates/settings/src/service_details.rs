@@ -181,8 +181,11 @@ impl IpDraft {
         let method = self.method();
         if method == "manual" {
             let field = |label: &'static str, value: State<String>, example: &'static str| {
-                Row::new(label)
-                    .control(TextField::new(value, example).autocorrection_disabled(true))
+                Row::new(label).control(
+                    TextField::new(value, label)
+                        .prompt(example)
+                        .autocorrection_disabled(true),
+                )
             };
             let (address, mask, router) = match v4 {
                 true => ("192.0.2.10", "255.255.255.0", "192.0.2.1"),
@@ -460,7 +463,8 @@ impl Component for Editor {
                 if v4.method() == "auto" && service.kind != Kind::Vpn {
                     first = first.row(
                         Row::new(tr!("dhcp-client-id")).control(
-                            TextField::new(v4.client, tr!("field-optional"))
+                            TextField::new(v4.client, tr!("dhcp-client-id"))
+                                .prompt(tr!("field-optional"))
                                 .autocorrection_disabled(true),
                         ),
                     );
@@ -487,12 +491,17 @@ impl Component for Editor {
                 };
                 form.section(
                     Section::new()
-                        .row(Row::new(tr!("dns-servers")).control(
-                            TextField::new(servers, given(&now.dns)).autocorrection_disabled(true),
-                        ))
+                        .row(
+                            Row::new(tr!("dns-servers")).control(
+                                TextField::new(servers, tr!("dns-servers"))
+                                    .prompt(given(&now.dns))
+                                    .autocorrection_disabled(true),
+                            ),
+                        )
                         .row(
                             Row::new(tr!("search-domains")).control(
-                                TextField::new(search, given(&now.search))
+                                TextField::new(search, tr!("search-domains"))
+                                    .prompt(given(&now.search))
                                     .autocorrection_disabled(true),
                             ),
                         )
@@ -525,17 +534,17 @@ impl Component for Editor {
                 if service.kind == Kind::Wired {
                     section = section.row(
                         Row::new(tr!("other-hardware-address")).control(
-                            TextField::new(assigned, tr!("field-automatic"))
+                            TextField::new(assigned, tr!("other-hardware-address"))
+                                .prompt(tr!("field-automatic"))
                                 .autocorrection_disabled(true),
                         ),
                     );
                 }
                 form.section(
                     section
-                        .row(
-                            Row::new(tr!("mtu"))
-                                .control(TextField::new(mtu, tr!("field-automatic"))),
-                        )
+                        .row(Row::new(tr!("mtu")).control(
+                            TextField::new(mtu, tr!("mtu")).prompt(tr!("field-automatic")),
+                        ))
                         .footer(tr!("mtu-footer")),
                 )
             }

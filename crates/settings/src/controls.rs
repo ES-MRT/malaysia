@@ -195,7 +195,7 @@ pub fn beside_help(content: impl IntoElement) -> Section {
     as_wide_as_a_card(content, -line)
 }
 
-pub fn before_help(content: impl IntoElement) -> Section {
+pub fn before_help(content: impl IntoElement + 'static) -> Section {
     beside_help(
         HStack::new()
             .width(Size::fill())

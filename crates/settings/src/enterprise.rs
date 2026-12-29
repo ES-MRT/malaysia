@@ -122,8 +122,11 @@ impl EapDraft {
         let method = eap.method.as_str();
         let (certified, tunnelled) = (eap.is_certified(), eap.is_tunnelled());
         let field = |label: &'static str, value: State<String>, placeholder: &'static str| {
-            Row::new(label)
-                .control(TextField::new(value, placeholder).autocorrection_disabled(true))
+            Row::new(label).control(
+                TextField::new(value, label)
+                    .prompt(placeholder)
+                    .autocorrection_disabled(true),
+            )
         };
         let file = |label: &'static str, chosen: State<Option<PathBuf>>, part: Part| {
             let (mut choosing, mut chosen_part) = (self.choosing, self.part);

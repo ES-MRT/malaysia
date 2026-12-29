@@ -26,7 +26,7 @@ mod weather;
 
 pub(crate) use accessory::faded;
 pub use desktop::{Editing, ask, edit, run};
-pub(crate) use gallery::{App, app_item, gallery_row, tile_row};
+pub(crate) use gallery::{App, gallery_row, tile_row};
 pub(crate) use photos::decoded;
 pub(crate) use place::flowed;
 pub(crate) use services::lock_layout::widget_points as points;

@@ -75,7 +75,7 @@ pub fn card_list(
                 })
                 .icon(drawing(card, SETTINGS_GRAPHICS_LIST_DRAWING))
                 .detail(described(kind(card), card, runs_games == Some(&card.id)))
-                .badge(status(card, readings.get(index))),
+                .with_value(status(card, readings.get(index))),
             )
         });
     section.footer(match cards.iter().any(Card::is_asleep) {

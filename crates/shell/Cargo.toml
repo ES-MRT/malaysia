@@ -15,7 +15,6 @@ config.workspace = true
 ctappearance.workspace = true
 ctdesign.workspace = true
 design.workspace = true
-freya-components = { version = "=0.5.4", default-features = false }
 freya-core = "=0.5.4"
 freya-engine = "=0.5.4"
 futures-channel = "0.3"

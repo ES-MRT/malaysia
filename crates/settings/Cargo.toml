@@ -14,7 +14,7 @@ path = "src/effects/lib.rs"
 crate-type = ["cdylib"]
 
 [dependencies]
-bk = { workspace = true, features = ["charts"] }
+bk = { workspace = true, features = ["charts", "color-picker"] }
 config.workspace = true
 ctappearance.workspace = true
 ctdesign.workspace = true

@@ -191,7 +191,7 @@ impl Component for SoundSettings {
         let enhancements = Row::page(tr!("sound-enhancements"), sound_enhancements::ID)
             .symbol(Symbol::Waveform, PINK)
             .detail(tr!("sound-enhancements-summary"))
-            .badge(state);
+            .with_value(state);
         embedded(form.section(Section::new().row(enhancements))).into_element()
     }
 }

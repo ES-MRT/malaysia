@@ -1,6 +1,6 @@
 use bk::app::use_watched;
 use bk::choices::{ChoiceCards, RadioGroup};
-use bk::color_picker::{ColorPanel, hex};
+use bk::color_picker::ColorPanel;
 use bk::menu::MenuIcon;
 use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
@@ -687,7 +687,7 @@ fn automatic_highlight() -> MenuIcon {
     if !resolved.automatic_accent {
         return MenuIcon::Swatch(resolved.accent_colors.selected_text);
     }
-    let [left, right] = TEXT_HIGHLIGHT_AUTOMATIC.map(hex);
+    let [left, right] = TEXT_HIGHLIGHT_AUTOMATIC.map(Rgba::to_hex);
     MenuIcon::svg(format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><linearGradient id="g"><stop stop-color="{left}"/><stop offset="1" stop-color="{right}"/></linearGradient><circle cx="8" cy="8" r="8" fill="url(#g)"/></svg>"#
     ))

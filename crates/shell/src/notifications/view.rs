@@ -3,7 +3,6 @@ use bk::canvas::{Canvas, CanvasContext};
 use bk::menu::MenuItem;
 use bk::prelude::{Animation, Button, ControlSize, Palette, TextField, use_animated};
 use bk::style::{continuous_corner, text};
-use bk::styles::MenuButtonStyle;
 use bk::symbol::{Image, Symbol};
 use bk::theme::{color, resolved};
 use ctdesign::{BODY, CAPTION, HEADLINE, Rgba, TITLE_3};
@@ -264,11 +263,7 @@ impl Component for Card {
                         .collect(),
                 )
                 .pulls_down(true)
-                .style(|style| MenuButtonStyle {
-                    height: NOTIFICATION_CLOSE,
-                    font: CAPTION,
-                    ..style
-                })
+                .size(ControlSize::Small)
                 .on_activate(move |key| on_action.call(key))
                 .into(),
             ),

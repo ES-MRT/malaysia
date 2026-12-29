@@ -286,7 +286,11 @@ fn text_row(label: &'static str, value: State<String>, required: bool) -> Row {
         true => tr!("field-required"),
         false => tr!("field-optional"),
     };
-    Row::new(label).control(TextField::new(value, hint).autocorrection_disabled(true))
+    Row::new(label).control(
+        TextField::new(value, label)
+            .prompt(hint)
+            .autocorrection_disabled(true),
+    )
 }
 
 fn name_of(settings: &Settings, fallback: &str) -> String {
@@ -780,11 +784,13 @@ impl Component for WireguardForm {
                 )
                 .row(text_row(tr!("addresses"), addresses, true))
                 .row(text_row(tr!("dns-servers"), dns, false))
+                .row(Row::new(tr!("listen-port")).control(
+                    TextField::new(port, tr!("listen-port")).prompt(tr!("field-automatic")),
+                ))
                 .row(
-                    Row::new(tr!("listen-port"))
-                        .control(TextField::new(port, tr!("field-automatic"))),
-                )
-                .row(Row::new(tr!("mtu")).control(TextField::new(mtu, tr!("field-automatic")))),
+                    Row::new(tr!("mtu"))
+                        .control(TextField::new(mtu, tr!("mtu")).prompt(tr!("field-automatic"))),
+                ),
         );
         for (place, peer) in drafts.iter().enumerate() {
             let number = place + 1;

@@ -270,7 +270,7 @@ impl Component for Overview {
             .section(
                 Section::new().row(
                     Row::page(LOCATION.title(), LOCATION.page)
-                        .badge(location_on)
+                        .with_value(location_on)
                         .symbol(LOCATION.symbol, LOCATION.tint),
                 ),
             );
@@ -282,7 +282,7 @@ impl Component for Overview {
                     .fold(Section::new(), |section, (permission, count)| {
                         section.row(
                             Row::page(permission.title(), permission.page)
-                                .badge(count.clone())
+                                .with_value(count.clone())
                                 .symbol(permission.symbol, permission.tint),
                         )
                     })

@@ -489,14 +489,18 @@ impl Component for AddSheet {
             });
         let mut section = Section::new()
             .row(
-                Row::new(tr!("service-name"))
-                    .control(TextField::new(name, tr!("field-required")).auto_focus(true)),
+                Row::new(tr!("service-name")).control(
+                    TextField::new(name, tr!("service-name"))
+                        .prompt(tr!("field-required"))
+                        .auto_focus(true),
+                ),
             )
             .row(Row::new(tr!("interface")).control(choices));
         if vlan {
-            section = section.row(
-                Row::new(tr!("vlan-tag")).control(TextField::new(tag, format!("1–{HIGHEST_TAG}"))),
-            );
+            section =
+                section.row(Row::new(tr!("vlan-tag")).control(
+                    TextField::new(tag, tr!("vlan-tag")).prompt(format!("1–{HIGHEST_TAG}")),
+                ));
         }
         let interface = ports.get(*port.read()).map(|port| port.interface.clone());
         let ready = interface.is_some()

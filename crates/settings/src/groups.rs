@@ -275,14 +275,10 @@ impl Component for GroupInfo {
             .maybe_child(sheet_footer(working, *failed.read()))
             .child(
                 SheetButtons::new(tr!("cancel"), move |_| showing.set(false), tr!("ok"), save)
-                    .leading(
-                        Button::new(tr!("groups-delete"))
-                            .style(ButtonStyle::destructive)
-                            .on_press(move |_| {
-                                showing.set(false);
-                                deleting.set(true);
-                            }),
-                    )
+                    .leading(Button::new(tr!("groups-delete")).on_press(move |_| {
+                        showing.set(false);
+                        deleting.set(true);
+                    }))
                     .disabled(working),
             )
     }

@@ -3,8 +3,8 @@ use std::time::{Duration, Instant};
 use bk::app::use_watched;
 use bk::charts::{Chart, Interpolation, MarkKind, Series};
 use bk::prelude::*;
+use bk::views::table::Visibility;
 use config::{MenuBar, domain_path};
-use ctdesign::CHART;
 use design::{SETTINGS_GRAPHICS_AXIS, SETTINGS_USAGE_CHART_HEIGHT};
 use services::gpu::clients::DESKTOP;
 use services::gpu::{Card, Details, Kind, Reader, Reading, Share, power_limit};
@@ -24,7 +24,6 @@ pub const EVERY: Duration = Duration::from_secs(1);
 const HISTORY: usize = 61;
 const LONGEST_GAP: Duration = Duration::from_secs(3);
 const TILES_IN_A_ROW: usize = 3;
-const CHART_OVERHANG: f32 = CHART.point_size / 2.0 + CHART.rule_width;
 
 #[derive(Clone, PartialEq)]
 struct Shown {
@@ -281,8 +280,8 @@ fn chart(known: &Known, history: &[f64]) -> VStack {
             .interpolation(Interpolation::Monotone)
             .unit(known.unit)
             .height(SETTINGS_USAGE_CHART_HEIGHT)
+            .chart_legend(Visibility::Hidden)
             .style(|style| ChartStyle {
-                animation: Animation::None,
                 axis_width: SETTINGS_GRAPHICS_AXIS,
                 ..style
             });
@@ -303,10 +302,7 @@ fn chart(known: &Known, history: &[f64]) -> VStack {
             rect()
                 .key(title)
                 .width(Size::fill())
-                .height(Size::px(SETTINGS_USAGE_CHART_HEIGHT + 2.0 * CHART_OVERHANG))
-                .margin(-CHART_OVERHANG)
-                .padding(CHART_OVERHANG)
-                .overflow(Overflow::Clip)
+                .height(Size::px(SETTINGS_USAGE_CHART_HEIGHT))
                 .maybe_child(plot),
         )
         .child(line(

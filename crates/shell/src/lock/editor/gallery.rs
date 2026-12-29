@@ -31,9 +31,7 @@ use crate::layer::StripHandle;
 use crate::localize::tr;
 use crate::menubar::control_center::{GREEN, badge, tint};
 use crate::notifications::view::{blur_beneath, veil_of};
-use crate::widgets::{
-    App as WidgetsApp, app_item, gallery_row, points, size_title, tile_row, title,
-};
+use crate::widgets::{App as WidgetsApp, gallery_row, points, size_title, tile_row, title};
 
 const OPTIONS: [(Page, Symbol); 5] = [
     (Page::Clock, Symbol::Clock),
@@ -281,10 +279,11 @@ impl Component for Gallery {
             });
         let has_widgets = |app: &WidgetsApp| offers().any(|(kind, _)| WidgetsApp::of(kind) == *app);
         let apps = WidgetsApp::ALL.into_iter().filter(has_widgets).map(|app| {
-            let row = SidebarItem::new(app.title())
-                .symbol(Symbol::SquareGrid)
-                .tag(desk.page, Page::Of(app));
-            app_item(row, app).into_element()
+            SidebarItem::new(app.title())
+                .image(Image::data(app.icon()))
+                .tag(desk.page, Page::Of(app))
+                .style(tile_row)
+                .into_element()
         });
         let line = || rect().background(color(palette.separator));
         let rows = options

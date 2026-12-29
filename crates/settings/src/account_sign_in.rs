@@ -331,7 +331,11 @@ impl Component for SignInForm {
 
 fn draft_form(kind: Kind, draft: Draft) -> Form {
     let field = |label: &'static str, value: State<String>, placeholder: &'static str| {
-        Row::new(label).control(TextField::new(value, placeholder).autocorrection_disabled(true))
+        Row::new(label).control(
+            TextField::new(value, label)
+                .prompt(placeholder)
+                .autocorrection_disabled(true),
+        )
     };
     if let Kind::Google | Kind::Microsoft = kind {
         let detail = match kind {
@@ -341,7 +345,7 @@ fn draft_form(kind: Kind, draft: Draft) -> Form {
         return embedded(Form::new()).section(Section::new().row(Row::new(detail)));
     }
     let password = Row::new(tr!("password"))
-        .control(SecureField::new(draft.password, tr!("account-required")));
+        .control(SecureField::new(draft.password, tr!("password")).prompt(tr!("account-required")));
     if kind == Kind::ICloud {
         return embedded(Form::new())
             .section(
@@ -352,8 +356,10 @@ fn draft_form(kind: Kind, draft: Draft) -> Form {
                         tr!("account-email-example"),
                     ))
                     .row(
-                        Row::new(tr!("account-apple-password"))
-                            .control(SecureField::new(draft.password, tr!("account-required"))),
+                        Row::new(tr!("account-apple-password")).control(
+                            SecureField::new(draft.password, tr!("account-apple-password"))
+                                .prompt(tr!("account-required")),
+                        ),
                     )
                     .row(field(
                         tr!("account-icloud-mail"),

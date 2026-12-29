@@ -104,8 +104,10 @@ impl Component for CollectionEditor {
                         Form::new()
                             .section(
                                 Section::new().row(
-                                    Row::new(tr!("collection-name"))
-                                        .control(TextField::new(name, tr!("collection"))),
+                                    Row::new(tr!("collection-name")).control(
+                                        TextField::new(name, tr!("collection-name"))
+                                            .prompt(tr!("collection")),
+                                    ),
                                 ),
                             )
                             .section(rows),

@@ -898,9 +898,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   and Add Images… (as Add Photo…) open nothing there; the editor was checked
   on a collection written through `malaysia-prefsd` (edit, remove a source,
   rename, Save, Delete Collection), and a collection's Shuffle was not
-  clicked. Delete Collection is not drawn as destructive. Against macOS 27's
-  pane, the chosen tile's caption is bold, Your Photos' tiles keep
-  captions and no tile has the download badge.
+  clicked. Against macOS 27's pane, the chosen tile's caption is bold, Your
+  Photos' tiles keep captions and no tile has the download badge.
   The Colors row is malaysia-main's round swatches; macOS 27's own Colors
   section was not captured to compare. The Custom Framing window was opened
   and drawn, but a drag, a corner pull and Apply were not driven, and its
@@ -1902,10 +1901,17 @@ scale, on a rotated output, or in the NixOS machine check.
 
 - BarrierKit at its macOS 27.3 values: the picture chooser's scrolling list
   was seen from Greetings at the largest text size only, since Users & Groups
-  needs AccountsService; the room for the edge marks of the usage chart in
-  Graphics was not seen, since a virtual card reports no use; Text highlight
-  color in a one-line field was read in BarrierKit's code, not seen; none of
-  it on a real GPU or at scale 2.
+  needs AccountsService, and neither were the Delete buttons of Users &
+  Groups; the usage charts of Graphics were not seen, since a virtual card
+  reports no use; the input level of Sound and a printer's supply levels were
+  not seen, since the box has no sound server or printer; the fields that
+  say Required, Optional or Automatic when empty (the network, VPN, Wi-Fi,
+  Bluetooth, account and collection sheets) and the earlier systems of
+  Software Update with their number were not seen, since the box runs none of
+  those services; the lock screen's cursor at BarrierKit's pace and a focus
+  ring growing in on a click were not seen; Text highlight color in a
+  one-line field was read in BarrierKit's code, not seen; none of it on a
+  real GPU or at scale 2.
 - Materials (steps 47 to 50): the tooltip and the HUD, the inactive solids,
   macOS's 5 % layer, light levels against a macOS capture, a resize, the
   strip's thumbnail of such a window, Expansion's strip and a not-main window

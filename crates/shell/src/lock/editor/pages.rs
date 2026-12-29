@@ -1,7 +1,6 @@
 use std::ops::RangeInclusive;
 
 use bk::choices::{ChoiceCards, ColorWell};
-use bk::color_picker::{hsb_to_rgb, rgb_to_hsb};
 use bk::prelude::*;
 use bk::theme::resolved;
 use config::{
@@ -83,14 +82,14 @@ fn use_colors(desk: Desk, dyed: Dyed, disabled: bool) -> (Row, Option<Row>) {
             dyed.dye(&mut draft.custom, *color);
         }
     });
-    let (hue, ..) = rgb_to_hsb(current);
+    let (hue, ..) = current.to_hsb();
     let own_chosen = use_bound(desk, is_own.then_some(0), move |draft, chosen| {
         if chosen.is_some() {
-            dyed.dye(&mut draft.custom, hsb_to_rgb(hue, 1.0, 1.0));
+            dyed.dye(&mut draft.custom, Rgba::from_hsb(hue, 1.0, 1.0));
         }
     });
     let hue = use_bound(desk, hue, move |draft, hue| {
-        dyed.dye(&mut draft.custom, hsb_to_rgb(hue, 1.0, 1.0));
+        dyed.dye(&mut draft.custom, Rgba::from_hsb(hue, 1.0, 1.0));
     });
     let label = tr!("lock-edit-color");
     let own = tr!("lock-edit-own-color");

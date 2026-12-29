@@ -2,16 +2,15 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use bk::app::use_animation_timeline;
+use bk::caret::use_caret_opacity;
 use bk::password::{PasswordField, PasswordState};
 use bk::prelude::*;
-use bk::theme::resolved;
 use ctdesign::TEXT_FIELD;
 use design::{
     AUTH_SHAKE_MS, LOCK_BUTTON, LOCK_BUTTON_INK, LOCK_BUTTON_STROKE, LOCK_CARET_REST_MS, LOCK_DOT,
     LOCK_DOT_GAP, LOCK_FIELD_CHECKING_OPACITY, LOCK_FIELD_FONT, LOCK_FIELD_HEIGHT,
     LOCK_FIELD_PADDING, LOCK_FIELD_VEIL, LOCK_FIELD_WIDTH, LOCK_PLACEHOLDER_INK,
 };
-use freya_components::cursor_blink::use_cursor_blink;
 use torin::prelude::{Content, Direction, Gaps, Position};
 use zeroize::Zeroizing;
 
@@ -89,12 +88,12 @@ impl Component for Field {
         .map(|length| length * scale);
         let measure = use_shape(Piece::Field, height / 2.0);
         let typed = field.read().masked().chars().count();
-        let blinks = takes_keys && !resolved().prefer_non_blinking_cursor;
         let mut caret_rests = use_state(|| false);
         let mut last_key = use_state(Instant::now);
-        let (mut typing, caret_ink) = use_cursor_blink(blinks && !*caret_rests.read(), color(INK));
+        let caret_opacity = use_caret_opacity(
+            (takes_keys && !*caret_rests.read()).then_some((typed, *shaken.read())),
+        );
         use_side_effect_with_deps(&(typed, *shaken.read()), move |_| {
-            typing.reset();
             caret_rests.set_if_modified(false);
             last_key.set(Instant::now());
             spawn(async move {
@@ -112,7 +111,8 @@ impl Component for Field {
                 .position(Position::new_absolute().left(dots - width / 2.0))
                 .width(Size::px(width))
                 .height(Size::px(line))
-                .background(caret_ink)
+                .background(color(INK))
+                .opacity(caret_opacity)
         });
         let opacity = match field.read().state() {
             PasswordState::Verifying => LOCK_FIELD_CHECKING_OPACITY,

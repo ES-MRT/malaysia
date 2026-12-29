@@ -244,13 +244,16 @@ impl Component for DeviceSheet {
         let saving = use_saving(open);
         let name = use_state(|| device.name.clone());
         let trusted = use_state(|| device.trusted);
-        let mut section = Section::new()
-            .row(Row::new(tr!("device-name")).control(TextField::new(name, tr!("field-required"))))
-            .row(
-                Row::toggle(tr!("connect-automatically"), trusted)
-                    .detail(tr!("connect-automatically-detail")),
-            )
-            .row(Row::value(tr!("bluetooth-address"), device.address.clone()));
+        let mut section =
+            Section::new()
+                .row(Row::new(tr!("device-name")).control(
+                    TextField::new(name, tr!("device-name")).prompt(tr!("field-required")),
+                ))
+                .row(
+                    Row::toggle(tr!("connect-automatically"), trusted)
+                        .detail(tr!("connect-automatically-detail")),
+                )
+                .row(Row::value(tr!("bluetooth-address"), device.address.clone()));
         if let Some(level) = device.battery {
             section = section.row(Row::value(tr!("battery"), format!("{level} %")));
         }

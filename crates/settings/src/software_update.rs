@@ -718,7 +718,7 @@ fn previous_versions(
                         date = date_of(generation.installed),
                         kernel = generation.kernel.clone()
                     ))
-                    .badge(tr!(
+                    .with_value(tr!(
                         "update-generation",
                         number = generation.number.to_string()
                     ))

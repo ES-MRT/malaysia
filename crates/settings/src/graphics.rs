@@ -239,7 +239,7 @@ fn driver_row(card: &Card, libraries: Option<&Libraries>) -> Row {
         }
     }
     row.detail(parts.join(", "))
-        .badge(match (libraries.is_broken(), libraries.missing()) {
+        .with_value(match (libraries.is_broken(), libraries.missing()) {
             (true, _) => tr!("graphics-library-needed").to_owned(),
             (false, 0) => tr!("graphics-all-installed").to_owned(),
             (false, missing) => tr!("graphics-optional-missing", count = missing),

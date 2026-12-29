@@ -739,10 +739,9 @@ impl Component for Renewal {
         let section = match (takes_password, kind) {
             (true, _) => section
                 .row(Row::new(tr!("account-password-needed")).status(SystemColor::Red))
-                .row(
-                    Row::new(tr!("password"))
-                        .control(SecureField::new(password, tr!("account-required"))),
-                )
+                .row(Row::new(tr!("password")).control(
+                    SecureField::new(password, tr!("password")).prompt(tr!("account-required")),
+                ))
                 .row(sign_in),
             (false, Kind::Microsoft | Kind::Google) => section
                 .row(

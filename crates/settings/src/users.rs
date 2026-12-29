@@ -460,14 +460,10 @@ impl Component for UserInfo {
             .confirm_disabled(name.read().trim().is_empty());
         let buttons = match own || last_administrator {
             true => buttons,
-            false => buttons.leading(
-                Button::new(tr!("users-delete"))
-                    .style(ButtonStyle::destructive)
-                    .on_press(move |_| {
-                        open.set(false);
-                        sheets.delete.set(true);
-                    }),
-            ),
+            false => buttons.leading(Button::new(tr!("users-delete")).on_press(move |_| {
+                open.set(false);
+                sheets.delete.set(true);
+            })),
         };
         VStack::new()
             .spacing(SPACE_3)

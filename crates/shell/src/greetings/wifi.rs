@@ -382,6 +382,7 @@ impl Component for JoinSheet {
                 labelled(
                     tr!("greetings-wifi-password"),
                     SecureField::new(password, tr!("greetings-wifi-password"))
+                        .prompt("")
                         .revealed(*revealed.read())
                         .auto_focus(!is_other)
                         .width(Size::fill())

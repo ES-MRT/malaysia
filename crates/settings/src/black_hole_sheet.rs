@@ -6,7 +6,6 @@ use bk::animation::use_reduced_motion;
 use bk::color_picker::ColorPicker;
 use bk::compact::Stepper;
 use bk::prelude::*;
-use bk::styles::StepperStyle;
 use bk::views::feedback::Alert;
 use config::{
     BLACK_HOLE, Behind, BlackHole, HoleEvent, HoleLook, HolePath, HoleScene, HoleSpread,
@@ -336,12 +335,7 @@ impl Component for Count {
             .spacing(SPACE_2)
             .cross_align(Alignment::Center)
             .child(rect().a11y_alt(title).child(field))
-            .child(
-                Stepper::new(title, steps, 1, most as i64).style(|style| StepperStyle {
-                    value_position: None,
-                    ..style
-                }),
-            )
+            .child(Stepper::new(title, steps, 1, most as i64))
             .alert(asked, move || {
                 let store = store.clone();
                 let next = *wanted.peek();
