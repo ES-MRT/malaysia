@@ -11,7 +11,7 @@
     flake = false;
   };
   inputs.fushi = {
-    url = "github:ES-MRT/fushi/50a715e08471cc32c340aae33cebb3b70989170a";
+    url = "github:ES-MRT/fushi/588bfe87a6730be3fcc8aa172f6de3305849c56d";
     inputs.nixpkgs.follows = "nixpkgs";
     inputs.crane.follows = "crane";
   };
