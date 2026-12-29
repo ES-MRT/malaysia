@@ -5,6 +5,7 @@ mod feedback;
 pub mod look;
 mod new_account;
 mod picture;
+pub mod portrait;
 mod localize {
     bk::localize!();
 }

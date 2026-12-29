@@ -8,12 +8,12 @@ use bk::prelude::*;
 use bk::views::feedback::SheetButtons;
 use config::{Address, AgeRange, Person, domain_path};
 use design::ACCOUNT_PICTURE_LARGE;
+use people::portrait::portrait;
 use people::{PicturePicker, sheet_footer, told};
 use services::accounts::{self, User, own};
 use services::bus::{Feed, Live, run_authorized, run_while_shown};
 use services::contact_card::{self, Card, Gender};
 use services::locale::{self, Region};
-use services::portrait::portrait;
 use zbus::zvariant::OwnedObjectPath;
 
 use crate::account::Account;

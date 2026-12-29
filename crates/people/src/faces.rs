@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 
+use crate::portrait::portrait;
 use bk::prelude::*;
 use design::{PICTURE_FACE, PICTURE_FACE_PLUS, PICTURE_FACE_RING, PICTURE_STYLES};
 use freya_core::prelude::BorderAlignment;
-use services::portrait::portrait;
 
 use crate::characters::{self, character_name, placed};
 use crate::localize::tr;

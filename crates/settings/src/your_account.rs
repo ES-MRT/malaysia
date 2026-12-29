@@ -2,6 +2,7 @@ use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use design::{ACCOUNT_DEVICE, ACCOUNT_PICTURE_PAGE};
 use people::PicturePicker;
+use people::portrait::portrait;
 use services::accounts::{self, User, own};
 use services::apps::entry;
 use services::bus::{Feed, Live, run_while_shown, system, use_live};
@@ -9,7 +10,6 @@ use services::computer;
 use services::fprint::Reader;
 use services::goa::{self, Accounts};
 use services::hostname::computer_name;
-use services::portrait::portrait;
 use services::power::{self, CabledDevice};
 use services::software_update::update_waiting;
 

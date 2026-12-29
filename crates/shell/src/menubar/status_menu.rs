@@ -17,7 +17,7 @@ use design::{
     shell_palette,
 };
 use freya_core::prelude::*;
-use services::portrait::portrait;
+use people::portrait::portrait;
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
 
 use super::clock::use_second;

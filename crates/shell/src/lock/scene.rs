@@ -16,12 +16,12 @@ use design::{
     LOCK_PICTURE, LOCK_PICTURE_GAP, LOCK_REFERENCE_HEIGHT, WIDGET_RADIUS,
 };
 use futures_channel::mpsc::UnboundedSender;
+use people::portrait::portrait;
 use services::bus::{Feed, use_live};
 use services::lock_clock::{Digits, inks, large_numerals};
 use services::lock_layout::{
     self, Placed, PlacedClock, PlacedPlayer, at, place, place_player, placed_on, put,
 };
-use services::portrait::portrait;
 use torin::prelude::{Area, Position, Vector2D};
 
 use super::field::{Field, SignIn};

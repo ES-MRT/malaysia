@@ -18,7 +18,7 @@ use people::look::{
     self, ACCENT_GAP, ICON_STYLES, TRAFFIC_LIGHTS, channels, default_tone, position, swatch_index,
     tinted, tones,
 };
-use services::portrait::covering;
+use people::portrait::covering;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use torin::prelude::Position;

@@ -4,6 +4,7 @@ use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
+use crate::portrait::{covering, portrait};
 use bk::adornments::initials;
 use bk::choices::{ColorWell, swatch_name};
 use bk::font_panel::FontPicker;
@@ -28,7 +29,6 @@ use futures_util::lock::Mutex as Turn;
 use services::accounts::{self, User, own_id};
 use services::apps::data_dirs;
 use services::bus::{on_a_thread, run_authorized, run_while_shown};
-use services::portrait::{covering, portrait};
 use simple::thumbnailing::queue::Generator;
 use simple::thumbnailing::sandbox;
 use torin::prelude::{Content, Position};

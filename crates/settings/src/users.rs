@@ -7,10 +7,10 @@ use bk::views::feedback::{Alert, SheetButtons};
 use config::TimeLimits;
 use ctdesign::FOOTNOTE;
 use design::{ACCOUNT_PICTURE, ACCOUNT_PICTURE_LARGE};
+use people::portrait::portrait;
 use people::{PicturePicker, agreed, hash, login_for, login_is_valid, sheet_footer, told, typed};
 use services::accounts::{self, User, own_id};
 use services::bus::{Feed, Live, run_authorized};
-use services::portrait::portrait;
 use services::{shells, time_limits};
 
 use crate::account::Account;

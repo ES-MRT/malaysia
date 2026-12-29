@@ -39,7 +39,6 @@ mod numerals;
 pub mod permissions;
 pub mod pointers;
 pub mod poll;
-pub mod portrait;
 pub mod power;
 pub mod shells;
 pub mod software_update;

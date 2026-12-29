@@ -17,12 +17,12 @@ use design::{
     LOCK_POWER_BUTTON, LOCK_POWER_SYMBOL, LOCK_POWER_WIDTH, LOCK_REFERENCE_HEIGHT,
     LOCK_SONG_RADIUS, LOCK_STATUS_TOP, MENUBAR_INSET_X,
 };
+use people::portrait::portrait;
 use services::lock_clock::{Digits, inks, large_numerals, time};
 use services::lock_layout::{
     MESSAGE_LINES, Placed, PlacedPlayer, Scene, at, message_lines, place, place_player, placed_on,
     put,
 };
-use services::portrait::portrait;
 use torin::prelude::{Area, Gaps};
 
 use crate::black_hole::ABOVE_THE_PICTURE;
