@@ -2137,7 +2137,8 @@ scale, on a rotated output, or in the NixOS machine check.
   app, ×, Clear All and a click to the app, each kept or closed as above, and
   Settings switching an app to Temporary. One panel at a time: seen there with
   Control Center, Sound and a menu, by clicks and over D-Bus, not on two
-  displays. Not seen with a real app, or on DRM.
+  displays. Not seen with a real app, or on DRM, nor the text that fades out
+  before a card's buttons.
 - Settings' panes over real services: seen only in the box, most of them saying
   that their service is missing, or against stand-ins. Not run: sound,
   brightness, printers, a fingerprint reader, AccountsService, GeoClue's agent,

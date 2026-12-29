@@ -21,7 +21,8 @@ use super::COLUMN;
 use super::store::{Age, Notification, Picture, age};
 use crate::localize::tr;
 
-const ALMOST_OPAQUE: f32 = 0.999;
+const FADE_LAYER: i16 = 4;
+const ACTIONS_LAYER: i16 = 8;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Shown {
@@ -70,21 +71,32 @@ pub fn blur_beneath(corner: f32, radius: f32) -> impl Fn(&mut CanvasContext) + '
     }
 }
 
-fn fade_out(context: &mut CanvasContext) {
-    let mut erased = Paint::default();
-    erased.set_blend_mode(BlendMode::DstOut);
-    for column in 0..context.width.ceil() as usize {
-        let left = column as f32;
-        erased.set_alpha_f((left / NOTIFICATION_TEXT_FADE).min(1.0));
-        let strip = SkRect::from_xywh(left, 0.0, 1.0, context.height);
-        context.canvas.draw_rect(strip, &erased);
-    }
+fn revision(Rgba { r, a, .. }: Rgba) -> u64 {
+    u64::from(r.to_bits()) << 32 | u64::from(a.to_bits())
+}
+
+fn fade_into(face: Rgba) -> Canvas {
+    Canvas::new(revision(face), move |context| {
+        let Rgba { r, g, b, a } = face;
+        let mut erased = Paint::default();
+        erased.set_blend_mode(BlendMode::DstOut);
+        let mut restored = Paint::default();
+        restored.set_blend_mode(BlendMode::Plus);
+        for column in 0..context.width.ceil() as usize {
+            let left = column as f32;
+            let faded = (left / NOTIFICATION_TEXT_FADE).min(1.0);
+            let strip = SkRect::from_xywh(left, 0.0, 1.0, context.height);
+            erased.set_alpha_f(faded);
+            context.canvas.draw_rect(strip, &erased);
+            restored.set_color4f(Color4f::new(r, g, b, a * faded), None);
+            context.canvas.draw_rect(strip, &restored);
+        }
+    })
 }
 
 pub fn behind(layer: usize, inset: f32, peek: f32, veil: Rgba) -> Element {
     let Rgba { r, g, b, a } = veil;
-    let shade = u64::from(r.to_bits()) << 32 | u64::from(a.to_bits());
-    let painted = Canvas::new(shade, move |context| {
+    let painted = Canvas::new(revision(veil), move |context| {
         let card = |inset: f32, bottom: f32| {
             let bounds = SkRect::new(
                 inset,
@@ -233,12 +245,13 @@ impl Component for Card {
             .child(lines)
             .maybe_child(notification.picture.as_ref().map(thumbnail));
         let content = match acting {
-            true => content.opacity(ALMOST_OPAQUE).child(
+            true => content.child(
                 rect()
+                    .layer(FADE_LAYER)
                     .position(Position::new_absolute().right(0.0).top(0.0))
                     .width(Size::px(*covered.read() + NOTIFICATION_TEXT_FADE))
                     .height(Size::px(*tall.read() - 2.0 * NOTIFICATION_PADDING))
-                    .child(Canvas::new(0, fade_out)),
+                    .child(fade_into(face())),
             ),
             false => content,
         };
@@ -270,6 +283,7 @@ impl Component for Card {
         };
         let on_replying = self.on_replying.clone();
         let actions = rect()
+            .layer(ACTIONS_LAYER)
             .position(
                 Position::new_absolute()
                     .right(NOTIFICATION_PADDING)

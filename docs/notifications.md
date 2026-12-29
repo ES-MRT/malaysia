@@ -13,7 +13,8 @@ in Notification Center until you clear it.
    later while the pointer is on it. A Persistent one stays until you act.
 2. Click it to open the app or do what the notification proposes.
 3. Rest the pointer on it to see its clear button and its actions: one shows as
-   a button, more go under Options. Reply opens a field to answer in place.
+   a button, more go under Options. The text fades out before them. Reply opens a
+   field to answer in place.
 
 At most three show at a time, and only persistent ones may be more. The word
 Time Sensitive marks an urgent one.
