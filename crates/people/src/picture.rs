@@ -256,9 +256,18 @@ impl Component for PicturePicker {
             .content(Content::flex())
             .cross_align(Alignment::Center)
             .spacing(0.0)
-            .padding((top, inset, SPACE_4, inset))
-            .children(sections)
-            .child(rect().height(Size::flex(1.0)))
+            .padding((0.0, 0.0, SPACE_4, 0.0))
+            .child(
+                rect().width(Size::fill()).height(Size::flex(1.0)).child(
+                    ScrollView::new().child(
+                        VStack::new()
+                            .width(Size::fill())
+                            .spacing(0.0)
+                            .padding((top, inset, 0.0, inset))
+                            .children(sections),
+                    ),
+                ),
+            )
             .child(Preview {
                 name: self.name.clone(),
                 editor,
