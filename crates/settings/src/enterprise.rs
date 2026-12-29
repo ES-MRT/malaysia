@@ -5,7 +5,6 @@ use bk::prelude::*;
 use services::nm_profile::{EAP, Eap};
 
 use crate::localize::tr;
-use crate::password::secret_row;
 
 const INNER: [&str; 4] = ["mschapv2", "pap", "chap", "md5"];
 const INNER_NAMES: [&str; 4] = ["MSCHAPv2", "PAP", "CHAP", "MD5"];
@@ -168,11 +167,11 @@ impl EapDraft {
             "tls" => tr!("private-key-password"),
             _ => tr!("password"),
         };
-        account = account.row(secret_row(secret, self.secret, false).detail(
-            match self.has_secret {
+        account = account.row(Row::new(secret).control(
+            SecureField::new(self.secret, secret).prompt(match self.has_secret {
                 true => tr!("secret-kept"),
                 false => tr!("field-optional"),
-            },
+            }),
         ));
         let form = form.section(account);
         if !certified {

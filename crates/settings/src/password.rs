@@ -16,7 +16,6 @@ use crate::controls::{GRAY, embedded, pane_form};
 use crate::localize::tr;
 use crate::passwd::{self, Refusal};
 
-const FIELD_WIDTH: f32 = 200.0;
 const FINGERPRINT: &[u8] = include_bytes!("symbols/fingerprint.svg");
 
 pub fn pane(users: Live<Vec<User>>, reader: State<Option<Reader>>) -> Pane {
@@ -92,11 +91,7 @@ impl Component for Password {
 }
 
 pub fn secret_row(title: &'static str, field: State<PasswordField>, auto_focus: bool) -> Row {
-    Row::new(title).control(
-        SecureField::new(field, title)
-            .width(Size::px(FIELD_WIDTH))
-            .auto_focus(auto_focus),
-    )
+    Row::new(title).control(SecureField::new(field, title).auto_focus(auto_focus))
 }
 
 #[derive(PartialEq)]

@@ -106,8 +106,9 @@ Invert colors and a filter that shifts hues turn each other off.
 | Text size | Six steps, up to twice the size, for apps and GTK. |
 | Menu bar size | Large sets the menus' titles and the clock at 15 points. |
 
-Under Motion, Reduce motion ends animations at once and holds a moving wallpaper
-still. Prefer non-blinking cursor keeps the insertion point lit.
+Under Motion, Reduce motion ends animations at once, except a spinner or a bar
+that shows work going on, and holds a moving wallpaper still. Prefer
+non-blinking cursor keeps the insertion point lit.
 
 ### Find the pointer
 

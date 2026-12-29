@@ -18,7 +18,6 @@ use crate::controls::{
 };
 use crate::enterprise::use_eap_draft;
 use crate::localize::tr;
-use crate::password::secret_row;
 use crate::service_details::{Kind, Service, ServiceSheet};
 
 pub fn pane(nm: Live<Nm>) -> Pane {
@@ -552,8 +551,9 @@ impl Component for HiddenSheet {
             )
             .row(Row::new(tr!("security")).control(kinds));
         if security != Security::Open && !enterprise {
-            section = section
-                .row(secret_row(tr!("password"), password, false).detail(tr!("field-required")));
+            section = section.row(Row::new(tr!("password")).control(
+                SecureField::new(password, tr!("password")).prompt(tr!("field-required")),
+            ));
         }
         let mut form = embedded(Form::new()).section(section);
         if enterprise {

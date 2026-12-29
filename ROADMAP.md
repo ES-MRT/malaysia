@@ -5,7 +5,7 @@ or one Smithay feature and one visible result. A step is done when it passes
 the checks in [Development](docs/development.md#check), is shown working and is pushed to
 `the-culling-branch`.
 
-Last update: 2026-12-28.
+Last update: 2026-12-29.
 
 ## Status
 
@@ -1906,15 +1906,16 @@ scale, on a rotated output, or in the NixOS machine check.
   needs AccountsService, and neither were the Delete buttons of Users &
   Groups; the usage charts of Graphics were not seen, since a virtual card
   reports no use; the input level of Sound and a printer's supply levels were
-  not seen, since the box has no sound server or printer; the fields that
-  say Required, Optional or Automatic when empty (the network, VPN, Wi-Fi,
-  Bluetooth, account and collection sheets) and the earlier systems of
-  Software Update with their number were not seen, since the box runs none of
-  those services; the lock screen's cursor at BarrierKit's pace and a focus
-  ring growing in on a click were not seen; Text highlight color in a
-  one-line field was read in BarrierKit's code, not seen; none of it on a
-  real GPU or at scale 2. Fushi at the rev of the flake, on the same
-  BarrierKit, was not built with Nix.
+  not seen, since the box has no sound server or printer; the fields that say
+  Required, Optional, Unchanged or Automatic when empty, passwords among them
+  (the network, VPN, Wi-Fi, 802.1X, Bluetooth, account and collection sheets),
+  and the earlier systems of Software Update with their number were not seen,
+  since the box runs none of those services; the lock screen's cursor at
+  BarrierKit's pace, a focus ring closing in and a sheet and an alert fading
+  at their new times were not seen, since the capture is slower than they are;
+  Text highlight color in a one-line field was read in BarrierKit's code, not
+  seen; none of it on a real GPU or at scale 2. Fushi at the rev of the flake,
+  on the same BarrierKit, was not built with Nix.
 - Materials (steps 47 to 50): the tooltip and the HUD, the inactive solids,
   macOS's 5 % layer, light levels against a macOS capture, a resize, the
   strip's thumbnail of such a window, Expansion's strip and a not-main window

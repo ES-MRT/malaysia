@@ -17,7 +17,6 @@ use zeroize::Zeroizing;
 
 use crate::controls::{embedded, use_saving};
 use crate::localize::tr;
-use crate::password::secret_row;
 
 const FILES: [&str; 8] = ["pem", "crt", "cer", "der", "p12", "pfx", "key", "tls"];
 const KEY_LENGTH: usize = 44;
@@ -390,10 +389,12 @@ impl Component for PluginForm {
             let label = (field.label)();
             section = section.row(match field.entry {
                 Entry::Text => text_row(label, draft.text, field.required),
-                Entry::Secret => secret_row(label, draft.secret, false).detail(match edits {
-                    true => tr!("secret-kept"),
-                    false => tr!("asked-when-connecting"),
-                }),
+                Entry::Secret => Row::new(label).control(
+                    SecureField::new(draft.secret, label).prompt(match edits {
+                        true => tr!("secret-kept"),
+                        false => tr!("asked-when-connecting"),
+                    }),
+                ),
                 Entry::Choice(choices) => {
                     let popup = choices
                         .iter()
@@ -776,12 +777,12 @@ impl Component for WireguardForm {
         let mut form = embedded(Form::new()).section(
             Section::new()
                 .row(text_row(tr!("configuration-name"), name, true))
-                .row(
-                    secret_row(tr!("private-key"), key, false).detail(match edits {
+                .row(Row::new(tr!("private-key")).control(
+                    SecureField::new(key, tr!("private-key")).prompt(match edits {
                         true => tr!("secret-kept"),
                         false => tr!("field-required"),
                     }),
-                )
+                ))
                 .row(text_row(tr!("addresses"), addresses, true))
                 .row(text_row(tr!("dns-servers"), dns, false))
                 .row(Row::new(tr!("listen-port")).control(
@@ -811,11 +812,13 @@ impl Component for WireguardForm {
                 Section::new()
                     .header(header)
                     .row(text_row(tr!("public-key"), peer.public, true))
-                    .row(secret_row(tr!("preshared-key"), peer.shared, false).detail(
-                        match peer.is_kept() {
-                            true => tr!("secret-kept"),
-                            false => tr!("field-optional"),
-                        },
+                    .row(Row::new(tr!("preshared-key")).control(
+                        SecureField::new(peer.shared, tr!("preshared-key")).prompt(
+                            match peer.is_kept() {
+                                true => tr!("secret-kept"),
+                                false => tr!("field-optional"),
+                            },
+                        ),
                     ))
                     .row(text_row(tr!("endpoint"), peer.endpoint, false))
                     .row(text_row(tr!("allowed-ips"), peer.allowed, false))
