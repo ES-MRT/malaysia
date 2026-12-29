@@ -24,18 +24,18 @@ use bk::theme::{color, resolved};
 use config::Screenshot;
 use ctdesign::{BODY, CAPTION, HAIRLINE, HEADLINE, Rgba, SUBHEADLINE, TOOLTIP};
 use design::{
-    SCREENSHOT_BAR_BOTTOM, SCREENSHOT_BAR_HEIGHT, SCREENSHOT_BAR_LEADING, SCREENSHOT_BAR_RADIUS,
-    SCREENSHOT_BAR_TRAILING, SCREENSHOT_BORDER, SCREENSHOT_BORDER_GAP, SCREENSHOT_BORDER_WIDTH,
-    SCREENSHOT_CHEVRON, SCREENSHOT_CLOSE, SCREENSHOT_CLOSE_GAP, SCREENSHOT_DASH, SCREENSHOT_DIM,
-    SCREENSHOT_GAP, SCREENSHOT_HANDLE, SCREENSHOT_HANDLE_FILL, SCREENSHOT_HANDLE_REACH,
-    SCREENSHOT_LABEL_GAP, SCREENSHOT_MODE_MS, SCREENSHOT_OPTIONS_GAP, SCREENSHOT_RECORD_GAP,
-    SCREENSHOT_RULE_GAP, SCREENSHOT_RULE_HEIGHT, SCREENSHOT_THUMBNAIL_BORDER,
-    SCREENSHOT_THUMBNAIL_BOTTOM, SCREENSHOT_THUMBNAIL_DRAG_SCALE, SCREENSHOT_THUMBNAIL_EDGE,
-    SCREENSHOT_THUMBNAIL_FADE_MS, SCREENSHOT_THUMBNAIL_LEAVE_MS, SCREENSHOT_THUMBNAIL_MARGIN,
-    SCREENSHOT_THUMBNAIL_MS, SCREENSHOT_THUMBNAIL_RADIUS, SCREENSHOT_THUMBNAIL_SHADOW,
-    SCREENSHOT_THUMBNAIL_SHADOW_BLUR, SCREENSHOT_THUMBNAIL_SHADOW_Y, SCREENSHOT_THUMBNAIL_WIDTH,
-    SCREENSHOT_TOOL_GLYPH, SCREENSHOT_TOOL_HEIGHT, SCREENSHOT_TOOL_RADIUS, SCREENSHOT_TOOL_WIDTH,
-    SCREENSHOT_WINDOW_TINT,
+    NOTIFICATION_VEIL_DARK, SCREENSHOT_BAR_BOTTOM, SCREENSHOT_BAR_HEIGHT, SCREENSHOT_BAR_LEADING,
+    SCREENSHOT_BAR_RADIUS, SCREENSHOT_BAR_TRAILING, SCREENSHOT_BAR_VEIL_LIGHT, SCREENSHOT_BORDER,
+    SCREENSHOT_BORDER_GAP, SCREENSHOT_BORDER_WIDTH, SCREENSHOT_CHEVRON, SCREENSHOT_CLOSE,
+    SCREENSHOT_CLOSE_GAP, SCREENSHOT_DASH, SCREENSHOT_DIM, SCREENSHOT_GAP, SCREENSHOT_HANDLE,
+    SCREENSHOT_HANDLE_FILL, SCREENSHOT_HANDLE_REACH, SCREENSHOT_LABEL_GAP, SCREENSHOT_MODE_MS,
+    SCREENSHOT_OPTIONS_GAP, SCREENSHOT_RECORD_GAP, SCREENSHOT_RULE_GAP, SCREENSHOT_RULE_HEIGHT,
+    SCREENSHOT_THUMBNAIL_BORDER, SCREENSHOT_THUMBNAIL_BOTTOM, SCREENSHOT_THUMBNAIL_DRAG_SCALE,
+    SCREENSHOT_THUMBNAIL_EDGE, SCREENSHOT_THUMBNAIL_FADE_MS, SCREENSHOT_THUMBNAIL_LEAVE_MS,
+    SCREENSHOT_THUMBNAIL_MARGIN, SCREENSHOT_THUMBNAIL_MS, SCREENSHOT_THUMBNAIL_RADIUS,
+    SCREENSHOT_THUMBNAIL_SHADOW, SCREENSHOT_THUMBNAIL_SHADOW_BLUR, SCREENSHOT_THUMBNAIL_SHADOW_Y,
+    SCREENSHOT_THUMBNAIL_WIDTH, SCREENSHOT_TOOL_GLYPH, SCREENSHOT_TOOL_HEIGHT,
+    SCREENSHOT_TOOL_RADIUS, SCREENSHOT_TOOL_WIDTH, SCREENSHOT_WINDOW_TINT,
 };
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
@@ -54,11 +54,11 @@ use zbus::object_server::SignalEmitter;
 use zbus::zvariant::DynamicType;
 use zbus::{MatchRule, MessageStream};
 
-use crate::haibara::edge;
+use crate::haibara::{edge, outline};
 use crate::layer::{self, FOLDED, Strip, StripHandle, covered_screen};
 use crate::localize::tr;
 use crate::menubar::control_center::notify;
-use crate::notifications::view::veil;
+use crate::notifications::view::veil_of;
 use selection::{Area, Drag, Keys, Point, contains, dragged, grabbed, handles, rounded};
 
 pub const NAME: &str = "org.malaysia.Screenshot";
@@ -1333,13 +1333,20 @@ impl App for Toolbar {
                 )
         });
         let backing = plate.map(|_| {
-            edge(rect(), resolved().scheme.is_dark())
+            let backing = match resolved().scheme.is_dark() {
+                true => edge(rect(), true),
+                false => outline(rect(), false),
+            };
+            backing
                 .position(Position::new_absolute().left(bar_at[0]).top(bar_at[1]))
                 .layer(BAR_LAYER)
                 .width(Size::px(bar_width))
                 .height(Size::px(SCREENSHOT_BAR_HEIGHT))
                 .corner_radius(continuous_corner(SCREENSHOT_BAR_RADIUS))
-                .background(color(veil()))
+                .background(color(veil_of(
+                    SCREENSHOT_BAR_VEIL_LIGHT,
+                    NOTIFICATION_VEIL_DARK,
+                )))
         });
         let bar = shown.as_ref().map(|shown| {
             let records = shown.mode.records();

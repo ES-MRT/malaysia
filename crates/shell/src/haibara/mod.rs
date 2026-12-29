@@ -299,20 +299,25 @@ fn copy(answer: &str) -> bool {
 }
 
 pub fn edge(view: Rect, dark: bool) -> Rect {
-    let pick = |light, dark_one| if dark { dark_one } else { light };
-    let line = |alignment, ink| {
-        Border::new()
-            .width(ctdesign::HAIRLINE)
-            .alignment(alignment)
-            .fill(color(ink))
+    let rim = match dark {
+        true => design::HAIBARA_RIM_DARK,
+        false => design::HAIBARA_RIM_LIGHT,
     };
-    view.border(line(
+    outline(view, dark).border(hairline(BorderAlignment::Inner, rim))
+}
+
+fn hairline(alignment: BorderAlignment, ink: Rgba) -> Border {
+    Border::new()
+        .width(ctdesign::HAIRLINE)
+        .alignment(alignment)
+        .fill(color(ink))
+}
+
+pub fn outline(view: Rect, dark: bool) -> Rect {
+    let pick = |light, dark_one| if dark { dark_one } else { light };
+    view.border(hairline(
         BorderAlignment::Outer,
         pick(design::HAIBARA_OUTLINE_LIGHT, design::HAIBARA_OUTLINE_DARK),
-    ))
-    .border(line(
-        BorderAlignment::Inner,
-        pick(design::HAIBARA_RIM_LIGHT, design::HAIBARA_RIM_DARK),
     ))
     .shadow(
         Shadow::new()

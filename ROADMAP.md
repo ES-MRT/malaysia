@@ -2036,7 +2036,8 @@ scale, on a rotated output, or in the NixOS machine check.
   displays, a mirrored one, and the display that was plugged in first unplugged.
 - Screenshot toolbar's look: measured on macOS 27 in a virtual machine, in
   the light appearance only, to a point either way: the bar's height,
-  corners, gaps, highlight and button, its three widths and fixed left edge,
+  corners, gaps, highlight and button, its three widths and fixed left edge, its
+  gray over a dark rock and over light sand, the label over a tool,
   the dim, dashes and handles of a selection, the Options menu's sections
   and checkmarks, and the thumbnail's size, frame, place and fade. Not
   measured, and set by eye or from Apple's own description: all of it in the
@@ -2049,9 +2050,12 @@ scale, on a rotated output, or in the NixOS machine check.
   beyond a rough fit, a thumbnail taller than wide, and its way out, which
   was not seen; how long the pointer rests before a tool's label, here the one
   second of BarrierKit's help tags; and whether the close button and Options
-  have a label, here they have none. The label was not seen on
-  Malaysia's screen. The symbols are Malaysia's own and the menu bar item is from
-  memory of macOS. A recording that fails was seen with stand-ins for the
+  have a label, here they have none. The label and the gray
+  were seen in the box, in light: the gray is 195 over the sand and 151 over the
+  rock, where macOS has 192 and 147. The compositor's glass, the Dock's, still
+  draws a light line of one point along the bar's top and bottom, about 20
+  levels over the gray, and shows the screen in soft patches; macOS has neither.
+  The symbols are Malaysia's own and the menu bar item is from memory of macOS. A recording that fails was seen with stand-ins for the
   recorder, one that writes and exits 28 and one that exits 1 with nothing
   written; a disk truly full was not tried.
 - Recording cost: measured only in the box, on llvmpipe, in a debug build

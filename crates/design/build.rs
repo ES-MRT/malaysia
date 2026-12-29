@@ -1049,6 +1049,7 @@ SCREENSHOT_BAR_RADIUS f32 shell.screenshot.bar-radius
 SCREENSHOT_BAR_LEADING f32 shell.screenshot.bar-leading
 SCREENSHOT_BAR_TRAILING f32 shell.screenshot.bar-trailing
 SCREENSHOT_BAR_BOTTOM f32 shell.screenshot.bar-bottom
+SCREENSHOT_BAR_VEIL_LIGHT Rgba shell.screenshot.bar-veil-light
 SCREENSHOT_LABEL_GAP f32 shell.screenshot.label-gap
 SCREENSHOT_CLOSE f32 shell.screenshot.close
 SCREENSHOT_CLOSE_GAP f32 shell.screenshot.close-gap

@@ -255,7 +255,9 @@ behind the lock.
 Sizes are the ones measured on macOS 27:
 
 - **The bar** is 50 high with corners of 16. Its tools are 44 by 36, and the
-  highlight fades from one to the next.
+  highlight fades from one to the next. In light it is an even gray that lets
+  little of the screen through, with a dark outline. A faint light line stays
+  along its top and bottom, from the compositor's glass.
 - **The button** is filled, and the window mode leaves it out: the bar keeps its
   left edge while its right edge follows.
 - **The selection** is drawn with white and dark dashes and eight grey handles
