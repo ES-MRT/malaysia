@@ -68,8 +68,20 @@ pub fn create(name: &str) -> io::Result<()> {
     administer("groupadd", &["--", name])
 }
 
-pub fn set_members(name: &str, members: &[String]) -> io::Result<()> {
+pub fn set_members(name: &str, shown: &[String], wanted: &[String]) -> io::Result<()> {
+    let stored = read().into_iter().find(|group| group.name == name);
+    let members = changed(&stored.unwrap_or_default().members, shown, wanted);
     administer("gpasswd", &["-M", &members.join(","), "--", name])
+}
+
+fn changed(stored: &[String], shown: &[String], wanted: &[String]) -> Vec<String> {
+    let kept = stored
+        .iter()
+        .filter(|member| !shown.contains(member) || wanted.contains(member));
+    let added = wanted
+        .iter()
+        .filter(|member| !shown.contains(member) && !stored.contains(member));
+    kept.chain(added).cloned().collect()
 }
 
 pub fn delete(name: &str) -> io::Result<()> {
@@ -98,6 +110,19 @@ pub(crate) fn installed(tool: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saving_a_group_changes_only_the_members_switched_and_keeps_those_added_meanwhile() {
+        let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+        let (shown, stored): (Vec<String>, Vec<String>) =
+            (names(&["ana", "eva"]), names(&["ana", "eva", "luis"]));
+        assert_eq!(changed(&stored, &shown, &names(&["ana"])), ["ana", "luis"]);
+        assert_eq!(
+            changed(&stored, &shown, &names(&["ana", "eva", "omar"])),
+            ["ana", "eva", "luis", "omar"]
+        );
+        assert_eq!(changed(&names(&["ana"]), &shown, &shown), ["ana"]);
+    }
 
     #[test]
     fn a_group_people_share_is_neither_of_the_system_nor_one_persons_own() {

@@ -225,7 +225,8 @@ impl Component for GroupInfo {
         let mut failed = use_state(|| None::<&'static str>);
         let mut busy = use_state(|| false);
         let working = *busy.read();
-        let changed = *members.read() != self.group.members;
+        let shown = self.group.members.clone();
+        let changed = *members.read() != shown;
         let people =
             self.users
                 .iter()
@@ -251,10 +252,11 @@ impl Component for GroupInfo {
                 return showing.set(false);
             }
             let (name, members) = (name.clone(), members.peek().clone());
+            let shown = shown.clone();
             failed.set(None);
             busy.set(true);
             groups.change(
-                move || groups::set_members(&name, &members),
+                move || groups::set_members(&name, &shown, &members),
                 move |refused| {
                     busy.set(false);
                     failed.set(Some(refused));
