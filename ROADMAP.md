@@ -1911,7 +1911,8 @@ scale, on a rotated output, or in the NixOS machine check.
   those services; the lock screen's cursor at BarrierKit's pace and a focus
   ring growing in on a click were not seen; Text highlight color in a
   one-line field was read in BarrierKit's code, not seen; none of it on a
-  real GPU or at scale 2.
+  real GPU or at scale 2. Fushi at the rev of the flake, on the same
+  BarrierKit, was not built with Nix.
 - Materials (steps 47 to 50): the tooltip and the HUD, the inactive solids,
   macOS's 5 % layer, light levels against a macOS capture, a resize, the
   strip's thumbnail of such a window, Expansion's strip and a not-main window

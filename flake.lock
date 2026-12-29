@@ -76,17 +76,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1798438731,
-        "narHash": "sha256-N6rV2ce/jyAKbzw32k6NI7tjOOY6FyAb/ChpXrvixfs=",
+        "lastModified": 1798516043,
+        "narHash": "sha256-r/r6hDuUswWe0zXWeoxhXgmgZdrkICLICiH4eiITYQE=",
         "owner": "ES-MRT",
         "repo": "fushi",
-        "rev": "7f4e9edfbadb578e153468b1524775b22a236934",
+        "rev": "bc389e6f2e3a5855b96a7e49f60290833333eb24",
         "type": "github"
       },
       "original": {
         "owner": "ES-MRT",
         "repo": "fushi",
-        "rev": "7f4e9edfbadb578e153468b1524775b22a236934",
+        "rev": "bc389e6f2e3a5855b96a7e49f60290833333eb24",
         "type": "github"
       }
     },
