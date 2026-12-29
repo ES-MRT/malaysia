@@ -723,6 +723,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   fill turns toward the appearance's tone, while the menu bar, sidebars, the
   window header, desktop widgets and text do not change; how much the menu's
   blur grows is taken from the regular glass, not fitted to those captures.
+  Control Center's modules, pills and cards take a tone of their own, only in
+  popups of the desktop's own surfaces: within 1 level of macOS 27.2.1 over five
+  grays, and within 4 of the Mac's modules and cards on 27 and 27.3 (6 with the
+  slider tinted, on the virtual machine); the pills are about 6 darker than the
+  Mac's. The panel behind them does not dim the wallpaper
+  by 10 % as the Mac's does. The new tone is computed, not yet seen on screen.
   Control Center's gallery while editing is regular glass under clear
   modules, as on macOS 27 (2026-12-22, Light and Dark at 0.5): the mean of its
   content is within 9 levels of the Mac's in both, over a wallpaper that is

@@ -21,8 +21,8 @@ mod probe;
 pub mod water;
 
 pub use material::{
-    DOCK, DOCK_TRIM, HAIBARA, Material, NO_TRIM, PANEL, PANEL_TRIM, POCKET, SOFT_POCKET, STRIP,
-    Trim, material, wallpaper_color,
+    DOCK, DOCK_TRIM, HAIBARA, MODULE_VEIL, Material, NO_TRIM, PANEL, PANEL_TRIM, POCKET,
+    SOFT_POCKET, STRIP, Trim, material, wallpaper_color,
 };
 pub use probe::Probe;
 

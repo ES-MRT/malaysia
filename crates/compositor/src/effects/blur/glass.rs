@@ -27,7 +27,9 @@ const PACKED_BINS: usize = ((RIM_SHADOW_FROM - RIM_START) / RIM_FINE_STEP - 0.5)
 const SENT_BINS: usize = PACKED_BINS.next_multiple_of(4);
 const FRAME_UNIFORMS: usize = 19;
 pub const BLUR: usize = 3 + (24 + 2 * SENT_BINS) / 4;
-const LOOK_VECTORS: usize = BLUR + 5;
+const TONE: usize = BLUR + 2;
+const TONE_KNOTS: usize = 9;
+const LOOK_VECTORS: usize = TONE + TONE_KNOTS.div_ceil(4);
 pub const FACE: usize = 1;
 pub const FILL: usize = 2;
 const RIM_LAYOUT: [f32; 4] = [
@@ -421,7 +423,7 @@ pub fn look(
         ]
     };
     let tone = if solid || placed {
-        [0.0; 9]
+        [0.0; TONE_KNOTS]
     } else {
         adapted.tone_delta
     };
@@ -460,6 +462,15 @@ pub fn keep_whole_blur_fill(look: &mut Look, dark: bool, shorter: f32, tint_amou
     let fill = 2.0 * tint(Style::Regular, dark).blur_fill_radius * tint_amount.clamp(0.0, 1.0);
     for (sigma, opacity) in look[BLUR].iter_mut().zip([inner, deep]) {
         *sigma += fill * (1.0 - opacity);
+    }
+}
+
+pub fn keep_module_tone(look: &mut Look) {
+    let [own, luma, lift] = design::CONTROL_CENTER_MODULE_MIX;
+    look[FACE] = [lift + own, lift, 1.0, 1.0];
+    let knots = look[TONE..].as_flattened_mut()[..TONE_KNOTS].iter_mut();
+    for (knot, delta) in knots.enumerate() {
+        *delta = 255.0 * luma * knot as f32 / (TONE_KNOTS - 1) as f32;
     }
 }
 
@@ -797,6 +808,30 @@ mod tests {
             let tone = black + (white - black) * saturated * (1.0 - (1.0 - max_luma) * luma);
             (tone + (fill[channel] - tone) * fill[3] + delta).clamp(0.0, 1.0)
         })
+    }
+
+    #[test]
+    fn a_control_center_module_takes_the_tone_of_what_lies_behind_as_measured_on_macos() {
+        let mut module = look(Style::Clear, false, false, true, 64.0, None, 0.5);
+        keep_module_tone(&mut module);
+        for (behind, expected) in [
+            ([0.0; 3], [32.0; 3]),
+            ([64.0; 3], [71.0; 3]),
+            ([128.0; 3], [110.0; 3]),
+            ([192.0; 3], [149.0; 3]),
+            ([255.0; 3], [186.0; 3]),
+            ([70.0, 83.0, 120.0], [70.0, 83.0, 124.0]),
+            ([109.0, 65.0, 37.0], [116.0, 68.0, 40.0]),
+            ([212.0, 208.0, 198.0], [160.0, 157.0, 146.0]),
+        ] {
+            let shown = faced(&module, behind.map(|channel| channel / 255.0), false);
+            for (channel, wanted) in shown.iter().zip(expected) {
+                assert!(
+                    (channel * 255.0 - wanted).abs() < 3.0,
+                    "{behind:?}: {shown:?}"
+                );
+            }
+        }
     }
 
     #[test]

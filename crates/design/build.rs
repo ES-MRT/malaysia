@@ -380,6 +380,7 @@ CONTROL_CENTER_ARTWORK_LIGHT Rgba shell.menubar.control-center.artwork-light
 CONTROL_CENTER_ARTWORK_DARK Rgba shell.menubar.control-center.artwork-dark
 CONTROL_CENTER_WELL_LIGHT Rgba shell.menubar.control-center.well-light
 CONTROL_CENTER_WELL_DARK Rgba shell.menubar.control-center.well-dark
+CONTROL_CENTER_MODULE_MIX [f32;3] shell.menubar.control-center.module-mix
 CONTROL_CENTER_PANEL_BLUR f32 shell.menubar.control-center.panel-blur
 CONTROL_CENTER_PANEL_FEATHER f32 shell.menubar.control-center.panel-feather
 MENUBAR_CAPSULE_HEIGHT f32 shell.menubar.capsule.height

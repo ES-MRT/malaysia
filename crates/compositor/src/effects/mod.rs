@@ -45,8 +45,10 @@ use smithay::utils::IsAlive;
 use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{FrameExtents, Logical, Physical, Point, Rectangle, Scale, Size, Transform};
 use smithay::wayland::compositor::{
-    SurfaceAttributes, SurfaceData, TraversalAction, with_states, with_surface_tree_downward,
+    SurfaceAttributes, SurfaceData, TraversalAction, get_role, with_states,
+    with_surface_tree_downward,
 };
+use smithay::wayland::shell::wlr_layer::LAYER_SURFACE_ROLE;
 
 pub use badge::Badge;
 pub use bar::Light;
@@ -286,6 +288,7 @@ struct Cut {
     arrow: Option<(Rectangle<i32, Logical>, Arrow)>,
     wallpaper: Option<u32>,
     alert: bool,
+    desktop_popup: bool,
 }
 
 struct HaibaraFade(Cell<(f32, bool)>);
@@ -494,6 +497,10 @@ fn material_area(
 
 fn stepped(length: i32) -> i32 {
     (length + CAPACITY_STEP - 1) / CAPACITY_STEP * CAPACITY_STEP
+}
+
+fn on_desktop(root: &WlSurface) -> bool {
+    get_role(root) == Some(LAYER_SURFACE_ROLE)
 }
 
 fn control_center_width() -> i32 {
@@ -822,6 +829,7 @@ impl Effects {
                 .then(|| sent_wallpaper(surface))
                 .flatten(),
             alert: false,
+            desktop_popup: false,
         };
         self.push_popups(
             renderer,
@@ -967,6 +975,7 @@ impl Effects {
             arrow: None,
             wallpaper: None,
             alert: false,
+            desktop_popup: false,
         }
     }
 
@@ -1394,6 +1403,7 @@ impl Effects {
                 arrow: arrow.map(|arrow| (geometry, arrow)),
                 wallpaper: base.wallpaper,
                 alert: false,
+                desktop_popup: on_desktop(surface),
             };
             self.push_popup(renderer, &popup, location + offset, &cut, scale, frame);
         }
@@ -1462,6 +1472,7 @@ impl Effects {
             arrow: None,
             wallpaper: None,
             alert: false,
+            desktop_popup: on_desktop(root),
         };
         let mut elements = Vec::new();
         self.push_popup(
@@ -1943,6 +1954,12 @@ impl Effects {
                     .get_or_insert(|| Rc::new(blur::Probe::new(self.probing.clone())))
                     .clone();
                 let seen = match (effect.kind, effect.styles[0]) {
+                    (Some(effects::Kind::Glass(_)), Some(Style::Clear)) if cut.desktop_popup => {
+                        blur::Material {
+                            veil: blur::MODULE_VEIL,
+                            ..material
+                        }
+                    }
                     (Some(effects::Kind::Glass(_)), Some(Style::Clear))
                     | (Some(effects::Kind::Glass(Style::Clear)), None) => blur::Material {
                         veil: ctdesign::Rgba::TRANSPARENT,
@@ -2004,6 +2021,7 @@ impl Effects {
                 cut.expansion == 1.0,
                 None,
                 Rectangle::default(),
+                false,
             )
         });
         let alert = effect.kind == Some(effects::Kind::Material(Wire::Alert));
@@ -2090,9 +2108,14 @@ impl Effects {
                 cut.blurred,
                 style.map(|style| own.unwrap_or(style)),
                 visible,
+                cut.desktop_popup
+                    && own == Some(Style::Clear)
+                    && rect.loc.x >= size.w - control_center_width(),
             )
         });
-        for (rect, id, faded, material, radius, blurs, style, visible) in effects.chain(strips) {
+        for (rect, id, faded, material, radius, blurs, style, visible, module) in
+            effects.chain(strips)
+        {
             let focus = faded.map_or(1.0, |_| focus);
             let shorter = match masking {
                 Some(_) => 2.0 * radius as f32,
@@ -2140,6 +2163,9 @@ impl Effects {
                     effect.place,
                     tint_amount,
                 );
+                if module && !self.transparency_reduced {
+                    blur::glass::keep_module_tone(&mut look);
+                }
                 if alert && main {
                     blur::glass::keep_whole_blur_fill(&mut look, self.dark, shorter, tint_amount);
                 }

@@ -139,9 +139,12 @@ Sizes are measured on macOS 27.2.1 and 27.3 at 1x.
   first-fit in reading order. Its size comes from the menu, as on macOS 27, which
   has no resize handle.
 - **Glass.** With transparency on each module floats as its own clear Liquid
-  Glass, the same in Light and Dark, and its labels turn white or black by the
-  brightness behind it, as the menu bar's do. Under Reduce Transparency the panel
-  is solid.
+  Glass, the same in Light and Dark, and its labels turn white or black by its
+  brightness, as the menu bar's do. It is darker than other clear glass, as on the
+  Mac: over white it shows gray 187, over black 32, and it keeps the colors behind
+  it (`module-mix`, which the compositor applies to clear glass in the desktop's
+  own popups, never in an app's).
+  Under Reduce Transparency the panel is solid.
 - **Corners.** A 1×1 module is a circle, a 2×1 a capsule, a 2×2 has a 32-point
   corner, a 4×1 a 24-point one and an expanded card a 16-point one.
 - **Symbols.** A 17-point symbol in a 36-point circle (white at 25% while off,

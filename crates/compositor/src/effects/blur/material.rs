@@ -457,18 +457,27 @@ const INSPECTOR: [Material; 2] = measured(
     ],
 );
 
-const fn pocket(scale: f32, offset: f32, reduced: Rgba) -> Material {
+const fn toned(scale: f32, offset: f32) -> Rgba {
     let opacity = 1.0 - scale;
     let level = offset / opacity;
+    Rgba {
+        r: level,
+        g: level,
+        b: level,
+        a: opacity,
+    }
+}
+
+pub const MODULE_VEIL: Rgba = {
+    let [own, luma, lift] = design::CONTROL_CENTER_MODULE_MIX;
+    toned(own + luma, lift)
+};
+
+const fn pocket(scale: f32, offset: f32, reduced: Rgba) -> Material {
     Material {
         blur: ctdesign::SCROLL_POCKET_BLUR,
         saturation: 1.0,
-        veil: Rgba {
-            r: level,
-            g: level,
-            b: level,
-            a: opacity,
-        },
+        veil: toned(scale, offset),
         cap: 1.0,
         floor: 0.0,
         solid: Rgba::TRANSPARENT,
