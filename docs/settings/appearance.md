@@ -37,7 +37,7 @@ bar, then click Appearance in the sidebar.
 
 | Option | What it does |
 |---|---|
-| Sidebar icon size | Small, Medium or Large, in Settings, Fushi and the apps that follow it. |
+| Sidebar icon size | Small, Medium or Large, in Settings, Fushi and the apps that follow it. The app icons in the widget gallery and in the lock screen editor grow and shrink with it. |
 | Tint window background with wallpaper color | Lets a little of the wallpaper's color into the windows. |
 | Window controls | The three buttons of a window: Standard, Accent color or Wallpaper color. |
 | Show scroll bars | Always, only when scrolling, or by itself: hidden with a trackpad, shown with a mouse. |

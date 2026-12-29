@@ -213,5 +213,5 @@ in [Tools for AI apps](ai-tools.md#app-control).
 ## Limits
 
 Zoom fills the whole screen only and takes no other modifier than Control, and
-Sticky Keys makes no sound. Invert colors inverts pictures too. A few text
-fields still blink. The [roadmap](../ROADMAP.md) lists the rest.
+Sticky Keys makes no sound. Invert colors inverts pictures too. The
+[roadmap](../ROADMAP.md) lists the rest.

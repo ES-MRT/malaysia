@@ -5,7 +5,7 @@ or one Smithay feature and one visible result. A step is done when it passes
 the checks in [Development](docs/development.md#check), is shown working and is pushed to
 `the-culling-branch`.
 
-Last update: 2026-12-27.
+Last update: 2026-12-28.
 
 ## Status
 
@@ -701,11 +701,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   hides it. The two colors of Text highlight color's Automatic were read from a
   capture of macOS, and how macOS names a color chosen in the panel is not
   known; here it is Custom. The + that chooses any accent color is Malaysia's
-  own. Text highlight color reaches BarrierKit's text views and editors, not its
-  one-line fields: Freya's `Input` draws its selection in a fixed blue. Icon &
-  widget style shows Malaysia's own weather icon, not Apple's; Dark draws dark
-  icons in both schemes, and choosing a style resets its tone. Sidebar tiles
-  keep a plate in every style; the lift that keeps Clear and Tinted visible in
+  own. Icon & widget style shows Malaysia's own weather icon, not Apple's; Dark
+  draws dark icons in both schemes, and choosing a style resets its tone. Sidebar
+  tiles keep a plate in every style; the lift that keeps Clear and Tinted visible in
   dark mode was judged by eye in the box, not measured against macOS. Under
   Reduce Transparency, Light stays neutral as it does with glass, since the
   wallpaper tint covers Light only with `wallpaper_tinting_in_light`.
@@ -1591,9 +1589,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   other pointer or head control; the speeds, delays and first step are choices,
   not measured. The accessibility shortcut has no triple press of Touch ID,
   speaks no items, has no menu bar item and does nothing while the screen is
-  locked; its window was laid out without a capture of the Mac's. Prefer
-  non-blinking cursor keeps the caret of BarrierKit's text editors lit, but a
-  `TextField` still blinks: Freya 0.5.4's `Input` blinks on its own. Display
+  locked; its window was laid out without a capture of the Mac's. Display
   contrast has no measured macOS curve; its maximum of 2 is a choice.
 - Menus: no Hide, Hide Others, Show All or Services on Linux (BarrierKit).
 
@@ -1890,6 +1886,12 @@ scale, on a rotated output, or in the NixOS machine check.
 
 ### Effects and BarrierKit apps
 
+- BarrierKit at its macOS 27.3 values: the picture chooser's scrolling list
+  was seen from Greetings at the largest text size only, since Users & Groups
+  needs AccountsService; the room for the edge marks of the usage chart in
+  Graphics was not seen, since a virtual card reports no use; Text highlight
+  color in a one-line field was read in BarrierKit's code, not seen; none of
+  it on a real GPU or at scale 2.
 - Materials (steps 47 to 50): the tooltip and the HUD, the inactive solids,
   macOS's 5 % layer, light levels against a macOS capture, a resize, the
   strip's thumbnail of such a window, Expansion's strip and a not-main window

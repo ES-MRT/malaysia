@@ -5,13 +5,13 @@ use bk::interaction::use_interaction;
 use bk::modifiers::ViewModifiers;
 use bk::prelude::{Button, ControlSize, Palette, ScrollView, SearchField, SidebarItem};
 use bk::style::{continuous_corner, text};
-use bk::styles::{ButtonStyle, SidebarItemStyle};
+use bk::styles::{ButtonStyle, ControlStyle, SidebarItemStyle};
 use bk::symbol::{Image, Symbol};
-use bk::theme::color;
+use bk::theme::{color, resolved};
 use config::{Widget, WidgetKind, WidgetSize};
 use ctdesign::{BODY, CAPTION, HAIRLINE, HEADLINE, SIDEBAR, TITLE_3};
 use design::{
-    CONTROL_CENTER_LABEL_GAP, CONTROLS_GALLERY_GAP, CONTROLS_GALLERY_ICON, CONTROLS_GALLERY_INSET,
+    CONTROL_CENTER_LABEL_GAP, CONTROLS_GALLERY_GAP, CONTROLS_GALLERY_INSET,
     CONTROLS_GALLERY_SIDEBAR, WIDGET_GALLERY_BLUR, WIDGET_GALLERY_CORNER, WIDGET_GALLERY_HEIGHT,
     WIDGET_GALLERY_PREVIEW, WIDGET_GALLERY_PREVIEW_GAP, WIDGET_GALLERY_PREVIEW_SCALE,
     WIDGET_GALLERY_ROW, WIDGET_GALLERY_VEIL_DARK, WIDGET_GALLERY_VEIL_LIGHT, WIDGET_GALLERY_WIDTH,
@@ -27,8 +27,6 @@ use super::{
 use crate::localize::tr;
 use crate::menubar::control_center::{GREEN, badge, row_style, tint};
 use crate::notifications::view::{blur_beneath, veil_of};
-
-const ICON_OVERHANG: f32 = (CONTROLS_GALLERY_ICON - SIDEBAR.app_icon as f32) / 2.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum App {
@@ -158,10 +156,15 @@ impl App {
     }
 }
 
+fn icon_overhang() -> f32 {
+    let row = row_style(SidebarItemStyle::tengen()).accessible(&resolved());
+    (row.tile_size - SIDEBAR.app_icon as f32) / 2.0
+}
+
 pub(crate) fn gallery_row(style: SidebarItemStyle) -> SidebarItemStyle {
     SidebarItemStyle {
         height: WIDGET_GALLERY_ROW,
-        spacing: style.spacing + ICON_OVERHANG,
+        spacing: style.spacing + icon_overhang(),
         selected_symbol: style.label.clone(),
         ..row_style(style)
     }
@@ -169,7 +172,7 @@ pub(crate) fn gallery_row(style: SidebarItemStyle) -> SidebarItemStyle {
 
 pub(crate) fn tile_row(style: SidebarItemStyle) -> SidebarItemStyle {
     SidebarItemStyle {
-        padding_x: style.padding_x - ICON_OVERHANG,
+        padding_x: style.padding_x - icon_overhang(),
         spacing: style.spacing,
         ..gallery_row(style)
     }
@@ -183,16 +186,18 @@ fn app_row(style: SidebarItemStyle) -> SidebarItemStyle {
 }
 
 pub(crate) fn app_item(item: SidebarItem, app: App) -> Rect {
+    let row = app_row(SidebarItemStyle::tengen()).accessible(&resolved());
+    let side = row.tile_size;
     rect().width(Size::fill()).child(item.style(app_row)).child(
         rect()
             .position(
                 Position::new_absolute()
-                    .left(SIDEBAR.item_padding_x as f32 - ICON_OVERHANG)
-                    .top((WIDGET_GALLERY_ROW - CONTROLS_GALLERY_ICON) / 2.0),
+                    .left(row.padding_x - icon_overhang())
+                    .top((row.height - side) / 2.0),
             )
             .layer(1)
             .interactive(false)
-            .child(Image::data(app.icon()).frame(CONTROLS_GALLERY_ICON, CONTROLS_GALLERY_ICON)),
+            .child(Image::data(app.icon()).frame(side, side)),
     )
 }
 

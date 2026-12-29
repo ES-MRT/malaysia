@@ -6,6 +6,7 @@ use bk::prelude::*;
 use bk::progress::ProgressView;
 use bk::views::feedback::Alert;
 use config::{MenuBar, domain_path};
+use ctdesign::CHART;
 use design::{SETTINGS_GRAPHICS_BAR, SETTINGS_GRAPHICS_VALUE, SETTINGS_USAGE_CHART_HEIGHT};
 use services::bus::run_while_shown;
 use services::gpu::clients::DESKTOP;
@@ -27,6 +28,7 @@ const LONGEST_GAP: Duration = Duration::from_secs(3);
 const HOTTEST: f32 = 100.0;
 const FULL: f32 = 100.0;
 const GIB: f64 = 1_073_741_824.0;
+const CHART_OVERHANG: f32 = CHART.point_size / 2.0 + CHART.rule_width;
 
 #[derive(Clone, PartialEq)]
 struct Shown {
@@ -239,7 +241,9 @@ fn usage_chart(usage: f32, history: &[f64]) -> impl IntoElement {
     view.child(
         rect()
             .width(Size::fill())
-            .height(Size::px(SETTINGS_USAGE_CHART_HEIGHT))
+            .height(Size::px(SETTINGS_USAGE_CHART_HEIGHT + 2.0 * CHART_OVERHANG))
+            .margin(-CHART_OVERHANG)
+            .padding(CHART_OVERHANG)
             .overflow(Overflow::Clip)
             .child(
                 Chart::new(title, MarkKind::Area)
