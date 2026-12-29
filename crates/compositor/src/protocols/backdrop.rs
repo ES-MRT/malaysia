@@ -261,7 +261,6 @@ impl State {
     fn windows_in_place(&self) -> bool {
         !self.expansion.open
             && self.expansion.progress.value <= 0.0
-            && self.expansion.desktop_revealed() <= 0.0
             && self.edit_space.windows_shown() >= 1.0
     }
 
@@ -317,8 +316,9 @@ impl State {
         layers: &LayerMap,
         output: &Output,
     ) -> Frames {
+        let revealing = self.expansion.desktop_revealed() > 0.0;
         let mut frames = Frames {
-            space: shown.unwrap_or(0),
+            space: shown.filter(|_| !revealing).unwrap_or(0),
             ..Frames::default()
         };
         let docks = layers.layers().filter(|layer| is_dock(layer) && !covered);
@@ -334,7 +334,15 @@ impl State {
         let Some(screen) = desktop.output_geometry(output).filter(|_| shown.is_some()) else {
             return frames;
         };
-        for (window, area) in self.sight().seen(output, index) {
+        let sight = self.sight();
+        let pushed = revealing && (*output == self.output || index == self.expansion.desktop);
+        for (window, mut area) in sight.seen(output, index) {
+            if revealing && sight.separate && sight.home(area) != output {
+                continue;
+            }
+            if pushed {
+                area.loc = self.expansion.drawn(window, area).0.to_i32_round();
+            }
             if let Some(toplevel) = window.toplevel()
                 && area.overlaps(screen)
             {

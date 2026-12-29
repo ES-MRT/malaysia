@@ -852,8 +852,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   its tile, the day, the night with its moon, and its sheet in Spanish, whose
   preview and the desktop followed a switch, a menu and the hour. A real GPU and
   its cost, scale 2 and the sheet in English are not checked. Under a window the
-  shade goes on, so nothing bright trails a moving one, and the shadows leave at
-  once when the desktop is revealed; seen nested on an RTX 3060 with two
+  shade goes on, so nothing bright trails a moving one, and the shadows slide
+  out and fade with the windows when the desktop is revealed; seen nested on an RTX 3060 with two
   displays, with the sun at a fixed hour. Sunrise and sunset are whole hours chosen by hand, not those
   of the place, and with the clock's time it still draws every frame. Its light
   does not reach the windows, whose shadows stay the compositor's, and the sun

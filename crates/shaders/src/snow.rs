@@ -17,6 +17,7 @@ const LIMIT_PER_WIDTH: f32 = 0.025;
 const LANDS_ON_A_LEDGE: f32 = 0.4;
 const GROWTH: f32 = 0.1;
 const SHAKEN_SPEED: f32 = 420.0;
+pub const OUT_OF_PLACE: u32 = 0;
 const DRIFTING_WIND: f32 = 90.0;
 const POINTER_REACH: f32 = 80.0;
 const SWEEP_REACH: f32 = 18.0;
@@ -358,7 +359,8 @@ impl Snow {
     }
 
     pub fn follow(&mut self, space: u32, ledges: impl Iterator<Item = Ledge> + Clone) {
-        let left_space = std::mem::replace(&mut self.space, space) != space;
+        let left_space =
+            std::mem::replace(&mut self.space, space) != space || space == OUT_OF_PLACE;
         let mut index = 1;
         while let Some(drift) = self.drifts.get_mut(index) {
             match ledges.clone().find(|ledge| ledge.id == drift.ledge.id) {
@@ -557,9 +559,12 @@ impl Snow {
         for drift in &mut self.drifts {
             let (clumps, chance) = (&mut self.clumps, &mut self.chance);
             let now = [drift.ledge.left, drift.ledge.top];
-            drift.speed = std::array::from_fn(|axis| {
-                (drift.speed[axis] + (now[axis] - drift.seen_at[axis]) / delta) / 2.0
-            });
+            drift.speed = match self.space {
+                OUT_OF_PLACE => [0.0; 2],
+                _ => std::array::from_fn(|axis| {
+                    (drift.speed[axis] + (now[axis] - drift.seen_at[axis]) / delta) / 2.0
+                }),
+            };
             drift.seen_at = now;
             let speed = drift.speed[0].hypot(drift.speed[1]);
             let shaken = match drift.floor {
@@ -722,6 +727,29 @@ mod tests {
             snow.drifts[1].heights.iter().sum::<f32>()
         };
         assert!(kept_after(1.0) > 2.0 * kept_after(30.0));
+    }
+
+    #[test]
+    fn windows_out_of_place_carry_their_snow_however_fast_and_keep_it_out_of_sight() {
+        let still = Options {
+            amount: 0.0,
+            wind: 0.0,
+            melting: SnowMelting::Never,
+            ..options(SnowWeather::Flurries)
+        };
+        let mut snow = Snow::new(SIZE, &still, 1.0, 5);
+        snow.follow(1, [WINDOW].into_iter());
+        snow.drifts[1].heights.fill(2.0);
+        for frame in 0..12 {
+            let left = WINDOW.left + frame as f32 * 90.0;
+            snow.follow(OUT_OF_PLACE, [Ledge { left, ..WINDOW }].into_iter());
+            snow.step(&still, 1.0 / 60.0);
+            assert_eq!(snow.drifts[1].ledge.left, left);
+        }
+        snow.follow(OUT_OF_PLACE, std::iter::empty());
+        assert!(snow.clumps.is_empty());
+        snow.follow(1, [WINDOW].into_iter());
+        assert!(highest(&snow.drifts[1]) > 1.5);
     }
 
     #[test]

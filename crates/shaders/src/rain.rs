@@ -2,7 +2,7 @@ use std::f32::consts::{PI, TAU};
 
 use config::{Rain as Options, RainWeather, SnowChanges, SnowDetail, SnowWeather};
 
-use crate::snow::{Ledge, random};
+use crate::snow::{Ledge, OUT_OF_PLACE, random};
 use crate::weather::Weather;
 
 const CELL: f32 = 4.0;
@@ -579,7 +579,8 @@ impl Rain {
         ledges: impl Iterator<Item = Ledge>,
         delta: f32,
     ) {
-        let left_space = std::mem::replace(&mut self.space, space) != space;
+        let left_space =
+            std::mem::replace(&mut self.space, space) != space || space == OUT_OF_PLACE;
         std::mem::swap(&mut self.ledges, &mut self.ledges_before);
         self.ledges.clear();
         self.ledges.extend(ledges);
@@ -602,13 +603,13 @@ impl Rain {
                 continue;
             };
             let moved = [ledge.left - before.left, ledge.top - before.top];
-            if moved[0] != 0.0 {
+            if moved[0] != 0.0 && space != OUT_OF_PLACE {
                 let last = pool.speeds.len() as f32 - 1.0;
                 for (cell, speed) in pool.speeds.iter_mut().enumerate() {
                     *speed -= moved[0] * (cell as f32 / last - 0.5) * 1.6;
                 }
             }
-            if moved[0].hypot(moved[1]) > HASTY * delta.max(STEP) {
+            if self.space != OUT_OF_PLACE && moved[0].hypot(moved[1]) > HASTY * delta.max(STEP) {
                 pool.shake(drops, chance);
             }
             pool.fit(*ledge);
@@ -648,7 +649,8 @@ impl Rain {
                 continue;
             };
             let moved = [now.left - before.left, now.top - before.top];
-            let hasty = moved[0].hypot(moved[1]) > HASTY * delta.max(STEP);
+            let hasty =
+                self.space != OUT_OF_PLACE && moved[0].hypot(moved[1]) > HASTY * delta.max(STEP);
             if !over && (hasty || !sides) {
                 drop.let_go();
                 continue;
@@ -1040,6 +1042,22 @@ mod tests {
                 assert!(level > 0.2 && level <= pool.limit * 2.0, "{level}");
             }
         }
+    }
+
+    #[test]
+    fn windows_out_of_place_carry_their_water_however_fast_and_keep_it_out_of_sight() {
+        let options = Options::default();
+        let mut rain = Rain::new(SIZE, &options, 5);
+        rain.follow(&options, 1, [WINDOW].into_iter(), 0.0);
+        rain.pools[1].heights.fill(3.0);
+        let left = WINDOW.left + 600.0;
+        let away = [Ledge { left, ..WINDOW }];
+        rain.follow(&options, OUT_OF_PLACE, away.into_iter(), 1.0 / 60.0);
+        assert!(rain.pools[1].ledge.left == left && rain.drops.is_empty());
+        rain.follow(&options, OUT_OF_PLACE, std::iter::empty(), 1.0 / 60.0);
+        assert!(rain.drops.is_empty());
+        rain.follow(&options, 1, [WINDOW].into_iter(), 1.0 / 60.0);
+        assert_eq!(rain.pools[1].heights[5], 3.0);
     }
 
     #[test]
