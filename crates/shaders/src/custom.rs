@@ -9,12 +9,12 @@ use crate::draw::{
 };
 use crate::options::{MOST_OPTIONS, ShaderOption, declared, written};
 use crate::overlay::{Above, Frame, Presence};
+use crate::rain::DOCK;
 
 const MOST_WINDOWS: usize = 32;
 const OPTIONS_AT: usize = 20 + 8 * MOST_WINDOWS;
 const PRESENCE_AT: usize = OPTIONS_AT + 4 * MOST_OPTIONS;
 const FRAME_VALUES: usize = PRESENCE_AT + 4;
-const DOCK: u32 = 0;
 const REMEMBERED: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const STAGE_DESK_WIDTH: f32 = 1280.0;
 const PRELUDE: &str = include_str!("custom.glsl");

@@ -12,8 +12,8 @@ use crate::custom::{Custom, Layers};
 use crate::glass::{Glass, Pane};
 use crate::painter::SnowPainter;
 use crate::piles::Piles;
-use crate::rain::Rain;
-use crate::snow::{Ledge, Snow};
+use crate::rain::{DOCK, Rain};
+use crate::snow::{Ledge, OUT_OF_PLACE, Snow};
 
 const LONGEST_STEP: f32 = 1.0 / 20.0;
 const RAINED_SECONDS: f32 = 20.0;
@@ -203,11 +203,24 @@ impl Frame {
     }
 }
 
+fn ledges<'a>(
+    space: u32,
+    frames: &'a [Frame],
+    settled: &'a [Frame],
+) -> impl Iterator<Item = Ledge> + Clone + 'a {
+    let whole = move |frame: &&Frame| {
+        let same_size = |known: &Frame| known.id == frame.id && known.area[2..] == frame.area[2..];
+        space != OUT_OF_PLACE || frame.id == DOCK || settled.iter().any(same_size)
+    };
+    frames.iter().filter(whole).map(Frame::ledge)
+}
+
 #[derive(Default)]
 pub struct Above {
     pub size: [f32; 2],
     pub space: u32,
     pub frames: Vec<Frame>,
+    pub settled: Vec<Frame>,
     pub pointer: Option<[f32; 2]>,
     pub detail: SnowDetail,
     pub snow: Option<Snow>,
@@ -245,6 +258,9 @@ impl Above {
                 area: area.map(|side| side as f32),
             }
         }));
+        if space != OUT_OF_PLACE {
+            self.settled.clone_from(&self.frames);
+        }
     }
 
     pub fn delta(&mut self, still: bool) -> f32 {
@@ -268,7 +284,7 @@ impl Above {
             true => (presence.part / FALLS_AWAY).min(1.0),
             false => 1.0,
         };
-        let ledges = self.frames.iter().map(Frame::ledge);
+        let ledges = ledges(self.space, &self.frames, &self.settled);
         snow.detail = self.detail;
         snow.resize(self.size);
         snow.follow(self.space, ledges);
@@ -288,7 +304,7 @@ impl Above {
         rain.follow(
             options,
             self.space,
-            self.frames.iter().map(Frame::ledge),
+            ledges(self.space, &self.frames, &self.settled),
             delta,
         );
         rain.point_at(options, self.pointer);
@@ -330,6 +346,32 @@ mod tests {
         };
         assert_eq!(flakes(Presence::ENTERING), 0);
         assert!(flakes(Presence::WHOLE) > 100);
+    }
+
+    #[test]
+    fn a_window_that_shrinks_out_of_place_carries_no_snow_and_the_dock_always_does() {
+        let mut above = Above::default();
+        let mut carriers = |space, frames: [[i32; 5]; 3]| {
+            let words = frames.as_flattened().iter();
+            let bytes: Vec<u8> = words.flat_map(|word| word.to_ne_bytes()).collect();
+            above.read_frames(space, &bytes);
+            ledges(above.space, &above.frames, &above.settled)
+                .map(|ledge| ledge.id)
+                .collect::<Vec<_>>()
+        };
+        let rest = [
+            [0, 300, 700, 680, 74],
+            [1, 10, 40, 800, 500],
+            [3, 90, 90, 400, 300],
+        ];
+        assert_eq!(carriers(1, rest), [0, 1, 3]);
+        let flying = [
+            [0, 260, 700, 760, 74],
+            [1, 400, 600, 90, 60],
+            [3, 900, 90, 400, 300],
+        ];
+        assert_eq!(carriers(OUT_OF_PLACE, flying), [0, 3]);
+        assert_eq!(carriers(1, rest), [0, 1, 3]);
     }
 
     #[test]

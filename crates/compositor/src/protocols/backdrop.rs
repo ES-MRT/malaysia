@@ -217,6 +217,7 @@ impl State {
         let pointer = location.to_i32_round() - area.loc;
         let shown = number.filter(|_| in_place);
         let mut followers = std::mem::take(&mut self.backdrop_followers);
+        let docked = self.dock_output() == *output;
         let layers = layer_map_for_output(output);
         for follower in &mut followers {
             if !layers
@@ -229,7 +230,7 @@ impl State {
             if !covered && own != 0 && Some(own) != number {
                 continue;
             }
-            let frames = self.frames_over(index, shown, covered, &layers, output);
+            let frames = self.frames_over(index, shown, (covered, docked), &layers, output);
             if follower.frames != Some(frames) {
                 follower.frames = Some(frames);
                 let words = frames.list[..frames.count].as_flattened();
@@ -312,13 +313,16 @@ impl State {
         &self,
         index: usize,
         shown: Option<u32>,
-        covered: bool,
+        (covered, docked): (bool, bool),
         layers: &LayerMap,
         output: &Output,
     ) -> Frames {
         let revealing = self.expansion.desktop_revealed() > 0.0;
+        let now = self.start_time.elapsed();
+        let flying = self.minimized.iter().filter(|window| window.moving(now));
+        let out_of_place = revealing || flying.clone().next().is_some();
         let mut frames = Frames {
-            space: shown.filter(|_| !revealing).unwrap_or(0),
+            space: shown.filter(|_| !out_of_place).unwrap_or(0),
             ..Frames::default()
         };
         let docks = layers.layers().filter(|layer| is_dock(layer) && !covered);
@@ -334,6 +338,14 @@ impl State {
         let Some(screen) = desktop.output_geometry(output).filter(|_| shown.is_some()) else {
             return frames;
         };
+        if docked {
+            let shell = self.shell_shown(output);
+            for minimized in flying {
+                let id = window_id(minimized.window.toplevel().unwrap().wl_surface());
+                let area = minimized.frame(layers, shell, screen, now);
+                frames.push(id, Rectangle::new(area.loc - screen.loc, area.size));
+            }
+        }
         let sight = self.sight();
         let pushed = revealing && (*output == self.output || index == self.expansion.desktop);
         for (window, mut area) in sight.seen(output, index) {

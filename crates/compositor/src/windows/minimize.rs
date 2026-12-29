@@ -103,6 +103,36 @@ impl Minimized {
         fitted(slot, self.area.size.to_f64())
     }
 
+    fn bend(&self, now: Duration) -> (f32, f32, f32) {
+        let travelled = self.travelled(now);
+        match self.effect {
+            MinimizeEffect::Genie | MinimizeEffect::Suck => genie(travelled),
+            MinimizeEffect::Scale => {
+                let eased = ctdesign::ease_in_out(travelled);
+                (eased, eased, 1.0)
+            }
+        }
+    }
+
+    pub fn frame(
+        &self,
+        layers: &LayerMap,
+        shell: ShellShown,
+        output: Rectangle<i32, Logical>,
+        now: Duration,
+    ) -> Rectangle<i32, Logical> {
+        let slot = self.target(layers, shell, output);
+        let size = self.window.geometry().size.to_f64();
+        let (pinch, slide, _) = self.bend(now);
+        let shrunk = f64::from(pinch + slide) / 2.0;
+        let loc = self.location.to_f64();
+        Rectangle::new(
+            loc + (slot.loc - loc).upscale(shrunk),
+            (size.to_point() + (slot.size.to_point() - size.to_point()).upscale(shrunk)).to_size(),
+        )
+        .to_i32_round()
+    }
+
     pub fn element(
         &self,
         program: &GlesTexProgram,
@@ -120,14 +150,7 @@ impl Minimized {
         if !moving && !output.to_f64().overlaps(slot) {
             return None;
         }
-        let travelled = self.travelled(now);
-        let (pinch, slide, funnel) = match self.effect {
-            MinimizeEffect::Genie | MinimizeEffect::Suck => genie(travelled),
-            MinimizeEffect::Scale => {
-                let eased = ctdesign::ease_in_out(travelled);
-                (eased, eased, 1.0)
-            }
-        };
+        let (pinch, slide, funnel) = self.bend(now);
         Some(Element::Genie(Genie {
             id: self.id.clone(),
             commit: self.commit,

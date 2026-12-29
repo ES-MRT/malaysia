@@ -464,7 +464,9 @@ them, since any other program could watch what you do.
 - Each window has a number that stays while it lives, so the effect knows whether
   it moved, closed or is only on another Desktop.
 - While the desktop is revealed the frames follow the windows out and back, marked
-  as out of place: their snow and water go along and are not shaken off.
+  as out of place: their snow and water go along and are not shaken off. A window
+  that minimizes or returns shrinks and grows in the same way, and its snow and
+  water wait whole until it is back.
 - With Draw the snow with each window, the wallpaper answers with the height of
   each pile, two bytes for every three points. The compositor draws it with the
   window, because only it knows what is in front.
