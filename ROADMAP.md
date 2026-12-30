@@ -2212,8 +2212,9 @@ scale, on a rotated output, or in the NixOS machine check.
   the service. Checked again in the box between two network namespaces. Google
   Cast stays black behind NixOS's closed firewall while the pane says that it is
   sending. One window cannot be sent, so it is not offered: `offer_to_record`
-  lists only the window chosen for a recording. The menu bar starts the service
-  at login, 44 MB when nobody uses it. Not checked: a real TV, phone or Mac,
+  lists only the window chosen for a recording. The service, 44 MB when idle,
+  starts with the pane or the Control Center, or at login with Receive on, and
+  does not end by itself before logout. Not checked: a real TV, phone or Mac,
   Miracast, the sound, the graphics card's path, and the service in a NixOS
   session, whose module was only evaluated.
 - Now Playing's waveform was seen in the box with a test rhythm on a null

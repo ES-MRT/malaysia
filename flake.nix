@@ -301,6 +301,9 @@
             programs.gamemode.enable = lib.mkDefault true;
             services.ratbagd.enable = lib.mkDefault true;
             services.ferricast.enable = lib.mkDefault true;
+            systemd.user.services.ferricast-service = lib.mkIf config.services.ferricast.enable {
+              wantedBy = lib.mkForce [ ];
+            };
             environment.etc."ferricast/settings.toml".text = lib.mkDefault ''
               [general]
               start_receiver = false

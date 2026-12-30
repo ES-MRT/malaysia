@@ -38,6 +38,10 @@ opens ports on your network; ferricast installed another way starts with it on.
 | Google Cast | Chrome, and Android apps with a Cast button. |
 | Miracast | Android and Windows, over Wi‑Fi Direct. |
 
+With it on, the service starts when you log in, so that others find this computer.
+Otherwise it starts the first time you open this pane or the Control Center, and
+stays until you log out.
+
 While a device is connected or waiting for your answer, it is listed under
 Showing on This Computer, with a button to stop, allow or decline it.
 
@@ -60,6 +64,11 @@ Showing on This Computer, with a button to stop, allow or decline it.
   and stops what is sent, `Receiver1` holds what is received and the options. The
   client is `crates/services/src/ferricast.rs`. D-Bus starts the service when it is
   not running.
+- The menu bar starts it at login only when ferricast's own files say to receive:
+  `rs.sergioribera.ferricast/service.toml` in the user's configuration folder, then
+  `service.toml` and `settings.toml` in `/etc/ferricast`. Files that do not say it
+  mean on, as in ferricast; no files mean off. The NixOS module takes its
+  unit out of `graphical-session.target`.
 - The options are ferricast's own, so they are not in Malaysia's
   [configuration](../configuration.md).
 - The window that shows a received screen, the codes and the notifications are

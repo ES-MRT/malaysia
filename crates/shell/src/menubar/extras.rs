@@ -187,7 +187,9 @@ impl Component for Extras {
             capturing.start(capture::watch);
             game_mode.start(game_mode::watch);
             enhancements.start(sound_enhancements::watch);
-            mirroring.start(ferricast::watch);
+            if ferricast::receives_from_login() {
+                mirroring.start(ferricast::watch);
+            }
             printing.start(printing::watch);
             filmed.start(recording::watch);
         });
@@ -692,6 +694,7 @@ impl Component for Extras {
                 summoned: Some(summoned),
                 capsule: None,
                 open: Callback::new(move |(item, dismissed): (Area, Dismissed)| {
+                    mirroring.start(ferricast::watch);
                     let editing = summoned.peek().as_ref() == Some(&summoned_here)
                         && *summoned_to_edit.peek();
                     let mut summoned_to_edit = summoned_to_edit;

@@ -220,7 +220,7 @@ Each is set with `mkDefault`, so your system can turn it off:
 | usbmuxd | [iPhone and iPad in Fushi](fushi.md#iphone-and-ipad) |
 | GameMode | Game Mode |
 | ratbagd, which starts only when it is asked | [Mice of other makers](settings/mouse.md#mice-of-other-makers) |
-| [ferricast](https://github.com/SergioRibera/ferricast), its service without its app, receiving nothing until you turn it on | [Screen Mirroring](settings/screen-mirroring.md) |
+| [ferricast](https://github.com/SergioRibera/ferricast), its service without its app, started when it is needed and receiving nothing until you turn it on | [Screen Mirroring](settings/screen-mirroring.md) |
 | UPower, and power-profiles-daemon unless TLP is on | Battery and power profiles |
 
 AccountsService (users and their pictures) and the accessibility bus are always

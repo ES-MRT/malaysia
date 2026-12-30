@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use futures_channel::mpsc::UnboundedSender;
 use zbus::blocking::Connection;
@@ -12,6 +13,12 @@ const RECEIVER: &str = "rs.sergioribera.ferricast.Receiver1";
 const RECEIVER_PATH: &str = "/rs/sergioribera/ferricast/Receiver";
 const MANAGER: &str = "rs.sergioribera.ferricast.Manager1";
 const MANAGER_PATH: &str = "/rs/sergioribera/ferricast";
+
+const USER_OPTIONS: &str = "rs.sergioribera.ferricast/service.toml";
+const SYSTEM_OPTIONS: [&str; 2] = [
+    "/etc/ferricast/service.toml",
+    "/etc/ferricast/settings.toml",
+];
 
 pub struct Protocol {
     pub id: &'static str,
@@ -125,6 +132,31 @@ type MonitorOnBus = (
     bool,
     HashMap<String, OwnedValue>,
 );
+
+pub fn receives_from_login() -> bool {
+    let folder = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|folder| !folder.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")));
+    let files = folder
+        .map(|folder| folder.join(USER_OPTIONS))
+        .into_iter()
+        .chain(SYSTEM_OPTIONS.map(PathBuf::from));
+    let options: Vec<String> = files
+        .filter_map(|file| std::fs::read_to_string(file).ok())
+        .collect();
+    receives(&options)
+}
+
+fn receives(options: &[String]) -> bool {
+    options
+        .iter()
+        .find_map(|text| {
+            let options: toml::Table = text.parse().ok()?;
+            options.get("general")?.get("start_receiver")?.as_bool()
+        })
+        .unwrap_or(!options.is_empty())
+}
 
 pub fn watch(sender: UnboundedSender<Feed<Mirroring>>) {
     let mut last = Mirroring::default();
@@ -315,5 +347,25 @@ mod tests {
         };
         let (kind, source) = mirroring.source();
         assert_eq!((kind, &source["id"]), ("monitor", &Value::from("b")));
+    }
+
+    #[test]
+    fn the_first_file_that_says_whether_to_receive_decides_and_files_that_do_not_say_mean_on() {
+        let on = "[general]\nstart_receiver = true\n";
+        let off = "[general]\nstart_receiver = false\n";
+        let silent = "[receiver]\ndisplay_name = \"Desk\"\n";
+        let decided = |files: &[&str]| {
+            receives(
+                &files
+                    .iter()
+                    .map(|text| text.to_string())
+                    .collect::<Vec<_>>(),
+            )
+        };
+        assert!(decided(&[on, off]));
+        assert!(!decided(&[off, on]));
+        assert!(decided(&[silent, "not toml", on]));
+        assert!(decided(&[silent]));
+        assert!(!decided(&[]));
     }
 }
