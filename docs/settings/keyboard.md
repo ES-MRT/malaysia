@@ -7,6 +7,8 @@ dictated. The pane follows macOS 27.3's Keyboard settings.
 To open it, choose System Settings… in the system menu, then click Keyboard in
 the sidebar.
 
+![Settings, Keyboard](../images/settings-keyboard.webp)
+
 ## The pane
 
 | Option | What it does |
@@ -25,6 +27,25 @@ the sidebar.
 | Dictation | [Dictation](#dictation). |
 | Change Keyboard Type… | The [Keyboard Setup Assistant](#keyboard-type). |
 | Set Up Keyboard… | Opens Bluetooth to pair a keyboard. |
+
+### Touch Bar Settings
+
+![Touch Bar Settings](../images/settings-keyboard-touch-bar.webp)
+
+| Option | What it does |
+|---|---|
+| Touch Bar shows | App Controls, Expanded Control Strip, F1, F2, etc. Keys, Quick Actions or Spaces. |
+| Show Control Strip | Keeps the short strip of controls at the right. |
+| Press fn key to | Show another of those sets, or one of the four choices of Press fn key to in the pane. |
+
+None of them acts yet, see [Stored, not applied yet](#stored-not-applied-yet).
+
+### Text Replacements
+
+![Text Replacements](../images/settings-keyboard-text-replacements.webp)
+
+Write the text in Replace and its replacement in With, then press +. Choose a row
+and press − to remove it.
 
 ## Keyboard Shortcuts
 
@@ -46,6 +67,95 @@ Haibara, Accessibility, App Shortcuts, Function Keys and Modifier Keys.
   Lock, Control, Option, Command and Globe (fn) do on it. Show shortcuts for
   chooses how menus write the modifiers.
 
+### Every shortcut
+
+The categories in the order of the sheet. A list longer than the sheet has a
+picture for each part.
+
+#### Dock shortcuts
+
+![Keyboard Shortcuts, Dock](../images/settings-keyboard-shortcuts-dock.webp)
+
+#### Display shortcuts
+
+![Keyboard Shortcuts, Display](../images/settings-keyboard-shortcuts-display.webp)
+
+#### Mission Control shortcuts
+
+![Keyboard Shortcuts, Mission Control](../images/settings-keyboard-shortcuts-mission-control.webp)
+
+![Keyboard Shortcuts, Mission Control, part 2](../images/settings-keyboard-shortcuts-mission-control-2.webp)
+
+#### Windows shortcuts
+
+![Keyboard Shortcuts, Windows](../images/settings-keyboard-shortcuts-windows.webp)
+
+![Keyboard Shortcuts, Windows, part 2](../images/settings-keyboard-shortcuts-windows-2.webp)
+
+![Keyboard Shortcuts, Windows, part 3](../images/settings-keyboard-shortcuts-windows-3.webp)
+
+![Keyboard Shortcuts, Windows, part 4](../images/settings-keyboard-shortcuts-windows-4.webp)
+
+#### Keyboard shortcuts
+
+![Keyboard Shortcuts, Keyboard](../images/settings-keyboard-shortcuts-keyboard.webp)
+
+![Keyboard Shortcuts, Keyboard, part 2](../images/settings-keyboard-shortcuts-keyboard-2.webp)
+
+#### Input Sources shortcuts
+
+![Keyboard Shortcuts, Input Sources](../images/settings-keyboard-shortcuts-input-sources.webp)
+
+#### Screenshots shortcuts
+
+![Keyboard Shortcuts, Screenshots](../images/settings-keyboard-shortcuts-screenshots.webp)
+
+#### Presenter Overlay shortcuts
+
+![Keyboard Shortcuts, Presenter Overlay](../images/settings-keyboard-shortcuts-presenter-overlay.webp)
+
+#### Services shortcuts
+
+![Keyboard Shortcuts, Services](../images/settings-keyboard-shortcuts-services.webp)
+
+![Keyboard Shortcuts, Services, part 2](../images/settings-keyboard-shortcuts-services-2.webp)
+
+![Keyboard Shortcuts, Services, part 3](../images/settings-keyboard-shortcuts-services-3.webp)
+
+![Keyboard Shortcuts, Services, part 4](../images/settings-keyboard-shortcuts-services-4.webp)
+
+#### Haibara shortcuts
+
+![Keyboard Shortcuts, Haibara](../images/settings-keyboard-shortcuts-haibara.webp)
+
+#### Accessibility shortcuts
+
+![Keyboard Shortcuts, Accessibility](../images/settings-keyboard-shortcuts-accessibility.webp)
+
+![Keyboard Shortcuts, Accessibility, part 2](../images/settings-keyboard-shortcuts-accessibility-2.webp)
+
+![Keyboard Shortcuts, Accessibility, part 3](../images/settings-keyboard-shortcuts-accessibility-3.webp)
+
+![Keyboard Shortcuts, Accessibility, part 4](../images/settings-keyboard-shortcuts-accessibility-4.webp)
+
+#### App Shortcuts
+
+![Keyboard Shortcuts, App Shortcuts](../images/settings-keyboard-shortcuts-app-shortcuts.webp)
+
+![Keyboard Shortcuts, App Shortcuts, part 2](../images/settings-keyboard-shortcuts-app-shortcuts-2.webp)
+
+#### Function Keys
+
+![Keyboard Shortcuts, Function Keys](../images/settings-keyboard-shortcuts-function-keys.webp)
+
+#### Modifier Keys
+
+![Keyboard Shortcuts, Modifier Keys](../images/settings-keyboard-shortcuts-modifier-keys.webp)
+
++ in App Shortcuts opens this:
+
+![Add a shortcut for an app](../images/settings-keyboard-shortcuts-app-add.webp)
+
 ## Input Sources
 
 At the left, All Input Sources and each source you added (at most four), with
@@ -53,10 +163,18 @@ At the left, All Input Sources and each source you added (at most four), with
 
 - All Input Sources shows the Input menu switch, the typing corrections, the
   spelling language and the smart quotes.
+![Input Sources, All Input Sources](../images/settings-keyboard-input-sources.webp)
+
+![Input Sources, All Input Sources, farther down](../images/settings-keyboard-input-sources-more.webp)
+
 - A source shows a small drawing of its keys, as the chosen keyboard type
   prints them.
+![Input Sources, one source](../images/settings-keyboard-input-sources-source.webp)
+
 - + opens a list of languages with their sources, a drawing of the chosen one
   and a search field. Add puts it in the list.
+
+![Add an input source](../images/settings-keyboard-input-sources-add.webp)
 
 ## Dictation
 
@@ -65,12 +183,18 @@ tick), the microphone (Automatic, or any input PipeWire or PulseAudio lists),
 the keys that start it and, while it is on, Auto-punctuation. About Dictation &
 Privacy… opens this page.
 
+![The languages of Dictation](../images/settings-keyboard-dictation-languages.webp)
+
 ## Keyboard type
 
 The Keyboard Setup Assistant asks you to press the key at the right of the left
 Shift. A key there that ANSI keyboards lack means ISO; Z means ANSI. Then it
 offers ANSI, ISO and JIS to confirm, and Done keeps it. The drawings of the
 input sources follow it.
+
+![Keyboard Setup Assistant](../images/settings-keyboard-type.webp)
+
+![Keyboard Setup Assistant, the type it found](../images/settings-keyboard-type-confirm.webp)
 
 ## How it is built
 

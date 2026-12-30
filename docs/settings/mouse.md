@@ -7,6 +7,8 @@ are found when you press them.
 To open it, choose System Settings… in the system menu, then click Mouse in the
 sidebar. Link a Bluetooth Mouse… at the bottom opens Bluetooth.
 
+![Settings, Mouse](../images/settings-mouse.webp)
+
 ## The pane
 
 | Section | What it does |
@@ -30,12 +32,54 @@ Button… waits for a press, says how it reaches the system (for example
 whether the tabs change All Apps or one app; Add an App… adds one from the
 installed apps.
 
+![A mouse, Buttons](../images/settings-mouse-buttons.webp)
+
+![Identify a Button…](../images/settings-mouse-identify.webp)
+
+![Settings for all apps or one](../images/settings-mouse-settings-for.webp)
+
 | Tab | What it has |
 |---|---|
 | Buttons | One row per button with what it does: Default, a click, Back or Forward, Mission Control, app windows, the desktop, the desktop on either side, brightness, volume, media, Haibara, Fushi, a screenshot, an app, a keyboard shortcut, an own command, hold and move, or no action. Pressing a button jumps to its row. Buttons the mouse handles itself say Handled by the mouse. Repeat while held keeps brightness and volume going. Restore Buttons puts them back. |
 | Wheel | Scrolling speed for this mouse, natural scrolling as in Mouse, natural or reversed, smooth scrolling, what tilting the wheel or the thumb wheel does (scroll sideways, volume, brightness, tabs, desktops, zoom, nothing), inverting the thumb wheel (only on mice that have one), and free spin. |
 | Test | The last button pressed with its code, the wheel's steps and fine steps, the movement without acceleration, and every button marked Responded once pressed. A button seen here for the first time is added to the list. |
 | Speed and Lights | Only on mice Malaysia can change: speed levels, lights and report rate, each shown only when the mouse has it. |
+
+![What a button can do](../images/settings-mouse-actions.webp)
+
+![Open an App…, with the apps to choose from](../images/settings-mouse-open-an-app.webp)
+
+![A mouse for games, with a button for each side key](../images/settings-mouse-gaming.webp)
+
+![An ergonomic mouse, with buttons it handles itself](../images/settings-mouse-ergonomic.webp)
+
+![A mouse, Wheel](../images/settings-mouse-wheel.webp)
+
+![An ergonomic mouse, Wheel, with its thumb wheel and free spin](../images/settings-mouse-ergonomic-wheel.webp)
+
+![A mouse, Test](../images/settings-mouse-test.webp)
+
+![A mouse, Speed and Lights](../images/settings-mouse-speed.webp)
+
+Three of the uses open a sheet:
+
+![Keyboard Shortcut…](../images/settings-mouse-shortcut.webp)
+
+![Own Command…](../images/settings-mouse-command.webp)
+
+![Hold and Move…](../images/settings-mouse-hold-and-move.webp)
+
+In Speed and Lights:
+
+| Option | What it does |
+|---|---|
+| Level in use | Which of the speed levels the pointer has now. The slider below sets its dots per inch. |
+| Add a Level | Up to five. |
+| Color | Accent color, Multicolor or Off. |
+| Effect | Steady, Breathe, Wave or On press. |
+| Brightness | How strong the lights are. |
+| Turn the lights off with the display | They come back with it. |
+| Report rate | How many times a second the mouse says where it is. |
 
 An own command runs as you, in your home folder, without administrator rights;
 it can show a notice when it ends, which says why if it failed. Try Now runs it
