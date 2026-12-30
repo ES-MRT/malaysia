@@ -20,15 +20,27 @@ next restart.
 Press Download instead to prepare it and decide later. Once it is prepared, the
 ⓘ button lists what changes: the kernel, the drivers, the system services, the
 base library, Malaysia and every other package, with their versions and the disk
-space each one adds or frees. Show List… opens the other packages as a table.
+space each one adds or frees. Show List… opens the other packages as a table;
+click one to see its two versions. A link opens the news of your system in the
+browser, and Update Now is there too.
 
-While an update waits, Settings shows Update Available under your name in the
+![Settings, what an update changes](images/settings-software-update-details.webp)
+
+![Settings, the other packages of an update](images/settings-software-update-packages.webp)
+
+While an update waits, Settings shows Update available under your name in the
 sidebar. A press opens this page.
 
 | The page says | What to do |
 |---|---|
 | Could not check for updates | Check your connection and press Try Again. It also says when it last checked. |
 | Not enough disk space | Your system did not change. Show Storage… opens what fills the disk; then press Try Again. |
+| Restart to finish the update | It is installed. Press Restart…. |
+| Your computer is up to date. | Nothing. Check for Updates asks again. |
+
+Two more rows only inform: Installed says which system you have and since when,
+while an update waits, and NixOS Channel says which branch of NixOS the computer
+follows. The branch is chosen in the configuration of NixOS.
 
 ### Update tonight
 
@@ -46,7 +58,10 @@ it, and so does Cancel.
 ### Update apps
 
 Apps from Flatpak and from Snap have a row of their own under Also Available
-when they have updates, if you have Flatpak or Snap. The ⓘ button lists them.
+when they have updates, if you have Flatpak or Snap. Update Now updates them all,
+and the ⓘ button lists them.
+
+![Settings, the apps with an update](images/settings-software-update-apps.webp)
 
 - Flatpak updates your own apps and those of the whole computer.
 - Snap leaves alone an app that is open and one you put on hold. The list says
@@ -58,20 +73,28 @@ when they have updates, if you have Flatpak or Snap. The ⓘ button lists them.
 2. Choose one by its date and press Go Back….
 3. Confirm it, type your password and restart.
 
+![Settings, the previous versions](images/settings-software-update-previous.webp)
+
 Your files and settings stay as they are. The same versions are in the boot
 menu, for a computer that no longer starts well.
 
 ### Automatic updates
 
-The ⓘ button beside Automatic Updates has these:
+Automatic Updates says On, Only checks or Off. Its ⓘ button has these:
+
+![Settings, Automatic Updates](images/settings-software-update-automatic.webp)
 
 | Option | What it does |
 |---|---|
-| Check for updates when this page opens | Asks at most once an hour. Turned off, it asks only with Check for Updates. |
-| Download new updates when available | Prepares an update as soon as this page finds it. It does not install it. |
-| Install NixOS updates | Says whether NixOS updates itself. If not, How to Turn It On… gives you the line to add to the configuration of NixOS: Malaysia does not edit that file. |
+| Check for updates when this page opens | Asks at most once an hour. On at first. Turned off, it asks only with Check for Updates. |
+| Download new updates when available | Prepares an update as soon as this page finds it. It does not install it. Off at first, and only on NixOS with a flake. |
+| Install NixOS updates | Says whether NixOS updates itself. If not, How to Turn It On… gives you the line to add to the configuration of NixOS, with a button to copy it: Malaysia does not edit that file. The button shows with channels, or with a flake that belongs to root. |
 | Update Flatpak apps | Shown if you have Flatpak. Updates them once a day, except on a metered network. It starts turned off. |
 | Update Snap apps | Shown if you have Snap, which updates its apps by itself. Turning it off puts them all on hold, with your password. |
+
+How to Turn It On… opens this:
+
+![Settings, How to Turn It On](images/settings-software-update-automatic-how.webp)
 
 ### Which systems it updates
 

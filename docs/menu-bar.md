@@ -71,18 +71,19 @@ recording of your own has [its capsule](#screen-recording) instead.
 
 ### Choose what the bar shows
 
-Open Settings › Menu Bar. Each change shows at once.
+Open Settings › Menu Bar. Each change shows at once. An item shows while its
+check mark is on.
 
 ![Settings, Menu Bar](images/settings-menu-bar.webp)
 
 | Option | What it does |
 |---|---|
-| Recent documents, applications and servers | How many the system menu's Recent Items shows. |
-| Clock Options… | The day of the week, the date, the 24-hour clock and AM/PM. |
+| Recent documents, applications and servers | How many of each the system menu's Recent Items shows: None, 5, 10, 15, 20, 30 or 50. |
+| Clock | Always shows. Clock Options… opens [its sheet](#change-the-clock). |
 | Haibara, Wi‑Fi, Bluetooth, VPN, Keyboard Brightness, Graphics | Shows the item or not. |
-| Focus, Display, Sound, Now Playing, Timer | Show When Active or Always Show. |
-| Battery | Show Percentage writes it inside the battery, which is then solid. |
-| Fast User Switching | Your full name, your account name or an icon. |
+| Focus, Display, Sound, Now Playing, Timer | Show When Active or Always Show. Without the check mark it never shows. |
+| Battery | Only on a computer with a battery. Show Percentage writes it inside the battery, which is then solid. |
+| Fast User Switching | Full Name, Account Name or Icon. |
 | Animated wallpaper | One icon with the options of [the wallpaper](wallpaper.md#options-of-an-animated-wallpaper). |
 
 - By default Battery and Haibara show, and the icon of an animated wallpaper. Focus,
@@ -91,6 +92,17 @@ Open Settings › Menu Bar. Each change shows at once.
 - An app can add items of its own, and Malaysia shows them all.
 - A right click on a control in [Control Center's editor](control-center.md#edit-it)
   also adds it to the bar.
+
+#### Change the clock
+
+![The options of the clock](images/settings-menu-bar-clock.webp)
+
+| Option | What it does |
+|---|---|
+| Show the day of the week | On at first. |
+| Show date | The day and the month. On at first. |
+| Use a 24-hour clock | 16:20 instead of 4:20, also in the widgets and on the lock screen. Off at first. |
+| Show AM/PM | Beside a 12-hour clock. On at first; a 24-hour clock never shows it. |
 
 A click on the clock opens [Notification Center](notifications.md).
 

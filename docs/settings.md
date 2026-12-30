@@ -27,7 +27,8 @@ a result. It finds panes, rows and section titles.
 
 ### The settings
 
-Each page says what every option does and ends with where to go next.
+Each page shows every view of its pane, says what every option does and ends with
+where to go next.
 
 **You and your connections**
 
@@ -80,7 +81,8 @@ Each page says what every option does and ends with where to go next.
 |---|---|
 | [Keyboard](settings/keyboard.md) | Repeat, modifiers, shortcuts, languages and dictation. |
 | [Mouse](settings/mouse.md) | Each mouse's buttons, wheel and test, and buttons per app. |
-| [Trackpad, Game Controllers](settings/keyboard-and-pointers.md#trackpad) | They show while one is connected. |
+| [Trackpad](settings/keyboard-and-pointers.md#trackpad) | Tracking, clicks, scrolling and gestures. It shows while one is connected. |
+| [Game Controllers](settings/game-controllers.md) | Each controller's buttons, sticks, lights and test, and profiles per app. |
 | [Printers & Scanners](settings/printers-and-scanners.md) | Printers, ink and what is printing. |
 
 ### Open a pane from the terminal
@@ -90,11 +92,13 @@ malaysia-settings x-malaysia-settings:wallpaper
 ```
 
 It opens Settings at that pane, or moves the open window to it. The names are
-`wifi`, `bluetooth`, `network`, `vpn`, `energy`, `general`, `accessibility`,
-`appearance`, `menubar`, `desktop-dock`, `wallpaper`, `displays`, `assistant`,
-`haibara`, `notifications`, `sound`, `focus`, `screen-time`, `lock-screen`,
-`privacy`, `password`, `users`, `account`, `internet-accounts`, `game-mode`,
-`keyboard`, `mouse`, `trackpad`, `game-controllers` and `printers`.
+`wifi`, `bluetooth`, `network`, `vpn`, `energy`, `general`, `software-update`,
+`accessibility`, `appearance`, `menubar`, `desktop-dock`, `wallpaper`, `graphics`,
+`displays`, `assistant`, `haibara`, `notifications`, `sound`, `focus`,
+`screen-time`, `lock-screen`, `privacy`, `password`, `users`, `account`,
+`internet-accounts`, `game-mode`, `keyboard`, `mouse`, `trackpad`,
+`game-controllers` and `printers`. A page inside a pane has the name of the pane
+first, such as `general-about`, `privacy-camera` or `accessibility-zoom`.
 
 ## How it is built
 

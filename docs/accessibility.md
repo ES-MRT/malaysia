@@ -27,8 +27,12 @@ Command is Super and Option is Alt on a keyboard that is not Apple's.
 | Alt+Super+=, Alt+Super+- | Zoom in or out, 1.25 times a step. + zooms in too where it has its own key. |
 | Ctrl+wheel up, down | Zoom in or out. No other modifier may be held. |
 
-Maximum zoom and Minimum zoom go from 1 to 20 times. A minimum above 1 keeps the
-screen enlarged.
+| Option | What it does | At first |
+|---|---|---|
+| Use keyboard shortcuts to zoom | Turns the three shortcuts on. The page lists their keys while they are on. | Off |
+| Use scroll gesture with modifier keys to zoom | Turns the wheel on. Modifier key for scroll gesture says which key to hold, always Control. | Off |
+| Maximum zoom | How far you can zoom in, from 1 to 20 times. | 10 |
+| Minimum zoom | How far you can zoom out, from 1 to 20 times. Above 1 the screen stays enlarged. | 1 |
 
 ### Press one key at a time
 
@@ -49,7 +53,7 @@ key five times to toggle Sticky Keys, five quick taps of Shift turn it on or off
 ### Ignore short presses
 
 Slow Keys, in the same page, makes a key count only after you hold it for the
-Acceptance delay, from 0.1 to 2 seconds. A key you brush by accident does
+Acceptance delay, from 0.1 to 2 seconds, 0.25 at first. A key you brush by accident does
 nothing.
 
 ### Move the pointer with the keyboard
@@ -66,22 +70,25 @@ typing while it is on.
 | 0 | M | Hold the button down, to drag. |
 | period | period | Let the button go. |
 
-A press moves the pointer a little at once. After the Initial delay it speeds up
-to the Maximum speed. Keys held with Command or Option, or with Control other
+A press moves the pointer a little at once. After the Initial delay, from 0.1 to
+2 seconds, it speeds up to the Maximum speed, from 100 to 3000 points a second.
+They start at half a second and 1000 points. Keys held with Command or Option, or with Control other
 than the click, stay shortcuts. With Press the Option key five times to toggle
 Mouse Keys, five quick taps of Option turn it on or off.
 
 ### Change the colors
 
-![Settings, color filters](images/settings-accessibility-colors.webp)
-
-These are in Settings › Accessibility › Display and change every display.
+These are in Settings › Accessibility › Display, [shown
+below](#make-things-clearer), and change every display.
 
 - **Invert colors** turns light into dark.
-- **Display contrast** makes light and dark differ more.
-- **Color filters** help tell colors apart. Choose the Filter type and the
-  Intensity while you look at the fourteen colored pencils above the switch:
-  they show what the filter does.
+- **Display contrast** makes light and dark differ more, from Normal to Maximum.
+  It is the same setting as Contrast in [Displays](displays.md).
+- **Color filters** help tell colors apart. Turn them on, then choose the Filter
+  type and the Intensity while you look at the fourteen colored pencils above the
+  switch: they show what the filter does.
+- **Displays**, at the end, opens that pane, where the saturation is. The filters
+  go on top of it.
 
 | Filter type | For |
 |---|---|
@@ -103,14 +110,23 @@ Invert colors and a filter that shifts hues turn each other off.
 | Reduce transparency | Plain surfaces in place of glass and blur. |
 | Differentiate without color | States are told by more than their color. |
 | Show toolbar button shapes | Toolbar buttons get a border. |
-| Text size | Six steps, up to twice the size, for apps and GTK. |
-| Menu bar size | Large sets the menus' titles and the clock at 15 points. |
+| Text size | Opens a page with Preferred reading size: six steps, from Default to twice the size, for apps and GTK. |
+| Menu bar size | Default, or Large, which sets the menus' titles and the clock at 15 points. |
 
-Under Motion, Reduce motion ends animations at once, except a spinner or a bar
-that shows work going on, and holds a moving wallpaper still. Prefer
-non-blinking cursor keeps the insertion point lit.
+![Settings, Text size](images/settings-accessibility-text-size.webp)
+
+Under Motion are two more:
+
+| Control | What it does |
+|---|---|
+| Reduce motion | Animations end at once, except a spinner or a bar that shows work going on, and a moving wallpaper stays still. |
+| Prefer non-blinking cursor | The insertion point stays lit. |
+
+![Settings, Accessibility, Motion](images/settings-accessibility-motion.webp)
 
 ### Find the pointer
+
+These are in Settings › Accessibility › Display too.
 
 - **Pointer size** goes from 1 to 4 times.
 - **Shake mouse pointer to locate:** move the pointer quickly from side to side
@@ -125,9 +141,18 @@ Press Alt+Super+F5, or Accessibility Shortcuts in
 you chose in Settings › Accessibility › Shortcut, under Vision and Motor. Tab and
 Space work in it. Done, Escape or a click outside closes it.
 
+There are nine to choose from, all chosen at first: Zoom, Invert colors, Color
+filters, Increase contrast, Reduce transparency, Reduce motion, Sticky Keys, Slow
+Keys and Mouse Keys.
+
 - With one feature chosen, the keys turn it on or off without the window.
 - With none chosen, they open that page of Settings.
 - Zoom's switch turns its keyboard shortcuts on, not the zoom itself.
+
+### Apps made for other desktops
+
+Icons, themes and Firefox's buttons are in Settings › Accessibility › freedesktop
+Options; see [Portals and other toolkits](portals.md#change-it-in-settings).
 
 ### While the screen is locked
 

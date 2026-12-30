@@ -27,6 +27,10 @@ that moves.
 Click a pile to open it below, with Remove for a folder and Edit… for a
 collection. Click it again to close it.
 
+Three buttons under the options are for the rest: [Effects…](#add-an-effect),
+Screen Saver…, which opens Energy, and Clock Appearance… for the [large
+clock](lock-and-login.md#change-the-large-clock) of the lock screen.
+
 ### Add an effect
 
 ![The effects, each drawn over your wallpaper](images/wallpaper-effects.webp)
@@ -35,7 +39,10 @@ An effect is drawn over any wallpaper. Press Effects… and choose [Snow](#snow)
 [Rain](#rain), [Black Hole](#black-hole), [Sun](#sun) or your own
 [shader](shaders.md). The
 button then says which one is on. Press an effect again to take it away, or None
-to take away all. Options… changes the chosen effect.
+to take away all. Options… changes the chosen effect; for your shader it has the
+[options its file declares](shaders.md#make-its-options-menu).
+
+![The menu of effects](images/settings-wallpaper-effects.webp)
 
 The black hole can be on together with Snow or Rain: the hole bends the
 wallpaper, and the snow or the rain falls in front. Options… then asks which of
@@ -59,10 +66,13 @@ that was already on when you log in is there from the start.
 - **A photo or a video:** Add Photo…. A right-click on it offers Remove.
 - **A folder:** right-click Add Photo… and choose Add Folder….
 - **A collection:** right-click Add Photo… and choose Empty Collection…. Give it
-  a name, then use Add Folder… and Add Images…. Edit… opens the same sheet
-  later, with Delete Collection.
+  a name, then use Add Folder… and Add Images…. Contents lists what it holds, and
+  × takes one out. Create keeps it once it has something. Edit… opens the same
+  sheet later, with Save and Delete Collection.
 - **A color:** press + in Colors. The desktop follows while you choose, and the
   color is added when you close the panel. A right-click offers Remove Color.
+
+![A new collection](images/settings-wallpaper-collection.webp)
 
 | Kind | Files |
 |---|---|
@@ -82,10 +92,19 @@ In the group under the displays:
 - **Save to Desktop**, beside Pause, keeps the scene as it is: see
   [Keep a scene you like](#keep-a-scene-you-like).
 
+![Scale to Screen shows with a photo](images/settings-wallpaper-photo.webp)
+
 Custom… opens Custom Framing. Drag the 16:10 frame over the picture or pull its
-corners, with Zoom up to 4 times and guides at the thirds. Review in shows it
-now, in light or in dark. A preview shows it under the menu bar and the Dock.
-Apply keeps it, and Edit… opens it again.
+corners. Apply keeps it, and Edit… opens it again.
+
+![Custom Framing](images/settings-wallpaper-framing.webp)
+
+| Option | What it does |
+|---|---|
+| Zoom | Up to 4 times, with the slider, − or +. Reset puts the frame back in the middle, as large as it fits. |
+| Review in | Now, Light or Dark, for a picture with both versions. |
+| Rule of thirds guides | Lines at the thirds of the frame. |
+| Menu bar and Dock | Draws them over the preview, to see what they cover. |
 
 ### Change it by itself
 
@@ -121,7 +140,7 @@ display's, then the Desktop's.
 
 ### Give the lock screen its own
 
-Turn off Use the same wallpaper when locked and press Choose the lock screen's….
+Turn off Use the same wallpaper when locked and press Choose Lock Wallpaper….
 [Lock screen](lock-and-login.md#give-it-a-wallpaper-of-its-own) has the steps.
 
 ### Keep a scene you like
@@ -142,7 +161,7 @@ so until you press Play in either of those places.
 
 ![The options of Fluid Ink](images/settings-fluid-ink.webp)
 
-1. Choose the wallpaper in Animated and press Customize….
+1. Choose the wallpaper in Animated and Dynamic and press Customize….
 2. Look at the drawing on top: it is the wallpaper, live, on your displays as
    [Displays](displays.md) places them.
 3. Change what you want in the tabs. The desktop changes as you choose.
@@ -162,10 +181,14 @@ Show in the menu bar, in Motion, puts one icon there for whichever animated
 wallpaper is in use, with [its menu](menu-bar.md#read-the-status-items). It is on
 at first. A photo or a color shows none.
 
-Restore Defaults puts every option back, in all the tabs. Fluid Ink and the
-Solar System have these tabs; the [others still have a list](../ROADMAP.md). A
-wallpaper with something of its own adds one more tab at the end, as Events in
-the Solar System.
+Restore Defaults puts every option back, in all the tabs. A wallpaper with
+something of its own adds one more tab at the end, as Events in the Solar System.
+The [black hole](#black-hole) has tabs too; the [other effects have a
+list](../ROADMAP.md).
+
+The first line of the sheet says whether the options are for the desktop, for the
+lock screen or for both. Those of the lock screen leave out what it does not
+have: the windows, the Dock, Explore and the icon in the menu bar.
 
 ### Fluid Ink
 
@@ -180,18 +203,26 @@ paper and a night of their own. Four brushes draw by themselves on each display.
 
 | Tab | Option | What it does |
 |---|---|---|
-| Colors | Appearance | Paper, glow, or whichever the desktop has. |
+| Colors | Appearance | Paper, glow, or whichever the desktop has. With a custom palette it is not there: a light background is paper and a dark one glows. |
 | Colors | Same colors on every display | Off, each display has its own palette. |
 | Colors | Palette | Seven to Three, Nanami, Black Flash, Lagoon, Ember, Orchard, Dusk or Custom…, which starts from the one shown before. |
 | Colors | Background, Colors | Of a custom palette: one background and one to six inks, with + to add one and − to take the last away. |
-| Motion | Speed, Swirl | How fast it moves and how much its small whirls spin. |
+| Motion | Speed, Swirl | How fast it moves, from ×0.25 to ×2, and how much its small whirls spin. |
 | Motion | Amount of ink, How long the ink lasts | How much the brushes leave and how long it takes to fade. |
-| Motion | React to the pointer | The pointer stirs the ink. |
+| Motion | React to the pointer | The pointer stirs the ink. Off at first. |
 | Motion | Detail | Low, Medium, High, or Automatic, which chooses for the computer. |
-| Motion | Right now | Drops ink or clears it all, once. |
+| Motion | Right now | Drop Ink or Clear, once. |
 | Displays | Ink | One that goes on from a display to the next, one in each, or the same in all. |
-| Displays | When the color changes | The colors blend near the edge, the ink carries the color it was born with, or they change right at the edge. |
+| Displays | When the color changes | The colors blend near the edge, the ink carries the color it was born with, or they change right at the edge. You see it when each display has its own colors. |
+| Displays | Width of the blend | How far from the edge the change starts. Not with Clean cut. |
 | Displays | Pass behind the gap | The ink takes a while to come out on the other side, as if it went behind the wall between them. |
+| Displays | Size of the gap | With Pass behind the gap, how far apart the ink takes the displays to be. |
+
+The rows after Ink are for ink that goes on from a display to the next.
+
+![Fluid Ink, Motion](images/settings-fluid-ink-motion.webp)
+
+![Fluid Ink, Displays](images/settings-fluid-ink-displays.webp)
 
 ### Solar System
 
@@ -200,22 +231,26 @@ paper and a night of their own. Four brushes draw by themselves on each display.
 The planets and their sky, drawn in dots. The Earth is the real one, with its
 clouds and the lights of its cities at night, and things happen in the sky.
 
-1. In the Animated row, choose Solar System and press Customize….
+1. In Animated and Dynamic, choose Solar System and press Customize….
 2. In Displays, choose a Place. The camera flies there.
 3. Drag the drawing to look around, or use the arrow keys.
 
 | Tab | Option | What it does |
 |---|---|---|
-| Colors | Colors | Space, or two inks: Bone, Ember, Harbor or Phosphor, which follow light and dark, and Custom…, with the sky and the dots you choose. |
-| Colors | Orbits | Hidden, one color for each planet, white, one color for all, or one you choose for each. With two inks they take the one of the dots. |
+| Colors | Colors | Space, or two inks: Bone, Ember, Harbor or Phosphor, which follow light and dark, and Custom…, with the two you choose in Sky and dots. |
+| Colors | Orbits | Hidden, Multicolor (one for each planet), White, One Color, which you choose in Color of the orbits, or One by One, with a color for each planet in Mercury to Mars and Jupiter to Neptune. With two inks they take the one of the dots. |
 | Colors | Names | The names of spacecraft and landing places: always, under the pointer, or hidden. |
 | Colors | Telescopes and probes | Real ones, around the planet they went to. |
-| Motion | Speed | How fast everything turns, from stopped to twenty times. |
+| Motion | Speed | How fast everything turns, from Stopped to ×20. |
 | Motion | Camera | Still, a gentle sway, around the place, or Free, which stays where you leave it when you explore. |
 | Motion | Explore on the desktop | Moves the camera [with the pointer](#explore-space), over the whole desktop. |
 | Displays | Place | The whole system, the Sun, a planet, the Moon, the view from the Moon or the Asteroid Belt. |
 | Displays | Zoom | How close the camera is. Center puts it back where it started. |
-| Displays | Big events | With several displays: whether an Incursion and MiH cross all of them, are seen from each place, or only on the main one. |
+| Displays | Big events | Whether an Incursion and MiH cross all the displays, are seen from each place, or only on the main one. It shows with several displays and Natural events only off. |
+
+![The Solar System, Motion](images/settings-solar-system-motion.webp)
+
+![The Solar System, Displays](images/settings-solar-system-displays.webp)
 
 #### Explore space
 
@@ -242,17 +277,38 @@ Things happen in the sky by themselves, now and then. Natural events only is on
 at first: comets, novas, lightning, solar flares, real probes, constellations and
 the two eclipses. Turn it off to let in the fantasy ones too.
 
+![The Solar System, Events](images/settings-solar-system-events.webp)
+
+![The natural events in the sky](images/settings-solar-system-events-sky.webp)
+
+![The natural events on the worlds](images/settings-solar-system-events-worlds.webp)
+
 | Option | What it does |
 |---|---|
 | Natural events only | Leaves out, and hides from the list, every event that is fantasy. |
-| Random events | Off, an event happens only when you ask for it. |
+| Random events | Off, an event happens only when you ask for it. How often is not there then, and the switches of the events are dimmed. |
 | How often | Few waits twice as long between events, and Many half. |
 | How long they last | Half, normal, twice or four times. |
-| Joke notifications | What an Incursion and MiH say while they happen. |
+| Joke notifications | What an Incursion and MiH say while they happen. It shows with Natural events only off. |
 
 Below, each event says about how often it comes and how long it lasts. See Now
 starts it. Its switch leaves it out, and the arrow opens its own How often and
-How long they last.
+How long it lasts, both at Like the Others at first.
+
+| Group | Natural | Fantasy |
+|---|---|---|
+| In the sky | Constellation, Comet, Real Probe, Nova | Star of Bethlehem, Three Wise Men, Wormhole |
+| On the worlds | Solar Eclipse, Lunar Eclipse, Lightning, Solar Flare | Lady of the Sun, Manhole Cover, Kryptonian Ship, Saiyan Pod, Mug |
+| Strange things | | Eye, Cosmic Horror |
+| Take over the camera | | Incursion, MiH |
+
+![Events with the fantasy ones](images/settings-solar-system-events-fantasy.webp)
+
+![The fantasy events in the sky](images/settings-solar-system-events-fantasy-sky.webp)
+
+![The fantasy events on the worlds](images/settings-solar-system-events-fantasy-worlds.webp)
+
+![The strange things and those that take over the camera](images/settings-solar-system-events-camera.webp)
 
 An event happens somewhere in space and does not move the camera. If it happens
 at Mars while you look at Saturn, it goes on there and you do not see it. The
@@ -289,6 +345,10 @@ has another universe.
 1. Press Effects… and choose Snow.
 2. Press Options…. The pointer stirs the snow of the preview.
 
+![The options of the snow](images/settings-snow.webp)
+
+![The options of the snow, farther down](images/settings-snow-more.webp)
+
 | Option | What it does |
 |---|---|
 | Detail | How much of the computer the snow may use: Low, Medium, High, or Automatic, which chooses one of them for you. |
@@ -296,10 +356,10 @@ has another universe.
 | Change of weather | How long each weather lasts when it changes at random: Calm, Normal or Quick. |
 | Fewest flakes, Most flakes | Between which amounts it snows, whatever the weather: the calmest is near the fewest, the strongest storm near the most. With some at the fewest, it never stops. |
 | Wind | How hard it blows. |
-| Kind of snow | Dry snow has small flakes that fly in the wind and piles up little. Wet snow has large ones that the wind hardly moves, and piles up higher. |
+| Kind of snow | Dry snow has small flakes that fly in the wind and piles up little. Wet snow has large ones that the wind hardly moves, and piles up higher. Normal is between them. |
 | Melting | How the piles melt: Fast, Slow or Never. |
 | Settle on windows and the Dock | Snow piles up on them, not only at the bottom. |
-| Draw the snow with each window | The snow on a window stays with it: over the widgets and the windows behind, and along with it in a slide and in Mission Control. Off, that snow is part of the wallpaper. |
+| Draw the snow with each window | The snow on a window stays with it: over the widgets and the windows behind, and along with it in a slide and in Mission Control. Off, that snow is part of the wallpaper. It needs Settle on windows and the Dock. |
 | React to the pointer | The pointer pushes flakes away and sweeps the snow it touches. |
 
 A pile slumps, melts and drifts in a strong wind. It falls when you move
@@ -318,6 +378,10 @@ unless you turn on Slide over the front of the windows.
 1. Press Effects… and choose Rain.
 2. Press Options….
 
+![The options of the rain](images/settings-rain.webp)
+
+![The options of the rain, farther down](images/settings-rain-more.webp)
+
 | Option | What it does |
 |---|---|
 | Detail | As in [snow](#snow): Low, Medium, High or Automatic. |
@@ -329,7 +393,7 @@ unless you turn on Slide over the front of the windows.
 | Wind | How far the rain leans. |
 | Drying | How soon the drops go and the fog comes back. |
 | Gather on windows and the Dock | Water collects on them and runs off their sides, not only at the bottom. |
-| Run down the sides of the windows | That water clings to the side, joins other drops and hangs from the lower corner until it is heavy enough to fall. Off, it falls free down the glass. |
+| Run down the sides of the windows | That water clings to the side, joins other drops and hangs from the lower corner until it is heavy enough to fall. Off, it falls free down the glass. It needs the option above. |
 | Slide over the front of the windows | Some drops land on the windows and slide over what they show. Off at first, since they cover the text and cost more. |
 | Wipe the glass with the pointer | The pointer clears the fog and the drops it touches, also those on the front of a window. |
 
@@ -346,28 +410,41 @@ minimize it or close it.
 
 The options are in four tabs.
 
+![The black hole, Colors](images/settings-black-hole.webp)
+
 | Colors | What it does |
 |---|---|
-| Style | Classic, Living Rings, Unstable, From a Film or Curved Sky. Each sets several of the options below at once. |
+| Style | Classic, Living Rings, Unstable, From a Film or Curved Sky. Each sets several of the options below at once. It says Customized once you change one of them. |
 | Behind the hole | Chosen Wallpaper, Stars, Full Sky, Vortex or Black. |
 | Color of the light | The most vivid color of the wallpaper, until you choose Gargantua, Ember, Ice, Violet, Aurora or any other. A gray wallpaper, or one that is not seen, gives the warm light of Gargantua. |
 | Brightness | How strongly the gas shines. |
 | One side brighter, as in reality | The gas that comes toward you shines more. |
 
+![The black hole, Motion](images/settings-black-hole-motion.webp)
+
+![The black hole, Motion, farther down](images/settings-black-hole-motion-more.webp)
+
 | Motion | What it does |
 |---|---|
 | Path of the hole | Still; Aimless, which may leave by one side and come back by another; Within the Screen; or Color Bounce, which hits the edges and changes color with each hit. |
-| Speed | Of that path. |
+| Speed | Of that path. Not with Still. |
 | Living rings | How much the rings of gas move. The pattern never repeats. |
 | Unstable light | The light swells and flickers at random. |
 | Cinematic entrance | The hole appears from a star that grows, reddens and bursts. Off, as it is until you turn it on, the hole appears right away. |
-| See it being born | The hole goes out and is born again from a dying star. |
+| See it being born | Press Watch: the hole goes out and is born again from a dying star. |
+
+![The black hole, Displays](images/settings-black-hole-displays.webp)
 
 | Displays | What it does |
 |---|---|
 | Hole | The same on every display, one across all of them, or one for each. One across all can be between two displays, and passes from one to another. |
 | Show on | Which displays have it. |
+| Display | With one for each, the display that the tabs change. You can also press it in the drawing. |
 | Copy to the others | With one for each, gives every display what this one has. |
+
+![The black hole, Hole](images/settings-black-hole-hole.webp)
+
+![The black hole, Hole, farther down](images/settings-black-hole-hole-more.webp)
 
 | Hole | What it does |
 |---|---|
@@ -379,11 +456,15 @@ The options are in four tabs.
 | Show the disc, Size of the disc | The ring of hot gas, and how far it reaches. |
 | Gas in chunks | Breaks the smooth gas into pieces. |
 
+Without the disc there is no gas, so the options of its color, light and tilt are
+dimmed.
+
 #### Several holes
 
-Touch a hole in the drawing to choose it. Every hole follows the general
-settings until you turn off Use the general settings for it; from then on it has
-its own. With none chosen, Make them different gives each one a look at random,
+Touch a hole in the drawing to choose it, or use Configure, at the top of the
+tabs. Every hole follows the General Settings until you turn off Use the general
+settings for it; from then on it has its own. In Hole, Remove takes the chosen
+one away. With none chosen, Make them different gives each one a look at random,
 and Use the general settings on all takes those looks away. With more holes, each
 one is smaller so that they fit.
 
@@ -402,12 +483,48 @@ lamps.
 3. Drag the sun or the moon in that picture to place it. That fixes the hour
    and how high it goes, the same as Fixed hour and Height below.
 
-| Group | What it changes |
+![The options of the sun](images/settings-sun.webp)
+
+| Sun | What it does |
 |---|---|
-| Sun | Whether the sun shows, a realistic or a plain look, the color of its light, its size, edge and glow. |
-| Moon | Whether it rises, its look, phase, size and edge. |
-| Path | The clock's time, a quick day or a fixed hour; when and on which side the sun rises and sets; how high and how wide it goes. |
-| Light and shadow | How strong the light, the shadows, the rays, the night and the lamps are. |
+| Show the sun | Off, the light and the shadows stay without the disc. |
+| Look | Realistic, with a surface that boils, or Plain. |
+| Color of the light | Of the sun when it is high. |
+| Colors at sunrise and sunset | Off, the light keeps one color all day. |
+| Size | Of the disc. |
+| With an edge | A disc with a clean edge. Off, as it is at first, it melts into its light. |
+| Glow | How much shines around the sun and the moon. |
+
+![The options of the sun, Moon](images/settings-sun-moon.webp)
+
+| Moon | What it does |
+|---|---|
+| Rises at night | Off, the night has no moon, nor its light. The other rows need it. |
+| Look | Realistic, with its seas and craters, or Plain, always full. |
+| Phase | Today's, or one of the eight from New to Waning crescent. For the realistic one. |
+| Size, With an edge | As in the sun. |
+
+![The options of the sun, Path](images/settings-sun-path.webp)
+
+| Path | What it does |
+|---|---|
+| Time | The clock's, A quick day or Fixed. |
+| A day lasts | How long a quick day takes: half a minute, 1, 5 or 30 minutes. |
+| Fixed hour | The hour it stays at, with Fixed. |
+| Rises at, Sets at | From 5:00 to 8:00 and from 17:00 to 21:00. 6:00 and 18:00 at first. |
+| Rises on | The left or the right. |
+| Height, Width | How high and how wide the path goes. |
+
+![The options of the sun, Light and shadow](images/settings-sun-light.webp)
+
+| Light and shadow | What it does |
+|---|---|
+| Light | How strongly it lights the wallpaper. |
+| Shadow | How dark the shadows are. |
+| Length of the shadows | How far they reach from a window or the Dock. |
+| Rays between the windows | How much the rays show. |
+| Darkness of the night | How much the wallpaper darkens. |
+| Windows at night | How much the windows glow. |
 
 It follows the clock, so the desktop is darker at night. With Darkness of the
 night at 0 the wallpaper stays as it is.

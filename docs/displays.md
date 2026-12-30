@@ -26,6 +26,8 @@ top while the settings under them scroll.
    no sheet to confirm.
 3. Drag the white menu bar to another display to make it the main one.
 
+![Settings, Displays, with two displays](images/settings-displays-arrange.webp)
+
 [Settings › Wallpaper](wallpaper.md#give-a-display-its-own) shows the same
 displays, and you can move them there too.
 
@@ -65,15 +67,18 @@ the same way. A window halfway shows on both.
 | Option | What it does |
 |---|---|
 | Use as | Main display, Extended display or a [mirror](#mirror-a-display) of another. |
-| Resolution | How large everything looks. |
+| Resolution | [How large everything looks](#make-things-larger-or-smaller). |
+| Show all resolutions | Lists every scale, and adds Mode, the resolutions the display itself accepts. Off at first. |
+| Brightness | On a built-in display or a monitor that allows it. |
 | Color profile | [Matches the colors](#match-the-colors-of-your-display) of your display. |
 | Refresh rate | How many times a second the picture changes. Variable follows the app, and Variable, Full Screen Only is for a display that flickers on the desktop. They show when the display can do it. |
 | Rotation | [Turns the picture](#rotate-a-display). |
-| Color temperature | A cooler or warmer white on that display, to match two that do not look alike. Night Shift adds to it. |
+| HDR | [Brighter lights and more colors](#match-the-colors-of-your-display), on a display that has it. |
+| Color temperature | A cooler or warmer white on that display, to match two that do not look alike. Night Shift adds to it. In the middle it changes nothing. |
+| Fit the picture | [Where a smaller resolution goes](#match-the-colors-of-your-display) on the display. |
 | Current signal | What the computer sends: the refresh rate, the most bits per color and the RGB range. It says only what the driver tells. |
-| Brightness | On a built-in display or a monitor that allows it. |
+| Advanced… | [What you rarely change](#match-the-colors-of-your-display): range, depth, saturation and contrast. |
 | Night Shift… | [Warmer colors](#warm-the-colors-at-night-night-shift) at night. |
-| Advanced… | Range, depth, saturation and contrast. |
 
 ### Make things larger or smaller
 
@@ -110,6 +115,9 @@ or a video in full screen has HDR, and off when you leave, so the desktop looks 
 same all day. The screen can go black for a moment at each change. A game can have
 its own choice in [Game Mode](settings/game-mode.md#change-one-game).
 
+With HDR in Yes, Color profile is dimmed and Color depth is not shown: the display
+does its own correction, and gets 10 bits.
+
 **Fit the picture** is for a resolution that is not the display's own: Fill, Keep the
 proportions or Center. Automatic is what the driver does by itself. It shows only
 the choices of the driver, and not at all when it has none, as the open driver of
@@ -117,13 +125,16 @@ NVIDIA.
 
 Advanced… holds what you rarely change:
 
+![Settings, Displays, Advanced](images/settings-displays-advanced.webp)
+
 | Setting | What it does |
 |---|---|
-| Brightness of what is not HDR | How bright white is in windows, text and ordinary videos, from 80 to 500 nits. It shows with HDR in Yes or Automatic. |
-| RGB range | Change it when black looks gray or the shadows are lost. Automatic lets the driver choose. It shows only when the display's driver has it. |
-| Color depth | 8 or 10 bits per color. 10 bits gives smoother gradients. It shows only when the driver has it. |
-| Saturation | From gray to twice the color, on that display only. It adds to the color filter of Accessibility. |
+| Show resolutions as list | Resolution is a list in place of thumbnails. Off at first. |
+| RGB range | Automatic, Full or Limited. Change it when black looks gray or the shadows are lost. Automatic lets the driver choose. It shows only when the display's driver has it. |
+| Color depth | Automatic, 8 or 10 bits per color. 10 bits gives smoother gradients. It shows only when the driver has it. |
+| Saturation | From gray to twice the color, on that display only. It adds to the color filter of Accessibility, and does not show with Grayscale. |
 | Contrast | The same setting as Display contrast in Accessibility: a change in one place shows in the other, and it changes every display. |
+| Brightness of what is not HDR | How bright white is in windows, text and ordinary videos, from 80 to 500 nits, 203 at first. It shows with HDR in Yes or Automatic. |
 
 ### Rotate a display
 
@@ -131,9 +142,6 @@ Advanced… holds what you rarely change:
 2. Set Rotation to Standard, 90°, 180° or 270°. It turns at once, and its menu
    bar, Dock and windows follow.
 3. Press Keep.
-
-With HDR in Yes, Color profile is dimmed and Color depth is not shown: the display
-does its own correction, and gets 10 bits.
 
 A new resolution, refresh rate, rotation, HDR, picture fit, RGB range or color depth asks «Keep this display setting?». If
 you do not answer, it goes back by itself after 15 seconds, or at once when its
@@ -155,15 +163,20 @@ display, an Extended display or a mirror of another.
 
 Press Night Shift… in Settings › Displays:
 
-- **Schedule** is Off, Custom, which shows from and to in time fields with
-  arrows, or Sunset to Sunrise. That one follows the sun in the city of your
-  time zone, so it needs no permission to know where you are; far from that city
+![Settings, Displays, Night Shift](images/settings-displays-night-shift.webp)
+
+- **Schedule** is Off (the default), Custom, which shows from and to in time
+  fields with arrows, 22:00 and 7:00 at first, or Sunset to Sunrise. That one
+  follows the sun in the city of your time zone, so it needs no permission to know
+  where you are; far from that city
   it can be off by some minutes, and by over an hour in a very wide zone. One that
   names no city, such as UTC, keeps the custom hours: the sheet says so and
   leaves them open to change. The zone is the one `/etc/localtime` links to or,
   where that file is a copy, the one written in `/etc/timezone`.
-- **Turn on until tomorrow** holds until the schedule's next end.
-- **Colour temperature** goes from Less Warm (6000 K) to More Warm (2700 K).
+- **Turn on until tomorrow** warms the colors now, until the schedule's next end.
+  With Schedule in Off, that is 7:00, or the hour you gave in Custom.
+- **Colour temperature** goes from Less Warm (6000 K) to More Warm (2700 K), and
+  starts in the middle.
 
 [Control Center](control-center.md) and the menu bar's Display item turn it on
 and off too.

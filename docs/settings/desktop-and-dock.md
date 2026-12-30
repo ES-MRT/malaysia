@@ -25,8 +25,6 @@ in the sidebar.
 
 ## Widgets
 
-![Settings, Desktop & Dock, widgets, windows and Mission Control](../images/settings-desktop-dock-more.webp)
-
 | Option | What it does |
 |---|---|
 | Show widgets on desktop | Shows or hides them all. They keep their places. |

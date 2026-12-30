@@ -18,9 +18,9 @@ bar, then click Appearance in the sidebar.
 | Option | What it does |
 |---|---|
 | Color | The color of buttons, menus and other controls. Multicolor lets each app choose. Press + for any other color. |
-| Text highlight color | The color of the text you select. Choose Color… opens the color panel. |
+| Text highlight color | The color of the text you select: Automatic, which follows Color, one of eight colors, or one of your own with Choose Color…. |
 | Icon & widget style | Default, Dark, Clear or Tinted, for app icons and widgets. |
-| Folder color | The folders in Fushi, the Dock and Haibara. A folder with a color tag keeps the tag's color in Fushi. |
+| Folder color | The folders in Fushi, the Dock and Haibara, with the same choices. A folder with a color tag keeps the tag's color in Fushi. |
 | Icon, widget & folder color | It takes the place of Folder color when the style is Tinted, and colors all three. |
 
 ### Use a color of your own
@@ -42,10 +42,9 @@ bar, then click Appearance in the sidebar.
 | Window controls | The three buttons of a window: Standard, Accent color or Wallpaper color. |
 | Show scroll bars | Always, only when scrolling, or by itself: hidden with a trackpad, shown with a mouse. |
 | Click in the scroll bar to | Jump to the next page, or to the spot that's clicked. |
+| More in Accessibility Settings… | Opens [Accessibility](../accessibility.md#make-things-clearer), for more contrast, less transparency or larger text. |
 
 ## Malaysia
-
-![Settings, Appearance, scroll bars and Malaysia](../images/settings-appearance-more.webp)
 
 These have no match on a Mac.
 
@@ -54,14 +53,14 @@ These have no match on a Mac.
 | Color from wallpaper | Takes the accent color from the wallpaper. Color cannot be changed meanwhile. |
 | Tone | Shown unless the icon style is Default. Dark icons stay dark always, or follow the appearance with Auto. Clear and Tinted ones can also be light. |
 | Dark Tint | Uses the tinted kind of dark when the appearance is dark. |
-| Tint windows with, Tint intensity | The wallpaper's color or the accent, and how much of it. |
-| Tint in Light appearance | Tints light windows too. |
+| Tint windows with | Wallpaper color or Accent color. |
+| Tint intensity | How much of it, in four steps from Subtle to Intense. |
+| Tint in Light appearance | Tints light windows too. Only with the wallpaper's color: the accent always tints both. |
 | Tinted parts | Sidebars, window background, groups, controls and menus, each with its switch. |
 | Tint menu bar and Dock | The same tint on the bar and the Dock. |
 
-More in Accessibility Settings… opens
-[Accessibility](../accessibility.md#make-things-clearer), for more contrast, less
-transparency or larger text.
+The rows from Tint windows with down work while Tint window background with
+wallpaper color, in Windows, is on.
 
 ## See also
 

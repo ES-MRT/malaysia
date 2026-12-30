@@ -19,14 +19,29 @@ settings](mouse.md).
 
 ## Trackpad
 
-It has the tracking speed, the secondary click and natural scrolling, and these:
+Trackpad shows in the sidebar while the computer has one. It has three tabs.
 
-| Option | What it does |
+![Settings, Trackpad, Point & Click](../images/settings-trackpad.webp)
+
+| Point & Click | What it does |
 |---|---|
-| Secondary click | With two fingers, or in the bottom right corner. |
-| Tap to click | A tap with one finger counts as a click. |
-| Swipe between full-screen applications | Left or right with three or four fingers, or off. |
-| Mission Control | Up with three or four fingers, or off. |
+| Tracking speed | How far the pointer goes for the same movement of your finger. |
+| Secondary click | Click with Two Fingers (the default) or Click in Bottom Right Corner. |
+| Tap to click | A tap with one finger counts as a click. On at first. |
+
+![Settings, Trackpad, Scroll](../images/settings-trackpad-scroll.webp)
+
+| Scroll | What it does |
+|---|---|
+| Natural scrolling | The content follows your fingers. Off, it goes the other way. On at first. |
+| Scrolling speed | How far the content goes for the same movement. |
+
+![Settings, Trackpad, More Gestures](../images/settings-trackpad-gestures.webp)
+
+| More Gestures | What it does |
+|---|---|
+| Swipe between full-screen applications | Slides to the Desktop or full-screen app beside this one: left or right with three fingers (the default), with four, or Off. |
+| Mission Control | Opens it with a swipe up, and closes it with one down: three fingers (the default), four, or Off. |
 
 ## Game Controllers
 

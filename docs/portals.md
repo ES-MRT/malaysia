@@ -21,17 +21,31 @@ desktop for something, such as a picture of the screen or a file.
 ### Change it in Settings
 
 Open Settings › Accessibility › Apps from Other Environments › freedesktop
-Options:
+Options. Every switch is off at first.
 
-- **Unify Icon Pack:** GTK and Qt apps share one pack. The shell and Malaysia's
-  apps keep Malaysia's icons.
-- **Use Your Own Themes:** Malaysia stops tinting GTK and Qt apps, and you
-  choose a GTK 3 Theme, a Qt Style and a Color Palette. Reopen those apps to see
-  the change. Go Back to Malaysia's Themes undoes it.
-- **Import…** takes a GTK 4 style sheet or a Qt color scheme, and Themes Folder
-  opens the folder of themes.
-- **Show traffic lights in Firefox** and **Show Firefox menus in the menu bar:**
-  off at first. Firefox shows the change when it restarts.
+![Settings, freedesktop Options](images/settings-accessibility-freedesktop.webp)
+
+| Option | What it does |
+|---|---|
+| Use Your Own Themes | Malaysia stops tinting GTK and Qt apps, and they take the themes you choose below. It asks first. Reopen those apps to see the change. |
+| Unify Icon Pack | GTK and Qt apps share the pack chosen in Icon Pack. The shell and Malaysia's apps keep Malaysia's icons. |
+| Themes Folder | Open shows the folder where your GTK themes go. |
+| Show traffic lights in Firefox | Firefox's window buttons look like Malaysia's. Firefox shows the change when it restarts. |
+| Show Firefox menus in the menu bar | The menus of Firefox go to the menu bar. Firefox shows the change when it restarts. |
+| Go Back to Malaysia’s Themes | Shows with your own themes on. It turns them off and forgets every choice of the page but the style sheet and Firefox's two. |
+
+These stay gray until you turn on Use Your Own Themes:
+
+| Option | What it does |
+|---|---|
+| GTK 3 Theme | One of the installed themes. Adwaita at first. GTK 3 apps lose the traffic lights. |
+| GTK 4 and libadwaita Style Sheet | Import… takes a CSS file of yours. Remove takes it away. |
+| Style | How Qt draws its controls: Fusion, Windows or another one installed. |
+| Color Palette | The colors of Qt apps: the style's, or a color scheme you add with Import…. |
+| Icons | The icons of Qt apps, while Unify Icon Pack is off. |
+
+A style sheet stays in use when you turn your own themes off. Click Remove before
+that.
 
 An imported style sheet goes to `~/.config/gtk-4.0/gtk.css` (the one the first
 import replaced is kept as `gtk.css.bak`) and a color scheme to

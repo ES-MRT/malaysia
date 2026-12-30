@@ -137,11 +137,24 @@ Settings › Lock Screen has these:
 
 | Option | What it does |
 |---|---|
-| Turn display off when inactive | How long you can be away. A laptop has one time for the battery and one for the adapter. Never can shorten the life of the display, and it also holds while locked. |
-| Require password after display is turned off | Immediately, after a while, or never. |
+| Turn on customization | The lock screen [as you make it](#make-it-yours). Off, it is plain, and yours is kept. Edit on Screen… opens the editor. |
+| Clock | The [large clock](#change-the-large-clock): whether it shows, its typeface and its weight. |
+| Use the same wallpaper as the desktop | Off, the lock screen has [its own](#give-it-a-wallpaper-of-its-own). |
+| Displays, Full player | With customization on, [what each display shows](#choose-what-each-display-shows). |
+| Turn display off when inactive | How long you can be away: from 1 minute to 3 hours, or Never. It starts at 10 minutes. A laptop has one time for the battery and one for the adapter. Never can shorten the life of the display, and it also holds while locked. |
+| Require password after display is turned off | Immediately, 5 seconds to 8 hours later, or Never. |
 | User name and photo | Yours, on the lock screen. |
-| Show message when locked | A text of your own, such as who to call if you lose the computer. Set… writes it. |
+| Message | A text of your own, such as who to call if you lose the computer. Set… writes it. |
 | Sleep, Restart, and Shut Down buttons | The buttons work without unlocking. |
+| Restore Defaults… | Goes back to the plain lock screen with the desktop's wallpaper, after a question, and forgets what you customized. Your message, your photos, your typefaces and when it locks stay. |
+
+![The message of the lock screen](images/settings-lock-screen-message.webp)
+
+The preview at the top stays there while you scroll. Press a part of it to go to
+its options. With several displays, Show All Displays adds the others, and View
+Larger shows all of them in a sheet.
+
+![The displays of the lock screen, View Larger](images/settings-lock-screen-displays.webp)
 
 On a Mac: [Change Lock Screen settings](https://support.apple.com/guide/mac-help/mh11784/mac).
 
@@ -149,13 +162,29 @@ On a Mac: [Change Lock Screen settings](https://support.apple.com/guide/mac-help
 
 1. Open Settings › Lock Screen, or press Clock Appearance… in Settings ›
    Wallpaper.
-2. Choose a typeface by its «12», and drag Weight to make the digits thinner or
-   thicker. The six «12» change with it.
-3. Show large clock › Never hides the date and the clock.
+2. Choose a typeface by its «12»: Soft, Rounded, Stencil, Serif, Slab or Rail.
+3. Drag Weight to make the digits thinner or thicker. The «12» change with it.
+   Rail has one weight, so it is dimmed.
+4. Show large clock › Never hides the date and the clock.
 
-The lock screen has it the next time it locks. The preview at the top of the
-pane shows it at once, over your wallpaper; press a part of it to go to its
-options. Show All Displays adds the others.
+![Clock Appearance, in Settings › Wallpaper](images/settings-wallpaper-clock.webp)
+
+The lock screen has it the next time it locks. The preview shows it at once, over
+your wallpaper. With customization on, drag the handle under its clock to change
+how tall the digits are.
+
+#### Use a typeface of your own
+
+1. With customization on, press + beside the six typefaces. Later, press Choose
+   Another… in Your Typeface.
+2. Choose one in the list, which has those with all ten digits and the colon. It
+   says whether each has one weight or several.
+3. Press Use.
+
+![Your Typeface for the Clock](images/settings-lock-screen-font.webp)
+
+Add File… adds a TTF, OTF or TTC file to your fonts, in `~/.local/share/fonts`, so
+other apps see it too.
 
 ### Give it a wallpaper of its own
 
@@ -165,8 +194,11 @@ options. Show All Displays adds the others.
    all of them, only for the lock screen.
 3. Choose one and press Done. The desktop does not change.
 
-It starts as a copy of the desktop's. Turn the switch on again to share the
-desktop's; yours is kept for the next time.
+![Lock Screen Wallpaper](images/settings-lock-screen-wallpaper.webp)
+
+It starts as a copy of the desktop's. With several displays it goes on all of
+them; press one in the preview to change only that one. Use the Desktop's, or the
+switch, shares the desktop's again; yours is kept for the next time.
 
 ### Make it yours
 
@@ -179,25 +211,51 @@ switch for the desktop's wallpaper counts from Done.
 
 | Part | What you can do |
 |---|---|
-| Clock | Drag it anywhere, stretch it by its lower edge and resize it by its corner. Choose glass or solid, a color, its side, and a font of yours. |
-| Date | Short, full or hidden, with the forecast, the batteries or the next event beside it. |
+| Clock | Drag it anywhere, stretch it by its lower edge and resize it by its corner. |
 | Under the clock | Up to four places: a round widget takes one and a wide one two. They can go to the foot. |
-| Widgets | Those of the [desktop](widgets.md), anywhere, in the style of Appearance or in one of their own. |
+| Widgets | Those of the [desktop](widgets.md), anywhere. |
 | Photo, name and password | Drag and resize them together. |
-| Song | Hidden, at the top right or in the middle, where a press opens it with its controls. |
-| Notifications | At the top right, or in the middle while they fit. They keep clear of your widgets; when no room is left, the widgets under them hide until you unlock. |
+| Song | Drag it when it is in the middle. A press opens it with its controls. |
+
+The menu of the editor holds the widgets and five pages:
+
+| Page | Option | What it does |
+|---|---|---|
+| Large Clock | Show large clock, Typeface, Weight | As [in Settings](#change-the-large-clock). |
+| Large Clock | Height, Size | The same as pulling the clock. Only Soft, Rounded and Stencil get taller. |
+| Large Clock | Finish, Color | Glass or Solid; white, a color of the list or your own. |
+| Large Clock | Position | Left, Center or Right. By Hand is there once you drag it. |
+| Large Clock | Date | Short, Full or Do Not Show. |
+| Large Clock | Beside the date | Nothing, the Forecast, the Batteries or the next event (Up Next). |
+| Wallpaper | Use the same wallpaper as the desktop | Off, Choose Wallpaper… saves the changes and opens [Settings](#give-it-a-wallpaper-of-its-own). |
+| What Is Shown | User name and photo, Size | Whether they show, and how large they and the password are. Put It Back undoes the move. |
+| What Is Shown | Notifications | Top Right, or In the Center while they fit. They keep clear of your widgets; when no room is left, the widgets under them hide until you unlock. |
+| What Is Shown | Message; Sleep, Restart, and Shut Down buttons | As in Settings. You write the message there. |
+| Widget Options | Place | The widgets under the clock go Below the Clock or At the Bottom. |
+| Widget Options | Hide personal data | Keeps events, reminders and shortcuts covered until you unlock. |
+| Widget Options | Show the desktop's widgets | Adds those you already have, at their size. |
+| Widget Options | Follow the style of Appearance | Off, the widgets have a Style of their own: Light, Dark, Clear or Tinted. The last two have a Tone, and Tinted a Color. |
+| Now Playing | Song | Do Not Show, Top Right or In the Center. |
+| Now Playing | Looks like | In the center, its Artwork or a Vinyl. |
+| Now Playing | Tint the background when it opens | In the center, colors the wallpaper with those of the artwork. |
+| Now Playing | Back to the Center | Undoes the move of the song. |
+
+![The editor, Large Clock](images/settings-lock-screen-editor-clock.webp)
+
+![The editor, Wallpaper](images/settings-lock-screen-editor-wallpaper.webp)
+
+![The editor, What Is Shown](images/settings-lock-screen-editor-shown.webp)
+
+![The editor, Widget Options](images/settings-lock-screen-editor-widgets.webp)
+
+![The editor, Now Playing](images/settings-lock-screen-editor-song.webp)
 
 A knob stays with the pointer as far as its piece can follow, and back where you
 took it the piece is as it was. The menu of the editor moves by its top edge,
 and Hide leaves only the lock screen. On a short screen the menu is shorter, to
 leave free the clock or the part you select. Arrow keys move what is selected,
 Space opens its options and Return is
-Done. Hide personal data keeps events, reminders and shortcuts covered until you
-unlock.
-
-Restore Defaults… goes back to the plain lock screen with the desktop's
-wallpaper, and forgets what you customized. Your message, your photos, your
-typefaces and when it locks stay.
+Done.
 
 ### Choose what each display shows
 
@@ -206,18 +264,29 @@ With customization on, Displays has one choice for each:
 | Choice | Shows |
 |---|---|
 | Clock and widgets | The whole lock screen, with the password. Only the main display has this choice. |
-| Same as the main display | What the main display shows, password included. It is what every other display does until you change it. |
+| Same as «main display» | What the main display shows, password included. It is what every other display does until you change it. |
 | Clock and widgets, with the song's background | The clock and your widgets over the colors of the song that plays, with the password only on the main display. Without music, your wallpaper. |
 | Only the wallpaper and the clock, Only the wallpaper | Nothing else. Notifications show with the clock. |
 | Full player | The artwork or a turning vinyl, the title, the controls and the waveform. |
-| Continues another display | The rest of the player beside it: its background and its waveform go on. |
+| Continues «display» | The rest of the player of the display before it: its background and its waveform go on. It can be chosen once that one shows the player. |
+
+The main display has the first, the one with the song's background and the full
+player. When another display has the player and the main one shows the song too,
+Remove It from «main display» leaves the song in one place.
 
 ![The full player with the vinyl](images/lock-player.webp)
 
 Arrange on Screen… moves the pieces of the player, also from one display to the
 next, and resizes the wide waveform by its edges. Its bar opens where it covers
 the least; drag it elsewhere. When nothing plays, that display shows the
-wallpaper and the clock.
+wallpaper and the clock. The bar has these:
+
+| Option | What it does |
+|---|---|
+| Arrangement | With a player over several displays, keeps its pieces Together or Spread Out. |
+| The player looks like | Artwork or Vinyl. |
+| Waveform size | Small or Large. |
+| Player background | Tinted Background, with the colors of the song, or Your Wallpaper. |
 
 ### Unlock it
 

@@ -35,11 +35,30 @@ their gallery.
 
 ![Settings, Notifications](images/settings-notifications.webp)
 
-1. Open Settings › Notifications. An app is listed there after its first
-   notification.
-2. Choose the app, then turn Allow notifications on or off.
-3. Choose its places (Desktop, Notification Center and Lock Screen), the
-   Temporary or Persistent style, badges, sound, previews and grouping.
+Open Settings › Notifications. These two count for every app:
+
+| Option | What it does |
+|---|---|
+| Show previews | When a notification shows its text: Always, When Unlocked, as it starts, or Never. While the screen is locked, only Always shows it. |
+| Show notifications: when the screen is locked | Shows them on the [lock screen](lock-and-login.md#read-notifications-while-locked). On at first. |
+
+Under Application Notifications is each app that has sent at least one, with what
+it may do. Click it to change it:
+
+![Settings, the notifications of an app](images/settings-notifications-app.webp)
+
+| Option | What it does | At first |
+|---|---|---|
+| Allow notifications | Off, nothing from this app shows, sounds or is kept. | On |
+| Desktop | Banners at the top right. An urgent one shows even with this off, unless Time Sensitive notifications is off too. | On |
+| Notification Center | Keeps them there after the banner. | On |
+| Lock Screen | Shows them while the screen is locked. | On |
+| Alert style | Temporary banners leave by themselves; Persistent ones stay until you act. | Temporary |
+| Time Sensitive notifications | Lets the app mark a notification as urgent: it stays until you act, and a [Focus](settings/focus.md) can let it through. Off, it is treated as any other. | On |
+| Show badges on icons | The red count on the app's icon in the [Dock](dock.md). | On |
+| Play sound for notifications | The alert sound of [Sound](settings/sound.md). | On |
+| Show previews | As above, for this app. Default follows the choice for every app. | Default |
+| Notification grouping | Automatic stacks the app's notifications in Notification Center. Off lists them one by one. | Automatic |
 
 ### Silence everything for a while: Focus
 

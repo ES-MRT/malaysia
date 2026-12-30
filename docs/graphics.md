@@ -22,6 +22,12 @@ and not at all when it is closed or hidden.
   works on video, and its connection to the computer. A card that saves energy may
   slow its connection down until it has work.
 - **Programs That Use It Most** lists up to five of your programs, from 1 %.
+- **Acceleration** shows only when something is wrong: without a driver that works,
+  the processor draws in place of the card, and everything is slower.
+
+A driver that gives nothing says «This driver gives no live data.»
+
+![Settings, Graphics, with several cards](images/settings-graphics-cards.webp)
 
 With two cards, click one in the list to see its data below. With three or more,
 the list also shows the use and temperature of each, the programs are those of all
@@ -51,8 +57,21 @@ change.
 
 ### Check the driver and the libraries
 
-Driver and Libraries says which driver runs the card and what is installed for
-it: Vulkan, OpenGL, hardware video (VA-API), 32-bit libraries and OpenCL.
+Driver and Libraries says at a glance whether a library is missing. Click it to
+see the card's state, its driver, version and kernel module, and what is installed:
+
+![Settings, Driver and Libraries](images/settings-graphics-driver.webp)
+
+| Library | What it is for |
+|---|---|
+| Vulkan | Malaysia and games. It is essential. |
+| OpenGL | Older apps and games. |
+| Hardware Video (VA-API) | Videos use less of the processor. |
+| 32-bit Libraries | Steam and many Windows games. It shows on a PC with an Intel or AMD processor. |
+| OpenCL | Editing and computing. It is fine without it. |
+
+Each one says its version or Installed, Missing, or «in software» when the
+processor does the work in place of the card.
 
 On NixOS, How to Add What Is Missing gives the line for your configuration.
 Click Copy, paste it and rebuild. Malaysia installs nothing on its own.
@@ -74,7 +93,7 @@ computer restarts, and then the card is Balanced again.
 | Quiet | 70 % of the card's own limit, or the least it accepts. Less heat and noise, and games a little slower |
 | Balanced | The card's own limit |
 | Maximum | The most the card accepts. More heat and noise, and games a little faster |
-| Custom | You drag the limit |
+| Custom | You drag Power Limit, which shows below |
 
 A mode that would change nothing does not show. The menu shows only when the card
 accepts a limit: many AMD cards, and NVIDIA cards with NVIDIA's driver. If the
@@ -97,8 +116,9 @@ again and may stutter the first time. Steam's own cache is not touched.
 ### Keep Malaysia's logs
 
 Malaysia keeps no logs until you turn on Keep Logs. When something fails, turn it
-on, repeat what you were doing and export. The setting is one for the whole
-desktop, not for each card, and takes effect at once.
+on, repeat what you were doing and export. On Since says when you turned it on.
+The setting is one for the whole desktop, not for each card, and takes effect at
+once.
 
 Turning it off empties the log of the session. What the shell and the services
 already wrote is in the system journal, which deletes it with time as it does with
@@ -113,9 +133,20 @@ is running is always written, so that
 
 1. Click Export…. With Keep Logs off, the file has the state of the card and the
    system's messages, without Malaysia's logs.
-2. Choose the period, the folder and what to include.
+2. Choose the options below.
 3. Click Export. The folder opens with the new file,
    `malaysia-graphics-<date>-<time>.txt`.
+
+![Settings, Export Logs](images/settings-graphics-export.webp)
+
+| Option | What it does |
+|---|---|
+| Period | Since the last start, the last hour or the last 24 hours. |
+| Save in | Downloads, Desktop or another folder. |
+| Card, Driver and Libraries | Always in the file: the same you see in Graphics. |
+| Kernel Messages | Only those of the graphics card. |
+| Malaysia's Logs | What the compositor, the shell, the wallpaper and the services wrote, with Keep Logs on. |
+| Card Crash Dump | What the driver kept when the card stopped. It asks for an administrator, starts off, and shows only when there is one. |
 
 The file loses your name, the computer's, your home folder, serial numbers, and
 network and machine addresses. It is sent to nobody. Read it before you attach it

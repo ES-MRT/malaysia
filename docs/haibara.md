@@ -86,9 +86,19 @@ shows no Other section.
 
 ![Settings, Haibara](images/settings-haibara.webp)
 
-In Settings › Haibara, under Results from System, turn off the kinds you do not
-want. There you also clear the search history, turn Index files on or off and,
-in Search Privacy…, choose the folders that are never searched.
+Settings › Haibara has these options:
+
+| Option | What it does |
+|---|---|
+| Clear Search History… | Forgets your past searches and what you opened from them, after you click Clear. |
+| Actions, Apps, Files, Calculator, Folders, System Settings | The kinds of results that show, under Results from System. All are on at first. |
+| Index files | Reads your folders to find files, and says how many items it has. Off, the ones already read are still found and only changes are added. On at first. |
+| Search Privacy… | The folders that are never searched. |
+
+![Settings, Search Privacy](images/settings-haibara-search-privacy.webp)
+
+In Search Privacy, click Add Folder… and choose one. The − button beside a folder
+lets Haibara search it again. Each change builds the index anew.
 
 ## How it is built
 
