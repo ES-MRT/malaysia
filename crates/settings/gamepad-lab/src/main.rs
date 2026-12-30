@@ -1,7 +1,9 @@
+mod drivers;
 mod layer;
 mod measure;
 mod models;
 mod rig;
+mod uhid;
 
 use std::process::ExitCode;
 use std::thread::sleep;
@@ -12,22 +14,32 @@ use gamepads::live::axes;
 
 use crate::models::Model;
 use crate::rig::Rig;
+use crate::uhid::{Emulated, Hid};
 
-const USAGE: &str = "usage: gamepad-lab measure <model|all> | hold <model,...> [seconds] [still|wave] | layer <model,...> <malaysia-gamepads>\nmodels: x360 xone elite ps4 ps5 swpro sw2pro steam steam15 generic wheel pedals shifter";
+const USAGE: &str = "usage: gamepad-lab measure <model|all> | hold <model,...> [seconds] [still|wave] | layer <model,...> <malaysia-gamepads> | drivers <hid,...|all> | hold-hid <hid,...> [seconds] [charge 0-10]\nmodels: x360 xone elite ps4 ps5 swpro sw2pro steam steam15 generic wheel pedals shifter\nhid (through the kernel's own drivers): ps5-usb ps5-bt ps4-usb swpro-bt";
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
     match words.as_slice() {
-        ["measure", "all"] => print_reports(&Model::ALL.map(|(model, _)| model), measure::measure),
-        ["measure", names] => {
-            models(names).map_or_else(usage, |models| print_reports(&models, measure::measure))
-        }
+        ["measure", "all"] => print_reports(
+            &Model::ALL.map(|(model, _)| model),
+            Model::name,
+            measure::measure,
+        ),
+        ["measure", names] => models(names).map_or_else(usage, |models| {
+            print_reports(&models, Model::name, measure::measure)
+        }),
         ["layer", names, binary] => models(names).map_or_else(usage, |models| {
-            print_reports(&models, |model, number| {
+            print_reports(&models, Model::name, |model, number| {
                 layer::through_layer(model, 200 + number, std::path::Path::new(binary))
             })
         }),
+        ["drivers", "all"] => print_hid(&Hid::ALL.map(|(hid, _)| hid)),
+        ["drivers", names] => hids(names).map_or_else(usage, |hids| print_hid(&hids)),
+        ["hold-hid", names, rest @ ..] => {
+            hids(names).map_or_else(usage, |hids| hold_hid(&hids, rest))
+        }
         ["hold", names, rest @ ..] => match models(names) {
             Some(models) => hold(&models, rest),
             None => usage(),
@@ -45,22 +57,64 @@ fn models(names: &str) -> Option<Vec<Model>> {
     names.split(',').map(Model::named).collect()
 }
 
-fn print_reports(
-    models: &[Model],
-    check: impl Fn(Model, usize) -> std::io::Result<measure::Report>,
+fn hids(names: &str) -> Option<Vec<Hid>> {
+    names.split(',').map(Hid::named).collect()
+}
+
+fn print_hid(hids: &[Hid]) -> ExitCode {
+    print_reports(hids, Hid::name, drivers::through_drivers)
+}
+
+fn hold_hid(hids: &[Hid], rest: &[&str]) -> ExitCode {
+    let seconds = rest
+        .first()
+        .and_then(|word| word.parse().ok())
+        .unwrap_or(600u64);
+    let charge = rest
+        .get(1)
+        .and_then(|word| word.parse().ok())
+        .unwrap_or(5u8);
+    let mut held = Vec::new();
+    for (number, hid) in hids.iter().enumerate() {
+        let emulated = match Emulated::create(*hid, number, charge) {
+            Ok(emulated) => emulated,
+            Err(error) => {
+                eprintln!("gamepad-lab: {error}");
+                return ExitCode::FAILURE;
+            }
+        };
+        match emulated.controller() {
+            Ok(controller) => println!(
+                "{} is {} as {:?}",
+                hid.name(),
+                controller.main.event,
+                controller.kind
+            ),
+            Err(error) => eprintln!("gamepad-lab: {error}"),
+        }
+        held.push(emulated);
+    }
+    sleep(Duration::from_secs(seconds));
+    ExitCode::SUCCESS
+}
+
+fn print_reports<T: Copy>(
+    models: &[T],
+    name: fn(T) -> &'static str,
+    check: impl Fn(T, usize) -> std::io::Result<measure::Report>,
 ) -> ExitCode {
     let mut passed = true;
     for (number, model) in models.iter().enumerate() {
         match check(*model, number) {
             Ok(report) => {
-                println!("{}", model.name());
+                println!("{}", name(*model));
                 for (ok, line) in &report.lines {
                     println!("  {} {line}", if *ok { "ok  " } else { "FAIL" });
                 }
                 passed &= report.passed();
             }
             Err(error) => {
-                println!("{}\n  FAIL {error}", model.name());
+                println!("{}\n  FAIL {error}", name(*model));
                 passed = false;
             }
         }

@@ -22,7 +22,7 @@ use services::bluez::{self, Bluetooth};
 use services::bus::{Feed, report, run, use_live};
 use services::ddc;
 use services::nm::{self, Nm};
-use services::poll::{changes_in, use_awaited};
+use services::poll::{changes_in, use_awaited, use_polled};
 use services::power::{Profiles, Supply};
 use services::sound::{self, Volume};
 use torin::prelude::{Alignment, Area, Direction, Size};
@@ -37,6 +37,7 @@ use super::control_center::{
     self, ControlCenter, Feeds, Module, ModulePanel, SoundPanel, module_panel_size,
     sound_panel_size,
 };
+use super::controllers;
 use super::focuses::{self, FocusOn};
 use super::game_mode::{self, GameState};
 use super::graphics::{self, Graphics};
@@ -122,6 +123,7 @@ impl Component for Extras {
         let enhancements = use_live::<Enhancements>();
         let printing = use_live::<Printing>();
         let filmed = use_live::<Vec<Recording>>();
+        let charged = use_polled(controllers::LOOK_AGAIN, Vec::new, controllers::charged);
         let others_shown = use_state(|| false);
         let summoned = use_state(|| None::<String>);
         let summoned_to_edit = use_state(|| true);
@@ -573,6 +575,15 @@ impl Component for Extras {
                     Feed::Ready(shown) => super::bluetooth::rows(shown),
                     _ => Vec::new(),
                 }),
+            ));
+        }
+        if let Some(glyph) = controllers::glyph(&charged.read()) {
+            items.push(item(
+                "game-controllers",
+                Some(glyph),
+                None,
+                tr!("pane-game-controllers"),
+                menu(move || controllers::rows(&charged.read())),
             ));
         }
         if let Feed::Ready(shown) = &*supply.feed.read()

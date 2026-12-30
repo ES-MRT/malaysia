@@ -19,7 +19,7 @@ its battery. Click one to open its page inside the pane; the back arrow returns.
 | Home button opens | Nothing, Game Mode, Haibara or an app. |
 | Move around the system | Lets a controller move through menus and windows when no game is in front. |
 | Turn off when idle | After 5, 15, 30 or 60 minutes, or never. |
-| Show the battery in the menu bar | For controllers that report one. |
+| Show the battery in the menu bar | Adds a [controller to the menu bar](../menu-bar.md#read-the-status-items) that fills with the lowest charge of the controllers that report one. |
 | Share button | What a press, a hold and a double press do: a screenshot, a recording, the last seconds of play, or nothing. |
 | Settings for an app | An app with its own settings uses them while it is in front; the rest follows All apps. |
 | Profiles | Named sets of settings. A controller, or an app, uses one. |

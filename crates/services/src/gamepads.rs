@@ -10,6 +10,7 @@ use gamepads::evdev::{Device, Effect, FF_DAMPER, FF_FRICTION, FF_SPRING};
 use gamepads::live::{Live, Reader};
 use gamepads::monitor::{Monitor, Timing};
 
+pub use gamepads::battery::{Battery, battery};
 pub use gamepads::devices::Controller;
 
 use crate::poll::{readiness, use_awaited, use_polled};
@@ -18,12 +19,6 @@ const LOOK_AGAIN: Duration = Duration::from_secs(3);
 const READ_INPUT: Duration = Duration::from_millis(16);
 const READ_TIMING: Duration = Duration::from_millis(250);
 const IDENTIFY: Duration = Duration::from_millis(220);
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Battery {
-    pub percentage: u8,
-    pub charging: bool,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Force {
@@ -72,19 +67,6 @@ pub fn use_timing(controller: &Controller) -> State<Timing> {
         }
         monitor.as_mut().map(Monitor::take).unwrap_or_default()
     })
-}
-
-pub fn battery(controller: &Controller) -> Option<Battery> {
-    fs::read_dir(format!("/sys{}/device/power_supply", controller.main.sysfs))
-        .ok()?
-        .flatten()
-        .find_map(|supply| {
-            let read = |file| fs::read_to_string(supply.path().join(file)).ok();
-            Some(Battery {
-                percentage: read("capacity")?.trim().parse().ok()?,
-                charging: read("status").is_some_and(|status| status.trim() == "Charging"),
-            })
-        })
 }
 
 pub fn play(controller: &Controller, force: Force, length: Duration, gain: f32) {

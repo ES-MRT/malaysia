@@ -6,3 +6,4 @@ license.workspace = true
 
 [dependencies]
 gamepads.workspace = true
+libc = "0.2"

@@ -300,6 +300,7 @@ power-source-battery = Power Source: Battery
 power-source-adapter = Power Source: Power Adapter
 low-power-mode = Low Power Mode
 battery-settings = Battery Settings…
+game-controllers-settings = Game Controllers Settings…
 control-center = Control Center
 on = On
 off = Off

@@ -1,6 +1,8 @@
 pub mod audio;
+pub mod battery;
 pub mod codes;
 pub mod devices;
+pub mod dualsense;
 pub mod evdev;
 pub mod keys;
 pub mod kind;

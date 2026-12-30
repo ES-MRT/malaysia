@@ -1503,9 +1503,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   `/dev/uinput` and `/dev/input`: `gamepad-lab measure` passes every button,
   stick, trigger, pad, paddle, motion, rumble and 250 reports a second at about
   1 ms, and `gamepad-lab layer` passes keys, swapped buttons, dead zones and
-  rumble through the copy; each page was seen live in Settings. Not seen with a
+  rumble through the copy; each page was seen live in Settings. The kernel's own
+  `hid-playstation` and `hid-nintendo` bind controllers that `gamepad-lab
+  drivers` emulates through `/dev/uhid` (DualSense over USB and Bluetooth,
+  DualShock 4, Switch Pro Controller), and their charge reaches the menu bar,
+  which shows it and hides it with the switch. Not seen with a
   real controller, a real game or Proton. Stored and shown but not applied: turning
-  off when idle, moving around the system, the battery in the menu bar, the
+  off when idle, moving around the system, the
   Home and Share buttons' system actions, lights, motion, touchpad as mouse,
   adaptive triggers, which the kernel does not
   expose or which need a later step. The DualShock 4's speaker volume and the

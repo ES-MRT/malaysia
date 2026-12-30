@@ -41,6 +41,7 @@ at that pane.
 | Wi‑Fi | The switch, the known networks in range, Other Networks, which a click joins, and Wi‑Fi Settings…. |
 | Bluetooth | The switch, the paired devices (a click connects) with the battery of connected ones, and Bluetooth Settings…. |
 | Battery | An outlined battery that fills with the level: yellow in Low Power Mode, red at 20 % or less on battery, a bolt while charging, a plug while the adapter is connected and it does not charge (full or held at the limit). Its menu has the power source, the time left, Charge to Full Now while the charge limit holds, Low Power Mode and Battery Settings…. It warns when the battery is low, and again when it is about to run out. |
+| Game controllers | A controller that fills with the lowest charge among the connected controllers that report one. Its menu lists each with its charge, and Game Controllers Settings…. It shows while [Show the battery in the menu bar](settings/game-controllers.md#the-list) is on. |
 | VPN | A switch per VPN, with how long it has been connected. |
 | Display | The brightness slider, then two round toggles, Dark Mode and Night Shift, each with its name and its state below it, and Displays Settings…. |
 | Keyboard Brightness | A slider for the keyboard's light. |
@@ -285,6 +286,7 @@ asking again and again.
 | Item | Backend |
 |---|---|
 | Battery | UPower, only when it has one; Low Power Mode is power-profiles-daemon. UPower decides when the battery is low and what happens at the end. `power_source.rs` follows the power source: energy mode, dimming, warnings and the charge limit. |
+| Game controllers | Each controller's `power_supply` in sysfs, read every 5 seconds, since the kernel tells of a new charge only through udev. A driver that gives only a level, as `hid-nintendo` does, counts as UPower counts it: Full 100 %, High 70 %, Normal 55 %, Low 10 %, Critical 5 %. |
 | Display, Keyboard Brightness | logind's `SetBrightness`, and [DDC/CI](displays.md#brightness-of-a-monitor) for a monitor. |
 | Sound | `pactl`. The Sound Enhancements row is there on PipeWire. |
 | Stop item, screen in Activity | The programs with an `ext-image-copy-capture` session, which the compositor names in `Capturing`. |

@@ -9,6 +9,7 @@ mod capsule;
 mod capture;
 pub(crate) mod clock;
 pub(crate) mod control_center;
+mod controllers;
 mod extras;
 pub(crate) mod fast_user;
 mod focus;

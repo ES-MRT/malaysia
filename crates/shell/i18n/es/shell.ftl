@@ -300,6 +300,7 @@ power-source-battery = Fuente de energía: batería
 power-source-adapter = Fuente de energía: adaptador de corriente
 low-power-mode = Ahorrar batería
 battery-settings = Configuración de la batería…
+game-controllers-settings = Configuración de Controles de videojuegos…
 control-center = Centro de control
 on = Activado
 off = Desactivado
