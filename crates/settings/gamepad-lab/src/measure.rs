@@ -46,6 +46,7 @@ pub fn expected_kind(model: Model) -> Kind {
         Model::Wheel => Kind::Wheel,
         Model::Pedals => Kind::Pedals,
         Model::Shifter => Kind::Shifter,
+        Model::Handbrake => Kind::Handbrake,
     }
 }
 

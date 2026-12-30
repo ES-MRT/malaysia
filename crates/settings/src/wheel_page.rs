@@ -4,6 +4,8 @@ use std::time::{Duration, Instant};
 use bk::prelude::*;
 use config::{GameControllers, HandbrakeKind, PadAction, Positions, Profile, Reverse, Shift};
 use gamepads::codes::{ABS_BRAKE, ABS_GAS, ABS_RZ, ABS_Y, ABS_Z};
+use gamepads::evdev::{FF_AUTOCENTER, FF_DAMPER, FF_FRICTION, FF_SPRING};
+use gamepads::gearbox::{DRIVE, LOW_OR_SPORT, PARK, REVERSE, position};
 use gamepads::live::{Held, Live};
 use gamepads::{Kind, Part};
 use services::gamepads::{Controller, Force, play, stop_forces, use_live};
@@ -34,6 +36,18 @@ const FORCE_TEST: Duration = Duration::from_millis(1500);
 const TEST_STRENGTH: f32 = 0.5;
 const GEARS: [&str; 8] = ["R", "1", "2", "3", "4", "5", "6", "7"];
 const AUTOMATIC: [&str; 4] = ["P", "R", "N", "D"];
+const LETTERS: [(Positions, [&[&str]; 2]); 3] = [
+    (Positions::Prnd, [&AUTOMATIC, &["P", "R", "N", "D", "M"]]),
+    (
+        Positions::Prndl,
+        [&["P", "R", "N", "D", "L"], &["P", "R", "N", "D", "L", "M"]],
+    ),
+    (
+        Positions::Prnds,
+        [&["P", "R", "N", "D", "S"], &["P", "R", "N", "D", "S", "M"]],
+    ),
+];
+const ROTATION_READ: Duration = Duration::from_secs(1);
 const SEQUENTIAL: [&str; 3] = ["+", "N", "−"];
 
 #[derive(PartialEq)]
@@ -80,10 +94,11 @@ struct Rig {
 #[derive(Clone, Copy, Default)]
 struct Reading {
     live: Live,
+    lever: Held,
     shifter: Held,
 }
 
-fn reading(parts: &[Controller], lives: &[State<Option<Live>>]) -> Reading {
+fn reading(parts: &[Controller], lives: &[State<Option<Live>>], gears_on_wheel: bool) -> Reading {
     let mut reading = Reading::default();
     for (part, live) in parts.iter().zip(lives) {
         let Some(live) = *live.read() else { continue };
@@ -107,10 +122,14 @@ fn reading(parts: &[Controller], lives: &[State<Option<Live>>]) -> Reading {
                     reading.live.clutch,
                 ) = (live.throttle, live.brake, live.clutch)
             }
-            Kind::Shifter => reading.shifter = live.held,
+            Kind::Shifter => reading.lever = live.held,
             _ => {}
         }
     }
+    reading.shifter = match gears_on_wheel {
+        true => reading.live.held,
+        false => reading.lever,
+    };
     reading
 }
 
@@ -143,9 +162,19 @@ impl Component for Rig {
         let tab = use_state(|| 0usize);
         let pulses = use_state(VecDeque::<Pulse>::new);
         let light = use_light();
-        let reading = reading(&self.parts, &lives);
+        let reading = reading(&self.parts, &lives, self.profile.shifter.gears_on_wheel);
         let wheel = &self.profile.wheel;
-        let angle = (reading.live.steering - wheel.center) * f32::from(wheel.rotation) / 2.0;
+        let main = self.main.main.clone();
+        let read = move || main.rotation();
+        let driver = use_polled(ROTATION_READ, read.clone(), read)
+            .read()
+            .unwrap_or(wheel.rotation);
+        let angle = (reading.live.steering - wheel.center) * f32::from(driver) / 2.0;
+        let rotation = match wheel.game_chooses {
+            true => driver,
+            false => wheel.rotation,
+        };
+        let turned = (angle * 2.0 / f32::from(rotation)).clamp(-1.0, 1.0);
         let summary = Summary {
             drawing: wheel_drawing(angle, WHEEL_SIZE, wheel_style(self.main.main.id), light)
                 .into_element(),
@@ -171,7 +200,7 @@ impl Component for Rig {
             .section(Section::new().child(tabs(tab, &names)));
         let shown = *tab.read();
         let form = match shown {
-            0 => self.wheel_tab(form, angle, &reading),
+            0 => self.wheel_tab(form, angle, turned, reading.live.steering),
             1 => form.section(Section::new().child(PedalsLive {
                 live: reading.live,
                 profile: self.profile.clone(),
@@ -242,7 +271,7 @@ impl Rig {
         Row::new(title).detail(detail).control(state(present))
     }
 
-    fn wheel_tab(&self, form: Form, angle: f32, reading: &Reading) -> Form {
+    fn wheel_tab(&self, form: Form, angle: f32, turned: f32, steering: f32) -> Form {
         let (scope, wheel) = (&self.scope, &self.profile.wheel);
         let form = match scope.app.is_empty() {
             true => form,
@@ -300,8 +329,8 @@ impl Rig {
                     )),
             )
             .footer(tr!("pad-rig-parts-note"));
-        let share = (reading.live.steering - wheel.center).abs();
-        let side = match reading.live.steering < wheel.center {
+        let share = turned.abs();
+        let side = match turned < 0.0 {
             true => tr!("pad-to-left", percent = format!("{:.0}", share * 100.0)),
             false => tr!("pad-to-right", percent = format!("{:.0}", share * 100.0)),
         };
@@ -331,7 +360,6 @@ impl Rig {
                     .child(reading_line(tr!("pad-of-rotation").to_owned(), side))
                     .child(secondary(tr!("pad-turn-end-to-end")).font(CAPTION)),
             );
-        let steering = reading.live.steering;
         let center_scope = scope.clone();
         let rotation = ScopedSlider {
             range: (
@@ -477,24 +505,30 @@ impl Rig {
         );
         let form = match shifter.shift {
             Shift::Automatic => {
-                let position = match gear {
-                    Some(0) => 1,
-                    Some(_) => 3,
-                    None => 2,
+                let letters = LETTERS
+                    .iter()
+                    .find(|(positions, _)| *positions == shifter.positions)
+                    .map_or(&AUTOMATIC[..], |(_, letters)| {
+                        letters[usize::from(shifter.manual_mode)]
+                    });
+                let (selected, position_name) = match position(shifter, gear) {
+                    Some(PARK) => (0, tr!("pad-auto-p")),
+                    Some(REVERSE) => (1, tr!("pad-auto-r")),
+                    None => (2, tr!("pad-auto-n")),
+                    Some(DRIVE) => (3, tr!("pad-auto-d")),
+                    Some(LOW_OR_SPORT) if shifter.positions == Positions::Prndl => {
+                        (4, tr!("pad-auto-l"))
+                    }
+                    Some(LOW_OR_SPORT) => (4, tr!("pad-auto-s")),
+                    Some(_) => (letters.len() - 1, tr!("pad-auto-m")),
                 };
-                let position_name = [
-                    tr!("pad-auto-p"),
-                    tr!("pad-auto-r"),
-                    tr!("pad-auto-n"),
-                    tr!("pad-auto-d"),
-                ][position];
                 let board = HStack::new()
                     .width(Size::fill())
                     .padding(SPACE_2)
                     .spacing(SPACE_4)
                     .child(SlotChart {
-                        letters: &AUTOMATIC,
-                        selected: position,
+                        letters,
+                        selected,
                         accent,
                     })
                     .child(
@@ -505,13 +539,6 @@ impl Rig {
                             .child(reading_line(
                                 tr!("pad-position-now").to_owned(),
                                 position_name.to_owned(),
-                            ))
-                            .child(reading_line(
-                                tr!("pad-gear-of-car").to_owned(),
-                                gear.filter(|gear| *gear > 0)
-                                    .map_or("—".to_owned(), |gear| {
-                                        tr!("pad-gear", number = gear)
-                                    }),
                             ))
                             .child(secondary(tr!("pad-auto-note")).font(CAPTION)),
                     );
@@ -546,12 +573,16 @@ impl Rig {
                             tr!("pad-brake-leave-park"),
                             shifter.brake_to_leave_park,
                         )))
-                        .row(Row::new(tr!("pad-creep")).control(switch(
-                            scope,
-                            &["shifter", "creep"],
-                            tr!("pad-creep"),
-                            shifter.creep,
-                        ))),
+                        .row(
+                            Row::new(tr!("pad-creep"))
+                                .detail(tr!("pad-creep-detail"))
+                                .control(switch(
+                                    scope,
+                                    &["shifter", "creep"],
+                                    tr!("pad-creep"),
+                                    shifter.creep,
+                                )),
+                        ),
                 )
             }
             Shift::Pattern => {
@@ -584,7 +615,11 @@ impl Rig {
                             .child(secondary(tr!("pad-gears-note")).font(CAPTION))
                             .child(IdentifyGears {
                                 scope: scope.clone(),
-                                held: reading.shifter,
+                                held: match self.has(Kind::Shifter) {
+                                    Some(_) => reading.lever,
+                                    None => reading.live.held,
+                                },
+                                on_wheel: self.has(Kind::Shifter).is_none(),
                             }),
                     );
                 let gears = (4..=7)
@@ -601,9 +636,7 @@ impl Rig {
                     })
                     .collect();
                 let reverses = vec![
-                    (Reverse::LeftUp, tr!("pad-reverse-left-up")),
-                    (Reverse::LeftDown, tr!("pad-reverse-left-down")),
-                    (Reverse::RightDown, tr!("pad-reverse-right-down")),
+                    (Reverse::OwnPosition, tr!("pad-reverse-own")),
                     (Reverse::PushAndFirst, tr!("pad-reverse-push")),
                 ];
                 form.section(
@@ -649,10 +682,13 @@ impl Rig {
             }
             Shift::Sequential => {
                 let held = reading.live.held;
-                let selected = match (held.has(Part::Paddle(2)), held.has(Part::Paddle(1))) {
-                    (true, _) => 0,
-                    (_, true) => 2,
-                    _ => 1,
+                let lever = gear.filter(|gear| *gear > 0).map(|gear| gear % 2 == 1);
+                let selected = match lever {
+                    Some(forward) if forward => 0,
+                    Some(_) => 2,
+                    None if held.has(Part::Paddle(2)) => 0,
+                    None if held.has(Part::Paddle(1)) => 2,
+                    None => 1,
                 };
                 form.section(
                     Section::titled(tr!("pad-shift-sequential")).child(
@@ -678,25 +714,25 @@ impl Rig {
             (HandbrakeKind::Button, tr!("pad-handbrake-button")),
             (HandbrakeKind::Axis, tr!("pad-handbrake-axis")),
         ];
-        form.section(
-            Section::titled(tr!("pad-rig-handbrake"))
-                .row(
-                    Row::new(tr!("pad-rig-handbrake"))
-                        .detail(handbrake_detail)
-                        .control(HandbrakeButton {
-                            scope: scope.clone(),
-                            count: gamepads::live::numbered(&self.main.main).len(),
-                            current: shifter.handbrake_button,
-                        }),
-                )
-                .row(Row::new(tr!("pad-handbrake-kind")).control(choice(
-                    scope,
-                    &["shifter", "handbrake-kind"],
-                    tr!("pad-handbrake-kind"),
-                    kinds,
-                    shifter.handbrake_kind,
-                ))),
-        )
+        let handbrake = Section::titled(tr!("pad-rig-handbrake")).row(
+            Row::new(tr!("pad-handbrake-in-game"))
+                .detail(handbrake_detail)
+                .control(HandbrakeButton {
+                    scope: scope.clone(),
+                    count: gamepads::live::numbered(&self.main.main).len(),
+                    current: shifter.handbrake_button,
+                }),
+        );
+        form.section(match self.has(Kind::Handbrake) {
+            Some(_) => handbrake.row(Row::new(tr!("pad-handbrake-kind")).control(choice(
+                scope,
+                &["shifter", "handbrake-kind"],
+                tr!("pad-handbrake-kind"),
+                kinds,
+                shifter.handbrake_kind,
+            ))),
+            None => handbrake,
+        })
     }
 
     fn force_tab(&self, form: Form, pulses: State<VecDeque<Pulse>>) -> Form {
@@ -710,6 +746,36 @@ impl Rig {
                 Unit::Percent,
             ))
         };
+        let offered = &self.main.main.forces;
+        let centers = offered.contains(&FF_SPRING) || offered.contains(&FF_AUTOCENTER);
+        let damps = offered.contains(&FF_DAMPER);
+        let rubs = offered.contains(&FF_FRICTION);
+        let own = [
+            centers.then(|| {
+                strength(
+                    tr!("pad-force-centering"),
+                    "centering",
+                    tr!("pad-force-centering-detail"),
+                    force.centering,
+                )
+            }),
+            damps.then(|| {
+                strength(
+                    tr!("pad-force-damping"),
+                    "damping",
+                    tr!("pad-force-damping-detail"),
+                    force.damping,
+                )
+            }),
+            rubs.then(|| {
+                strength(
+                    tr!("pad-force-friction"),
+                    "friction",
+                    tr!("pad-force-friction-detail"),
+                    force.friction,
+                )
+            }),
+        ];
         let forces = Section::titled(tr!("pad-forces"))
             .row(strength(
                 tr!("pad-force-total"),
@@ -717,24 +783,7 @@ impl Rig {
                 tr!("pad-force-total-detail"),
                 force.total,
             ))
-            .row(strength(
-                tr!("pad-force-centering"),
-                "centering",
-                tr!("pad-force-centering-detail"),
-                force.centering,
-            ))
-            .row(strength(
-                tr!("pad-force-damping"),
-                "damping",
-                tr!("pad-force-damping-detail"),
-                force.damping,
-            ))
-            .row(strength(
-                tr!("pad-force-friction"),
-                "friction",
-                tr!("pad-force-friction-detail"),
-                force.friction,
-            ))
+            .rows(own.into_iter().flatten().collect())
             .row(strength(
                 tr!("pad-force-minimum"),
                 "minimum",
@@ -757,6 +806,10 @@ impl Rig {
                         force.invert,
                     )),
             );
+        let forces = match centers && damps && rubs {
+            true => forces,
+            false => forces.footer(tr!("pad-force-not-offered")),
+        };
         form.section(
             Section::new()
                 .row(
@@ -862,12 +915,13 @@ impl ShiftTile {
 struct IdentifyGears {
     scope: Scope,
     held: Held,
+    on_wheel: bool,
 }
 
 impl Component for IdentifyGears {
     fn render(&self) -> impl IntoElement {
         let mut asking = use_state(|| None::<(usize, [u8; 8])>);
-        let held = self.held;
+        let (held, on_wheel) = (self.held, self.on_wheel);
         let scope = self.scope.clone();
         use_side_effect(move || {
             let Some((gear, mut found)) = *asking.read() else {
@@ -888,7 +942,9 @@ impl Component for IdentifyGears {
                     .iter()
                     .map(|number| i64::from(*number))
                     .collect();
-                    let _ = scope.store(&["shifter", "gear-buttons"], stored);
+                    let _ = scope
+                        .store(&["shifter", "gear-buttons"], stored)
+                        .and_then(|()| scope.store(&["shifter", "gears-on-wheel"], on_wheel));
                     asking.set(None);
                 }
                 false => asking.set(Some((gear + 1, found))),
@@ -1065,13 +1121,16 @@ fn pedals_tab(form: Form, profile: &Profile, scope: &Scope) -> Form {
     let pedals = &profile.pedals;
     let brake_force = Row::new(tr!("pad-brake-force"))
         .detail(tr!("pad-brake-force-detail"))
-        .control(slider(
-            scope,
-            &["pedals", "brake-force"],
-            tr!("pad-brake-force"),
-            pedals.brake_force,
-            Unit::Kilograms,
-        ));
+        .control(ScopedSlider {
+            range: (0.1, 1.0),
+            ..slider(
+                scope,
+                &["pedals", "brake-force"],
+                tr!("pad-brake-force"),
+                pedals.brake_force,
+                Unit::Percent,
+            )
+        });
     let bite = Row::new(tr!("pad-bite-point"))
         .detail(tr!("pad-bite-point-detail"))
         .control(slider(

@@ -111,11 +111,14 @@ pub fn axes(kind: Kind, present: &[u16]) -> Axes {
             steering: (kind == Kind::Wheel)
                 .then(|| first(&[ABS_X, ABS_WHEEL]))
                 .flatten(),
-            pedals: [
-                first(&[ABS_GAS, ABS_Z, ABS_THROTTLE]),
-                first(&[ABS_BRAKE, ABS_RZ]),
-                first(&[ABS_RUDDER, ABS_Y, ABS_RY]),
-            ],
+            pedals: match kind {
+                Kind::Wheel | Kind::Pedals => [
+                    first(&[ABS_GAS, ABS_Z, ABS_THROTTLE]),
+                    first(&[ABS_BRAKE, ABS_RZ]),
+                    first(&[ABS_RUDDER, ABS_Y, ABS_RY]),
+                ],
+                _ => [None; 3],
+            },
             hat: pair(ABS_HAT0X, ABS_HAT0Y).is_some(),
             ..Axes::default()
         },
@@ -133,6 +136,17 @@ pub fn axes(kind: Kind, present: &[u16]) -> Axes {
                 ..Axes::default()
             }
         }
+    }
+}
+
+pub fn axes_of(kind: Kind, found: &Found) -> Axes {
+    let guessed = axes(kind, &found.axes);
+    match crate::wheels::throttle_brake_and_clutch(found.id).filter(|_| kind == Kind::Wheel) {
+        Some(known) => Axes {
+            pedals: known.map(|code| found.axes.contains(&code).then_some(code)),
+            ..guessed
+        },
+        None => guessed,
     }
 }
 
@@ -158,7 +172,7 @@ impl Reader {
         Ok(Reader {
             kind: controller.kind,
             numbered: numbered(&controller.main),
-            axes: axes(controller.kind, &controller.main.axes),
+            axes: axes_of(controller.kind, &controller.main),
             infos,
             main,
             touchpad: controller

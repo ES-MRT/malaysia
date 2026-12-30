@@ -110,9 +110,9 @@ An unknown wheel uses the first.
 | Tab | What it has |
 |---|---|
 | Wheel | Which parts are connected and whether to join them into one controller; the total rotation from 180° to 1080°, or the one the game asks; the centre; the dead zone; the response; the soft stop and inversion. |
-| Pedals | The three pedals live, with where each starts and reaches the end, its curve and inversion; the force for a full brake on load-cell pedals; the clutch bite point; throttle and brake on one axis; an automatic clutch. Calibrate… records how far each pedal goes. |
-| Shifter | Paddles, sequential, standard (H pattern) or automatic with P R N D, each drawn with where the lever is now. Standard has the number of gears, where reverse is, requiring the clutch, neutral when the lever is released, whether the paddles also change gear, and Identify Gears…, which learns which button is each gear. Automatic has its positions, a manual mode, requiring the brake to leave P, and creeping forward when the brake is released. All of them have the handbrake: which button it is, and whether it is on or off or brakes as much as you pull. |
-| Force | Force feedback on or off, the force sent over the last ten seconds, the total, centring, damping, friction, minimum force and road effects, inversion, tests that turn the wheel, and Stop, which ends every force at once. |
+| Pedals | The three pedals live, with where each starts and reaches the end, its curve and inversion; how much of a load-cell pedal's own limit is a full brake; the clutch bite point; throttle and brake on one axis; an automatic clutch. Calibrate… records how far each pedal goes. |
+| Shifter | Paddles, sequential, standard (H pattern) or automatic with P R N D, each drawn with where the lever is now. Standard has the number of gears, whether reverse has its own position or is the lever pushed in with 1st, requiring the clutch, neutral when the lever is out of gear, whether the paddles also change gear, and Identify Gears…, which learns which button is each gear, on a separate shifter or on one wired to the base. Automatic has its positions, a manual mode, requiring the brake to leave P, and creeping forward when the brake is released. All of them have the wheel's button that games take as the handbrake and, with a handbrake lever connected, whether it presses that button or brakes as much as you pull. [What games receive](#what-games-receive-from-a-wheel) says what each one does. |
+| Force | Force feedback on or off, the force sent over the last ten seconds, the total, the centring, damping and friction that the wheel's driver offers, minimum force and road effects, inversion, tests that turn the wheel, and Stop, which ends every force at once. |
 | Buttons | What each button and paddle does, as on a controller. |
 
 ![A racing wheel, Wheel](../images/settings-game-controllers-wheel.webp)
@@ -132,6 +132,69 @@ An unknown wheel uses the first.
 ![A racing wheel, Force](../images/settings-game-controllers-wheel-force.webp)
 
 ![A racing wheel, Buttons](../images/settings-game-controllers-wheel-buttons.webp)
+
+## What games receive from a wheel
+
+Until you choose something here, a wheel with everything in its base reaches
+games as it always did. The system adds no force of its own, asks for no clutch
+and holds no gear.
+
+**One controller.** A wheel, pedals, shifter and handbrake that connect each on
+its own reach games as the wheel alone, with the wheel's name and USB id. The
+pedals move the wheel's own pedal axes, or the ones a Logitech wheel uses when
+it has none. The gears and the handbrake come after the last button and axis of
+the wheel, so the numbers a game already knows stay. A part that leaves lets go
+of what it held and the game keeps the wheel; back again, it works where it did.
+The first time a part connects while a game is open, the wheel has to connect
+again with the new controls. With Join the parts off, each part is a controller
+of its own, and what needs two parts, such as asking for the clutch, has no
+effect. Only the first wheel takes the parts.
+
+**Pedals.** The force to brake fully scales the pedal: at 50 %, half of its
+limit is a full brake. The bite point moves the middle of the clutch there and
+keeps both ends. With No clutch pedal, the clutch goes down as a gear goes in or
+a paddle is pressed, the gear follows 50 ms later, and the clutch comes up after
+250 ms; a rig with no clutch gets an axis for it, to assign once in the game.
+
+| Shifter | What the game gets |
+|---|---|
+| Paddles | A press of Shift Up or Shift Down. A lever does nothing. |
+| Sequential | The same presses, from pushing the lever forward and pulling it back as well as from the paddles. |
+| Standard | The button of the gear, held while the gear is in. With The paddles also change gear, they walk from R through neutral up to the last gear and the game sees the gears only. |
+| Automatic | The button of the lever's position, held: reverse is R, 1st is P, 2nd is D, 3rd is L or S, 4th is M, and out of gear is N. The gears are up to the game, because no controller can tell a game to change by itself. P also holds the handbrake button, the paddles reach the game only in M, and creeping presses the throttle to 10 % while the brake is up. |
+
+The paddles are the two buttons set to Shift down and Shift up in Buttons. Some
+wheels send them that way; on the others, choose it once for each.
+
+**Forces.** Total force is a limit for everything: when the system adds
+centering, damping or friction, the game's share goes down to make room, and
+each grows and fades over about a second. Minimum force lifts the softest push
+of a game without moving the hardest. Road effects scales vibrations and bumps
+and leaves the steady pull. Invert force turns round pushes, never a centering
+spring, which would throw the wheel to its end. All of it ends when force
+feedback is turned off, when the wheel leaves and when the service stops.
+
+**Soft stop.** It works with a rotation chosen here. The service asks the driver
+for 40° more than that, tells the game that the chosen rotation is the end, and
+pushes back past it, fully at 15°. When the wheel has no room for those 40°,
+its own stop is the end and nothing is added.
+
+What each driver offers, in Linux 6.15 and in the drivers people install apart:
+
+| Driver | Centering | Damping and friction | Total force |
+|---|---|---|---|
+| `hid-lg4ff` (Logitech up to the G29) | Yes | No | Applied by the kernel |
+| `new-lg4ff` | Yes | Yes | Applied by the driver |
+| `hid-tmff2` (Thrustmaster) | Yes | Yes | Applied by the driver |
+| `hid-fanatecff` | Yes | Yes | Applied by the service, in each effect |
+| `hid-pidff` and `hid-universal-pidff` | What the wheel's descriptor lists | What the wheel's descriptor lists | Applied by the driver |
+
+Not seen on a real wheel, with a real game or with Proton. The driver's `range`
+file sets how far the wheel turns, and udev leaves writing it to root. When the
+service cannot write it, it reads how far the driver lets the wheel turn and
+scales the steering, so the game still gets the rotation chosen here.
+`new-lg4ff` keeps one spring, one damper and one friction at a time, so a
+game that uses its own may replace the ones chosen here.
 
 ## What a controller does for the system
 
@@ -250,7 +313,7 @@ The `malaysia-gamepads` service, started with the session, holds each controller
 and offers games a copy with the same name and USB id, so games and Proton find
 it as they would the controller. Through the copy it applies the profile of the
 app in front: the buttons, the dead zones and curves, the pedals, the wheel's
-centre and rotation, and the strength of vibration and force feedback. It knows
+centre, rotation, shifter and forces, and the strength of vibration. It knows
 the app in front from the compositor's list of windows.
 
 Games that read the controller directly, through SDL's HIDAPI drivers or Steam
@@ -265,10 +328,6 @@ notice no change:
 |---|---|
 | Buttons | Trigger vibration, profile saved on the controller, trigger travel, two-stage triggers and the tap when touching the touchpads. |
 | Vibration | Vibrate on connect and Vibrate with system notifications. |
-| Wheel | Joining the parts into one controller and the soft stop. |
-| Pedals | The force to brake fully, the clutch bite point and No clutch pedal. |
-| Shifter | All of it. The drawing does follow the lever. |
-| Force | Centering, damping, friction, minimum force, road effects and Invert force. Invert force does turn the tests of the page around. |
 
 ## Lights and adaptive triggers
 

@@ -1545,16 +1545,22 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   input: seen in the box with stand-in nodes under the simulated controllers'
   sysfs path, applied when they appeared 2 s after the controller, within 1 s
   of a change, and leaving the built-in output alone. Not seen with a real
-  controller's sound card; over Bluetooth there is none. The wheel's rotation needs write access to
-  the driver's `range` file, which udev leaves to root. Games on SDL's HIDAPI
-  drivers or Steam Input read the controller directly and skip the layer.
+  controller's sound card; over Bluetooth there is none. The racing wheel's parts
+  reach games as one controller, and the pedal, shifter and force options act in
+  it, with nothing changed until someone chooses them ([what games
+  receive](docs/settings/game-controllers.md#what-games-receive-from-a-wheel)):
+  the gears, clutch, pedals, forces and the layout of the joined controller are
+  checked with tests of their logic. `gamepad-lab joined <malaysia-gamepads>`
+  checks all of it through the layer with four simulated devices, and has not
+  run yet: it needs `/dev/uinput`. Not seen: a real wheel, a real game or
+  Proton recognising the added axes and buttons, and the soft stop, which a
+  simulated wheel cannot show because it has no `range` file. udev leaves
+  writing that file to root; without it the service scales the steering to the
+  rotation chosen. Games on SDL's HIDAPI drivers or Steam Input read the controller directly and skip the layer.
   Stored by Settings but not read by `malaysia-gamepads` yet, so they change
   nothing in games: trigger vibration, the profile saved on the controller,
   trigger travel, two-stage triggers and the touchpads' tap; Vibrate on connect
-  and with system notifications; joining the wheel's parts and its soft stop;
-  the force to brake fully, the clutch bite point and No clutch pedal; the
-  whole Shifter tab; and centering, damping, friction, minimum force, road
-  effects and Invert force. The guide lists them in
+  and with system notifications. The guide lists them in
   [Stored, not applied yet](docs/settings/game-controllers.md#stored-not-applied-yet).
   Settings waits for the kernel to say that `/proc/bus/input/devices` changed
   to show or hide the Mouse and Trackpad panes; not seen with a device plugged

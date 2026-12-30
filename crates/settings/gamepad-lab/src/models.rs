@@ -20,10 +20,11 @@ pub enum Model {
     Wheel,
     Pedals,
     Shifter,
+    Handbrake,
 }
 
 impl Model {
-    pub const ALL: [(Model, &str); 13] = [
+    pub const ALL: [(Model, &str); 14] = [
         (Model::Xbox360, "x360"),
         (Model::XboxSeries, "xone"),
         (Model::Elite, "elite"),
@@ -37,6 +38,7 @@ impl Model {
         (Model::Wheel, "wheel"),
         (Model::Pedals, "pedals"),
         (Model::Shifter, "shifter"),
+        (Model::Handbrake, "handbrake"),
     ];
 
     pub fn named(name: &str) -> Option<Model> {
@@ -317,6 +319,13 @@ impl Model {
                 id(3, 0x1209, 0xffb2),
                 (0..7).map(|step| BTN_TRIGGER_HAPPY1 + step).collect(),
                 Vec::new(),
+                &[],
+            ),
+            Model::Handbrake => pad_of(
+                "USB Handbrake",
+                id(3, 0x1209, 0xffb3),
+                vec![BTN_JOYSTICK],
+                vec![(ABS_Y, AbsInfo::range(0, 1023))],
                 &[],
             ),
         }

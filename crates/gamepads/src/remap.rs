@@ -1,3 +1,5 @@
+mod pedals;
+
 use std::time::Duration;
 
 use config::{
@@ -6,9 +8,10 @@ use config::{
 
 use crate::codes::*;
 use crate::evdev::{AbsInfo, EV_ABS, EV_FF, EV_KEY, EV_SYN, Event};
-use crate::live::{Axes, axes, numbered};
-use crate::shape::{pedal, steering, stick, trigger};
+use crate::live::{Axes, axes_of, numbered};
+use crate::shape::{steering, stick, trigger};
 use crate::{Family, Kind, Part};
+pub use pedals::{BRAKE, CLUTCH, THROTTLE};
 
 const SHARE_HOLD: Duration = Duration::from_millis(600);
 const SHARE_DOUBLE: Duration = Duration::from_millis(300);
@@ -48,7 +51,9 @@ pub struct Remap {
     axes: Axes,
     infos: [AbsInfo; 0x40],
     values: [i32; 0x40],
+    rests_high: [Option<bool>; 0x40],
     pub navigating: bool,
+    pub turns: f32,
     pub used_at: Duration,
     share: ShareButton,
     pads_seen: [[i32; 2]; 2],
@@ -62,10 +67,12 @@ impl Remap {
         Remap {
             kind,
             numbered: numbered(found),
-            axes: axes(kind, &found.axes),
+            axes: axes_of(kind, found),
             values: infos.map(|info| info.value),
+            rests_high: infos.map(|info| (info.value != 0).then(|| info.level(info.value) > 0.5)),
             infos,
             navigating: false,
+            turns: 1.0,
             used_at: Duration::ZERO,
             share: ShareButton::default(),
             pads_seen: [[0; 2]; 2],
@@ -104,6 +111,7 @@ impl Remap {
                 self.key(general, profile, event, now, sent);
             }
             EV_ABS if usize::from(event.code) < self.values.len() => {
+                self.note_rest(event);
                 let before =
                     std::mem::replace(&mut self.values[usize::from(event.code)], event.value);
                 if self.pushed(event.code) {
@@ -348,7 +356,10 @@ impl Remap {
                 .iter()
                 .find(|(own, _)| *own == event.code)
                 .map_or(event.code, |(_, standard)| *standard),
-            PadAction::Handbrake => event.code,
+            PadAction::Handbrake => usize::from(profile.shifter.handbrake_button)
+                .checked_sub(1)
+                .and_then(|index| self.numbered.get(index).copied())
+                .unwrap_or(event.code),
             PadAction::Button(code) => code,
             PadAction::ShiftDown => BTN_GEAR_DOWN,
             PadAction::ShiftUp => BTN_GEAR_UP,
@@ -409,7 +420,7 @@ impl Remap {
         if self.axes.steering == Some(code) {
             let wheel = &profile.wheel;
             let offset = steering(
-                self.offset(code) - wheel.center,
+                (self.offset(code) - wheel.center) * self.turns,
                 wheel.dead_zone,
                 wheel.curve,
                 wheel.custom,
@@ -448,18 +459,13 @@ impl Remap {
             && let (Some(throttle), Some(brake)) = (throttle, brake)
             && (code == throttle || code == brake)
         {
-            let joined = pedal(self.level(throttle), &pedals.throttle)
-                - pedal(self.level(brake), &pedals.brake);
+            let joined = self.pedal(pedals, THROTTLE, throttle) - self.pedal(pedals, BRAKE, brake);
             self.send_level(throttle, 0.5 + joined / 2.0, sent);
             return self.send_level(brake, 0.0, sent);
         }
-        for (pedal_code, shape) in [
-            (throttle, &pedals.throttle),
-            (brake, &pedals.brake),
-            (clutch, &pedals.clutch),
-        ] {
+        for (which, pedal_code) in [throttle, brake, clutch].into_iter().enumerate() {
             if pedal_code == Some(code) {
-                return self.send_level(code, pedal(self.level(code), shape), sent);
+                return self.send_level(code, self.pedal(pedals, which, code), sent);
             }
         }
         sent.push(Sent::Pad(event));

@@ -304,9 +304,8 @@ pub enum Shift {
 #[serde(rename_all = "kebab-case")]
 pub enum Reverse {
     #[default]
-    LeftUp,
-    LeftDown,
-    RightDown,
+    #[serde(alias = "left-up", alias = "left-down", alias = "right-down")]
+    OwnPosition,
     PushAndFirst,
 }
 
@@ -322,8 +321,8 @@ pub enum Positions {
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum HandbrakeKind {
-    Axis,
     #[default]
+    Axis,
     Button,
 }
 
@@ -333,6 +332,7 @@ pub struct Shifter {
     pub shift: Shift,
     pub gears: u8,
     pub gear_buttons: [u8; 8],
+    pub gears_on_wheel: bool,
     pub reverse: Reverse,
     pub clutch_required: bool,
     pub neutral_on_release: bool,
@@ -474,7 +474,7 @@ impl Default for Wheel {
             dead_zone: 0.0,
             curve: Curve::Linear,
             custom: 1.0,
-            soft_stop: true,
+            soft_stop: false,
             invert: false,
             joined: true,
         }
@@ -508,8 +508,8 @@ impl Default for Pedals {
                 end: 0.9,
                 ..Pedal::default()
             },
-            brake_force: 0.5,
-            bite_point: 0.55,
+            brake_force: 1.0,
+            bite_point: 0.5,
             combined: false,
             automatic_clutch: false,
         }
@@ -522,8 +522,9 @@ impl Default for Shifter {
             shift: Shift::Pattern,
             gears: 6,
             gear_buttons: [7, 1, 2, 3, 4, 5, 6, 0],
-            reverse: Reverse::LeftUp,
-            clutch_required: true,
+            gears_on_wheel: false,
+            reverse: Reverse::OwnPosition,
+            clutch_required: false,
             neutral_on_release: true,
             paddles_too: false,
             positions: Positions::Prnd,
@@ -531,7 +532,7 @@ impl Default for Shifter {
             brake_to_leave_park: true,
             creep: true,
             handbrake_button: 6,
-            handbrake_kind: HandbrakeKind::Button,
+            handbrake_kind: HandbrakeKind::Axis,
         }
     }
 }
@@ -541,11 +542,11 @@ impl Default for Force {
         Force {
             on: true,
             total: 0.7,
-            centering: 0.3,
-            damping: 0.2,
-            friction: 0.1,
-            minimum: 0.05,
-            road: 0.6,
+            centering: 0.0,
+            damping: 0.0,
+            friction: 0.0,
+            minimum: 0.0,
+            road: 1.0,
             invert: false,
         }
     }
@@ -719,6 +720,20 @@ mod tests {
         assert_eq!(profile.buttons.get("south"), Some(&PadAction::Key(30)));
         assert_eq!(profile.buttons.get("east"), Some(&PadAction::Button(308)));
         assert_eq!(profile.left_stick.dead_zone, 0.2);
+    }
+
+    #[test]
+    fn a_profile_saved_with_a_reverse_place_of_before_is_kept_whole() {
+        for place in ["left-up", "left-down", "right-down"] {
+            let settings: GameControllers = crate::tolerant(
+                format!("[profiles.default.wheel]\nrotation = 540\n[profiles.default.shifter]\nreverse = \"{place}\"")
+                    .parse()
+                    .unwrap(),
+            );
+            let profile = settings.effective("wheel", "");
+            assert_eq!(profile.wheel.rotation, 540);
+            assert_eq!(profile.shifter.reverse, Reverse::OwnPosition);
+        }
     }
 
     #[test]

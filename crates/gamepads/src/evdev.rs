@@ -22,10 +22,13 @@ pub const FF_CONSTANT: u16 = 0x52;
 pub const FF_SPRING: u16 = 0x53;
 pub const FF_FRICTION: u16 = 0x54;
 pub const FF_DAMPER: u16 = 0x55;
+pub const FF_INERTIA: u16 = 0x56;
+pub const FF_RAMP: u16 = 0x57;
 pub const FF_SINE: u16 = 0x5a;
 pub const FF_GAIN: u16 = 0x60;
 pub const FF_AUTOCENTER: u16 = 0x61;
 pub const FF_COUNT: usize = 0x80;
+const LEFT: u16 = 0x4000;
 
 pub const KEY_COUNT: usize = 0x300;
 pub const ABS_COUNT: usize = 0x40;
@@ -135,9 +138,9 @@ impl Effect {
 
     pub fn constant(level: f32, length: Duration) -> Effect {
         let mut payload = Payload::default();
-        payload.0[0] = (level.clamp(-1.0, 1.0) * i16::MAX as f32) as i16 as u16;
+        payload.0[0] = (-level.clamp(-1.0, 1.0) * i16::MAX as f32) as i16 as u16;
         let mut effect = Effect::of(FF_CONSTANT, payload, length);
-        effect.direction = 0x4000;
+        effect.direction = LEFT;
         effect
     }
 
@@ -161,7 +164,7 @@ impl Effect {
         payload.0[1] = period.as_millis() as u16;
         payload.0[2] = unit(magnitude) / 2;
         let mut effect = Effect::of(FF_PERIODIC, payload, length);
-        effect.direction = 0x4000;
+        effect.direction = LEFT;
         effect
     }
 
@@ -180,7 +183,7 @@ impl Effect {
         match self.kind {
             FF_RUMBLE => (part(self.payload.0[0]), part(self.payload.0[1])),
             FF_CONSTANT => {
-                let level = self.payload.0[0] as i16 as f32 / i16::MAX as f32;
+                let level = -(self.payload.0[0] as i16 as f32) / i16::MAX as f32;
                 (level, level)
             }
             _ => (0.0, 0.0),
@@ -188,7 +191,7 @@ impl Effect {
     }
 }
 
-fn unit(value: f32) -> u16 {
+pub(crate) fn unit(value: f32) -> u16 {
     (value.clamp(0.0, 1.0) * u16::MAX as f32) as u16
 }
 
@@ -390,6 +393,14 @@ mod tests {
         assert_eq!(trigger.level(1023), 1.0);
         assert_eq!(trigger.of_level(0.5), 512);
         assert!(!trigger.centred() && stick.centred());
+    }
+
+    #[test]
+    fn a_constant_force_to_the_right_points_away_from_the_left_the_kernel_names() {
+        let effect = Effect::constant(0.5, Duration::from_millis(300));
+        assert_eq!(effect.direction, 0x4000);
+        assert!((effect.payload.0[0] as i16) < 0);
+        assert!((effect.strength().0 - 0.5).abs() < 0.001);
     }
 
     #[test]

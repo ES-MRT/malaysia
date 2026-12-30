@@ -1,4 +1,5 @@
 mod drivers;
+mod joined;
 mod layer;
 mod measure;
 mod models;
@@ -16,7 +17,7 @@ use crate::models::Model;
 use crate::rig::Rig;
 use crate::uhid::{Emulated, Hid};
 
-const USAGE: &str = "usage: gamepad-lab measure <model|all> | hold <model,...> [seconds] [still|wave|rest] | layer <model,...> <malaysia-gamepads> | drivers <hid,...|all> | hold-hid <hid,...> [seconds] [charge 0-10]\nmodels: x360 xone elite ps4 ps5 swpro sw2pro steam steam15 generic wheel pedals shifter\nhid (through the kernel's own drivers): ps5-usb ps5-bt ps4-usb swpro-bt";
+const USAGE: &str = "usage: gamepad-lab measure <model|all> | hold <model,...> [seconds] [still|wave|rest] | layer <model,...> <malaysia-gamepads> | joined <malaysia-gamepads> | drivers <hid,...|all> | hold-hid <hid,...> [seconds] [charge 0-10]\nmodels: x360 xone elite ps4 ps5 swpro sw2pro steam steam15 generic wheel pedals shifter handbrake\nhid (through the kernel's own drivers): ps5-usb ps5-bt ps4-usb swpro-bt";
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -35,6 +36,11 @@ fn main() -> ExitCode {
                 layer::through_layer(model, 200 + number, std::path::Path::new(binary))
             })
         }),
+        ["joined", binary] => print_reports(
+            &[()],
+            |()| "joined",
+            |(), number| joined::through_joined_rig(500 + number, std::path::Path::new(binary)),
+        ),
         ["drivers", "all"] => print_hid(&Hid::ALL.map(|(hid, _)| hid)),
         ["drivers", names] => hids(names).map_or_else(usage, |hids| print_hid(&hids)),
         ["hold-hid", names, rest @ ..] => {
@@ -248,5 +254,15 @@ mod tests {
             let failed: Vec<_> = report.lines.iter().filter(|(ok, _)| !ok).collect();
             assert!(failed.is_empty(), "{}: {failed:?}", model.name());
         }
+    }
+
+    #[test]
+    #[ignore = "needs a writable /dev/uinput and a built malaysia-gamepads"]
+    fn a_rig_of_four_devices_reaches_games_as_one_wheel_with_the_options_chosen() {
+        let binary = std::env::var("MALAYSIA_GAMEPADS")
+            .unwrap_or_else(|_| "target/debug/malaysia-gamepads".to_owned());
+        let report = joined::through_joined_rig(400, std::path::Path::new(&binary)).unwrap();
+        let failed: Vec<_> = report.lines.iter().filter(|(ok, _)| !ok).collect();
+        assert!(failed.is_empty(), "{failed:?}");
     }
 }

@@ -14,9 +14,9 @@ use crate::measure::Report;
 use crate::models::Model;
 use crate::rig::Rig;
 
-const SETTLE: Duration = Duration::from_millis(300);
+pub const SETTLE: Duration = Duration::from_millis(300);
 const APPEAR: Duration = Duration::from_secs(5);
-const RELOADED: Duration = Duration::from_millis(1500);
+pub const RELOADED: Duration = Duration::from_millis(1500);
 const SHARE_DECIDED: Duration = Duration::from_millis(900);
 const KEY_A: u16 = 30;
 const KEY_3: u16 = 4;
@@ -28,7 +28,7 @@ buttons = { south = { do = "key", with = 30 }, button-1 = { do = "key", with = 3
 left-stick = { dead-zone = 0.2 }
 "#;
 
-struct Running(Child);
+pub struct Running(pub Child);
 
 impl Drop for Running {
     fn drop(&mut self) {
@@ -216,7 +216,7 @@ impl Watched {
     }
 }
 
-fn pressed(device: &Device, code: u16) -> bool {
+pub fn pressed(device: &Device, code: u16) -> bool {
     read(device)
         .iter()
         .any(|event| (event.kind, event.code, event.value) == (EV_KEY, code, 1))
@@ -365,7 +365,7 @@ fn copy_path(shown: &Option<gamepads::devices::Found>) -> io::Result<String> {
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no copy"))
 }
 
-fn appeared(phys: &str) -> io::Result<Device> {
+pub fn appeared(phys: &str) -> io::Result<Device> {
     let started = Instant::now();
     loop {
         let listed = std::fs::read_to_string(DEVICES)?;
@@ -385,7 +385,7 @@ fn appeared(phys: &str) -> io::Result<Device> {
     }
 }
 
-fn read(device: &Device) -> Vec<Event> {
+pub fn read(device: &Device) -> Vec<Event> {
     let mut events = [Event::default(); 64];
     let mut all = Vec::new();
     while let Ok(read) = device.read_into(&mut events) {

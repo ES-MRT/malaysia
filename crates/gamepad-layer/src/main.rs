@@ -1,8 +1,11 @@
 mod focused;
+mod forces;
+mod rig;
 
 use std::collections::HashMap;
 use std::io;
 use std::os::fd::AsRawFd;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use config::{
@@ -18,6 +21,7 @@ use gamepads::uinput::{Blueprint, Request, Virtual};
 
 const RESCAN: Duration = Duration::from_secs(1);
 const WAIT_MS: i32 = 250;
+const MOVING_WAIT_MS: i32 = 10;
 const KEY_VOLUMEDOWN: u16 = 114;
 const KEY_VOLUMEUP: u16 = 115;
 const MODIFIERS: [u16; 4] = [29, 56, 42, 125];
@@ -33,11 +37,15 @@ const SCREENSHOT_PATH: &str = "/org/malaysia/Screenshot";
 const DOCK: &str = "org.malaysia.Dock";
 const DOCK_PATH: &str = "/org/malaysia/Dock";
 
+static ENDED: AtomicBool = AtomicBool::new(false);
+
 struct Pad {
     controller: Controller,
     real: Device,
     copy: Virtual,
     remap: Remap,
+    rig: Option<rig::Rig>,
+    wheel: Option<String>,
     profile: Profile,
     shaped_for: Option<(String, u64)>,
     number: Option<usize>,
@@ -50,7 +58,14 @@ struct Pad {
     off_asked: Option<Duration>,
 }
 
+extern "C" fn end(_: libc::c_int) {
+    ENDED.store(true, Ordering::Relaxed);
+}
+
 fn main() -> io::Result<()> {
+    for signal in [libc::SIGTERM, libc::SIGINT] {
+        unsafe { libc::signal(signal, end as *const () as libc::sighandler_t) };
+    }
     let focused = focused::follow();
     let started = Instant::now();
     let opened = unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) };
@@ -62,10 +77,10 @@ fn main() -> io::Result<()> {
     let mut scanned = Instant::now() - RESCAN;
     let mut sent = Vec::new();
     let mut events = [Event::default(); 64];
-    loop {
+    while !ENDED.load(Ordering::Relaxed) {
         if scanned.elapsed() >= RESCAN {
             scanned = Instant::now();
-            rescan(&mut pads, started.elapsed());
+            rescan(&mut pads, &settings, &keys, started.elapsed(), &mut sent);
             for pad in &mut pads {
                 watch(opened, pad);
             }
@@ -82,7 +97,11 @@ fn main() -> io::Result<()> {
             if pad.shaped_for.as_ref() != Some(&(app.clone(), generation)) {
                 let heard = pad.shaped_for.as_ref().map(|_| pad.profile.device);
                 let felt = pad.shaped_for.as_ref().map(|_| trigger_feel(&pad.profile));
-                pad.profile = settings.effective(&pad.controller.key, &app);
+                let key = pad.wheel.as_ref().unwrap_or(&pad.controller.key);
+                pad.profile = settings.effective(key, &app);
+                if *key != pad.controller.key {
+                    pad.profile.buttons.clear();
+                }
                 if let Some(assigned) = settings.controllers.get(&pad.controller.key) {
                     pad.remap.identify(&assigned.identified);
                 }
@@ -96,11 +115,13 @@ fn main() -> io::Result<()> {
                 if let Some(touchpad) = &pad.touchpad {
                     let _ = touchpad.grab(!pad.profile.device.touchpad_mouse);
                 }
-                if let Some(degrees) = (pad.controller.kind == gamepads::Kind::Wheel
-                    && !pad.profile.wheel.game_chooses)
-                    .then_some(pad.profile.wheel.rotation)
-                {
-                    let _ = pad.controller.main.set_rotation(degrees);
+                if let Some(rig) = &mut pad.rig {
+                    rig.shape(&pad.real, &mut pad.remap, &pad.profile);
+                    if rig.outgrown()
+                        && let Err(error) = copy_again(pad)
+                    {
+                        eprintln!("the wheel's copy keeps the controls it had: {error}");
+                    }
                 }
             }
             if relit {
@@ -127,6 +148,11 @@ fn main() -> io::Result<()> {
                 }
             }
             pad.remap.tick(&settings, now, &mut sent);
+            if let Some(rig) = &mut pad.rig {
+                rig.pass_own(&pad.profile, &pad.remap, now, &mut sent);
+                rig.read(&settings, &pad.profile, &pad.remap, now, &mut sent);
+                rig.follow_time(&pad.profile, &pad.remap, now, &mut sent);
+            }
             deliver(pad, &keys, &mut sent);
             free_motion(pad);
             turn_off_when_idle(&settings, pad, now);
@@ -135,12 +161,33 @@ fn main() -> io::Result<()> {
                 real,
                 copy,
                 effects,
+                rig,
+                profile,
+                remap,
                 ..
             } = pad;
-            copy.requests(|request| forward(real, effects, factor, request))
-                .is_ok()
+            if let Some(rig) = rig {
+                rig.push(real, profile, remap, now);
+                for request in rig.forces.games_again(&profile.force) {
+                    forward(real, effects, factor, request);
+                }
+            }
+            copy.requests(|request| {
+                let request = match rig {
+                    Some(rig) => rig.forces.game_asks(request, &profile.force),
+                    None => request,
+                };
+                forward(real, effects, factor, request)
+            })
+            .is_ok()
         });
     }
+    for pad in &mut pads {
+        if let Some(rig) = &mut pad.rig {
+            rig.end(&pad.real, &pad.profile);
+        }
+    }
+    Ok(())
 }
 
 fn modified() -> Option<SystemTime> {
@@ -157,6 +204,8 @@ fn wait(pads: &[Pad], opened: i32) {
                 pad.real.file().as_raw_fd(),
                 pad.copy.device().file().as_raw_fd(),
             ]
+            .into_iter()
+            .chain(pad.rig.iter().flat_map(rig::Rig::files))
         })
         .chain([opened])
         .map(|fd| libc::pollfd {
@@ -165,7 +214,11 @@ fn wait(pads: &[Pad], opened: i32) {
             revents: 0,
         })
         .collect();
-    unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, WAIT_MS) };
+    let moving = pads
+        .iter()
+        .any(|pad| pad.rig.as_ref().is_some_and(|rig| rig.moving(&pad.profile)));
+    let wait = if moving { MOVING_WAIT_MS } else { WAIT_MS };
+    unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, wait) };
 }
 
 fn watch(opened: i32, pad: &mut Pad) {
@@ -292,33 +345,128 @@ fn disconnect(address: &str) -> zbus::Result<()> {
     }
 }
 
-fn rescan(pads: &mut Vec<Pad>, now: Duration) {
+fn rescan(
+    pads: &mut Vec<Pad>,
+    settings: &GameControllers,
+    keys: &Virtual,
+    now: Duration,
+    sent: &mut Vec<Sent>,
+) {
     let present = controllers(&std::fs::read_to_string(DEVICES).unwrap_or_default());
+    let [alone, parts] =
+        gamepads::rig::joined(present, |wheel| settings.effective(wheel, "").wheel.joined);
     pads.retain(|pad| {
-        present.iter().any(|controller| {
+        alone.iter().chain(&parts).any(|controller| {
             controller.key == pad.controller.key
                 && controller.main.event == pad.controller.main.event
         })
     });
-    for controller in present {
+    if let Some(pad) = wheel_of(pads) {
+        if let Some(rig) = &mut pad.rig {
+            rig.keep(&parts, &pad.profile, &pad.remap, now, sent);
+        }
+        deliver(pad, keys, sent);
+    }
+    let left_alone = |pads: &mut Vec<Pad>, controller: Controller| {
         if pads.iter().any(|pad| pad.controller.key == controller.key) {
-            continue;
+            return;
         }
         match layered(controller, now) {
             Ok(pad) => pads.push(pad),
             Err(error) => eprintln!("a controller is left as it is: {error}"),
         }
+    };
+    for controller in alone {
+        left_alone(pads, controller);
+    }
+    for part in parts {
+        let joins = wheel_of(pads)
+            .and_then(|pad| pad.rig.as_mut())
+            .is_some_and(|rig| rig.takes(&part));
+        if !joins {
+            left_alone(pads, part);
+            continue;
+        }
+        pads.retain(|pad| pad.controller.key != part.key);
+        let Some(pad) = wheel_of(pads) else { continue };
+        let Some(rig) = pad.rig.as_mut().filter(|rig| !rig.has(&part)) else {
+            continue;
+        };
+        match rig.join(part, now) {
+            Ok(()) => pad.shaped_for = None,
+            Err(error) => eprintln!("a part of the wheel is left as it is: {error}"),
+        }
+    }
+    let wheel = wheel_of(pads).map(|pad| pad.controller.key.clone());
+    for pad in pads.iter_mut().filter(|pad| pad.rig.is_some()) {
+        if pad.wheel != wheel {
+            pad.wheel.clone_from(&wheel);
+            pad.shaped_for = None;
+        }
     }
 }
 
-fn layered(controller: Controller, now: Duration) -> io::Result<Pad> {
-    let real = Device::open(controller.main.path(), true)?;
+fn wheel_of(pads: &mut [Pad]) -> Option<&mut Pad> {
+    pads.iter_mut()
+        .find(|pad| pad.controller.kind == gamepads::Kind::Wheel)
+}
+
+fn ranges(real: &Device, axes: &[u16]) -> io::Result<[AbsInfo; ABS_COUNT]> {
     let mut infos = [AbsInfo::default(); ABS_COUNT];
-    for code in &controller.main.axes {
+    for code in axes {
         if let Some(info) = infos.get_mut(usize::from(*code)) {
             *info = real.axis(*code)?;
         }
     }
+    Ok(infos)
+}
+
+fn copy_of(
+    controller: &Controller,
+    keys: Vec<u16>,
+    axes: &[u16],
+    infos: &[AbsInfo; ABS_COUNT],
+    effects: Vec<u16>,
+) -> io::Result<Virtual> {
+    let still = |code: &u16| AbsInfo {
+        fuzz: 0,
+        flat: 0,
+        ..infos[usize::from(*code)]
+    };
+    Virtual::create(&Blueprint {
+        name: controller.main.name.clone(),
+        id: controller.main.id,
+        phys: format!("{OWN_PHYS}/{}", controller.key),
+        keys,
+        axes: axes.iter().map(|code| (*code, still(code))).collect(),
+        effects,
+        ..Blueprint::default()
+    })
+}
+
+fn copy_again(pad: &mut Pad) -> io::Result<()> {
+    let Some(rig) = &mut pad.rig else {
+        return Ok(());
+    };
+    pad.copy = copy_of(
+        &pad.controller,
+        rig.offered.keys.clone(),
+        &rig.offered.axes,
+        &rig.infos,
+        rig.forces.offered.clone(),
+    )?;
+    rig.copied_again();
+    for (_, id) in pad.effects.drain() {
+        let _ = pad.real.erase(id);
+    }
+    pad.watched = None;
+    pad.openers = 0;
+    Ok(())
+}
+
+fn layered(controller: Controller, now: Duration) -> io::Result<Pad> {
+    let real = Device::open(controller.main.path(), true)?;
+    let infos = ranges(&real, &controller.main.axes)?;
     let mut keys = controller.main.keys.clone();
     if controller.kind.is_rig() {
         keys.extend([BTN_GEAR_DOWN, BTN_GEAR_UP]);
@@ -332,29 +480,11 @@ fn layered(controller: Controller, now: Duration) -> io::Result<Pad> {
         true => real.codes::<{ FF_COUNT / 8 }>(EV_FF)?.ones().collect(),
         false => Vec::new(),
     };
-    let copy = Virtual::create(&Blueprint {
-        name: controller.main.name.clone(),
-        id: controller.main.id,
-        phys: format!("{OWN_PHYS}/{}", controller.key),
-        keys,
-        axes: controller
-            .main
-            .axes
-            .iter()
-            .map(|code| {
-                (
-                    *code,
-                    AbsInfo {
-                        fuzz: 0,
-                        flat: 0,
-                        ..infos[usize::from(*code)]
-                    },
-                )
-            })
-            .collect(),
-        effects,
-        ..Blueprint::default()
-    })?;
+    let rig = controller
+        .kind
+        .is_rig()
+        .then(|| rig::Rig::new(&controller, &keys, &infos, &effects));
+    let copy = copy_of(&controller, keys, &controller.main.axes, &infos, effects)?;
     real.grab(true)?;
     let mut remap = Remap::new(controller.kind, &controller.main, infos);
     remap.used_at = now;
@@ -370,6 +500,8 @@ fn layered(controller: Controller, now: Duration) -> io::Result<Pad> {
         real,
         copy,
         remap,
+        rig,
+        wheel: None,
         profile: Profile::default(),
         shaped_for: None,
         number: None,
@@ -398,10 +530,10 @@ fn trigger_feel(profile: &Profile) -> (Adaptive, f32) {
 
 fn gain(settings: &GameControllers, pad: &Pad) -> f32 {
     let profile = &pad.profile;
-    match pad.controller.kind.is_rig() {
-        true if profile.force.on => profile.force.total,
-        false if settings.vibration && profile.rumble.on => profile.rumble.intensity,
-        _ => 0.0,
+    match &pad.rig {
+        Some(rig) => rig.forces.total(&profile.force),
+        None if settings.vibration && profile.rumble.on => profile.rumble.intensity,
+        None => 0.0,
     }
 }
 

@@ -5,7 +5,7 @@ use config::{GameControllers, StoredValue};
 use serde::Serialize;
 
 use crate::controls::{choice_popup, use_synced};
-use crate::game_controllers::{key_of, store};
+use crate::game_controllers::store;
 use crate::localize::tr;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -69,7 +69,6 @@ impl Component for ScopedSwitch {
 pub enum Unit {
     Percent,
     Degrees,
-    Kilograms,
 }
 
 impl Unit {
@@ -77,7 +76,6 @@ impl Unit {
         match self {
             Unit::Percent => tr!("percent", value = format!("{:.0}", value * 100.0)),
             Unit::Degrees => tr!("pad-degrees", value = format!("{value:.0}")),
-            Unit::Kilograms => tr!("pad-kilograms", value = format!("{:.0}", value * 90.0)),
         }
     }
 }
@@ -135,7 +133,10 @@ impl<T: Copy + PartialEq + Serialize + 'static> Component for ScopedChoice<T> {
             self.label,
             self.choices.clone(),
             self.current,
-            move |choice| scope.store(&joined(&path), key_of(choice)),
+            move |choice| {
+                let stored = StoredValue::try_from(choice).map_err(io::Error::other)?;
+                scope.store(&joined(&path), stored)
+            },
         )
     }
 }

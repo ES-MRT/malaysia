@@ -1,3 +1,4 @@
+use crate::codes::{ABS_RX, ABS_RY, ABS_RZ, ABS_THROTTLE, ABS_Y, ABS_Z};
 use crate::evdev::Id;
 
 pub const UNKNOWN_STYLE: u8 = 1;
@@ -41,6 +42,30 @@ const MODELS: &[(u16, &[u16], u8)] = &[
     (0x11ff, &[0x3245], 2),
     (0x11ff, &[0x1212], 6),
 ];
+
+const PEDALS: &[(u16, &[u16], [u16; 3])] = &[
+    (
+        0x046d,
+        &[
+            0xc20e, 0xc262, 0xc26e, 0xc293, 0xc294, 0xc295, 0xc298, 0xc29a, 0xc29c, 0xca03,
+        ],
+        [ABS_Y, ABS_Z, ABS_RZ],
+    ),
+    (0x046d, &[0xc268, 0xc272], [ABS_RX, ABS_RY, ABS_RZ]),
+    (
+        0x044f,
+        &[0xb677, 0xb67f, 0xb696],
+        [ABS_RZ, ABS_Y, ABS_THROTTLE],
+    ),
+    (0x044f, &[0xb66a], [ABS_Y, ABS_Z, ABS_RZ]),
+];
+
+pub fn throttle_brake_and_clutch(id: Id) -> Option<[u16; 3]> {
+    PEDALS
+        .iter()
+        .find(|(vendor, products, _)| *vendor == id.vendor && products.contains(&id.product))
+        .map(|(.., axes)| *axes)
+}
 
 pub fn style(id: Id) -> Option<u8> {
     MODELS

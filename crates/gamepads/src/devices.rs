@@ -17,6 +17,7 @@ pub struct Found {
     pub axes: Vec<u16>,
     pub properties: u64,
     pub vibrates: bool,
+    pub forces: Vec<u16>,
 }
 
 #[derive(Clone, Debug, Hash, PartialEq)]
@@ -38,6 +39,14 @@ impl Found {
             format!("/sys{}/device/range", self.sysfs),
             degrees.to_string(),
         )
+    }
+
+    pub fn rotation(&self) -> Option<u16> {
+        std::fs::read_to_string(format!("/sys{}/device/range", self.sysfs))
+            .ok()?
+            .trim()
+            .parse()
+            .ok()
     }
 
     fn sensor(&self) -> bool {
@@ -139,6 +148,7 @@ fn parsed(device: &str) -> Option<Found> {
         axes: words("B: ABS="),
         properties: words("B: PROP=").iter().fold(0, |all, bit| all | 1 << bit),
         vibrates: field("B: FF=").is_some(),
+        forces: words("B: FF="),
     })
 }
 
