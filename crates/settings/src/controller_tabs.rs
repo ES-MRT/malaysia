@@ -672,7 +672,8 @@ fn glyph(kind: Kind, part: Part) -> (String, Glyph) {
         Part::Paddle(number) => (format!("P{number}"), Glyph::Key),
         Part::Grip(number) => (
             match kind {
-                Kind::Steam2015 => ["AG. I", "AG. D"][usize::from(number.clamp(1, 2) - 1)],
+                Kind::Steam2015 if number == 1 => tr!("pad-key-grip-left"),
+                Kind::Steam2015 => tr!("pad-key-grip-right"),
                 Kind::Switch2Pro => ["GL", "GR"][usize::from(number.clamp(1, 2) - 1)],
                 _ => ["L4", "L5", "R4", "R5"][usize::from(number.clamp(1, 4) - 1)],
             }

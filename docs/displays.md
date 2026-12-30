@@ -175,7 +175,7 @@ Press Night Shift… in Settings › Displays:
   where that file is a copy, the one written in `/etc/timezone`.
 - **Turn on until tomorrow** warms the colors now, until the schedule's next end.
   With Schedule in Off, that is 7:00, or the hour you gave in Custom.
-- **Colour temperature** goes from Less Warm (6000 K) to More Warm (2700 K), and
+- **Color temperature** goes from Less Warm (6000 K) to More Warm (2700 K), and
   starts in the middle.
 
 [Control Center](control-center.md) and the menu bar's Display item turn it on
