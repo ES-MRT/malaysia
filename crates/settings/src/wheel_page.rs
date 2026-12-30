@@ -14,12 +14,14 @@ use crate::controller_drawings::labels::{GateChart, SlotChart};
 use crate::controller_look::{
     BLUE, GREEN, RED, accent, svg_image, use_light, wheel_drawing, wheel_style,
 };
-use crate::controller_page::{Rows, Summary, forget, line, part_label, parts, scope_rows, tabs};
+use crate::controller_page::{
+    BackToList, Rows, Summary, forget, line, part_label, parts, scope_rows, tabs,
+};
 use crate::controller_scope::{Scope, ScopedSlider, Unit};
 use crate::controller_tabs::{
     ButtonAction, button_action, choice, curve_rows, part_glyph, restore, slider, switch, tile,
 };
-use crate::controls::{secondary, unavailable, use_synced};
+use crate::controls::{secondary, use_synced};
 use crate::game_controllers::{Opened, connection, key_of, rig_parts, use_settings};
 use crate::localize::tr;
 
@@ -51,7 +53,7 @@ impl Component for WheelPage {
             .or(parts.first())
             .cloned()
         else {
-            return unavailable(tr!("pad-none")).into_element();
+            return BackToList.into_element();
         };
         Rig {
             scope: Scope::of(&settings, &main.key, &app),

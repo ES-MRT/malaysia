@@ -41,7 +41,8 @@ triggers fill by how far they are pressed. It takes the accent color, or the
 family's colors with Multicolor. Identify vibrates the controller and blinks its
 lights. Settings for chooses All apps or one app, and Profile which set it uses;
 its menu also makes a new profile or duplicates this one. Forget This
-Controller… removes what was chosen for it.
+Controller… removes what was chosen for it. If the controller disconnects while
+its page is open, Settings goes back to the list, and what was chosen stays.
 
 ![Settings for](../images/settings-game-controllers-settings-for.webp)
 

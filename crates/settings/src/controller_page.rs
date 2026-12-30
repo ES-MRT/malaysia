@@ -10,7 +10,7 @@ use crate::apps::named;
 use crate::controller_look::{DRAWING_WIDTH, look_of, pad_drawing, use_light};
 use crate::controller_scope::Scope;
 use crate::controller_tabs::{buttons_tab, rumble_tab, sticks_tab, test_tab};
-use crate::controls::{saved, secondary, unavailable, use_synced};
+use crate::controls::{saved, secondary, use_synced};
 use crate::game_controllers::{
     DOMAIN, Opened, connection, listed, player, profile_label, store, use_settings,
 };
@@ -293,10 +293,10 @@ impl Component for ControllerPage {
         let pads = listed(&self.controllers);
         let chosen = pads
             .iter()
-            .find(|controller| controller.key == opened.controller && !controller.kind.is_rig())
-            .or_else(|| pads.iter().find(|controller| !controller.kind.is_rig()));
+            .filter(|controller| !controller.kind.is_rig())
+            .find(|controller| opened.controller.is_empty() || controller.key == opened.controller);
         let Some(controller) = chosen else {
-            return unavailable(tr!("pad-none")).into_element();
+            return BackToList.into_element();
         };
         let scope = Scope::of(&settings, &controller.key, &opened.app);
         Page {
@@ -308,6 +308,21 @@ impl Component for ControllerPage {
             opened: self.opened,
         }
         .into_element()
+    }
+}
+
+#[derive(PartialEq)]
+pub struct BackToList;
+
+impl Component for BackToList {
+    fn render(&self) -> impl IntoElement {
+        let link = PageLink::current();
+        use_side_effect(move || {
+            if let Some(link) = link {
+                link.replace(DOMAIN);
+            }
+        });
+        rect()
     }
 }
 
@@ -328,6 +343,12 @@ impl Component for Page {
 
     fn render(&self) -> impl IntoElement {
         let controller = &self.controller;
+        let (mut opened, key) = (self.opened, controller.key.clone());
+        use_side_effect(move || {
+            if opened.peek().controller.is_empty() {
+                opened.write().controller = key.clone();
+            }
+        });
         let kind = controller.kind;
         let live = use_live(controller);
         let battery = use_battery(controller);
