@@ -275,9 +275,11 @@ notice no change:
 The profile also sets the controller's lights: the colour of the light bar on a
 DualSense or DualShock 4, the player number on the DualSense's five lights, the
 Switch Pro Controller's four and the ring of an Xbox 360 controller, and how
-bright the Switch Pro Controller's Home button glows. Automatic numbers the
-controllers in the order they connected. Identify blinks the lights and leaves
-them as they were.
+bright the Switch Pro Controller's Home button glows. Automatic, which
+a controller starts with, lights a different number on each one, from 1 to 4 in
+the order they connected, and numbers them again when one leaves; from the
+fifth on they all light 4. A racing wheel takes no number. Identify blinks the
+lights and leaves them as they were.
 
 On a DualSense, Adaptive triggers Set by the game leaves the resistance to the game;
 Soft halves the force of what a game asks; Off ends the resistance and keeps

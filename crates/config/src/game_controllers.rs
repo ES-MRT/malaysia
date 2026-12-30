@@ -214,8 +214,8 @@ pub struct Device {
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum PlayerLight {
-    Automatic,
     #[default]
+    Automatic,
     One,
     Two,
     Three,
@@ -453,7 +453,7 @@ impl Default for Rumble {
 impl Default for Device {
     fn default() -> Device {
         Device {
-            player: PlayerLight::One,
+            player: PlayerLight::Automatic,
             home_light: HomeLight::On,
             light_bar: LightBar::Blue,
             touchpad_mouse: false,
@@ -740,6 +740,23 @@ mod tests {
             (0.1, Curve::Smooth)
         );
         assert_eq!(settings.profile_key("pad", "racing"), DEFAULT_PROFILE);
+    }
+
+    #[test]
+    fn a_player_light_nobody_chose_is_automatic_and_a_chosen_one_stays() {
+        let player = |stored: &str| {
+            let settings: GameControllers = crate::tolerant(stored.parse().unwrap());
+            settings.effective("pad", "").device.player
+        };
+        assert_eq!(player(""), PlayerLight::Automatic);
+        assert_eq!(
+            player("[profiles.default.device]\nlight-bar = \"red\""),
+            PlayerLight::Automatic
+        );
+        assert_eq!(
+            player("[profiles.default.device]\nplayer = \"one\""),
+            PlayerLight::One
+        );
     }
 
     #[test]

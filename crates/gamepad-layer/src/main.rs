@@ -40,6 +40,7 @@ struct Pad {
     remap: Remap,
     profile: Profile,
     shaped_for: Option<(String, u64)>,
+    number: Option<usize>,
     effects: HashMap<i16, i16>,
     touchpad: Option<Device>,
     motion: Option<Device>,
@@ -75,7 +76,9 @@ fn main() -> io::Result<()> {
             }
         }
         let app = focused.lock().map(|app| app.clone()).unwrap_or_default();
-        for (connected, pad) in pads.iter_mut().enumerate() {
+        let mut connected = 0;
+        for pad in &mut pads {
+            let mut relit = pad.number.replace(connected) != Some(connected);
             if pad.shaped_for.as_ref() != Some(&(app.clone(), generation)) {
                 let heard = pad.shaped_for.as_ref().map(|_| pad.profile.device);
                 let felt = pad.shaped_for.as_ref().map(|_| trigger_feel(&pad.profile));
@@ -85,9 +88,8 @@ fn main() -> io::Result<()> {
                 }
                 pad.shaped_for = Some((app.clone(), generation));
                 let _ = pad.real.set_gain(gain(&settings, pad));
-                if heard != Some(pad.profile.device) || felt != Some(trigger_feel(&pad.profile)) {
-                    light(pad, connected);
-                }
+                relit |=
+                    heard != Some(pad.profile.device) || felt != Some(trigger_feel(&pad.profile));
                 if heard != Some(pad.profile.device) {
                     gamepads::audio::apply(&pad.controller, &pad.profile.device);
                 }
@@ -101,6 +103,10 @@ fn main() -> io::Result<()> {
                     let _ = pad.controller.main.set_rotation(degrees);
                 }
             }
+            if relit {
+                light(pad, connected);
+            }
+            connected += usize::from(!pad.controller.kind.is_rig());
         }
         wait(&pads, opened);
         count_openers(opened, &mut pads);
@@ -366,6 +372,7 @@ fn layered(controller: Controller, now: Duration) -> io::Result<Pad> {
         remap,
         profile: Profile::default(),
         shaped_for: None,
+        number: None,
         effects: HashMap::new(),
         motion_free: true,
         watched: None,

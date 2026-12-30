@@ -11,14 +11,7 @@ const XPAD_PLAYER_ONE: usize = 6;
 const HOME_DIM: u32 = 4;
 
 pub fn light(controller: &Controller, device: &Device, connected: usize) -> io::Result<()> {
-    let player = match device.player {
-        PlayerLight::Automatic => Some(connected.min(PLAYERS - 1)),
-        PlayerLight::One => Some(0),
-        PlayerLight::Two => Some(1),
-        PlayerLight::Three => Some(2),
-        PlayerLight::Four => Some(3),
-        PlayerLight::Off => None,
-    };
+    let player = player_of(device.player, connected);
     let leds = fs::read_dir(format!("/sys{}/device/leds", controller.main.sysfs));
     for led in leds.into_iter().flatten().flatten() {
         let path = led.path();
@@ -31,6 +24,17 @@ pub fn light(controller: &Controller, device: &Device, connected: usize) -> io::
         }
     }
     Ok(())
+}
+
+fn player_of(chosen: PlayerLight, connected: usize) -> Option<usize> {
+    match chosen {
+        PlayerLight::Automatic => Some(connected.min(PLAYERS - 1)),
+        PlayerLight::One => Some(0),
+        PlayerLight::Two => Some(1),
+        PlayerLight::Three => Some(2),
+        PlayerLight::Four => Some(3),
+        PlayerLight::Off => None,
+    }
 }
 
 fn writes(
@@ -133,6 +137,13 @@ mod tests {
         let xpad = |player| writes("xpad0", 15, &device(LightBar::Blue, HomeLight::On), player);
         assert_eq!(xpad(Some(2)), [("brightness", "8".to_owned())]);
         assert_eq!(xpad(None), [("brightness", "0".to_owned())]);
+    }
+
+    #[test]
+    fn controllers_nobody_configured_light_a_different_number_each() {
+        let chosen = Device::default().player;
+        let lit: Vec<_> = (0..PLAYERS).map(|n| player_of(chosen, n)).collect();
+        assert_eq!(lit, [Some(0), Some(1), Some(2), Some(3)]);
     }
 
     #[test]
