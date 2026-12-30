@@ -108,9 +108,54 @@ centre and rotation, and the strength of vibration and force feedback. It knows
 the app in front from the compositor's list of windows.
 
 Games that read the controller directly, through SDL's HIDAPI drivers or Steam
-Input, skip the copy, and Steam Input may then see the controller twice. The
-service needs write access to `/dev/uinput`; Malaysia's udev rule gives it to
-the person at the seat.
+Input, skip the copy, and Steam Input may then see the controller twice.
+
+## Lights and adaptive triggers
+
+The profile also sets the controller's lights: the colour of the light bar on a
+DualSense or DualShock 4, the player number on the DualSense's five lights, the
+Switch Pro Controller's four and the ring of an Xbox 360 controller, and how
+bright the Switch Pro Controller's Home button glows. Automatic numbers the
+controllers in the order they connected. Identify blinks the lights and leaves
+them as they were.
+
+On a DualSense, Adaptive triggers By game leaves the resistance to the game;
+Soft halves the force of what a game asks; Off ends the resistance and keeps
+what a game asks later at an eighth of its force. Haptic response sets how
+strong the haptics and the rumble are, in eighths. Both are applied when the
+controller connects and when the profile in front changes them.
+
+`malaysia-gamepads` writes the lights to the files the kernel's drivers offer
+under `/sys/class/leds`: `multi_intensity` and `brightness` of
+`<input>:rgb:indicator` and `<input>:white:player-1…5` from `hid-playstation`
+for a DualSense, `<input>:red`, `:green`, `:blue` and `:global` for a
+DualShock 4, `<device>:green:player-1…4` and `:blue:player-5` (Home) from
+`hid-nintendo`, and `xpad<n>` from `xpad`; the drivers turn them into the
+controller's own reports. No driver offers the triggers, so the service writes
+the DualSense's output report to its `/dev/hidraw` node, as SDL and Steam do:
+report 0x02 over USB, and 0x31 with its tag and a CRC-32 seeded with 0xA2 over
+Bluetooth. The report marks as changed only the two trigger effects (effect
+0x05, off) and the motor power byte (trigger and haptics reduction, 12.5 % a
+step), so the light bar, the player lights and the rumble that
+`hid-playstation` keeps sending stay as the driver set them, and the driver
+never sends trigger effects that could undo the service's.
+
+Seen only with controllers emulated through `/dev/uhid` and bound by the
+kernel's own `hid-playstation` and `hid-nintendo` (`gamepad-lab drivers all`).
+Not seen on a real controller, nor the Xbox 360 controller's ring, which
+`xpad` drives over USB and uhid cannot emulate, nor the touchpad's haptic
+steps.
+
+## Permissions
+
+`70-malaysia-gamepads.rules` gives the person at the seat `/dev/uinput` and the
+DualSense's `hidraw` node with `uaccess`, as Steam's `60-steam-input.rules`
+does. logind's access lists reach device nodes but not files in `/sys`, so the
+rule makes the `brightness` and `multi_intensity` files of the lights of
+`hid-playstation`, `hid-nintendo` and `xpad` writable by every user of the
+computer: anyone logged in can change a controller's lights, and nothing else.
+The rule calls `@chmod@`, which a package replaces with the path to `chmod`, as
+the flake does.
 
 ## The controller's sound
 

@@ -24,6 +24,7 @@ const BUS_USB: u16 = 0x03;
 const INPUT_SEED: u8 = 0xa1;
 const FEATURE_SEED: u8 = 0xa3;
 const EVERY: Duration = Duration::from_millis(4);
+const NINTENDO_EVERY: Duration = Duration::from_millis(15);
 const APPEAR: Duration = Duration::from_secs(8);
 const SETTLE: Duration = Duration::from_millis(400);
 const NINTENDO_SUBCOMMAND: u8 = 0x01;
@@ -283,7 +284,11 @@ impl Server {
                     break;
                 }
             }
-            if sent.elapsed() >= EVERY {
+            let every = match self.hid {
+                Hid::SwitchPro => NINTENDO_EVERY,
+                _ => EVERY,
+            };
+            if sent.elapsed() >= every {
                 sent = Instant::now();
                 timer = timer.wrapping_add(1);
                 let report = self.stamped(timer);

@@ -102,6 +102,10 @@ pub fn identify(controller: &Controller) {
     let path = controller.main.path();
     let lights = lights(controller);
     thread::spawn(move || {
+        let before: Vec<String> = lights
+            .iter()
+            .map(|light| fs::read_to_string(light).unwrap_or_default())
+            .collect();
         for step in 0..4 {
             let lit = step % 2 == 0;
             for light in &lights {
@@ -113,6 +117,9 @@ pub fn identify(controller: &Controller) {
                 }
                 false => thread::sleep(IDENTIFY),
             }
+        }
+        for (light, level) in lights.iter().zip(&before) {
+            let _ = fs::write(light, level.trim());
         }
     });
 }

@@ -5,7 +5,9 @@ use std::io;
 use std::os::fd::AsRawFd;
 use std::time::{Duration, Instant, SystemTime};
 
-use config::{Action, Chord, GameControllers, GameModeChoice, Keyboard, PadAction, Profile};
+use config::{
+    Action, Adaptive, Chord, GameControllers, GameModeChoice, Keyboard, PadAction, Profile,
+};
 use gamepads::codes::{BTN_GEAR_DOWN, BTN_GEAR_UP, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT};
 use gamepads::devices::{Controller, DEVICES, OWN_PHYS, controllers};
 use gamepads::evdev::{
@@ -69,12 +71,16 @@ fn main() -> io::Result<()> {
             }
         }
         let app = focused.lock().map(|app| app.clone()).unwrap_or_default();
-        for pad in &mut pads {
+        for (connected, pad) in pads.iter_mut().enumerate() {
             if pad.shaped_for.as_ref() != Some(&(app.clone(), generation)) {
                 let heard = pad.shaped_for.as_ref().map(|_| pad.profile.device);
+                let felt = pad.shaped_for.as_ref().map(|_| trigger_feel(&pad.profile));
                 pad.profile = settings.effective(&pad.controller.key, &app);
                 pad.shaped_for = Some((app.clone(), generation));
                 let _ = pad.real.set_gain(gain(&settings, pad));
+                if heard != Some(pad.profile.device) || felt != Some(trigger_feel(&pad.profile)) {
+                    light(pad, connected);
+                }
                 if heard != Some(pad.profile.device) {
                     gamepads::audio::apply(&pad.controller, &pad.profile.device);
                 }
@@ -356,6 +362,21 @@ fn layered(controller: Controller, now: Duration) -> io::Result<Pad> {
         openers: 0,
         off_asked: None,
     })
+}
+
+fn light(pad: &Pad, connected: usize) {
+    let lit = gamepads::lights::light(&pad.controller, &pad.profile.device, connected)
+        .and_then(|_| gamepads::dualsense::set(&pad.controller, &pad.profile));
+    if let Err(error) = lit {
+        eprintln!(
+            "{} keeps its lights and triggers: {error}",
+            pad.controller.name()
+        );
+    }
+}
+
+fn trigger_feel(profile: &Profile) -> (Adaptive, f32) {
+    (profile.triggers.adaptive, profile.rumble.haptics)
 }
 
 fn gain(settings: &GameControllers, pad: &Pad) -> f32 {

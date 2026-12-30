@@ -1718,6 +1718,7 @@ dependencies = [
 name = "gamepad-lab"
 version = "0.1.0"
 dependencies = [
+ "config",
  "gamepads",
  "libc",
 ]
@@ -1731,6 +1732,7 @@ dependencies = [
  "libc",
  "wayland-client",
  "wayland-protocols-wlr",
+ "zbus",
 ]
 
 [[package]]

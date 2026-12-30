@@ -1,3 +1,6 @@
 KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
 SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_TOUCHPAD}=="1", SUBSYSTEMS=="hid", DRIVERS=="playstation|sony", TAG+="uaccess"
 SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_ACCELEROMETER}=="1", SUBSYSTEMS=="hid", DRIVERS=="playstation|sony|nintendo|steam", TAG+="uaccess"
+SUBSYSTEM=="hidraw", KERNELS=="*054C:0CE6*|*054C:0DF2*", TAG+="uaccess"
+SUBSYSTEM=="leds", ACTION=="add", DRIVERS=="playstation|nintendo|xpad", RUN+="@chmod@ 0666 /sys%p/brightness"
+SUBSYSTEM=="leds", ACTION=="add", DRIVERS=="playstation", ATTR{multi_intensity}=="?*", RUN+="@chmod@ 0666 /sys%p/multi_intensity"

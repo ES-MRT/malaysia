@@ -6,6 +6,7 @@ pub mod dualsense;
 pub mod evdev;
 pub mod keys;
 pub mod kind;
+pub mod lights;
 pub mod live;
 pub mod monitor;
 pub mod remap;

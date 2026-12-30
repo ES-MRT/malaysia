@@ -1522,14 +1522,21 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   `hid-playstation` and `hid-nintendo` bind controllers that `gamepad-lab
   drivers` emulates through `/dev/uhid` (DualSense over USB and Bluetooth,
   DualShock 4, Switch Pro Controller), and their charge reaches the menu bar,
-  which shows it and hides it with the switch. Not seen with a
+  which shows it and hides it with the switch. The profile's light bar, player
+  lights and Home light reach those emulated controllers as the drivers' own
+  output reports, and the DualSense's adaptive triggers and haptic strength
+  reach it through `/dev/hidraw` byte for byte, over USB and Bluetooth: seen in
+  a throwaway box container with the VM's `/dev` and `/sys` and test udev lines
+  that open the LED files and hidraw nodes. Not seen: any of it on a real
+  controller, the Xbox 360 controller's ring light (`xpad` cannot be emulated
+  through uhid), the haptic steps of the touchpad, and the layer applying it
+  live as the app in front changes. Not seen with a
   real controller, a real game or Proton. Not seen: turning off when idle (the
   box has no Bluetooth and a simulated controller has no address), a recording
   started or stopped by holding Share, and the udev rule for the touchpad and
   motion sensor on real hardware. Home set to another app does nothing: Settings
   has no way to choose the app yet. Stored and shown but not applied: the Steam
-  pads' D-pad, Stick and Scroll wheel modes, lights and adaptive
-  triggers, which the kernel does not
+  pads' D-pad, Stick and Scroll wheel modes, which the kernel does not
   expose or which need a later step. The DualShock 4's speaker volume and the
   DualSense's microphone switch reach the controller's PipeWire output and
   input: seen in the box with stand-in nodes under the simulated controllers'
