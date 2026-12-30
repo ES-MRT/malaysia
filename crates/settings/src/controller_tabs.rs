@@ -1480,10 +1480,16 @@ pub fn tile(title: String, value: String, note: String, chosen: bool) -> Element
         .corner_radius(9.0)
         .background_style(ShapeStyle::Role(Role::ContentBackground))
         .border(border)
-        .child(secondary(title).font(CAPTION))
-        .child(Text::new(value).font(TITLE_3).line_limit(1))
-        .child(secondary(note).font(CAPTION).line_limit(1))
+        .child(one_line(secondary(title).font(CAPTION)))
+        .child(one_line(Text::new(value).font(TITLE_3)))
+        .child(one_line(secondary(note).font(CAPTION)))
         .into_element()
+}
+
+fn one_line(text: Text) -> Text {
+    text.line_limit(1)
+        .width(Size::fill())
+        .text_overflow(TextOverflow::Ellipsis)
 }
 
 pub fn test_tab(form: Form, controller: &Controller, live: &Live) -> Form {
@@ -1511,7 +1517,7 @@ impl Component for TestBoard {
         let timing = use_timing(controller);
         let mut history = use_state(|| VecDeque::<[f32; 3]>::with_capacity(SAMPLES));
         let mut rest = use_state(|| VecDeque::<(f32, f32)>::with_capacity(SAMPLES));
-        use_side_effect(move || {
+        use_side_effect_with_deps(&live, move |live| {
             let mut kept = history.write();
             if kept.len() == SAMPLES {
                 kept.pop_front();

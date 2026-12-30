@@ -235,6 +235,7 @@ pub fn grid(items: Vec<Element>, columns: usize) -> VStack {
     while items.peek().is_some() {
         rows.push(
             HStack::new()
+                .width(Size::fill())
                 .spacing(SPACE_2)
                 .children(items.by_ref().take(columns)),
         );
