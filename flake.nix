@@ -177,7 +177,7 @@
               install -Dm644 data/systemd/user/* -t $out/lib/systemd/user
               install -Dm644 data/systemd/system/* -t $out/lib/systemd/system
               install -Dm644 data/udev/* -t $out/lib/udev/rules.d
-              substituteInPlace $out/lib/udev/rules.d/70-malaysia-gamepads.rules --subst-var-by chmod ${pkgs.coreutils}/bin/chmod
+              substituteInPlace $out/lib/udev/rules.d/70-malaysia-{gamepads,touch-bar}.rules --subst-var-by chmod ${pkgs.coreutils}/bin/chmod
               install -Dm644 data/greetd/* -t $out/share/malaysia
               install -Dm644 data/pam.d/* -t $out/lib/pam.d
               install -Dm644 data/polkit-1/rules.d/* -t $out/share/polkit-1/rules.d

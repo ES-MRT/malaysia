@@ -20,7 +20,7 @@ the sidebar.
 | Turn keyboard backlight off after inactivity | Never, or after 5, 10 or 30 seconds, 1 or 5 minutes. The light also goes off when the display sleeps, and the next key or touch brings it back at its level. |
 | Press fn key to | Change the input source, show emoji and symbols, start dictation, or do nothing. |
 | Keyboard navigation | Tab moves the focus to every control, Shift-Tab back. Off, Tab moves only between text fields and lists. Control+F7 turns it on or off. Only Malaysia's own apps follow it, see [Keyboard navigation and text replacements](#keyboard-navigation-and-text-replacements). |
-| Touch Bar Settings… | Only on a Mac with a Touch Bar: what it shows, the Control Strip and what fn does. |
+| Touch Bar Settings… | Only on a Mac with a Touch Bar: [which keys it shows](#touch-bar-settings). |
 | Keyboard Shortcuts… | [The shortcuts](#keyboard-shortcuts), the function keys and the modifier keys. |
 | Input Sources | The languages you type in. Edit… opens [Input Sources](#input-sources). |
 | Text Replacements… | A table of text and what replaces it as you type, in Malaysia's apps and in most others. Click a column title to sort. |
@@ -32,13 +32,12 @@ the sidebar.
 
 ![Touch Bar Settings](../images/settings-keyboard-touch-bar.webp)
 
-| Option | What it does |
-|---|---|
-| Touch Bar shows | App Controls, Expanded Control Strip, F1, F2, etc. Keys, Quick Actions or Spaces. |
-| Show Control Strip | Keeps the short strip of controls at the right. |
-| Press fn key to | Show another of those sets, or one of the four choices of Press fn key to in the pane. |
-
-None of them acts yet, see [Stored, not applied yet](#stored-not-applied-yet).
+Touch Bar shows chooses Expanded Control Strip (brightness, volume and the other
+features) or F1, F2, etc. Keys. Hold fn to see the other keys while you press
+it. Until you choose, the Touch Bar stays as Linux starts it. Where the
+computer's administrator has not installed Malaysia's rule for it, the sheet
+shows the value and says so. App Controls, Quick Actions, Spaces and the short
+Control Strip of a Mac are not offered, see [The Touch Bar](#the-touch-bar).
 
 ### Text Replacements
 
@@ -218,15 +217,15 @@ or `malaysia-prefsd read keyboard`). The compositor reads it again on each chang
 | `keyboard-navigation` | `true`, `false` | `true` | BarrierKit's apps, at each Tab. The compositor turns it over on Control+F7. |
 | `keyboard-access` | `true`, `false` | `true` | The compositor: `false` leaves Control+F2 to F6 and F8 to the apps. Control+F1 turns it over; no switch shows it. |
 | `adjust-backlight-in-low-light`, `turn-backlight-off-after` | `true`, `false`; seconds, `0` never | `true`, `0` | The compositor, see [The keyboard light](#the-keyboard-light). |
-| `touch-bar-shows`, `show-control-strip`, `touch-bar-press-globe-key` | `app-controls`, `expanded-control-strip`, `function-keys`, `quick-actions`, `spaces`; `true`, `false`; those five or the four of `press-globe-key` | `app-controls`, `true`, `expanded-control-strip` | Stored. |
+| `touch-bar-shows` | `automatic` (as Linux starts it), `expanded-control-strip`, `function-keys` | `automatic` | The compositor, see [The Touch Bar](#the-touch-bar). |
 | `text-substitutions` | a table from the typed text to its replacement | empty | BarrierKit's text fields, when one appears, and the compositor for other apps. |
 | `show-keyboard-menu`, `correct-spelling`, `capitalize-words`, `predictive-text`, `suggested-replies`, `double-space-period` | `true`, `false` | `false`, then `true` | Stored. |
 | `spelling`, `smart-quotes`, `double-quotes`, `single-quotes` | a language code such as `es` or `en_GB`, empty for automatic; `true`, `false`; the quotes around `abc` | empty, `true`, “abc”, ‘abc’ | Stored. |
 | `dictation`, `dictation-languages`, `dictation-microphone`, `dictation-shortcut`, `dictation-punctuation` | `true`, `false`; locales such as `es_MX`; a PipeWire or PulseAudio source, empty for automatic; `off`, `control-twice`, `globe-twice`, `right-command-twice`, `left-command-twice`, `command-twice`; `true`, `false` | `false`, the system's language, empty, `off`, `true` | Stored. |
 
 The keyboard light appears when `/sys/class/leds` has a `kbd_backlight`, and
-the Touch Bar button when the `hid-appletb-kbd` or `appletbdrm` driver holds a
-device. Select Keyboard lists the keyboards in `/proc/bus/input/devices`. The
+the Touch Bar button when the `hid-appletb-kbd` driver holds a device with a
+`mode` file. Select Keyboard lists the keyboards in `/proc/bus/input/devices`. The
 drawing of a source is compiled with libxkbcommon from its layout and variant,
 as the compositor compiles the keymap, and shows the first level of each key.
 
@@ -251,6 +250,23 @@ iio-sensor-proxy on the session bus and puts a keyboard light in the folder;
 lines on its input change the light level (`lux 300`) or send logind's sleep
 and wake (`sleep`, `wake`). The lab runs it as the system bus, with the folder
 mounted over `/sys/class/leds`.
+
+### The Touch Bar
+
+The kernel's `hid-appletb-kbd` (Linux 6.15) has a `mode` file: 1 shows F1 to
+F12 and 2 the brightness and media keys, and holding fn swaps them by itself
+([ABI](https://github.com/torvalds/linux/blob/master/Documentation/ABI/testing/sysfs-driver-hid-appletb-kbd)).
+The compositor writes it when it starts and when the setting changes.
+
+Only root may write that file as the kernel makes it, so
+`70-malaysia-touch-bar.rules` opens it, as `70-malaysia-gamepads.rules` does
+with a controller's lights: any account of the computer can then change those
+keys, and nothing else. The NixOS module installs the rule. App Controls, Quick
+Actions, Spaces and the Control Strip need a program that draws the bar through
+`appletbdrm`, and nothing lets apps publish their controls there.
+
+The lab mounts a folder with a `mode` file over `/sys/bus/hid/drivers`. No real
+Touch Bar has been tried.
 
 ### Keyboard navigation and text replacements
 
@@ -305,16 +321,6 @@ nothing acts on them yet, for these reasons:
   same. The ISO swap of an Apple keyboard is the kernel's `hid_apple`
   `iso_layout`, which only root may write and which the kernel detects by
   itself. Japanese keys come from a `jp` input source.
-- **The Touch Bar settings.** The kernel's `hid-appletb-kbd` (Linux 6.15)
-  offers four modes in its `mode` file (0 Escape only, 1 F1 to F12, 2 media
-  and brightness keys, 3 nothing) and switches with fn by itself
-  ([ABI](https://github.com/torvalds/linux/blob/master/Documentation/ABI/testing/sysfs-driver-hid-appletb-kbd)).
-  Only root may write that file, logind cannot, and GNOME and KDE do not offer
-  it; `options hid-appletb-kbd mode=1` in modprobe's configuration chooses it
-  at boot. F1, F2, etc. Keys and Expanded Control Strip would be modes 1 and
-  2; App Controls, Quick Actions, Spaces and the Control Strip need a program
-  that draws the bar through `appletbdrm`, and nothing lets apps publish their
-  controls there.
 - **Dictation**, and fn or the dictation keys starting it. GNOME, KDE and
   freedesktop have no speech-to-text service or portal, and Malaysia ships no
   engine or language model.

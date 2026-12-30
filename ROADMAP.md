@@ -1601,17 +1601,18 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Settings. Not tried with fcitx5 or IBus, nor in a browser. Smithay hands the
   surrounding text only to an input method, so `text_replacements.rs` reads
   the requests in its own `Dispatch`; an accessor in Smithay would remove it.
+  Touch Bar shows writes `hid-appletb-kbd`'s `mode` through a udev rule; seen
+  with a stand-in folder, never on a Mac with a Touch Bar, nor the rule itself.
   Stored, not applied, each with its reason in
   [Keyboard](docs/settings/keyboard.md#stored-not-applied-yet): keyboard
-  navigation in GTK and Qt apps (no freedesktop setting reaches them), Control+F5 and
-  Control+Return in those apps (nothing asks them to move their focus), the
-  typing options (they start on and would change what every BarrierKit app
-  types), the keyboard type (Linux's keyboard model does not change the
-  keymap), the Touch Bar (its mode is root-only), Dictation (no engine), fn for
-  emoji (no character viewer), App Shortcuts and the macOS shortcuts of
-  features Malaysia lacks. Layout names come from
-  xkeyboard-config in English, and the own language is put first only where
-  the system's locale service answers.
+  navigation in GTK and Qt apps (no freedesktop setting reaches them),
+  Control+F5 and Control+Return in those apps (nothing asks them to move their
+  focus), the typing options (they start on and would change what every
+  BarrierKit app types), the keyboard type (Linux's keyboard model does not
+  change the keymap), Dictation (no engine), fn for emoji (no character
+  viewer), App Shortcuts and the macOS shortcuts of features Malaysia lacks.
+  Layout names come from xkeyboard-config in English, and the own language is
+  put first only where the system's locale service answers.
 - Mouse: Malaysia's own proposal. The pane lists each mouse; its page has
   a drawing whose numbers match the rows (tilt and thumb wheel, and their rows, only on mice that have them),
   Buttons, Wheel, Test and, for mice that can change them, Speed and Lights, and Forget This Mouse… asks before it clears them; each button

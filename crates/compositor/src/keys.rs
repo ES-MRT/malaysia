@@ -331,6 +331,19 @@ impl State {
             self.apply_input_sources();
         }
         self.act_as_input_method();
+        if before.touch_bar_shows != self.keyboard.touch_bar_shows {
+            self.show_on_touch_bar();
+        }
+    }
+
+    pub fn show_on_touch_bar(&self) {
+        let wanted = self.keyboard.touch_bar_shows.clone();
+        std::thread::spawn(move || {
+            let shown = config::TouchBar::connected().map(|bar| bar.show(&wanted));
+            if let Some(Err(error)) = shown {
+                tracing::warn!(%error, "the Touch Bar's keys were not changed");
+            }
+        });
     }
 
     pub fn apply_input_sources(&mut self) {

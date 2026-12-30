@@ -487,6 +487,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     state.watch_screen_on();
     state.apply_input_sources();
     state.act_as_input_method();
+    state.show_on_touch_bar();
     state.watch_idle();
     if let Err(error) = config::watch(&state.loop_handle) {
         tracing::warn!(%error, "the settings are not followed live");

@@ -4,6 +4,8 @@ use std::io;
 use ctappearance::preferences::{Setting, ValueKind};
 use serde::{Deserialize, Serialize};
 
+use crate::touch_bar::TOUCH_BAR_SHOWS;
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Keyboard {
@@ -26,8 +28,6 @@ pub struct Keyboard {
     pub adjust_backlight_in_low_light: bool,
     pub turn_backlight_off_after: u32,
     pub touch_bar_shows: String,
-    pub show_control_strip: bool,
-    pub touch_bar_press_globe_key: String,
     pub keyboard_type: KeyboardType,
     pub input_sources: Vec<String>,
     #[serde(deserialize_with = "crate::valid_entries")]
@@ -152,24 +152,6 @@ impl KeyboardType {
 pub const LEDS: &str = "/sys/class/leds";
 pub const KEYBOARD_LED: &str = "kbd_backlight";
 pub const BACKLIGHT_OFF_AFTER: [u32; 6] = [0, 5, 10, 30, 60, 300];
-pub const TOUCH_BAR_SHOWS: &[&str] = &[
-    "app-controls",
-    "expanded-control-strip",
-    "function-keys",
-    "quick-actions",
-    "spaces",
-];
-pub const TOUCH_BAR_PRESS_GLOBE_KEY: &[&str] = &[
-    "expanded-control-strip",
-    "app-controls",
-    "function-keys",
-    "quick-actions",
-    "spaces",
-    "change-input-source",
-    "show-emoji",
-    "start-dictation",
-    "do-nothing",
-];
 pub const DICTATION_SHORTCUTS: &[&str] = &[
     "off",
     "control-twice",
@@ -269,17 +251,7 @@ impl Keyboard {
         Setting::new(
             "touch-bar-shows",
             ValueKind::Choice(TOUCH_BAR_SHOWS),
-            "What the Touch Bar shows.",
-        ),
-        Setting::new(
-            "show-control-strip",
-            ValueKind::Switch,
-            "The Touch Bar shows the Control Strip beside the app controls.",
-        ),
-        Setting::new(
-            "touch-bar-press-globe-key",
-            ValueKind::Choice(TOUCH_BAR_PRESS_GLOBE_KEY),
-            "What pressing the Globe (fn) key does on a keyboard with a Touch Bar.",
+            "What the Touch Bar shows while the Globe (fn) key is up; automatic leaves what its driver chose.",
         ),
         Setting::new(
             "keyboard-type",
@@ -421,8 +393,6 @@ impl Default for Keyboard {
             adjust_backlight_in_low_light: true,
             turn_backlight_off_after: 0,
             touch_bar_shows: TOUCH_BAR_SHOWS[0].to_owned(),
-            show_control_strip: true,
-            touch_bar_press_globe_key: TOUCH_BAR_PRESS_GLOBE_KEY[0].to_owned(),
             keyboard_type: KeyboardType::default(),
             input_sources: Vec::new(),
             shortcuts: BTreeMap::new(),

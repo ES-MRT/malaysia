@@ -37,6 +37,7 @@ mod solar_system;
 mod sound;
 mod sun;
 mod time_limits;
+mod touch_bar;
 mod trackpad;
 mod wallpaper;
 mod wallpaper_settings;
@@ -92,8 +93,8 @@ pub use internet_accounts::InternetAccounts;
 pub use keyboard::{
     BACKLIGHT_OFF_AFTER, DICTATION_SHORTCUTS, DOUBLE_QUOTES, GlobeKeyAction, INPUT_SOURCES,
     KEYBOARD_LED, KeyLabels, Keyboard, KeyboardType, LEDS, MODIFIER_KEYS, ModifierKey,
-    SINGLE_QUOTES, TOUCH_BAR_PRESS_GLOBE_KEY, TOUCH_BAR_SHOWS, apple_keyboard, connected_keyboards,
-    input_devices, input_source_parts, kernel_sends_function_keys_first, keyboard_id,
+    SINGLE_QUOTES, apple_keyboard, connected_keyboards, input_devices, input_source_parts,
+    kernel_sends_function_keys_first, keyboard_id,
 };
 pub use lock_custom::{
     BesideDate, ClockSide, LOCK_CLOCK_SIZES, LOCK_CLOCK_STRETCH, LOCK_ROW_SLOTS, LOCK_USER_SIZES,
@@ -139,6 +140,7 @@ pub use sound::{
 };
 pub use time_limits::{TimeLimits, minutes_left, spend};
 pub use toml::Value as StoredValue;
+pub use touch_bar::{TOUCH_BAR_SHOWS, TouchBar};
 pub use trackpad::{SecondaryClick, SwipeFingers, Trackpad};
 pub use wallpaper::{
     COLLECTION_POOL, FOLDER_POOL, LOCK_DESKTOP, RAIN, Rain, RainWeather, SNOW, SUN, ShaderOptions,

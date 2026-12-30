@@ -1,0 +1,1 @@
+SUBSYSTEM=="hid", ACTION=="add|bind", DRIVER=="hid-appletb-kbd", TEST=="mode", RUN+="@chmod@ 0666 /sys%p/mode"

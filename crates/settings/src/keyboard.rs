@@ -2,8 +2,7 @@ use bk::app::use_watched;
 use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
 use config::{
-    BACKLIGHT_OFF_AFTER, GlobeKeyAction, Keyboard, TOUCH_BAR_PRESS_GLOBE_KEY, TOUCH_BAR_SHOWS,
-    domain_path,
+    BACKLIGHT_OFF_AFTER, GlobeKeyAction, Keyboard, TOUCH_BAR_SHOWS, TouchBar, domain_path,
 };
 use services::backlight;
 
@@ -22,10 +21,6 @@ pub const DOMAIN: &str = "keyboard";
 const BLUETOOTH: &str = "bluetooth";
 const RATES: [u16; 8] = [0, 2, 5, 8, 11, 16, 25, 33];
 const DELAYS: [u16; 6] = [1800, 1410, 1020, 525, 375, 200];
-const TOUCH_BAR_DRIVERS: [&str; 2] = [
-    "/sys/bus/hid/drivers/hid-appletb-kbd",
-    "/sys/bus/usb/drivers/appletbdrm",
-];
 
 fn nearest(steps: &[u16], value: u16) -> f32 {
     steps
@@ -44,15 +39,6 @@ pub fn chosen(keys: &[&str], value: &str) -> usize {
     keys.iter()
         .position(|key| *key == value)
         .unwrap_or_default()
-}
-
-fn has_touch_bar() -> bool {
-    TOUCH_BAR_DRIVERS
-        .iter()
-        .filter_map(|driver| std::fs::read_dir(driver).ok())
-        .flatten()
-        .flatten()
-        .any(|bound| bound.file_name().to_string_lossy().contains(':'))
 }
 
 pub fn pane() -> Pane {
@@ -79,7 +65,7 @@ pub fn pane() -> Pane {
     let form = Form::new()
         .section(Section::new().illustration(sliders))
         .section(backlight_section(&settings));
-    let touch_bar = use_hook(has_touch_bar);
+    let touch_bar = use_hook(|| TouchBar::connected().is_some());
     let globe_labels = [
         tr!("globe-change-input-source"),
         tr!("globe-show-emoji"),
@@ -87,7 +73,7 @@ pub fn pane() -> Pane {
         tr!("globe-do-nothing"),
     ];
     let buttons = touch_bar
-        .then(|| TouchBar.into_element())
+        .then(|| TouchBarSettings.into_element())
         .into_iter()
         .chain([Shortcuts.into_element()])
         .collect();
@@ -197,9 +183,9 @@ fn backlight_section(settings: &Keyboard) -> Section {
 }
 
 #[derive(PartialEq)]
-struct TouchBar;
+struct TouchBarSettings;
 
-impl Component for TouchBar {
+impl Component for TouchBarSettings {
     fn render(&self) -> impl IntoElement {
         sheet_button(tr!("touch-bar-settings"), |open| {
             TouchBarSheet { open }.into_element()
@@ -215,54 +201,37 @@ struct TouchBarSheet {
 impl Component for TouchBarSheet {
     fn render(&self) -> impl IntoElement {
         let settings = use_keyboard();
-        let shows = [
-            tr!("touch-bar-app-controls"),
+        let bar = TouchBar::connected();
+        let may_change = bar.as_ref().is_some_and(TouchBar::may_change);
+        let shown = bar.and_then(|bar| bar.shows()).unwrap_or_default();
+        let labels = [
             tr!("touch-bar-expanded-control-strip"),
             tr!("touch-bar-function-keys"),
-            tr!("touch-bar-quick-actions"),
-            tr!("touch-bar-spaces"),
         ];
-        let globe = [
-            tr!("touch-bar-show-expanded-control-strip"),
-            tr!("touch-bar-show-app-controls"),
-            tr!("touch-bar-show-function-keys"),
-            tr!("touch-bar-show-quick-actions"),
-            tr!("touch-bar-show-spaces"),
-            tr!("globe-change-input-source"),
-            tr!("globe-show-emoji"),
-            tr!("globe-start-dictation"),
-            tr!("globe-do-nothing"),
-        ];
-        let rows = Section::new()
-            .row(Row::new(tr!("touch-bar-shows")).control(StoredChoice {
+        let stored = settings.touch_bar_shows.as_str();
+        let choices = &TOUCH_BAR_SHOWS[1..];
+        let (row, note) = if may_change {
+            let choice = StoredChoice {
                 domain: DOMAIN,
                 key: "touch-bar-shows",
                 label: tr!("touch-bar-shows"),
-                choices: TOUCH_BAR_SHOWS.iter().copied().zip(shows).collect(),
-                chosen: chosen(TOUCH_BAR_SHOWS, &settings.touch_bar_shows),
-            }))
-            .row(Row::new(tr!("show-control-strip")).control(StoredSwitch {
-                domain: DOMAIN,
-                key: "show-control-strip",
-                label: tr!("show-control-strip"),
-                on: settings.show_control_strip,
-            }))
-            .row(
-                Row::new(tr!("press-globe-key")).control(StoredChoice {
-                    domain: DOMAIN,
-                    key: "touch-bar-press-globe-key",
-                    label: tr!("press-globe-key"),
-                    choices: TOUCH_BAR_PRESS_GLOBE_KEY
-                        .iter()
-                        .copied()
-                        .zip(globe)
-                        .collect(),
-                    chosen: chosen(
-                        TOUCH_BAR_PRESS_GLOBE_KEY,
-                        &settings.touch_bar_press_globe_key,
-                    ),
-                }),
-            );
+                choices: choices.iter().copied().zip(labels).collect(),
+                chosen: choices
+                    .iter()
+                    .position(|choice| *choice == stored)
+                    .unwrap_or_else(|| chosen(choices, shown)),
+            };
+            (
+                Row::new(tr!("touch-bar-shows")).control(choice),
+                tr!("touch-bar-hold-globe"),
+            )
+        } else {
+            (
+                Row::value(tr!("touch-bar-shows"), labels[chosen(choices, shown)]),
+                tr!("touch-bar-denied"),
+            )
+        };
+        let rows = Section::new().row(row).footer(note);
         done_sheet(Form::new().section(rows), self.open)
     }
 }
