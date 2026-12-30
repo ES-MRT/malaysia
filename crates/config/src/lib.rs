@@ -85,7 +85,7 @@ pub use game_mode::{
     store_game,
 };
 pub use haibara::{AppsLayout, Haibara};
-pub use hidpp::{apply_to_mice, mouse_abilities};
+pub use hidpp::{apply_to_mice, ask_mouse};
 pub use internet_accounts::InternetAccounts;
 pub use keyboard::{
     BACKLIGHT_OFF_AFTER, DICTATION_SHORTCUTS, DOUBLE_QUOTES, GlobeKeyAction, INPUT_SOURCES,
@@ -105,8 +105,8 @@ pub use mouse::{
     AppButtons, BTN_BACK, BTN_EXTRA, BTN_FORWARD, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BTN_SIDE,
     BTN_TASK, ButtonAction, FoundMouse, FreeSpin, HOLD_DISTANCES, HoldAndMove, LightColor,
     LightEffect, Mouse, MouseAbilities, MouseKind, MouseModel, Natural, OwnCommand, SCROLL_SPEEDS,
-    SIDE_KEYS, SecondaryButton, Sideways, TRACKING_SPEEDS, WHEEL_CODES, WhenDone, finished, mice,
-    model_key, store_mouse, unset_mouse,
+    SIDE_KEYS, SecondaryButton, Sideways, TRACKING_SPEEDS, Told, WHEEL_CODES, WhenDone, finished,
+    mice, model_key, store_mouse, unset_mouse,
 };
 pub use notifications::{
     AlertStyle, AppNotifications, Grouping, Notifications, Previews, store_app, store_previews,

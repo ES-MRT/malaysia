@@ -2,12 +2,26 @@ use std::io;
 use std::path::Path;
 
 use config::{
-    FreeSpin, LightColor, LightEffect, StoredValue, apply_to_mice, model_key, store_mouse,
+    BTN_EXTRA, BTN_SIDE, FreeSpin, LightColor, LightEffect, MouseKind, StoredValue, apply_to_mice,
+    ask_mouse, model_key, store_mouse,
 };
 
-use crate::hidpp::{ERGONOMIC, Emulated, GAMING, effect_of, expected_free_spin};
+use crate::hidpp::{
+    BLUETOOTH, ERGONOMIC, Emulated, GAMING, Lab, OTHER_BRAND, RECEIVER, SILENT, THREE_BUTTONS,
+    effect_of, expected_free_spin,
+};
 
 const LOGITECH: u16 = 0x046d;
+const HELD: [Lab; 7] = [
+    GAMING,
+    ERGONOMIC,
+    RECEIVER,
+    BLUETOOTH,
+    THREE_BUTTONS,
+    OTHER_BRAND,
+    SILENT,
+];
+const LONGEST_ASK: std::time::Duration = std::time::Duration::from_secs(1);
 
 struct Report {
     failures: usize,
@@ -32,7 +46,7 @@ fn choose(product: u16, key: &str, value: impl Into<StoredValue>) -> io::Result<
 
 pub fn hold(seconds: u64, folder: &Path) -> Result<(), String> {
     std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
-    let _held = [GAMING, ERGONOMIC]
+    let _held = HELD
         .into_iter()
         .enumerate()
         .map(|(number, lab)| Emulated::create(lab, number, folder))
@@ -59,19 +73,94 @@ fn run(held: &Path) -> io::Result<usize> {
         std::env::remove_var("DBUS_SESSION_BUS_ADDRESS");
     }
     let mut report = Report { failures: 0 };
-    for lab in [GAMING, ERGONOMIC] {
-        let found = lab.found()?;
+    let receiver = RECEIVER.found()?;
+    report.expect(
+        "before asking, the receiver's keyboard and 16 buttons make a gaming mouse",
+        (receiver.kind(None), receiver.buttons.len()),
+        (MouseKind::Gaming, 16),
+    );
+    for (lab, kind) in HELD.into_iter().zip([
+        MouseKind::Sides,
+        MouseKind::Ergonomic,
+        MouseKind::Sides,
+        MouseKind::Sides,
+        MouseKind::Basic,
+        MouseKind::Sides,
+        MouseKind::Sides,
+    ]) {
+        let before = lab.found()?;
+        let mut found = before.clone();
+        let started = std::time::Instant::now();
+        ask_mouse(&mut found);
+        let name = match lab.marketing {
+            "" => before.name.as_str(),
+            marketing => marketing,
+        };
         report.expect(
-            &format!("{} abilities", lab.name),
-            config::mouse_abilities(&found),
-            lab.abilities(),
+            &format!("{} as the mouse tells it, under its own model", lab.name),
+            (
+                found.name.as_str(),
+                found.abilities,
+                found.kind(None),
+                found.paired,
+                found.model_key(),
+                started.elapsed() < LONGEST_ASK,
+            ),
+            (
+                name,
+                lab.abilities(),
+                kind,
+                lab.slot.is_some(),
+                before.model_key(),
+                true,
+            ),
         );
     }
+    let mut three = THREE_BUTTONS.found()?;
+    let announced = three.buttons.len();
+    ask_mouse(&mut three);
+    report.expect(
+        "a 3-button mouse behind a 16-button receiver keeps none of the 16",
+        (announced, three.buttons.len()),
+        (16, 0),
+    );
+    let mut quiet = SILENT.found()?;
+    ask_mouse(&mut quiet);
+    report.expect(
+        "a mouse that does not answer keeps the kernel's buttons",
+        (quiet.told.is_some(), quiet.buttons.contains(&BTN_SIDE)),
+        (false, true),
+    );
+    let mut bluetooth = BLUETOOTH.found()?;
+    ask_mouse(&mut bluetooth);
+    report.expect(
+        "Bluetooth is reached through its own node",
+        (bluetooth.bus, bluetooth.told.is_some()),
+        (5, true),
+    );
+    let mut receiver = RECEIVER.found()?;
+    ask_mouse(&mut receiver);
+    report.expect(
+        "behind the receiver only the buttons the mouse lists",
+        (
+            &receiver.buttons,
+            receiver.side_keys.as_deref(),
+            receiver.sideways,
+        ),
+        (&vec![BTN_SIDE, BTN_EXTRA], None::<&str>, false),
+    );
+    let mut ergonomic = ERGONOMIC.found()?;
+    ask_mouse(&mut ergonomic);
+    report.expect("the thumb wheel scrolls sideways", ergonomic.sideways, true);
     apply_to_mice(true);
     report.expect(
         "nothing chosen, nothing sent",
-        [GAMING.state(held)?.writes, ERGONOMIC.state(held)?.writes],
-        [0, 0],
+        [
+            GAMING.state(held)?.writes,
+            ERGONOMIC.state(held)?.writes,
+            RECEIVER.state(held)?.writes,
+        ],
+        [0, 0, 0],
     );
 
     choose(GAMING.product, "speed-levels", vec![400, 1234, 3200])?;
@@ -80,7 +169,21 @@ fn run(held: &Path) -> io::Result<usize> {
     choose(GAMING.product, "light-effect", "breathe")?;
     choose(GAMING.product, "light-brightness", 0.5)?;
     choose(ERGONOMIC.product, "speed-level", 0)?;
+    choose(RECEIVER.product, "speed-levels", vec![1600])?;
+    choose(RECEIVER.product, "free-spin", "always")?;
+    choose(BLUETOOTH.product, "speed-levels", vec![2000])?;
     apply_to_mice(true);
+    report.expect(
+        "Bluetooth takes its speed",
+        BLUETOOTH.state(held)?.dpi,
+        2000,
+    );
+    let state = RECEIVER.state(held)?;
+    report.expect(
+        "the mouse in slot 2 takes speed and free spin",
+        (state.dpi, state.wheel),
+        (1600, expected_free_spin(FreeSpin::Always)),
+    );
     let accent = config::appearance().accent;
     let accent = [accent.r, accent.g, accent.b].map(|channel| (channel * 255.0).round() as u8);
     let state = GAMING.state(held)?;

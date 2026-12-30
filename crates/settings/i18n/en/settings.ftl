@@ -3111,6 +3111,7 @@ mouse-kind-sides = Mouse with side buttons
 mouse-kind-ergonomic = Thumb wheel
 mouse-kind-gaming = Gaming mouse
 mouse-kind-mmo = For role-playing games
+mouse-kind-trackball = Trackball
 mouse-settings-for = Settings for
 mouse-for-all-detail = They apply in every app, except those with their own.
 mouse-for-app-detail = They apply only while { $app } is in front.

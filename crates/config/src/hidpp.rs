@@ -1,11 +1,15 @@
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
+use std::ops::RangeInclusive;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use crate::{FoundMouse, FreeSpin, LightColor, LightEffect, Mouse, MouseAbilities, MouseModel};
+use crate::{
+    BTN_EXTRA, BTN_SIDE, FoundMouse, FreeSpin, LightColor, LightEffect, Mouse, MouseAbilities,
+    MouseModel, Told,
+};
 
 const LOGITECH: u16 = 0x046d;
 const SHORT: u8 = 0x10;
@@ -13,6 +17,17 @@ const LONG: u8 = 0x11;
 const LONG_SIZE: usize = 20;
 const ERROR: u8 = 0xff;
 const OLD_ERROR: u8 = 0x8f;
+const REFUSED: io::ErrorKind = io::ErrorKind::ConnectionRefused;
+const DEVICE_NAME: u16 = 0x0005;
+const CONTROLS: u16 = 0x1b04;
+const THUMB_WHEEL: u16 = 0x2150;
+const POINTING: [u8; 3] = [3, 4, 5];
+const TRACKBALL: u8 = 5;
+const VIRTUAL: u8 = 0x80;
+const BACK_CONTROLS: [u16; 2] = [0x53, 0x54];
+const FORWARD_CONTROLS: [u16; 2] = [0x56, 0x57];
+const TILT_CONTROLS: RangeInclusive<u16> = 0x5a..=0x5d;
+const RECEIVER_SLOTS: RangeInclusive<u8> = 1..=6;
 const ADJUSTABLE_DPI: u16 = 0x2201;
 const SMART_SHIFT: u16 = 0x2110;
 const SMART_SHIFT_TUNABLE: u16 = 0x2111;
@@ -36,6 +51,22 @@ const WAIT: Duration = Duration::from_millis(400);
 struct Device {
     file: File,
     software: u8,
+    index: u8,
+}
+
+#[derive(Default)]
+struct Reach {
+    device: Option<Device>,
+    paired: bool,
+}
+
+#[derive(Debug, Default, PartialEq)]
+struct Heard {
+    abilities: MouseAbilities,
+    name: Option<String>,
+    kind: Option<u8>,
+    controls: Vec<(u16, u8)>,
+    thumb_wheel: bool,
 }
 
 impl Device {
@@ -46,14 +77,18 @@ impl Device {
             .custom_flags(libc::O_NONBLOCK)
             .open(node)?;
         let software = (std::process::id() % 15) as u8 + 1;
-        Ok(Device { file, software })
+        Ok(Device {
+            file,
+            software,
+            index: CORDED,
+        })
     }
 
     fn call(&mut self, feature: u8, function: u8, parameters: &[u8]) -> io::Result<[u8; 16]> {
         self.software = self.software % 15 + 1;
         let asked = function << 4 | self.software;
         let mut request = [0u8; LONG_SIZE];
-        request[..4].copy_from_slice(&[LONG, CORDED, feature, asked]);
+        request[..4].copy_from_slice(&[LONG, self.index, feature, asked]);
         request[4..4 + parameters.len()].copy_from_slice(parameters);
         self.file.write_all(&request)?;
         let started = Instant::now();
@@ -66,7 +101,7 @@ impl Device {
             }
             match reply[2..5] {
                 [ERROR | OLD_ERROR, failed, about] if failed == feature && about == asked => {
-                    return Err(io::Error::other(format!("HID++ error {}", reply[5])));
+                    return Err(io::Error::new(REFUSED, format!("HID++ error {}", reply[5])));
                 }
                 [answered, about, ..] if answered == feature && about == asked => {
                     let mut answer = [0u8; 16];
@@ -94,6 +129,64 @@ impl Device {
     fn feature(&mut self, id: u16) -> Option<u8> {
         let [index, ..] = self.call(0, 0, &id.to_be_bytes()).ok()?;
         (index != 0).then_some(index)
+    }
+
+    fn ping(&mut self) -> io::Result<()> {
+        self.call(0, 1, &[0, 0, PING]).map(drop)
+    }
+
+    fn points(&mut self) -> bool {
+        match self.feature(DEVICE_NAME) {
+            Some(feature) => self
+                .call(feature, 2, &[])
+                .is_ok_and(|[kind, ..]| POINTING.contains(&kind)),
+            None => true,
+        }
+    }
+
+    fn name(&mut self, feature: u8) -> Option<String> {
+        let [count, ..] = self.call(feature, 0, &[]).ok()?;
+        let mut name = Vec::new();
+        while name.len() < usize::from(count) {
+            let chunk = self.call(feature, 1, &[name.len() as u8]).ok()?;
+            name.extend_from_slice(&chunk[..(usize::from(count) - name.len()).min(chunk.len())]);
+        }
+        let name = String::from_utf8_lossy(&name)
+            .trim_matches(['\0', ' '])
+            .to_owned();
+        (!name.is_empty()).then_some(name)
+    }
+
+    fn controls(&mut self) -> Vec<(u16, u8)> {
+        let Some(feature) = self.feature(CONTROLS) else {
+            return Vec::new();
+        };
+        let Ok([count, ..]) = self.call(feature, 0, &[]) else {
+            return Vec::new();
+        };
+        (0..count)
+            .filter_map(|index| {
+                let info = self.call(feature, 1, &[index]).ok()?;
+                Some((u16::from_be_bytes([info[0], info[1]]), info[4]))
+            })
+            .collect()
+    }
+
+    fn heard(&mut self) -> Heard {
+        let named = self.feature(DEVICE_NAME);
+        Heard {
+            abilities: MouseAbilities {
+                speed: self.feature(ADJUSTABLE_DPI).is_some(),
+                report_rate: self.feature(REPORT_RATE).is_some(),
+                free_spin: self.feature(SMART_SHIFT).is_some()
+                    || self.feature(SMART_SHIFT_TUNABLE).is_some(),
+                lights: self.feature(COLOR_LED_EFFECTS).is_some(),
+            },
+            name: named.and_then(|feature| self.name(feature)),
+            kind: named.and_then(|feature| Some(self.call(feature, 2, &[]).ok()?[0])),
+            controls: self.controls(),
+            thumb_wheel: self.feature(THUMB_WHEEL).is_some(),
+        }
     }
 
     fn set_speed(&mut self, feature: u8, wanted: u32) -> io::Result<()> {
@@ -293,28 +386,93 @@ fn nodes(mouse: &FoundMouse) -> Vec<PathBuf> {
     found.into_iter().map(|(_, node)| node).collect()
 }
 
-fn open(mouse: &FoundMouse) -> Option<Device> {
-    if mouse.vendor != LOGITECH {
-        return None;
+fn reach(node: &Path) -> Reach {
+    let Ok(mut device) = Device::open(node) else {
+        return Reach::default();
+    };
+    match device.ping() {
+        Ok(()) if device.points() => {
+            return Reach {
+                device: Some(device),
+                paired: false,
+            };
+        }
+        Err(error) if error.kind() != REFUSED => return Reach::default(),
+        _ => {}
     }
-    nodes(mouse).iter().find_map(|node| {
-        let mut device = Device::open(node).ok()?;
-        device.call(0, 1, &[0, 0, PING]).ok()?;
-        Some(device)
-    })
+    let pointers: Vec<u8> = RECEIVER_SLOTS
+        .filter(|slot| {
+            device.index = *slot;
+            device.ping().is_ok() && device.points()
+        })
+        .collect();
+    Reach {
+        device: match pointers[..] {
+            [only] => {
+                device.index = only;
+                Some(device)
+            }
+            _ => None,
+        },
+        paired: true,
+    }
 }
 
-pub fn mouse_abilities(mouse: &FoundMouse) -> MouseAbilities {
-    let Some(mut device) = open(mouse) else {
-        return MouseAbilities::default();
-    };
-    MouseAbilities {
-        speed: device.feature(ADJUSTABLE_DPI).is_some(),
-        report_rate: device.feature(REPORT_RATE).is_some(),
-        free_spin: device.feature(SMART_SHIFT).is_some()
-            || device.feature(SMART_SHIFT_TUNABLE).is_some(),
-        lights: device.feature(COLOR_LED_EFFECTS).is_some(),
+fn reach_mouse(mouse: &FoundMouse) -> Reach {
+    if mouse.vendor != LOGITECH {
+        return Reach::default();
     }
+    nodes(mouse)
+        .iter()
+        .map(|node| reach(node))
+        .find(|reach| reach.device.is_some() || reach.paired)
+        .unwrap_or_default()
+}
+
+fn take(mouse: &mut FoundMouse, paired: bool, heard: Option<Heard>) {
+    if paired && !mouse.paired {
+        mouse.paired = true;
+        mouse.buttons.clear();
+        mouse.sideways = false;
+        mouse.side_keys = None;
+    }
+    let Some(heard) = heard else {
+        return;
+    };
+    mouse.abilities = heard.abilities;
+    if let Some(name) = heard.name {
+        mouse.name = name;
+    }
+    for (control, _) in heard
+        .controls
+        .iter()
+        .filter(|(_, flags)| flags & VIRTUAL == 0)
+    {
+        let code = match control {
+            control if BACK_CONTROLS.contains(control) => BTN_SIDE,
+            control if FORWARD_CONTROLS.contains(control) => BTN_EXTRA,
+            control if TILT_CONTROLS.contains(control) => {
+                mouse.sideways = true;
+                continue;
+            }
+            _ => continue,
+        };
+        if !mouse.buttons.contains(&code) {
+            mouse.buttons.push(code);
+        }
+    }
+    mouse.buttons.sort_unstable();
+    mouse.sideways |= heard.thumb_wheel;
+    mouse.told = Some(Told {
+        trackball: heard.kind == Some(TRACKBALL),
+        thumb_wheel: heard.thumb_wheel,
+    });
+}
+
+pub fn ask_mouse(mouse: &mut FoundMouse) {
+    let Reach { device, paired } = reach_mouse(mouse);
+    let heard = device.map(|mut device| device.heard());
+    take(mouse, paired, heard);
 }
 
 pub fn apply_to_mice(display_lit: bool) {
@@ -331,7 +489,7 @@ pub fn apply_to_mice(display_lit: bool) {
         else {
             continue;
         };
-        if let Some(mut device) = open(&mouse) {
+        if let Some(mut device) = reach_mouse(&mouse).device {
             device.apply(model, chosen, Look::of(model, accent, display_lit));
         }
     }
@@ -340,6 +498,7 @@ pub fn apply_to_mice(display_lit: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{BTN_FORWARD, BTN_LEFT};
 
     #[test]
     fn a_dpi_list_with_a_step_marker_spreads_into_every_value_between_its_ends() {
@@ -352,6 +511,52 @@ mod tests {
         );
         assert_eq!(nearest(&dpis(&words), 1500), 1600);
         assert_eq!(nearest(&[], 1500), 1500);
+    }
+
+    #[test]
+    fn behind_a_receiver_only_the_buttons_the_mouse_reports_are_kept_and_virtual_ones_are_not() {
+        let mut mouse = FoundMouse {
+            name: "Logitech USB Receiver Mouse".into(),
+            buttons: vec![BTN_LEFT, BTN_SIDE, BTN_EXTRA, BTN_FORWARD],
+            sideways: true,
+            side_keys: Some("event4".into()),
+            ..FoundMouse::default()
+        };
+        let heard = Heard {
+            name: Some("Lab Anywhere".into()),
+            kind: Some(TRACKBALL),
+            controls: vec![(0x50, 1), (0x53, 0x31), (0xc4, 0x30), (0x56, VIRTUAL)],
+            ..Heard::default()
+        };
+        take(&mut mouse, true, Some(heard));
+        assert_eq!(mouse.name, "Lab Anywhere");
+        assert_eq!(mouse.buttons, [BTN_SIDE]);
+        assert!(mouse.paired && !mouse.sideways && mouse.side_keys.is_none());
+        assert_eq!(
+            mouse.told,
+            Some(Told {
+                trackball: true,
+                thumb_wheel: false
+            })
+        );
+        let mut corded = FoundMouse {
+            buttons: vec![BTN_LEFT, BTN_EXTRA],
+            ..FoundMouse::default()
+        };
+        let thumb = Heard {
+            controls: vec![(0x53, 0x31), (0x5b, 0x31)],
+            thumb_wheel: true,
+            ..Heard::default()
+        };
+        take(&mut corded, false, Some(thumb));
+        assert_eq!(corded.buttons, [BTN_LEFT, BTN_SIDE, BTN_EXTRA]);
+        assert!(corded.sideways && !corded.paired);
+        let mut silent = FoundMouse {
+            buttons: vec![BTN_SIDE],
+            ..FoundMouse::default()
+        };
+        take(&mut silent, true, None);
+        assert!(silent.buttons.is_empty() && silent.told.is_none());
     }
 
     #[test]

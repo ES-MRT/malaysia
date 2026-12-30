@@ -34,6 +34,39 @@ installed apps.
 
 ![A mouse, Buttons](../images/settings-mouse-buttons.webp)
 
+### Which buttons a mouse shows
+
+The list, the drawing and the count of buttons found come from the same
+buttons: left, right and the wheel's click, the ones the mouse lists itself,
+and those you press.
+
+A Logitech mouse that speaks HID++ 2.0 is asked, through its hidraw node, for
+its name and type (Device Type and Name, `0x0005`), its controls (Special Keys
+and Mouse Buttons, `0x1b04`: back, forward and tilt; virtual controls are left
+out) and whether it has a thumb wheel (`0x2150`). Its own name replaces the
+kernel's, a thumb wheel gives the ergonomic drawing, and a trackball says
+Trackball under its name. Settings asks each connected mouse once, on a thread
+of its own, and keeps the answer until the mouse is unplugged; until then the
+pane shows what the kernel says.
+
+Otherwise the buttons the kernel announces are used, but not behind a receiver.
+The driver of Unifying and Lightspeed receivers (`hid-logitech-dj`) declares 16
+buttons and a horizontal wheel for every mouse paired to it, and a Bolt
+receiver (`046d:c548`), which that driver does not take in Linux 7.4, shows up
+with its own name, its keyboard and its buttons. A mouse whose HID device sits
+under another HID device, or that answers only in a receiver slot (1 to 6,
+where Logitech's HID++ 2.0 example looks for devices), is behind a receiver: it
+shows only the buttons it lists and those pressed, and the receiver's keyboard
+does not make it a gaming mouse. Other brands publish no way to ask, so the
+kernel's buttons are used for them. Settings stay stored under the vendor and
+product the kernel reports, so a mouse behind a Bolt receiver keeps the
+receiver's, as before.
+
+Two mice paired to one Bolt receiver reach the system through the receiver's
+single mouse device, so their presses cannot be told apart: Malaysia then
+asks neither, shows the plain buttons and sends no settings. Vertical mice and
+trackballs use the plain drawing for now.
+
 ![Identify a Button…](../images/settings-mouse-identify.webp)
 
 ![Settings for all apps or one](../images/settings-mouse-settings-for.webp)
@@ -115,7 +148,7 @@ Adjustable DPI (`0x2202`) and Extended Report Rate (`0x8061`) of newer mice,
 and RGB Effects (`0x8071`). Razer, SteelSeries, Corsair, Roccat, Glorious and
 Zowie publish only lighting SDKs, not the protocol of their mice, so their
 mice show none of these options. Checked only with simulated mice: a real
-mouse, a receiver and Bluetooth are not verified. The gesture, wheel-mode and
+mouse, a real receiver and Bluetooth are not verified. The gesture, wheel-mode and
 speed buttons that a mouse handles itself are shown but cannot be changed.
 
 ## How it works
@@ -164,8 +197,10 @@ so a secondary or middle click keeps working in Settings and the Dock.
 
 The compositor talks to the mouse from a thread of its own, through the
 mouse's `/dev/hidraw` node: the one of the same HID device or of another
-interface of the same USB device, whichever answers the HID++ ping. Settings
-asks the same node which features the mouse has. `70-malaysia-mice.rules`
+interface of the same USB device, whichever answers the HID++ ping. A mouse
+that does not answer at the cable's index (`0xff`) is looked for in the
+receiver's slots, and is used when exactly one pointing device answers.
+Settings asks the same node which features and buttons the mouse has. `70-malaysia-mice.rules`
 gives the person at the seat access to Logitech hidraw nodes (`uaccess`), as
 Solaar's rule does; it also covers Logitech keyboards' raw reports.
 
@@ -181,10 +216,15 @@ keeps them until stopped. Other calls reach it through
 `type hello`, `keys ctrl+shift+super+3`. It needs write access to
 `/dev/uinput`.
 
-`mouse-lab hidpp-check` creates two Logitech mice through `/dev/uhid` that
-answer HID++ 2.0 themselves, a G502 with DPI, report rate, lights and onboard
-profiles and an MX Master with DPI and SmartShift with torque, and checks what
-Settings finds on each and what reaches them as options are stored, in a
+`mouse-lab hidpp-check` creates, through `/dev/uhid`, Logitech mice that
+answer HID++ 2.0 themselves: a G502 with DPI, report rate, lights and onboard
+profiles; an MX Master with DPI, SmartShift with torque, controls and a thumb
+wheel; an MX Anywhere over Bluetooth; a Bolt-style receiver (`c548`) with a
+keyboard, a 16-button mouse collection and an MX Anywhere in slot 2; and
+another receiver with a 3-button mouse in slot 1. Beside them come a mouse of
+another brand and a Logitech mouse that never answers. It checks what Settings
+finds on each, before and after asking, that no question takes a second, that
+each keeps its model key, and what reaches them as options are stored, in a
 settings folder of its own. It needs `/dev/uhid` and the hidraw nodes the
 kernel makes for them.
 

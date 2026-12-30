@@ -17,9 +17,16 @@ const CREATE2: u32 = 11;
 const INPUT2: u32 = 12;
 const DESTROY: u32 = 1;
 const BUS_USB: u16 = 0x03;
+const BUS_BLUETOOTH: u16 = 0x05;
 const LOGITECH: u16 = 0x046d;
+const SHORT: u8 = 0x10;
 const LONG: u8 = 0x11;
 const ERROR: u8 = 0xff;
+const OLD_ERROR: u8 = 0x8f;
+const RECEIVER_INDEX: u8 = 0xff;
+const INVALID_SUBID: u8 = 1;
+const UNKNOWN_DEVICE: u8 = 8;
+const MOUSE: u8 = 3;
 const INVALID_FEATURE: u8 = 6;
 const INVALID_FUNCTION: u8 = 7;
 const INVALID_ARGUMENT: u8 = 2;
@@ -34,6 +41,14 @@ const DESCRIPTOR: [u8; 114] = [
     0x75, 0x08, 0x95, 0x13, 0x15, 0x00, 0x26, 0xff, 0x00, 0x09, 0x02, 0x81, 0x00, 0x09, 0x02, 0x91,
     0x00, 0xc0,
 ];
+const KEYBOARD: [u8; 41] = [
+    0x05, 0x01, 0x09, 0x06, 0xa1, 0x01, 0x85, 0x02, 0x05, 0x07, 0x19, 0xe0, 0x29, 0xe7, 0x15, 0x00,
+    0x25, 0x01, 0x75, 0x01, 0x95, 0x08, 0x81, 0x02, 0x95, 0x06, 0x75, 0x08, 0x15, 0x00, 0x26, 0xff,
+    0x00, 0x19, 0x00, 0x2a, 0xff, 0x00, 0x81, 0x00, 0xc0,
+];
+const BUTTON_MAXIMUM: usize = 17;
+const BUTTON_COUNT: usize = 23;
+const RECEIVER_BUTTONS: u8 = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Feature {
@@ -44,6 +59,9 @@ enum Feature {
     SmartShiftTunable,
     Lights,
     Onboard,
+    Name,
+    Controls,
+    ThumbWheel,
 }
 
 impl Feature {
@@ -56,6 +74,9 @@ impl Feature {
             Feature::SmartShiftTunable => 0x2111,
             Feature::Lights => 0x8070,
             Feature::Onboard => 0x8100,
+            Feature::Name => 0x0005,
+            Feature::Controls => 0x1b04,
+            Feature::ThumbWheel => 0x2150,
         }
     }
 }
@@ -63,25 +84,140 @@ impl Feature {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Lab {
     pub name: &'static str,
+    pub vendor: u16,
     pub product: u16,
+    bus: u16,
+    answers: bool,
+    pub marketing: &'static str,
     features: &'static [Feature],
+    controls: &'static [(u16, u8)],
+    pub slot: Option<u8>,
 }
 
 pub const GAMING: Lab = Lab {
     name: "Logitech Lab G502 HERO",
+    vendor: LOGITECH,
     product: 0xc08b,
+    bus: BUS_USB,
+    answers: true,
+    marketing: "Lab G502 HERO",
     features: &[
         Feature::Root,
         Feature::Dpi,
         Feature::ReportRate,
         Feature::Lights,
         Feature::Onboard,
+        Feature::Name,
     ],
+    controls: &[],
+    slot: None,
 };
 pub const ERGONOMIC: Lab = Lab {
     name: "Logitech Lab MX Master 3S",
+    vendor: LOGITECH,
     product: 0xb034,
-    features: &[Feature::Root, Feature::Dpi, Feature::SmartShiftTunable],
+    bus: BUS_USB,
+    answers: true,
+    marketing: "Lab MX Master 3S",
+    features: &[
+        Feature::Root,
+        Feature::Dpi,
+        Feature::SmartShiftTunable,
+        Feature::Name,
+        Feature::Controls,
+        Feature::ThumbWheel,
+    ],
+    controls: &[
+        (0x50, 0x01),
+        (0x51, 0x01),
+        (0x52, 0x31),
+        (0x53, 0x31),
+        (0x56, 0x31),
+        (0xc3, 0x31),
+        (0xc4, 0x30),
+        (0xd7, 0xa0),
+    ],
+    slot: None,
+};
+pub const RECEIVER: Lab = Lab {
+    name: "Logitech Lab USB Receiver",
+    vendor: LOGITECH,
+    product: 0xc548,
+    bus: BUS_USB,
+    answers: true,
+    marketing: "Lab MX Anywhere 3S",
+    features: &[
+        Feature::Root,
+        Feature::Dpi,
+        Feature::SmartShift,
+        Feature::Name,
+        Feature::Controls,
+    ],
+    controls: &[
+        (0x50, 0x01),
+        (0x51, 0x01),
+        (0x52, 0x31),
+        (0x53, 0x31),
+        (0x56, 0x31),
+        (0xc4, 0x30),
+    ],
+    slot: Some(2),
+};
+pub const BLUETOOTH: Lab = Lab {
+    name: "Lab MX Anywhere 3",
+    vendor: LOGITECH,
+    product: 0xb0a5,
+    bus: BUS_BLUETOOTH,
+    answers: true,
+    marketing: "Lab MX Anywhere 3 BT",
+    features: &[
+        Feature::Root,
+        Feature::Dpi,
+        Feature::SmartShift,
+        Feature::Name,
+        Feature::Controls,
+    ],
+    controls: &[
+        (0x50, 0x01),
+        (0x51, 0x01),
+        (0x52, 0x31),
+        (0x53, 0x31),
+        (0x56, 0x31),
+    ],
+    slot: None,
+};
+pub const THREE_BUTTONS: Lab = Lab {
+    name: "Logitech Lab Other Receiver",
+    vendor: LOGITECH,
+    product: 0xc549,
+    bus: BUS_USB,
+    answers: true,
+    marketing: "Lab M185",
+    features: &[Feature::Root, Feature::Name, Feature::Controls],
+    controls: &[(0x50, 0x01), (0x51, 0x01), (0x52, 0x01)],
+    slot: Some(1),
+};
+pub const OTHER_BRAND: Lab = Lab {
+    name: "Lab Other Brand",
+    vendor: 0x1532,
+    product: 0x0084,
+    bus: BUS_USB,
+    answers: true,
+    marketing: "",
+    features: &[Feature::Root],
+    controls: &[],
+    slot: None,
+};
+pub const SILENT: Lab = Lab {
+    name: "Logitech Lab Quiet Mouse",
+    vendor: LOGITECH,
+    product: 0xc0a0,
+    bus: BUS_USB,
+    answers: false,
+    marketing: "",
+    features: &[],
+    controls: &[],
+    slot: None,
 };
 
 const DPI_LIST: [u8; 6] = [0x00, 0x64, 0xe0, 0x32, 0x64, 0x00];
@@ -179,6 +315,18 @@ impl Lab {
         }
     }
 
+    fn descriptor(&self) -> Vec<u8> {
+        let mut mouse = DESCRIPTOR.to_vec();
+        match self.slot {
+            Some(_) => {
+                mouse[BUTTON_MAXIMUM] = RECEIVER_BUTTONS;
+                mouse[BUTTON_COUNT] = RECEIVER_BUTTONS;
+                [KEYBOARD.as_slice(), &mouse].concat()
+            }
+            None => mouse,
+        }
+    }
+
     pub fn abilities(&self) -> MouseAbilities {
         let has = |feature| self.features.contains(&feature);
         MouseAbilities {
@@ -205,13 +353,14 @@ impl Emulated {
         let mut payload = fixed(lab.name.as_bytes(), 128);
         payload.extend(fixed(format!("mouse-lab/hidpp-{number}").as_bytes(), 64));
         payload.extend(fixed(format!("lab-{number}").as_bytes(), 64));
-        payload.extend((DESCRIPTOR.len() as u16).to_le_bytes());
-        payload.extend(BUS_USB.to_le_bytes());
-        payload.extend(u32::from(LOGITECH).to_le_bytes());
+        let descriptor = lab.descriptor();
+        payload.extend((descriptor.len() as u16).to_le_bytes());
+        payload.extend(lab.bus.to_le_bytes());
+        payload.extend(u32::from(lab.vendor).to_le_bytes());
         payload.extend(u32::from(lab.product).to_le_bytes());
         payload.extend(0u32.to_le_bytes());
         payload.extend(0u32.to_le_bytes());
-        payload.extend(DESCRIPTOR);
+        payload.extend(descriptor);
         send(&mut file, CREATE2, &payload)?;
         let running = Arc::new(AtomicBool::new(true));
         let server = Server {
@@ -278,10 +427,19 @@ impl Server {
     }
 
     fn answer(&mut self, request: &[u8]) -> Option<Vec<u8>> {
-        if request.len() < 7 || request[0] != LONG && request[0] != 0x10 {
+        if !self.lab.answers || request.len() < 7 || request[0] != LONG && request[0] != SHORT {
             return None;
         }
         let (index, asked) = (request[2], request[3]);
+        if let Some(slot) = self.lab.slot
+            && request[1] != slot
+        {
+            let code = match request[1] {
+                RECEIVER_INDEX => INVALID_SUBID,
+                _ => UNKNOWN_DEVICE,
+            };
+            return Some(vec![SHORT, request[1], OLD_ERROR, index, asked, code, 0]);
+        }
         let parameters = &request[4..];
         let mut reply = vec![LONG, request[1], index, asked];
         let feature = self.lab.features.get(usize::from(index)).copied();
@@ -378,6 +536,26 @@ fn answer(
             Ok(Vec::new())
         }
         (Feature::Onboard, 2) => Ok(vec![mouse.onboard_mode]),
+        (Feature::Name, 0) => Ok(vec![lab.marketing.len() as u8]),
+        (Feature::Name, 1) => Ok(lab
+            .marketing
+            .as_bytes()
+            .iter()
+            .skip(usize::from(parameters[0]))
+            .take(16)
+            .copied()
+            .collect()),
+        (Feature::Name, 2) => Ok(vec![MOUSE]),
+        (Feature::Controls, 0) => Ok(vec![lab.controls.len() as u8]),
+        (Feature::Controls, 1) => {
+            let (control, flags) = *lab
+                .controls
+                .get(usize::from(parameters[0]))
+                .ok_or(INVALID_ARGUMENT)?;
+            let mut info = control.to_be_bytes().to_vec();
+            info.extend([0, 0, flags, 0, 0, 0, 0]);
+            Ok(info)
+        }
         _ => Err(INVALID_FUNCTION),
     }
 }

@@ -224,8 +224,9 @@ pub fn connection(mouse: &FoundMouse) -> &'static str {
     }
 }
 
-fn kind_line(kind: MouseKind) -> &'static str {
+fn kind_line(mouse: &FoundMouse, kind: MouseKind) -> &'static str {
     match kind {
+        _ if mouse.told.is_some_and(|told| told.trackball) => tr!("mouse-kind-trackball"),
         MouseKind::Basic => tr!("mouse-kind-basic"),
         MouseKind::Sides => tr!("mouse-kind-sides"),
         MouseKind::Ergonomic => tr!("mouse-kind-ergonomic"),
@@ -534,7 +535,7 @@ impl Component for Summary {
             .child(secondary(format!(
                 "{} · {}",
                 connection(mouse),
-                kind_line(self.kind)
+                kind_line(mouse, self.kind)
             )))
             .child(rect().height(Size::px(SPACE_2)))
             .child(state)

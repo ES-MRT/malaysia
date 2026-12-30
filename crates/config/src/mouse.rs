@@ -220,6 +220,14 @@ pub struct FoundMouse {
     pub hi_res: bool,
     pub side_keys: Option<String>,
     pub abilities: MouseAbilities,
+    pub paired: bool,
+    pub told: Option<Told>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Told {
+    pub trackball: bool,
+    pub thumb_wheel: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -483,7 +491,11 @@ impl FoundMouse {
         match self.side_keys {
             Some(_) if pressed_side_key => MouseKind::Mmo,
             Some(_) => MouseKind::Gaming,
-            None if ERGONOMIC_NAMES.iter().any(|name| self.name.contains(name)) => {
+            None if self.told.map_or_else(
+                || ERGONOMIC_NAMES.iter().any(|name| self.name.contains(name)),
+                |told| told.thumb_wheel,
+            ) =>
+            {
                 MouseKind::Ergonomic
             }
             None if self.buttons.contains(&BTN_SIDE) || self.buttons.contains(&BTN_EXTRA) => {
@@ -570,6 +582,14 @@ fn block(device: &str) -> Option<Block<'_>> {
     })
 }
 
+fn behind_receiver(sysfs: &str) -> bool {
+    let hid_named = |part: &&str| {
+        let part = part.as_bytes();
+        part.len() == 19 && part[4] == b':' && part[9] == b':' && part[14] == b'.'
+    };
+    sysfs.split('/').filter(hid_named).count() > 1
+}
+
 fn has_bit(words: &str, bit: u16) -> bool {
     words
         .split_whitespace()
@@ -608,7 +628,8 @@ pub fn mice(devices: &str) -> Vec<FoundMouse> {
     blocks
         .iter()
         .filter(|device| device.is_mouse())
-        .map(|device| FoundMouse {
+        .map(|device| (device, behind_receiver(device.sysfs)))
+        .map(|(device, paired)| FoundMouse {
             name: device.name.to_owned(),
             bus: device.bus,
             vendor: device.vendor,
@@ -616,15 +637,17 @@ pub fn mice(devices: &str) -> Vec<FoundMouse> {
             event: device.event.to_owned(),
             sysfs: device.sysfs.to_owned(),
             buttons: MOUSE_BUTTONS
-                .filter(|code| has_bit(device.keys, *code))
+                .filter(|code| !paired && has_bit(device.keys, *code))
                 .collect(),
-            sideways: has_bit(device.relative, REL_HWHEEL),
+            sideways: !paired && has_bit(device.relative, REL_HWHEEL),
             hi_res: has_bit(device.relative, REL_WHEEL_HI_RES),
             side_keys: blocks
                 .iter()
                 .find(|other| other.sends_side_keys() && other.beside(device))
                 .map(|other| other.event.to_owned()),
             abilities: MouseAbilities::default(),
+            paired,
+            told: None,
         })
         .collect()
 }
@@ -667,6 +690,29 @@ mod tests {
         };
         assert_eq!(mmo.kind(None), MouseKind::Gaming);
         assert_eq!(mmo.kind(Some(&pressed)), MouseKind::Mmo);
+    }
+
+    #[test]
+    fn a_mouse_behind_a_receiver_does_not_take_the_buttons_the_receiver_declares() {
+        let paired = "I: Bus=0003 Vendor=046d Product=4082 Version=0111\nN: Name=\"Logitech Wireless Mouse\"\nP: Phys=usb-0000:00:14.0-1/input2:1\nS: Sysfs=/devices/pci0000:00/0000:00:14.0/usb1/1-1/1-1:1.2/0003:046D:C52B.0003/0003:046D:4082.0004/input/input20\nH: Handlers=mouse4 event20 \nB: PROP=0\nB: KEY=ffff0000 0 0 0 0\nB: REL=1943\n";
+        let found = mice(&[paired, FIVE_BUTTONS].join("\n"));
+        assert!(found[0].paired && found[0].buttons.is_empty() && !found[0].sideways);
+        assert_eq!(found[0].kind(None), MouseKind::Basic);
+        assert!(!found[1].paired);
+        let told = FoundMouse {
+            name: "MX Master 3S".into(),
+            told: Some(Told::default()),
+            ..found[0].clone()
+        };
+        assert_eq!(told.kind(None), MouseKind::Basic);
+        let thumb_wheel = FoundMouse {
+            told: Some(Told {
+                thumb_wheel: true,
+                ..Told::default()
+            }),
+            ..found[0].clone()
+        };
+        assert_eq!(thumb_wheel.kind(None), MouseKind::Ergonomic);
     }
 
     #[test]

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::time::Duration;
 
 use config::FoundMouse;
@@ -32,15 +33,33 @@ pub fn use_pointers() -> State<Pointers> {
 }
 
 pub fn use_mice() -> State<Vec<FoundMouse>> {
-    use_awaited(|| readiness(DEVICES), mice, mice)
+    let mut asked = HashMap::new();
+    use_awaited(
+        || readiness(DEVICES),
+        listed_mice,
+        move || asked_mice(&mut asked),
+    )
 }
 
-fn mice() -> Vec<FoundMouse> {
-    let mut mice = config::mice(&std::fs::read_to_string(DEVICES).unwrap_or_default());
-    for mouse in &mut mice {
-        mouse.abilities = config::mouse_abilities(mouse);
-    }
-    mice
+fn listed_mice() -> Vec<FoundMouse> {
+    config::mice(&std::fs::read_to_string(DEVICES).unwrap_or_default())
+}
+
+fn asked_mice(asked: &mut HashMap<String, FoundMouse>) -> Vec<FoundMouse> {
+    listed_mice()
+        .into_iter()
+        .map(|mut mouse| {
+            let key = format!("{} {}", mouse.sysfs, mouse.event);
+            if let Some(told) = asked.get(&key) {
+                return told.clone();
+            }
+            config::ask_mouse(&mut mouse);
+            if mouse.told.is_some() {
+                asked.insert(key, mouse.clone());
+            }
+            mouse
+        })
+        .collect()
 }
 
 pub fn mouse_battery(mouse: &FoundMouse) -> Option<u8> {
