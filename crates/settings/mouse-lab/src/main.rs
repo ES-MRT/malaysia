@@ -1,5 +1,6 @@
 mod check;
 mod hidpp;
+mod ratbag;
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -75,6 +76,8 @@ mouse-lab type TEXT
 mouse-lab keys COMBO
 mouse-lab hidpp-hold SECONDS FOLDER   simulated Logitech mice through /dev/uhid answer HID++, write what reaches them in FOLDER and press the button a PRODUCT.press file there names
 mouse-lab hidpp-check FOLDER   while hidpp-hold runs, stores mouse settings and checks what reached them
+mouse-lab ratbag-hold SECONDS   a stand-in of ratbagd with a 1038:1830 mouse on the system bus; prints what the mouse was left with
+mouse-lab ratbag-check   on a private system bus, with a 1038:1830 mouse in /proc/bus/input/devices, checks what reaches that stand-in
 devices: three plain five task mmo tablet keyboard
 buttons: left right middle side extra forward back task, a code such as 0x100, key1..key12 on mmo, a key name on keyboard";
 
@@ -448,6 +451,11 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let outcome = match args.split_first() {
         None => Err(USAGE.to_owned()),
+        Some((verb, [])) if verb == "ratbag-check" => ratbag::check(),
+        Some((verb, [seconds])) if verb == "ratbag-hold" => match seconds.parse() {
+            Ok(seconds) => ratbag::hold(seconds),
+            Err(_) => Err(USAGE.to_owned()),
+        },
         Some((verb, [folder])) if verb == "hidpp-check" => check::check(Path::new(folder)),
         Some((verb, [seconds, folder])) if verb == "hidpp-hold" => match seconds.parse() {
             Ok(seconds) => check::hold(seconds, Path::new(folder)),

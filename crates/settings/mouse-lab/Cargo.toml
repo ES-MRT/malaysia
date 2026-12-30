@@ -8,3 +8,4 @@ license.workspace = true
 config.workspace = true
 gamepads.workspace = true
 libc = "0.2"
+zbus.workspace = true

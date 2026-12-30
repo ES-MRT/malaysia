@@ -1,11 +1,16 @@
+use std::time::Duration;
+
 use bk::buttons::MenuButton;
 use bk::menu::MenuItem;
 use bk::prelude::*;
 use config::{
     ButtonAction, FoundMouse, FreeSpin, HoldAndMove, LightColor, LightEffect, Mouse, MouseKind,
-    MouseModel, Natural, SCROLL_SPEEDS, Sideways, WHEEL_CODES,
+    MouseMemory, MouseModel, Natural, SCROLL_SPEEDS, Saved, Sideways, WHEEL_CODES, put_back_mouse,
+    saved_on_mouse,
 };
+use services::bus::run_in_background;
 use services::pointers::Hearing;
+use services::poll::use_polled;
 
 use crate::apps::{installed_except, named};
 use crate::controller_tabs::tile;
@@ -21,8 +26,8 @@ use crate::mouse_sheets::{CommandSheet, GesturesSheet, ShortcutSheet};
 const TICKS: usize = 10;
 const SPEED_RANGE: (f32, f32) = (100.0, 26000.0);
 const MOST_LEVELS: usize = 5;
-const REPORT_RATES: [u32; 4] = [125, 250, 500, 1000];
 const STEP: f64 = 120.0;
+const MEMORY_LOOK: Duration = Duration::from_secs(1);
 
 type Label = fn() -> &'static str;
 
@@ -657,7 +662,20 @@ fn level_name(index: usize) -> String {
     tr!("mouse-level", number = number)
 }
 
-pub fn speed_tab(form: Form, mouse: &FoundMouse, model: &MouseModel, scope: &Scope) -> Form {
+pub fn speed_tab(
+    form: Form,
+    mouse: &FoundMouse,
+    model: &MouseModel,
+    scope: &Scope,
+    memory: Memory,
+) -> Form {
+    let abilities = &mouse.abilities;
+    if abilities.memory == MouseMemory::NeedsRatbag {
+        return form
+            .section(Section::new().row(
+                Row::new(tr!("mouse-needs-ratbag")).detail(tr!("mouse-needs-ratbag-detail")),
+            ));
+    }
     let levels = &model.speed_levels;
     let level = (model.speed_level as usize).min(levels.len().saturating_sub(1));
     let tiles = levels.iter().enumerate().fold(
@@ -696,6 +714,7 @@ pub fn speed_tab(form: Form, mouse: &FoundMouse, model: &MouseModel, scope: &Sco
         .child(AddLevel {
             scope: scope.clone(),
             levels: levels.clone(),
+            most: abilities.levels.min(MOST_LEVELS),
         });
     let lights = Section::titled(tr!("mouse-lights"))
         .row(Row::new(tr!("mouse-light-color")).control(Choice {
@@ -732,15 +751,24 @@ pub fn speed_tab(form: Form, mouse: &FoundMouse, model: &MouseModel, scope: &Sco
                 range: (0.0, 1.0),
                 ends: ["", ""],
             }),
-        )
-        .row(
+        );
+    let lights = match abilities.memory {
+        MouseMemory::Always => lights,
+        _ => lights.row(
             Row::new(tr!("mouse-lights-off-with-display")).control(ModelSwitch {
                 scope: scope.clone(),
                 key: "lights-off-with-display",
                 label: tr!("mouse-lights-off-with-display"),
                 on: model.lights_off_with_display,
             }),
-        );
+        ),
+    };
+    let rate = abilities
+        .report_rates
+        .iter()
+        .copied()
+        .min_by_key(|rate| rate.abs_diff(model.report_rate))
+        .unwrap_or_default();
     let sending = Section::titled(tr!("mouse-sending")).row(
         Row::new(tr!("mouse-report-rate"))
             .detail(tr!("mouse-report-rate-detail"))
@@ -749,21 +777,94 @@ pub fn speed_tab(form: Form, mouse: &FoundMouse, model: &MouseModel, scope: &Sco
                 key: "report-rate",
                 here: false,
                 label: tr!("mouse-report-rate"),
-                choices: REPORT_RATES
-                    .into_iter()
-                    .map(|rate| (rate, tr!("mouse-hertz", value = rate)))
+                choices: abilities
+                    .report_rates
+                    .iter()
+                    .copied()
+                    .map(|rate: u32| (rate, tr!("mouse-hertz", value = rate)))
                     .collect(),
-                current: model.report_rate,
+                current: rate,
             }),
     );
-    [
-        (mouse.abilities.speed, speed),
-        (mouse.abilities.lights, lights),
-        (mouse.abilities.report_rate, sending),
+    let acts = abilities.memory != MouseMemory::Always || model.save_on_mouse;
+    let form = [
+        (abilities.levels > 0, speed),
+        (abilities.lights, lights),
+        (!abilities.report_rates.is_empty(), sending),
     ]
     .into_iter()
-    .filter(|(able, _)| *able)
-    .fold(form, |form, (_, section)| form.section(section))
+    .filter(|(able, _)| *able && acts)
+    .fold(form, |form, (_, section)| form.section(section));
+    match abilities.memory {
+        MouseMemory::Closed => form,
+        _ => form.section(memory_section(mouse, model, scope, memory)),
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Memory {
+    saved: State<Saved>,
+    refused: State<bool>,
+}
+
+pub fn use_memory(mouse: &FoundMouse) -> Memory {
+    let polled = mouse.clone();
+    Memory {
+        saved: use_polled(
+            MEMORY_LOOK,
+            || saved_on_mouse(mouse),
+            move || saved_on_mouse(&polled),
+        ),
+        refused: use_state(|| false),
+    }
+}
+
+fn memory_section(
+    mouse: &FoundMouse,
+    model: &MouseModel,
+    scope: &Scope,
+    Memory { saved, mut refused }: Memory,
+) -> Section {
+    let saved = *saved.read();
+    let section = Section::new().row(
+        Row::new(tr!("mouse-save"))
+            .detail(match mouse.abilities.memory {
+                MouseMemory::Always => tr!("mouse-save-always-detail"),
+                _ => tr!("mouse-save-detail"),
+            })
+            .control(ModelSwitch {
+                scope: scope.clone(),
+                key: "save-on-mouse",
+                label: tr!("mouse-save"),
+                on: model.save_on_mouse,
+            }),
+    );
+    let section = match model.save_on_mouse && saved.failed {
+        true => {
+            section.row(Row::new(tr!("mouse-save-failed")).detail(tr!("mouse-save-failed-detail")))
+        }
+        false => section,
+    };
+    if !saved.can_put_back {
+        return section;
+    }
+    let mouse = mouse.clone();
+    section.row(
+        Row::new(tr!("mouse-put-back"))
+            .detail(match *refused.read() {
+                true => tr!("mouse-put-back-failed"),
+                false => tr!("mouse-put-back-detail"),
+            })
+            .control(
+                Button::new(tr!("mouse-put-back-button")).on_press(move |_| {
+                    let mouse = mouse.clone();
+                    run_in_background(
+                        move || put_back_mouse(&mouse),
+                        move |result| refused.set(result.is_err()),
+                    );
+                }),
+            ),
+    )
 }
 
 #[derive(PartialEq)]
@@ -794,12 +895,13 @@ impl Component for Level {
 struct AddLevel {
     scope: Scope,
     levels: Vec<u32>,
+    most: usize,
 }
 
 impl Component for AddLevel {
     fn render(&self) -> impl IntoElement {
         let (scope, levels) = (self.scope.clone(), self.levels.clone());
-        let full = levels.len() >= MOST_LEVELS;
+        let full = levels.len() >= self.most;
         HStack::new().padding(SPACE_2).child(
             Button::new(tr!("mouse-add-level"))
                 .disabled(full)

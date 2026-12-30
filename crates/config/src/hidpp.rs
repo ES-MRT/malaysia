@@ -6,9 +6,12 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use serde::{Deserialize, Serialize};
+
+use crate::mouse_memory::{self, MouseMemory, Wanted};
 use crate::{
     BTN_EXTRA, BTN_SIDE, FoundMouse, FreeSpin, LightColor, LightEffect, Mouse, MouseAbilities,
-    MouseModel, Told,
+    MouseModel, Told, ratbag,
 };
 
 const LOGITECH: u16 = 0x046d;
@@ -18,6 +21,10 @@ const LONG_SIZE: usize = 20;
 const ERROR: u8 = 0xff;
 const OLD_ERROR: u8 = 0x8f;
 const REFUSED: io::ErrorKind = io::ErrorKind::ConnectionRefused;
+const BUSY: io::ErrorKind = io::ErrorKind::ResourceBusy;
+const BUSY_CODE: u8 = 8;
+const BUSY_TRIES: usize = 4;
+const BUSY_PAUSE: Duration = Duration::from_millis(50);
 const DEVICE_NAME: u16 = 0x0005;
 const CONTROLS: u16 = 0x1b04;
 const THUMB_WHEEL: u16 = 0x2150;
@@ -30,34 +37,50 @@ const TILT_CONTROLS: RangeInclusive<u16> = 0x5a..=0x5d;
 const SPEED_CONTROLS: [u16; 2] = [0xed, 0xfd];
 const RECEIVER_SLOTS: RangeInclusive<u8> = 1..=6;
 const ADJUSTABLE_DPI: u16 = 0x2201;
+const EXTENDED_DPI: u16 = 0x2202;
+const SEPARATE_Y: u8 = 1;
+const LIFT_OFF: usize = 9;
+const DPI_PAGES: u8 = 16;
 const SMART_SHIFT: u16 = 0x2110;
 const SMART_SHIFT_TUNABLE: u16 = 0x2111;
 const REPORT_RATE: u16 = 0x8060;
+const EXTENDED_REPORT_RATE: u16 = 0x8061;
 const COLOR_LED_EFFECTS: u16 = 0x8070;
+const RGB_EFFECTS: u16 = 0x8071;
+const EVERY: u8 = 0xff;
+const EFFECTS_BY_SOFTWARE: u8 = 1;
 const ONBOARD_PROFILES: u16 = 0x8100;
 const HOST_MODE: u8 = 2;
 const FREE: u8 = 1;
 const RATCHET: u8 = 2;
 const ALWAYS_RATCHET: u8 = 0xff;
-const DISABLED: u16 = 0;
-const FIXED: u16 = 1;
-const CYCLE: u16 = 3;
-const BREATHING: u16 = 10;
+pub const DISABLED: u16 = 0;
+pub const FIXED: u16 = 1;
+pub const CYCLE: u16 = 3;
+pub const BREATHING: u16 = 10;
 const RIPPLE: u16 = 11;
 const CORDED: u8 = 0xff;
 const PING: u8 = 0x5a;
 const IN_MEMORY: u8 = 0;
+const VOLATILE: u8 = 1;
 const WAIT: Duration = Duration::from_millis(400);
 
-struct Device {
+pub struct MouseLink {
     file: File,
     software: u8,
     index: u8,
+    pub(crate) wait: Duration,
+}
+
+struct Rates {
+    feature: u8,
+    set: u8,
+    offered: Vec<(u32, u8)>,
 }
 
 #[derive(Default)]
-struct Reach {
-    device: Option<Device>,
+pub struct Reach {
+    pub device: Option<MouseLink>,
     paired: bool,
 }
 
@@ -70,22 +93,42 @@ struct Heard {
     thumb_wheel: bool,
 }
 
-impl Device {
-    fn open(node: &Path) -> io::Result<Device> {
+impl MouseLink {
+    fn open(node: &Path) -> io::Result<MouseLink> {
         let file = OpenOptions::new()
             .read(true)
             .write(true)
             .custom_flags(libc::O_NONBLOCK)
             .open(node)?;
-        let software = (std::process::id() % 15) as u8 + 1;
-        Ok(Device {
-            file,
-            software,
-            index: CORDED,
-        })
+        file.lock()?;
+        Ok(MouseLink::over(file))
     }
 
-    fn call(&mut self, feature: u8, function: u8, parameters: &[u8]) -> io::Result<[u8; 16]> {
+    pub fn over(file: File) -> MouseLink {
+        MouseLink {
+            file,
+            software: (std::process::id() % 15) as u8 + 1,
+            index: CORDED,
+            wait: WAIT,
+        }
+    }
+
+    pub(crate) fn call(
+        &mut self,
+        feature: u8,
+        function: u8,
+        parameters: &[u8],
+    ) -> io::Result<[u8; 16]> {
+        for _ in 1..BUSY_TRIES {
+            match self.call_once(feature, function, parameters) {
+                Err(error) if error.kind() == BUSY => std::thread::sleep(BUSY_PAUSE),
+                answered => return answered,
+            }
+        }
+        self.call_once(feature, function, parameters)
+    }
+
+    fn call_once(&mut self, feature: u8, function: u8, parameters: &[u8]) -> io::Result<[u8; 16]> {
         self.software = self.software % 15 + 1;
         let asked = function << 4 | self.software;
         let mut request = [0u8; LONG_SIZE];
@@ -94,13 +137,18 @@ impl Device {
         self.file.write_all(&request)?;
         let started = Instant::now();
         let mut reply = [0u8; LONG_SIZE];
-        while let Some(left) = WAIT.checked_sub(started.elapsed())
+        while let Some(left) = self.wait.checked_sub(started.elapsed())
             && self.readable(left)?
         {
             if self.file.read(&mut reply)? < 7 || ![SHORT, LONG].contains(&reply[0]) {
                 continue;
             }
             match reply[2..5] {
+                [ERROR, failed, about]
+                    if failed == feature && about == asked && reply[5] == BUSY_CODE =>
+                {
+                    return Err(BUSY.into());
+                }
                 [ERROR | OLD_ERROR, failed, about] if failed == feature && about == asked => {
                     return Err(io::Error::new(REFUSED, format!("HID++ error {}", reply[5])));
                 }
@@ -127,7 +175,7 @@ impl Device {
         }
     }
 
-    fn feature(&mut self, id: u16) -> Option<u8> {
+    pub(crate) fn feature(&mut self, id: u16) -> Option<u8> {
         let [index, ..] = self.call(0, 0, &id.to_be_bytes()).ok()?;
         (index != 0).then_some(index)
     }
@@ -173,16 +221,30 @@ impl Device {
             .collect()
     }
 
+    pub fn abilities(&mut self) -> MouseAbilities {
+        MouseAbilities {
+            levels: match self.feature(ADJUSTABLE_DPI).or(self.feature(EXTENDED_DPI)) {
+                Some(_) => mouse_memory::LEVELS,
+                None => 0,
+            },
+            report_rates: self
+                .rates()
+                .map(|rates| rates.offered.into_iter().map(|(hertz, _)| hertz).collect())
+                .unwrap_or_default(),
+            free_spin: self.feature(SMART_SHIFT).is_some()
+                || self.feature(SMART_SHIFT_TUNABLE).is_some(),
+            lights: self.lamps().is_some(),
+            memory: match self.saves() {
+                true => MouseMemory::IfChosen,
+                false => MouseMemory::Closed,
+            },
+        }
+    }
+
     fn heard(&mut self) -> Heard {
         let named = self.feature(DEVICE_NAME);
         Heard {
-            abilities: MouseAbilities {
-                speed: self.feature(ADJUSTABLE_DPI).is_some(),
-                report_rate: self.feature(REPORT_RATE).is_some(),
-                free_spin: self.feature(SMART_SHIFT).is_some()
-                    || self.feature(SMART_SHIFT_TUNABLE).is_some(),
-                lights: self.feature(COLOR_LED_EFFECTS).is_some(),
-            },
+            abilities: self.abilities(),
             name: named.and_then(|feature| self.name(feature)),
             kind: named.and_then(|feature| Some(self.call(feature, 2, &[]).ok()?[0])),
             controls: self.controls(),
@@ -190,20 +252,82 @@ impl Device {
         }
     }
 
-    fn set_speed(&mut self, feature: u8, wanted: u32) -> io::Result<()> {
-        let listed = self.call(feature, 1, &[0])?;
-        let dpi = nearest(&dpis(&listed[1..]), wanted) as u16;
-        let [high, low] = dpi.to_be_bytes();
-        self.call(feature, 3, &[0, high, low]).map(drop)
+    pub fn speeds(&mut self) -> io::Result<Vec<u32>> {
+        let feature = self
+            .feature(ADJUSTABLE_DPI)
+            .ok_or(io::ErrorKind::Unsupported)?;
+        Ok(dpis(&self.call(feature, 1, &[0])?[1..]))
     }
 
-    fn set_report_rate(&mut self, feature: u8, wanted: u32) -> io::Result<()> {
-        let [listed, ..] = self.call(feature, 0, &[])?;
-        let milliseconds = (1..=8u32)
-            .filter(|milliseconds| listed >> (milliseconds - 1) & 1 == 1)
-            .min_by_key(|milliseconds| (1000 / milliseconds).abs_diff(wanted))
-            .ok_or(io::ErrorKind::Unsupported)?;
-        self.call(feature, 2, &[milliseconds as u8]).map(drop)
+    fn set_speed(&mut self, wanted: u32) -> io::Result<()> {
+        if let Some(feature) = self.feature(ADJUSTABLE_DPI) {
+            let [high, low] = (nearest(&self.speeds()?, wanted) as u16).to_be_bytes();
+            return self.call(feature, 3, &[0, high, low]).map(drop);
+        }
+        let Some(feature) = self.feature(EXTENDED_DPI) else {
+            return Ok(());
+        };
+        let mut listed = Vec::new();
+        for page in 0..DPI_PAGES {
+            listed.extend_from_slice(&self.call(feature, 2, &[0, 0, page])?[3..]);
+            if listed.as_chunks().0.contains(&[0, 0]) {
+                break;
+            }
+        }
+        let [high, low] = (nearest(&dpis(&listed), wanted) as u16).to_be_bytes();
+        let [_, _, able, ..] = self.call(feature, 1, &[0])?;
+        let [y_high, y_low] = match able & SEPARATE_Y {
+            0 => [0, 0],
+            _ => [high, low],
+        };
+        let lift_off = self.call(feature, 5, &[0])?[LIFT_OFF];
+        self.call(feature, 6, &[0, high, low, y_high, y_low, lift_off])
+            .map(drop)
+    }
+
+    fn rates(&mut self) -> Option<Rates> {
+        if let Some(feature) = self.feature(REPORT_RATE) {
+            let [listed, ..] = self.call(feature, 0, &[]).ok()?;
+            return Some(Rates {
+                feature,
+                set: 2,
+                offered: (1..=8u8)
+                    .rev()
+                    .filter(|milliseconds| listed >> (milliseconds - 1) & 1 == 1)
+                    .map(|milliseconds| (1000 / u32::from(milliseconds), milliseconds))
+                    .collect(),
+            });
+        }
+        let feature = self.feature(EXTENDED_REPORT_RATE)?;
+        let [_, listed, ..] = self.call(feature, 1, &[]).ok()?;
+        Some(Rates {
+            feature,
+            set: 3,
+            offered: (0..=6u8)
+                .filter(|index| listed >> index & 1 == 1)
+                .map(|index| (125 << index, index))
+                .collect(),
+        })
+    }
+
+    fn set_report_rate(&mut self, wanted: u32) -> io::Result<()> {
+        let Some(rates) = self.rates() else {
+            return Ok(());
+        };
+        let code = closest(&rates.offered, wanted).ok_or(io::ErrorKind::Unsupported)?;
+        self.call(rates.feature, rates.set, &[code]).map(drop)
+    }
+
+    pub fn report_milliseconds(&mut self, wanted: u32) -> Option<u8> {
+        self.feature(REPORT_RATE)?;
+        closest(&self.rates()?.offered, wanted)
+    }
+
+    fn lamps(&mut self) -> Option<(u8, bool)> {
+        match self.feature(COLOR_LED_EFFECTS) {
+            Some(feature) => Some((feature, false)),
+            None => self.feature(RGB_EFFECTS).map(|feature| (feature, true)),
+        }
     }
 
     fn set_free_spin(&mut self, free_spin: FreeSpin) -> io::Result<()> {
@@ -223,14 +347,29 @@ impl Device {
         self.call(feature, set, &[mode, disengage, 0]).map(drop)
     }
 
-    fn set_lights(&mut self, feature: u8, look: Look) -> io::Result<()> {
-        let [zones, ..] = self.call(feature, 0, &[])?;
+    fn set_lights(&mut self, look: Look) -> io::Result<()> {
+        let Some((feature, newer)) = self.lamps() else {
+            return Ok(());
+        };
+        let zones = if newer {
+            let [_, control, events, ..] = self.call(feature, 5, &[0])?;
+            self.call(feature, 5, &[1, control | EFFECTS_BY_SOFTWARE, events])?;
+            self.call(feature, 0, &[EVERY, EVERY, 0])?[2]
+        } else {
+            self.call(feature, 0, &[])?[0]
+        };
         for zone in 0..zones {
-            let count = self.call(feature, 1, &[zone])?[3];
+            let count = match newer {
+                true => self.call(feature, 0, &[zone, EVERY, 0])?[4],
+                false => self.call(feature, 1, &[zone])?[3],
+            };
             let mut fallback = None;
             let mut chosen = None;
             for index in 0..count {
-                let info = self.call(feature, 2, &[zone, index])?;
+                let info = match newer {
+                    true => self.call(feature, 0, &[zone, index, 0])?,
+                    false => self.call(feature, 2, &[zone, index])?,
+                };
                 let effect = u16::from_be_bytes([info[2], info[3]]);
                 let period = u16::from_be_bytes([info[6], info[7]]);
                 if effect == look.effect {
@@ -245,53 +384,51 @@ impl Device {
             };
             let mut request = vec![zone, index];
             request.extend(look.parameters(effect, period));
-            request.push(IN_MEMORY);
-            self.call(feature, 3, &request)?;
+            let (set, kept) = match newer {
+                true => (1, VOLATILE),
+                false => (3, IN_MEMORY),
+            };
+            request.push(kept);
+            self.call(feature, set, &request)?;
         }
         Ok(())
     }
 
-    fn apply(&mut self, model: &MouseModel, chosen: &toml::Table, look: Look) {
-        let speed = chosen.contains_key("speed-levels") || chosen.contains_key("speed-level");
-        let rate = chosen.contains_key("report-rate");
-        if (speed || rate)
-            && let Some(onboard) = self.feature(ONBOARD_PROFILES)
-        {
-            tried("host mode", self.call(onboard, 1, &[HOST_MODE]).map(drop));
-        }
-        if speed && let Some(feature) = self.feature(ADJUSTABLE_DPI) {
-            let level =
-                (model.speed_level as usize).min(model.speed_levels.len().saturating_sub(1));
-            if let Some(wanted) = model.speed_levels.get(level) {
-                tried("speed", self.set_speed(feature, *wanted));
+    pub fn apply(&mut self, model: &MouseModel, chosen: &toml::Table, look: Look, saved: bool) {
+        let wanted = Wanted::of(model, chosen);
+        let lights = chosen.keys().any(|key| key.starts_with("light"));
+        if saved {
+            tried("its own profile", self.follow_profile());
+        } else {
+            let host = !wanted.is_empty() || lights && self.lamps().is_some_and(|(_, newer)| newer);
+            if host && let Some(onboard) = self.feature(ONBOARD_PROFILES) {
+                tried("host mode", self.call(onboard, 1, &[HOST_MODE]).map(drop));
             }
-        }
-        if rate && let Some(feature) = self.feature(REPORT_RATE) {
-            tried(
-                "report rate",
-                self.set_report_rate(feature, model.report_rate),
-            );
+            if let Some(speed) = wanted.levels.get(wanted.level) {
+                tried("speed", self.set_speed(*speed));
+            }
+            if let Some(rate) = wanted.report_rate {
+                tried("report rate", self.set_report_rate(rate));
+            }
         }
         if chosen.contains_key("free-spin") {
             tried("free spin", self.set_free_spin(model.free_spin));
         }
-        if chosen.keys().any(|key| key.starts_with("light"))
-            && let Some(feature) = self.feature(COLOR_LED_EFFECTS)
-        {
-            tried("lights", self.set_lights(feature, look));
+        if lights {
+            tried("lights", self.set_lights(look));
         }
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Look {
-    effect: u16,
-    color: [u8; 3],
-    intensity: u8,
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
+pub struct Look {
+    pub effect: u16,
+    pub color: [u8; 3],
+    pub intensity: u8,
 }
 
 impl Look {
-    fn of(model: &MouseModel, accent: [u8; 3], display_lit: bool) -> Look {
+    pub fn of(model: &MouseModel, accent: [u8; 3], display_lit: bool) -> Look {
         let off =
             model.light_color == LightColor::Off || model.lights_off_with_display && !display_lit;
         let effect = match (model.light_color, model.light_effect) {
@@ -328,7 +465,7 @@ impl Look {
     }
 }
 
-fn tried(what: &str, outcome: io::Result<()>) {
+pub fn tried(what: &str, outcome: io::Result<()>) {
     if let Err(error) = outcome {
         tracing::warn!(%error, what, "the mouse did not take a setting");
     }
@@ -353,7 +490,14 @@ fn dpis(words: &[u8]) -> Vec<u32> {
     found
 }
 
-fn nearest(values: &[u32], wanted: u32) -> u32 {
+fn closest(offered: &[(u32, u8)], wanted: u32) -> Option<u8> {
+    offered
+        .iter()
+        .min_by_key(|(hertz, _)| hertz.abs_diff(wanted))
+        .map(|(_, code)| *code)
+}
+
+pub fn nearest(values: &[u32], wanted: u32) -> u32 {
     values
         .iter()
         .copied()
@@ -388,7 +532,7 @@ fn nodes(mouse: &FoundMouse) -> Vec<PathBuf> {
 }
 
 fn reach(node: &Path) -> Reach {
-    let Ok(mut device) = Device::open(node) else {
+    let Ok(mut device) = MouseLink::open(node) else {
         return Reach::default();
     };
     match device.ping() {
@@ -419,7 +563,7 @@ fn reach(node: &Path) -> Reach {
     }
 }
 
-fn reach_mouse(mouse: &FoundMouse) -> Reach {
+pub fn reach_mouse(mouse: &FoundMouse) -> Reach {
     if mouse.vendor != LOGITECH {
         return Reach::default();
     }
@@ -475,27 +619,84 @@ fn take(mouse: &mut FoundMouse, paired: bool, heard: Option<Heard>) {
 }
 
 pub fn ask_mouse(mouse: &mut FoundMouse) {
+    if ratbag::knows(mouse.vendor) {
+        return ratbag::ask(mouse);
+    }
     let Reach { device, paired } = reach_mouse(mouse);
     let heard = device.map(|mut device| device.heard());
     take(mouse, paired, heard);
 }
 
-pub fn apply_to_mice(display_lit: bool) {
+struct Chosen {
+    mouse: FoundMouse,
+    model: MouseModel,
+    keys: toml::Table,
+}
+
+fn chosen_mice() -> Vec<Chosen> {
     let stored = crate::table("mouse");
     let settings = Mouse::load();
+    crate::mice(&crate::input_devices())
+        .into_iter()
+        .filter_map(|mouse| {
+            let model = settings.model(mouse.vendor, mouse.product);
+            if !model.is_some_and(|model| model.save_on_mouse) {
+                mouse_memory::forget(&mouse);
+            }
+            let keys = stored
+                .get("models")?
+                .get(mouse.model_key())?
+                .as_table()?
+                .clone();
+            Some(Chosen {
+                model: model?.clone(),
+                keys,
+                mouse,
+            })
+        })
+        .collect()
+}
+
+fn accent() -> [u8; 3] {
     let accent = crate::appearance().accent;
-    let accent = [accent.r, accent.g, accent.b].map(|channel| (channel * 255.0).round() as u8);
-    for mouse in crate::mice(&crate::input_devices()) {
-        let chosen = stored
-            .get("models")
-            .and_then(|models| models.get(mouse.model_key()))
-            .and_then(toml::Value::as_table);
-        let (Some(chosen), Some(model)) = (chosen, settings.model(mouse.vendor, mouse.product))
-        else {
+    [accent.r, accent.g, accent.b].map(|channel| (channel * 255.0).round() as u8)
+}
+
+pub fn apply_to_mice(display_lit: bool) {
+    let accent = accent();
+    for Chosen { mouse, model, keys } in chosen_mice() {
+        if let Some(mut device) = reach_mouse(&mouse).device {
+            let saved = model.save_on_mouse && !mouse_memory::failed(&mouse) && device.saves();
+            device.apply(&model, &keys, Look::of(&model, accent, display_lit), saved);
+        }
+    }
+}
+
+pub fn save_on_mice(display_lit: bool) {
+    let accent = accent();
+    for Chosen { mouse, model, keys } in chosen_mice() {
+        let mut wanted = Wanted::of(&model, &keys);
+        let look = Look::of(&model, accent, true);
+        let by_ratbag = ratbag::knows(mouse.vendor);
+        if by_ratbag && keys.keys().any(|key| key.starts_with("light")) {
+            wanted.lights = Some(look);
+        }
+        if !model.save_on_mouse || wanted.is_empty() || mouse_memory::tried(&mouse, &wanted) {
+            continue;
+        }
+        if by_ratbag {
+            if let Some(reached) = ratbag::reach(&mouse) {
+                mouse_memory::attempt(&mouse, &wanted, || ratbag::save(&reached, &wanted));
+            }
+            continue;
+        }
+        let Some(mut device) = reach_mouse(&mouse).device else {
             continue;
         };
-        if let Some(mut device) = reach_mouse(&mouse).device {
-            device.apply(model, chosen, Look::of(model, accent, display_lit));
+        if device.saves()
+            && !mouse_memory::attempt(&mouse, &wanted, || device.save(&mouse, &wanted))
+        {
+            device.apply(&model, &keys, Look::of(&model, accent, display_lit), false);
         }
     }
 }

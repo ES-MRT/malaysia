@@ -20,11 +20,13 @@ mod lock_screen;
 mod logs;
 mod menubar;
 mod mouse;
+mod mouse_memory;
 mod notifications;
 mod other_desktops;
 mod person;
 mod printing;
 mod privacy;
+mod ratbag;
 mod saving;
 mod screen_time;
 mod screenshot;
@@ -85,7 +87,7 @@ pub use game_mode::{
     store_game,
 };
 pub use haibara::{AppsLayout, Haibara};
-pub use hidpp::{apply_to_mice, ask_mouse};
+pub use hidpp::{Look, MouseLink, apply_to_mice, ask_mouse, save_on_mice};
 pub use internet_accounts::InternetAccounts;
 pub use keyboard::{
     BACKLIGHT_OFF_AFTER, DICTATION_SHORTCUTS, DOUBLE_QUOTES, GlobeKeyAction, INPUT_SOURCES,
@@ -108,6 +110,7 @@ pub use mouse::{
     SIDE_KEYS, SecondaryButton, Sideways, TRACKING_SPEEDS, Told, WHEEL_CODES, WhenDone, finished,
     mice, model_key, store_mouse, unset_mouse,
 };
+pub use mouse_memory::{MouseMemory, Saved, Wanted, put_back_mouse, saved_on_mouse};
 pub use notifications::{
     AlertStyle, AppNotifications, Grouping, Notifications, Previews, store_app, store_previews,
 };
@@ -115,6 +118,7 @@ pub use other_desktops::OtherDesktops;
 pub use person::{Address, AgeRange, Person};
 pub use printing::{JobRows, PrintSettings, Printing};
 pub use privacy::{AgentApp, Privacy, store_agent_app};
+pub use ratbag::watch_ratbag;
 pub use saving::{Moment, create_named, user_folder};
 pub use screen_time::{
     Day, Notice, ScreenTime, day_of, delete_usage, kept_days, record_screen_on, record_usage,
@@ -161,6 +165,14 @@ pub const SETUP_HOME: &str = "/var/lib/malaysia-setup";
 
 pub fn sets_up_the_first_account() -> bool {
     ctappearance::xdg::home().is_some_and(|home| home == Path::new(SETUP_HOME))
+}
+
+pub fn state_home() -> std::path::PathBuf {
+    std::env::var_os("XDG_STATE_HOME")
+        .map(std::path::PathBuf::from)
+        .filter(|state| state.is_absolute())
+        .or_else(|| ctappearance::xdg::home().map(|home| home.join(".local/state")))
+        .unwrap_or_else(|| ".local/state".into())
 }
 
 pub fn store(domain: &str, key: &str, value: impl Into<toml::Value>) -> io::Result<()> {

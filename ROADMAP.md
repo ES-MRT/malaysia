@@ -1625,11 +1625,16 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   MX Master, MX Anywhere over Bluetooth, a Bolt-style receiver, a receiver
   with a 3-button mouse, a vertical mouse, a trackball, another brand and a mouse that never answers, all
   through `/dev/uhid`; not with a real mouse, a real receiver, Bluetooth mice
-  taken by `hid-logitech-hidpp`, or two mice on one Bolt receiver. Stored, not applied: the speed
-  levels the mouse's own button cycles and save on mouse (both need onboard
-  profiles), DPI and report rates of newer features (0x2202, 0x8061), RGB
-  Effects (0x8071), and every other maker, none of which publishes its
-  protocol.
+  taken by `hid-logitech-hidpp`, or two mice on one Bolt receiver. Newer Logitech
+  mice take DPI (0x2202), report rate (0x8061) and RGB Effects (0x8071), whose
+  facts come from libratbag, Solaar and OpenLogi, not from Logitech. **Not tried
+  on a real mouse:** those three, and Save on the mouse, which writes the speed
+  levels its own button cycles and the report rate in its onboard profile
+  (0x8100, formats 1 to 5 only; off unless chosen; the old profile is kept and
+  can be put back). Other makers go through libratbag's `ratbagd` when it is
+  installed, seen only with a stand-in of its service. Missing: saving on mice
+  with newer profile formats (6, 7 and 10), Logitech mice older than HID++ 2.0,
+  and Razer, which needs OpenRazer.
 - Lock Screen, Password and Users: a fingerprint is enrolled but does not unlock,
   automatic login needs GDM or LightDM, and Never does not stop the lock before
   sleep.

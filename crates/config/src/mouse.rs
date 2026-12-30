@@ -6,7 +6,7 @@ use std::process::{Child, Command, Stdio};
 use ctappearance::preferences::{Setting, ValueKind};
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::{Action, GAMEPAD_LAYER_PHYS};
+use crate::{Action, GAMEPAD_LAYER_PHYS, MouseMemory};
 
 pub const TRACKING_SPEEDS: RangeInclusive<f32> = -1.0..=1.0;
 pub const SCROLL_SPEEDS: RangeInclusive<f32> = 0.25..=1.75;
@@ -235,12 +235,22 @@ pub struct Told {
     pub speed_switch: bool,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct MouseAbilities {
-    pub speed: bool,
-    pub report_rate: bool,
+    pub levels: usize,
+    pub report_rates: Vec<u32>,
     pub free_spin: bool,
     pub lights: bool,
+    pub memory: MouseMemory,
+}
+
+impl MouseAbilities {
+    pub fn speed_or_lights(&self) -> bool {
+        self.levels > 0
+            || self.lights
+            || !self.report_rates.is_empty()
+            || self.memory == MouseMemory::NeedsRatbag
+    }
 }
 
 pub fn tracking_speed<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
@@ -284,7 +294,7 @@ impl Mouse {
         Setting::new(
             "models",
             ValueKind::Table,
-            "Each mouse model, by vendor:product in hexadecimal: buttons (what each evdev button code does: a click, back, forward, a desktop action, an app, keys, a command, hold-and-move or nothing), names, seen buttons, repeat (brightness and volume repeat while held), scroll-speed, natural (as-mouse, natural, reversed), smooth-scrolling, sideways (what tilting the wheel or the thumb wheel does), invert-sideways; and, kept for the mouse itself, free-spin, speed-levels, speed-level, light-color, light-effect, light-brightness, lights-off-with-display, report-rate and save-on-mouse.",
+            "Each mouse model, by vendor:product in hexadecimal: buttons (what each evdev button code does: a click, back, forward, a desktop action, an app, keys, a command, hold-and-move or nothing), names, seen buttons, repeat (brightness and volume repeat while held), scroll-speed, natural (as-mouse, natural, reversed), smooth-scrolling, sideways (what tilting the wheel or the thumb wheel does), invert-sideways; and, kept for the mouse itself, free-spin, speed-levels, speed-level, light-color, light-effect, light-brightness, lights-off-with-display, report-rate and save-on-mouse (writes the levels and the report rate in the mouse's memory; off unless chosen).",
         )
         .read_only(),
         Setting::new(
@@ -369,7 +379,7 @@ impl Default for MouseModel {
             light_brightness: 0.7,
             lights_off_with_display: true,
             report_rate: 1000,
-            save_on_mouse: true,
+            save_on_mouse: false,
         }
     }
 }

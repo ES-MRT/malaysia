@@ -19,7 +19,7 @@ use crate::mouse_drawings::{
     WHEEL_MODE, badge, has_spot, label_of, mini, number_of,
 };
 use crate::mouse_sheets::IdentifySheet;
-use crate::mouse_tabs::{buttons_tab, speed_tab, test_tab, wheel_tab};
+use crate::mouse_tabs::{buttons_tab, speed_tab, test_tab, use_memory, wheel_tab};
 use crate::pointers::MOUSE_PAGE;
 
 pub const DOMAIN: &str = "mouse";
@@ -465,6 +465,7 @@ impl Component for Page {
         let hearing = use_hearing();
         let tab = use_state(|| 0usize);
         let identifying = use_state(|| false);
+        let memory = use_memory(mouse);
         let model = model_of(mouse, &self.settings);
         let kind = mouse.kind(Some(&model));
         let hearing = hearing.read().clone();
@@ -476,8 +477,7 @@ impl Component for Page {
             tr!("mouse-tab-wheel"),
             tr!("mouse-tab-test"),
         ];
-        let abilities = mouse.abilities;
-        if abilities.speed || abilities.lights || abilities.report_rate {
+        if mouse.abilities.speed_or_lights() {
             names.push(tr!("mouse-tab-speed"));
         }
         let lit: Vec<u8> = pressed.and_then(number_of).into_iter().collect();
@@ -501,7 +501,7 @@ impl Component for Page {
             0 => buttons_tab(form, mouse, kind, &model, &self.settings, &self.scope),
             1 => wheel_tab(form, mouse, kind, &model, &self.settings, &self.scope),
             2 => test_tab(form, mouse, &model, &hearing),
-            _ => speed_tab(form, mouse, &model, &self.scope),
+            _ => speed_tab(form, mouse, &model, &self.scope, memory),
         };
         let form = match (shown_tab, pressed) {
             (0, Some(code)) => form.highlighted(Some(button_name(code, &model).into())),

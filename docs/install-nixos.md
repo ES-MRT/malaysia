@@ -217,6 +217,7 @@ Each is set with `mkDefault`, so your system can turn it off:
 | GVfs, [with a fix for OneDrive](patches.md#onedrive-files-gvfs) | Servers and the accounts' files in Fushi |
 | usbmuxd | [iPhone and iPad in Fushi](fushi.md#iphone-and-ipad) |
 | GameMode | Game Mode |
+| ratbagd, which starts only when it is asked | [Mice of other makers](settings/mouse.md#mice-of-other-makers) |
 | UPower, and power-profiles-daemon unless TLP is on | Battery and power profiles |
 
 AccountsService (users and their pictures) and the accessibility bus are always

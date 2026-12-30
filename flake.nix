@@ -292,6 +292,7 @@
             };
             services.usbmuxd.enable = lib.mkDefault true;
             programs.gamemode.enable = lib.mkDefault true;
+            services.ratbagd.enable = lib.mkDefault true;
             services.upower.enable = lib.mkDefault true;
             services.power-profiles-daemon.enable = lib.mkDefault (!config.services.tlp.enable);
             security.polkit.enable = true;

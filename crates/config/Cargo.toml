@@ -12,3 +12,4 @@ libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 tracing.workspace = true
 toml = { version = "1", default-features = false, features = ["display", "parse", "serde", "std"] }
+zbus.workspace = true

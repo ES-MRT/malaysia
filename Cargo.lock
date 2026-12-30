@@ -813,6 +813,7 @@ dependencies = [
  "serde",
  "toml 1.2.3+spec-1.1.0",
  "tracing",
+ "zbus",
 ]
 
 [[package]]
@@ -2545,6 +2546,7 @@ dependencies = [
  "config",
  "gamepads",
  "libc",
+ "zbus",
 ]
 
 [[package]]
