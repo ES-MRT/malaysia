@@ -768,6 +768,7 @@ impl Effects {
         if opacity <= 0.0 {
             return;
         }
+        let blurred = expansion == 1.0 && opacity == 1.0;
         let expansion = expansion * grown;
         let centring = geometry
             .size
@@ -814,7 +815,6 @@ impl Effects {
                 arrow: Arrow::default(),
             },
         );
-        let blurred = expansion == 1.0 && opacity == 1.0;
         let base = Cut {
             window: None,
             expansion: 1.0,
@@ -2007,7 +2007,7 @@ impl Effects {
                 None,
                 Some(tinting.map_or(pocket, |tinting| pocket.in_window(&tinting))),
                 0,
-                cut.expansion == 1.0,
+                cut.expansion == 1.0 || cut.blurred,
                 None,
                 Rectangle::default(),
                 false,
@@ -2112,7 +2112,9 @@ impl Effects {
             };
             let unblurred = blur::glass::unblurred(shorter);
             let glass = style
-                .filter(|_| (cut.expansion == 1.0 || alert) && (unblurred || radius > 0))
+                .filter(|_| {
+                    (cut.expansion == 1.0 || cut.blurred || alert) && (unblurred || radius > 0)
+                })
                 .zip(self.glass.as_ref())
                 .zip(self.blur.as_ref());
             let veiled = match glass {

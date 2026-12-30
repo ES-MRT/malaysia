@@ -294,7 +294,9 @@ left alone, and showing a window ends the nap at once. See
 ### Motion
 
 - Zoom moves the frame along macOS 27's sine and a tile along its overdamped
-  spring. A closing window fades and shrinks to 98 %. The traffic lights' glyphs
+  spring. A window grows from 98 % to its size as it opens, without a fade; a
+  panel, a full-screen window and Reduce Motion skip it. A closing window fades
+  and shrinks to 98 %. The traffic lights' glyphs
   fade and a pressed light relaxes as AppKit's.
 - When light or dark, the accent or the wallpaper changes, the compositor keeps
   a picture of every display as it was, its materials and glass included, until

@@ -162,7 +162,6 @@ impl State {
             None if window.panel().is_none() && !is_full_screen(&window) => Dismissal::Window,
             None => return,
         };
-        settle_presenting(&window);
         let scale = self.output.current_scale().fractional_scale();
         let Some((texture, area, glass)) = self.picture(&window, geometry, false, true, scale)
         else {
@@ -192,6 +191,7 @@ impl State {
             !matches!(element, Element::Water(_))
                 && (shadowed || !matches!(element, Element::Shadow(_) | Element::Pile(_)))
         };
+        settle_presenting(window);
         let mut elements = Vec::new();
         let (renderer, effects) = self.backend.renderer_and_effects();
         let placement = |desktop_offset| Placement {
