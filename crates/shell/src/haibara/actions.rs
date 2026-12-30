@@ -1,7 +1,6 @@
 use bk::symbol::Symbol;
 use ctappearance::desktop_entry::DesktopAction;
 use services::bus::detach;
-use services::gamepads::gamepads;
 use services::pointers::pointers;
 use services::power::has_battery;
 use services::{bluez, nm};
@@ -15,7 +14,7 @@ use crate::power::{self, Power};
 
 type Label = fn() -> &'static str;
 
-const PANES: [(&str, Label); 65] = [
+const PANES: [(&str, Label); 68] = [
     ("wifi", || tr!("pane-wifi")),
     ("bluetooth", || tr!("pane-bluetooth")),
     ("network", || tr!("pane-network")),
@@ -84,6 +83,11 @@ const PANES: [(&str, Label); 65] = [
     ("mouse", || tr!("pane-mouse")),
     ("trackpad", || tr!("pane-trackpad")),
     ("game-controllers", || tr!("pane-game-controllers")),
+    ("game-controllers-controller", || {
+        tr!("pane-game-controller")
+    }),
+    ("game-controllers-wheel", || tr!("pane-racing-wheel")),
+    ("game-controllers-kinds", || tr!("pane-controller-kinds")),
     ("printers", || tr!("pane-printers")),
 ];
 
@@ -162,7 +166,6 @@ pub fn all(apps: &[DesktopApp]) -> Vec<Hit> {
                 .filter(|(pane, _)| match *pane {
                     "mouse" => pointers.mouse,
                     "trackpad" => pointers.trackpad,
-                    "game-controllers" => !gamepads().is_empty(),
                     _ => true,
                 })
                 .map(|(pane, label)| {

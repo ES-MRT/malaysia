@@ -1495,15 +1495,23 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   is not sandboxed may take the desktop's shortcuts while it has the
   keyboard, all but Lock Screen and Force Quit, and nothing asks first; so
   the sheet that records a shortcut cannot record those two's keys.
-- Game Controllers: not seen with a controller, the box has no input
-  devices: the button places and axes of Xbox, PlayStation and Nintendo
-  controllers, the battery path in sysfs and the case without permission are
-  untested. A controller that reports a battery level name and no percentage
-  shows no battery row, and the sidebar icon has not been seen. Buttons
-  cannot be remapped: Linux has no remapping that games honour, SDL and Steam
-  Input remap inside each game. Settings waits for the kernel to say that
-  `/proc/bus/input/devices` changed to show or hide the Mouse, Trackpad and
-  Game Controllers panes; not seen with a device plugged in.
+- Game Controllers: the pane, each controller's page and the racing wheel
+  follow the proposal, and
+  `malaysia-gamepads` applies buttons, dead zones, curves, pedals, the wheel's
+  centre and rotation, and vibration and force strength per app in front. Not
+  seen with a controller: the box of `vm.sh` has no `/dev/uinput` or
+  `/dev/input`, so `gamepad-lab measure` and `gamepad-lab layer`, which drive
+  thirteen simulated controllers through uinput, have not run, nor has the
+  layer with a real game or Proton. Stored and shown but not applied: turning
+  off when idle, moving around the system, the battery in the menu bar, the
+  Home and Share buttons' system actions, lights, motion, touchpad as mouse,
+  adaptive triggers, the speaker and the microphone, which the kernel does not
+  expose or which need a later step. The wheel's rotation needs write access to
+  the driver's `range` file, which udev leaves to root. Games on SDL's HIDAPI
+  drivers or Steam Input read the controller directly and skip the layer.
+  Settings waits for the kernel to say that `/proc/bus/input/devices` changed
+  to show or hide the Mouse and Trackpad panes; not seen with a device plugged
+  in.
 - Lock Screen, Password and Users: a fingerprint is enrolled but does not unlock,
   automatic login needs GDM or LightDM, and Never does not stop the lock before
   sleep.

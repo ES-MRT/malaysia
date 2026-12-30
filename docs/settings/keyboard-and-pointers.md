@@ -3,7 +3,7 @@
 Decide how fast keys repeat, what each shortcut does, and how the pointer moves.
 
 To open it, choose System Settings… in the system menu, then click Keyboard in
-the sidebar. Mouse, Trackpad and Game Controllers show while one is connected.
+the sidebar. Mouse and Trackpad show while one is connected.
 
 ![Settings, Keyboard](../images/settings-keyboard.webp)
 
@@ -48,13 +48,8 @@ It has the tracking speed, the secondary click and natural scrolling, and these:
 
 ## Game Controllers
 
-The name, the battery level when it reports one, and a drawing whose buttons,
-sticks, triggers and D-pad follow what you press. If your session may not read the
-controller, the pane says so.
-
-Brand names such as Xbox, PlayStation, Nintendo Switch and Steam Controller only
-say which controller is meant: Malaysia is not related to their owners. See
-[Trademarks](../../README.md#trademarks).
+Its options, a controller's page and the racing wheel are in
+[Change game controller settings](game-controllers.md).
 
 ## See also
 

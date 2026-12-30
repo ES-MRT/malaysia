@@ -103,7 +103,7 @@ const TOPICS: [(&str, &str); 46] = [
     ("trackpad", "settings/keyboard-and-pointers.md#trackpad"),
     (
         "game-controllers",
-        "settings/keyboard-and-pointers.md#game-controllers",
+        "settings/game-controllers.md#change-game-controller-settings",
     ),
     (
         "printers",

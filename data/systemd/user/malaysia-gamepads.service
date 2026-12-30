@@ -1,0 +1,8 @@
+[Unit]
+Description=Malaysia game controller settings
+PartOf=malaysia-session.target
+
+[Service]
+ExecStart=@bindir@/malaysia-gamepads
+Restart=on-failure
+RestartSec=5

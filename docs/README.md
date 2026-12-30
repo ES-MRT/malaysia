@@ -46,6 +46,7 @@ Mac**.
   [General](settings/general.md), [Appearance](settings/appearance.md),
   [Desktop & Dock](settings/desktop-and-dock.md),
   [Assistant](settings/assistant.md), [Game Mode](settings/game-mode.md),
+  [Game Controllers](settings/game-controllers.md),
   [Sound](settings/sound.md), [Focus](settings/focus.md),
   [Screen Time](settings/screen-time.md),
   [Privacy & Security](settings/privacy-and-security.md),

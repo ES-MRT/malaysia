@@ -1715,6 +1715,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "gamepad-lab"
+version = "0.1.0"
+dependencies = [
+ "gamepads",
+]
+
+[[package]]
+name = "gamepad-layer"
+version = "0.1.0"
+dependencies = [
+ "config",
+ "gamepads",
+ "libc",
+ "wayland-client",
+ "wayland-protocols-wlr",
+]
+
+[[package]]
+name = "gamepads"
+version = "0.1.0"
+dependencies = [
+ "config",
+ "libc",
+]
+
+[[package]]
 name = "gbm"
 version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3851,6 +3877,7 @@ dependencies = [
  "freya-engine",
  "futures-channel",
  "futures-util",
+ "gamepads",
  "libc",
  "memmap2",
  "roxmltree",
@@ -3873,10 +3900,12 @@ dependencies = [
  "freya-engine",
  "futures-channel",
  "futures-util",
+ "gamepads",
  "i18n-embed",
  "i18n-embed-fl",
  "libc",
  "people",
+ "roxmltree",
  "rust-embed",
  "serde",
  "serde_json",

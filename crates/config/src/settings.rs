@@ -4,9 +4,10 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::{
-    Accessibility, ControlCenter, Displays, Dock, Energy, Focuses, GameMode, Haibara,
-    InternetAccounts, Keyboard, LockScreen, Logs, MenuBar, Mouse, Notifications, OtherDesktops,
-    Printing, ScreenTime, Screenshot, SoftwareUpdate, Sound, Trackpad, Wallpaper, Widgets, Wifi,
+    Accessibility, ControlCenter, Displays, Dock, Energy, Focuses, GameControllers, GameMode,
+    Haibara, InternetAccounts, Keyboard, LockScreen, Logs, MenuBar, Mouse, Notifications,
+    OtherDesktops, Printing, ScreenTime, Screenshot, SoftwareUpdate, Sound, Trackpad, Wallpaper,
+    Widgets, Wifi,
 };
 
 pub struct Domain {
@@ -17,7 +18,7 @@ pub struct Domain {
     read: fn(toml::Table) -> toml::Table,
 }
 
-pub const DOMAINS: [Domain; 26] = [
+pub const DOMAINS: [Domain; 27] = [
     Domain {
         read: crate::accessibility::read,
         ..domain::<Accessibility>("accessibility", Accessibility::SETTINGS)
@@ -28,6 +29,7 @@ pub const DOMAINS: [Domain; 26] = [
     domain::<Dock>("dock", Dock::SETTINGS),
     domain::<Energy>("energy", Energy::SETTINGS),
     domain::<Focuses>("focus", Focuses::SETTINGS),
+    domain::<GameControllers>("game-controllers", GameControllers::SETTINGS),
     domain::<GameMode>("game-mode", GameMode::SETTINGS),
     domain::<Haibara>("haibara", Haibara::SETTINGS),
     domain::<InternetAccounts>(InternetAccounts::DOMAIN, InternetAccounts::SETTINGS),

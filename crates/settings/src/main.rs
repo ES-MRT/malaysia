@@ -12,6 +12,11 @@ mod black_hole_sheet;
 mod bluetooth;
 mod clock_appearance;
 mod collection;
+mod controller_drawings;
+mod controller_look;
+mod controller_page;
+mod controller_scope;
+mod controller_tabs;
 mod controls;
 mod crop;
 mod desktop_dock;
@@ -74,6 +79,7 @@ mod users;
 mod vpn;
 mod vpn_forms;
 mod wallpaper;
+mod wheel_page;
 mod wifi;
 mod your_account;
 mod localize {
@@ -86,7 +92,7 @@ use bk::prelude::*;
 use ctdesign::SETTINGS;
 use services::accounts;
 use services::bus::{Feed, use_live};
-use services::gamepads::use_gamepads;
+use services::gamepads::use_controllers;
 use services::google_window;
 use services::gpu::{opengl, power_limit};
 use services::pointers::use_pointers;
@@ -200,7 +206,8 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .pane(password::pane(users, reader))
         .pane(users::pane(users));
     let pointers = *use_pointers().read();
-    let gamepads = use_gamepads();
+    let controllers = use_controllers();
+    let opened = use_state(game_controllers::Opened::default);
     let mut input = PaneGroup::new(None).pane(keyboard::pane());
     if pointers.mouse {
         input = input.pane(pointers::mouse_pane());
@@ -208,11 +215,9 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
     if pointers.trackpad {
         input = input.pane(pointers::trackpad_pane());
     }
-    let gamepads = gamepads.read().clone();
-    if !gamepads.is_empty() {
-        input = input.pane(game_controllers::pane(gamepads));
-    }
-    let input = input.pane(printers::pane());
+    let input = input
+        .pane(game_controllers::pane(controllers.read().clone(), opened))
+        .pane(printers::pane());
     let updates = use_live::<Status>();
     let kept_update = use_hook(update_waiting);
     let update_waits = use_memo(move || match &*updates.feed.read() {
