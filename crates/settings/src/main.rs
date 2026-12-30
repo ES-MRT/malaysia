@@ -72,6 +72,7 @@ mod pointers;
 mod printers;
 mod privacy;
 mod rain;
+mod screen_mirroring;
 mod screen_time;
 mod service_details;
 mod shader_options;
@@ -209,6 +210,7 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
     let screen = PaneGroup::new(None)
         .pane(graphics::pane())
         .pane(displays::pane(&offered, screens, selected))
+        .pane(screen_mirroring::pane(use_live()))
         .pane(game_mode::pane(power.profiles));
     let attention = PaneGroup::new(None)
         .pane(notifications::pane())

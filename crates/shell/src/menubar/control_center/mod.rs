@@ -51,6 +51,7 @@ use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1
 use services::backlight::{self, Backlight};
 use services::bluez::Bluetooth;
 use services::bus::{Feed, Live};
+use services::ferricast::Mirroring;
 use services::nm::Nm;
 use services::power::{Profiles, Supply};
 use services::sound::{self, Output, Volume};
@@ -84,6 +85,7 @@ pub(super) struct Feeds {
     pub(super) recording: Live<Vec<String>>,
     pub(super) capturing: Live<Capturing>,
     pub(super) enhancements: Live<Enhancements>,
+    pub(super) mirroring: Live<Mirroring>,
 }
 
 pub(super) fn recording(feeds: Feeds) -> Option<String> {

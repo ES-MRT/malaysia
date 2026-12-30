@@ -1065,7 +1065,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Menu bar status items: no Personal Hotspot section; the clock has no
   open pill.
 - Control Center: the controls without a Linux backend in Malaysia are drawn
-  dimmed and do nothing: AirDrop, Screen Mirroring, Stage Manager, Home, Quick
+  dimmed and do nothing: AirDrop, Stage Manager, Home, Quick
   Note, Voice Memo, Music Recognition, Hearing, Voice Control, Alarm (no time picker),
   Text Size, Calculator, Camera and Lock Screen. In
   the bar's Display panel the two toggles were captured off only: lit, they
@@ -2202,6 +2202,12 @@ scale, on a rotated output, or in the NixOS machine check.
 
 ### Shell and wallpaper
 
+- Screen Mirroring was checked nested on the laptop, with ferricast 0.1.4 on both
+  ends: sent from the pane over AirPlay and Google Cast, stopped from the Control
+  Center's card, received over AirPlay after it was accepted, and the pane without
+  the service. Not checked: a real TV, phone or Mac, Miracast, the sound, sending
+  one window, the graphics card's path, and the service in a NixOS session, whose
+  module was only evaluated.
 - Now Playing's waveform was seen in the box with a test rhythm on a null
   sink, from the example player and from Firefox 162, with an orange, a blue,
   a grey and no artwork, in the menu bar, its panel and the lock screen. Only

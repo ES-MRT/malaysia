@@ -38,14 +38,14 @@ There are 34 controls, in macOS 27's categories. Those that work here:
 | Kind | Controls |
 |---|---|
 | Network | Wi‑Fi, VPN, Bluetooth |
-| Screen | Display, Dark Mode, Night Shift, Keyboard Brightness, Screenshot and Screen Recording, which open the [toolbar](screenshots.md#use-the-toolbar) |
+| Screen | Display, [Screen Mirroring](settings/screen-mirroring.md), Dark Mode, Night Shift, Keyboard Brightness, Screenshot and Screen Recording, which open the [toolbar](screenshots.md#use-the-toolbar) |
 | Sound | Sound, Now Playing |
 | Energy | Low Power Mode, Battery |
 | Work | Focus, Automatically Hide and Show the Dock, Open App (Haibara's Apps view), Fast User Switching, Accessibility Shortcuts |
 | Time | Timer, of one minute, and Stopwatch |
 
 The rest are dimmed and do nothing, because Malaysia has nothing behind them yet: for example
-AirDrop, Screen Mirroring and Stage Manager.
+AirDrop and Stage Manager.
 
 ### Edit it
 

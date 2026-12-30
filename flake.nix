@@ -15,6 +15,11 @@
     inputs.nixpkgs.follows = "nixpkgs";
     inputs.crane.follows = "crane";
   };
+  inputs.ferricast = {
+    url = "github:SergioRibera/ferricast/55f463eb17a37b43687d710e0bee3115ce5f4baa";
+    inputs.nixpkgs.follows = "nixpkgs";
+    inputs.crane.follows = "crane";
+  };
   inputs.malaysia-icon-theme = {
     url = "github:ES-MRT/malaysia-icon-theme/78f6d7024fd82f5760cb918c79301271902838ed";
     flake = false;
@@ -28,6 +33,7 @@
       crane,
       libadwaita,
       fushi,
+      ferricast,
       malaysia-icon-theme,
     }:
     let
@@ -225,6 +231,7 @@
             };
         in
         {
+          imports = [ ferricast.nixosModules.default ];
           options.programs.malaysia = {
             enable = lib.mkEnableOption "the Malaysia desktop session";
             fushi.package = optionalPackage fushi.packages.${pkgs.stdenv.hostPlatform.system}.default;
@@ -293,6 +300,11 @@
             services.usbmuxd.enable = lib.mkDefault true;
             programs.gamemode.enable = lib.mkDefault true;
             services.ratbagd.enable = lib.mkDefault true;
+            services.ferricast.enable = lib.mkDefault true;
+            environment.etc."ferricast/service.toml".text = lib.mkDefault ''
+              [general]
+              start_receiver = false
+            '';
             services.upower.enable = lib.mkDefault true;
             services.power-profiles-daemon.enable = lib.mkDefault (!config.services.tlp.enable);
             security.polkit.enable = true;

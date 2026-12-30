@@ -13,6 +13,7 @@ pub mod cups;
 pub mod ddc;
 pub mod disk_sleep;
 pub mod equalizer;
+pub mod ferricast;
 pub mod firewall;
 pub mod fprint;
 pub mod gamepads;

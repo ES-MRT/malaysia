@@ -258,6 +258,7 @@ pub(super) fn look(control: Control, feeds: Feeds, backlight: &Option<Backlight>
             _ => Look::off(glyph(control)),
         },
         Control::Vpn => vpn(feeds),
+        Control::ScreenMirroring => mirroring(feeds),
         Control::Timer => controls::timer(glyph(control)),
         Control::Stopwatch => controls::stopwatch(glyph(control)),
         Control::OpenApp => Look::toggle(glyph(control), false, None, || {
@@ -335,6 +336,22 @@ fn vpn(feeds: Feeds) -> Look {
             report("VPN"),
         )
     })
+}
+
+fn mirroring(feeds: Feeds) -> Look {
+    let glyph = glyph(Control::ScreenMirroring);
+    let feed = feeds.mirroring.feed.read();
+    let Feed::Ready(mirroring) = &*feed else {
+        return Look::off(glyph);
+    };
+    let sending = mirroring.devices.iter().find(|device| device.sending);
+    let active = sending
+        .map(|device| &device.name)
+        .or(mirroring.sessions.first().map(|sender| &sender.name));
+    Look {
+        lit: active.is_some(),
+        ..shown(glyph, active.map_or(tr!("off"), String::as_str).to_owned())
+    }
 }
 
 fn shown(glyph: Glyph, value: String) -> Look {

@@ -22,6 +22,7 @@ mod help;
 pub(crate) mod ink;
 mod items;
 mod keys;
+mod mirroring;
 pub(crate) mod mpris;
 pub(crate) mod music;
 pub(crate) mod now_playing;

@@ -55,6 +55,7 @@ where to go next.
 | [Haibara](haibara.md#choose-what-it-finds) | What search shows and which folders it leaves out. |
 | [Graphics](graphics.md) | The card's use, power and driver, the shader cache and the logs. |
 | [Displays](displays.md) | Resolution, arrangement, color and Night Shift. |
+| [Screen Mirroring](settings/screen-mirroring.md) | Send this screen to a TV, or show a phone's here. |
 | [Game Mode](settings/game-mode.md) | What happens while a game fills the screen. |
 
 **What calls you**
@@ -94,8 +95,8 @@ malaysia-settings x-malaysia-settings:wallpaper
 It opens Settings at that pane, or moves the open window to it. The names are
 `wifi`, `bluetooth`, `network`, `vpn`, `energy`, `general`, `software-update`,
 `accessibility`, `appearance`, `menubar`, `desktop-dock`, `wallpaper`, `graphics`,
-`displays`, `assistant`, `haibara`, `notifications`, `sound`, `focus`,
-`screen-time`, `lock-screen`, `privacy`, `password`, `users`, `account`,
+`displays`, `screen-mirroring`, `assistant`, `haibara`, `notifications`, `sound`,
+`focus`, `screen-time`, `lock-screen`, `privacy`, `password`, `users`, `account`,
 `internet-accounts`, `game-mode`, `keyboard`, `mouse`, `trackpad`,
 `game-controllers` and `printers`. A page inside a pane has the name of the pane
 first, such as `general-about`, `privacy-camera` or `accessibility-zoom`.

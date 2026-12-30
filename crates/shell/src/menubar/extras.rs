@@ -21,6 +21,7 @@ use services::backlight;
 use services::bluez::{self, Bluetooth};
 use services::bus::{Feed, report, run, use_live};
 use services::ddc;
+use services::ferricast::{self, Mirroring};
 use services::nm::{self, Nm};
 use services::poll::{changes_in, use_awaited, use_polled};
 use services::power::{Profiles, Supply};
@@ -121,6 +122,7 @@ impl Component for Extras {
         let capturing = use_live::<Capturing>();
         let game_mode = use_live::<GameState>();
         let enhancements = use_live::<Enhancements>();
+        let mirroring = use_live::<Mirroring>();
         let printing = use_live::<Printing>();
         let filmed = use_live::<Vec<Recording>>();
         let charged = use_polled(controllers::LOOK_AGAIN, Vec::new, controllers::charged);
@@ -185,6 +187,7 @@ impl Component for Extras {
             capturing.start(capture::watch);
             game_mode.start(game_mode::watch);
             enhancements.start(sound_enhancements::watch);
+            mirroring.start(ferricast::watch);
             printing.start(printing::watch);
             filmed.start(recording::watch);
         });
@@ -199,6 +202,7 @@ impl Component for Extras {
             recording,
             capturing,
             enhancements,
+            mirroring,
         };
         let Extras {
             menu_bar,
@@ -722,16 +726,25 @@ impl Component for Extras {
             items.push(add_page(opened, ink, pill, layout, summoned).into_element());
         }
         if !other_captures.read().is_empty() {
-            items.push(item(
-                "screen-recording",
-                bar(RECORDING),
-                None,
-                tr!("stop-recording"),
-                Callback::new(|_| {
-                    capture::stop();
-                    None
-                }),
-            ));
+            items.push(
+                StatusItem {
+                    id: "screen-recording".to_owned(),
+                    glyph: bar(RECORDING),
+                    label: None,
+                    alt: tr!("stop-recording").to_owned(),
+                    ink,
+                    pill,
+                    opened,
+                    switches_on_hover: false,
+                    summoned: None,
+                    capsule: None,
+                    open: Callback::new(|_| {
+                        capture::stop();
+                        None
+                    }),
+                }
+                .into_element(),
+            );
         }
         items.push(page_item(0));
         items.drain(..hidden_items(room - widened - capsules_width, items.len()));
