@@ -36,8 +36,11 @@ pub fn section(rows: Vec<Row>) -> Section {
     rows.into_iter().fold(Section::new(), Section::row)
 }
 
-pub fn page(form: Form) -> impl IntoElement {
-    ScrollView::new().expanded().child(embedded(form))
+pub fn page(title: &'static str, form: Form) -> impl IntoElement {
+    ScrollView::new()
+        .key(title)
+        .expanded()
+        .child(embedded(form))
 }
 
 #[derive(PartialEq)]

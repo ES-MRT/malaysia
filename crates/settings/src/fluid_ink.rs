@@ -422,14 +422,18 @@ impl Component for InkSheet {
             .tab(
                 Symbol::CircleHalf,
                 tr!("wallpaper-colors"),
-                page(self.colors(scheme_dark)),
+                page(tr!("wallpaper-colors"), self.colors(scheme_dark)),
             )
             .tab(
                 Symbol::PlayCircle,
                 tr!("ink-motion"),
-                page(self.motion(launched)),
+                page(tr!("ink-motion"), self.motion(launched)),
             )
-            .tab(Symbol::Display, tr!("ink-displays"), page(self.displays()));
+            .tab(
+                Symbol::Display,
+                tr!("ink-displays"),
+                page(tr!("ink-displays"), self.displays()),
+            );
         let displays = desk_displays();
         let desk = Desk {
             live: Live(InkView {

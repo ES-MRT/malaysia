@@ -561,6 +561,7 @@ impl Component for Editor {
                 .child(HStack::new().main_align(Alignment::Center).child(tabs))
                 .child(
                     ScrollView::new()
+                        .key(*page.read())
                         .width(Size::px(PAGE_WIDTH))
                         .height(Size::px(PAGE_HEIGHT))
                         .child(form),

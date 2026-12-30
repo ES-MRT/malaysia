@@ -380,6 +380,7 @@ impl Component for Sheet {
                             .child(groups)
                             .child(
                                 ScrollView::new()
+                                    .key(page)
                                     .width(Size::flex(1.0))
                                     .height(Size::px(SETTINGS_SHORTCUTS_HEIGHT))
                                     .child(content),

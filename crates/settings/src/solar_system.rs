@@ -795,22 +795,22 @@ impl Component for SolarSheet {
             .tab(
                 Symbol::CircleHalf,
                 tr!("wallpaper-colors"),
-                page(self.colors(following)),
+                page(tr!("wallpaper-colors"), self.colors(following)),
             )
             .tab(
                 Symbol::PlayCircle,
                 tr!("ink-motion"),
-                page(self.motion(following)),
+                page(tr!("ink-motion"), self.motion(following)),
             )
             .tab(
                 Symbol::Display,
                 tr!("ink-displays"),
-                page(self.displays(following)),
+                page(tr!("ink-displays"), self.displays(following)),
             )
             .tab(
                 Symbol::Star,
                 tr!("solar-events-tab"),
-                page(self.events(launched, open)),
+                page(tr!("solar-events-tab"), self.events(launched, open)),
             );
         let desk = SolarDesk {
             options: self.options.clone(),

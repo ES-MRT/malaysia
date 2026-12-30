@@ -894,18 +894,22 @@ impl Component for BlackHoleSheet {
             .tab(
                 Symbol::CircleHalf,
                 tr!("wallpaper-colors"),
-                page(shown.colors()),
+                page(tr!("wallpaper-colors"), shown.colors()),
             )
             .tab(
                 Symbol::PlayCircle,
                 tr!("ink-motion"),
-                page(shown.motion(births, still)),
+                page(tr!("ink-motion"), shown.motion(births, still)),
             )
-            .tab(Symbol::Display, tr!("ink-displays"), page(shown.spread()))
+            .tab(
+                Symbol::Display,
+                tr!("ink-displays"),
+                page(tr!("ink-displays"), shown.spread()),
+            )
             .tab(
                 Symbol::OpticalDisc,
                 tr!("black-hole-tab"),
-                page(shown.hole()),
+                page(tr!("black-hole-tab"), shown.hole()),
             );
         let desk = HoleDesk {
             options: self.options.clone(),

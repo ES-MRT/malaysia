@@ -207,6 +207,7 @@ impl Component for Editor {
                     )
                     .child(
                         ScrollView::new()
+                            .key(picked)
                             .width(Size::flex(1.0))
                             .height(Size::fill())
                             .child(content),
