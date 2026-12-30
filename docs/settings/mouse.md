@@ -33,7 +33,7 @@ installed apps.
 | Tab | What it has |
 |---|---|
 | Buttons | One row per button with what it does: Default, a click, Back or Forward, Mission Control, app windows, the desktop, the desktop on either side, brightness, volume, media, Haibara, Fushi, a screenshot, an app, a keyboard shortcut, an own command, hold and move, or no action. Pressing a button jumps to its row. Buttons the mouse handles itself say Handled by the mouse. Repeat while held keeps brightness and volume going. Restore Buttons puts them back. |
-| Wheel | Scrolling speed for this mouse, natural scrolling as in Mouse, natural or reversed, smooth scrolling, what tilting the wheel or the thumb wheel does (scroll sideways, volume, brightness, tabs, desktops, zoom, nothing), inverting the thumb wheel, and free spin. |
+| Wheel | Scrolling speed for this mouse, natural scrolling as in Mouse, natural or reversed, smooth scrolling, what tilting the wheel or the thumb wheel does (scroll sideways, volume, brightness, tabs, desktops, zoom, nothing), inverting the thumb wheel (only on mice that have one), and free spin. |
 | Test | The last button pressed with its code, the wheel's steps and fine steps, the movement without acceleration, and every button marked Responded once pressed. A button seen here for the first time is added to the list. |
 | Speed and Lights | Only on mice Malaysia can change: speed levels, lights and report rate, each shown only when the mouse has it. |
 

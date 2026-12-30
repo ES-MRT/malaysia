@@ -497,7 +497,7 @@ pub fn wheel_tab(
             current,
         }));
     }
-    if ergonomic {
+    if ergonomic && mouse.sideways {
         section = section.row(
             Row::new(tr!("mouse-invert-thumb-wheel")).control(ModelSwitch {
                 scope: scope.clone(),
