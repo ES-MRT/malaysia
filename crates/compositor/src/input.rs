@@ -336,6 +336,14 @@ impl State {
             Action::PreviousInputSource => self.next_input_source(true),
             Action::NextInputSource => self.next_input_source(false),
             Action::Desktop(number) => self.go_to_nth_desktop(number, time),
+            Action::ChangeTabFocus => {
+                let on = !self.keyboard.keyboard_navigation;
+                std::thread::spawn(move || {
+                    if let Err(error) = config::Keyboard::store_keyboard_navigation(on) {
+                        tracing::warn!(%error, "keyboard navigation was not stored");
+                    }
+                });
+            }
             Action::ToggleScreenZoom => self.toggle_zoom(),
             Action::ScreenZoomOut => self.zoom_by(-1.0),
             Action::ScreenZoomIn => self.zoom_by(1.0),

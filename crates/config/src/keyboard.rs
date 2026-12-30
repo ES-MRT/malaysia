@@ -465,6 +465,10 @@ impl Keyboard {
         })
     }
 
+    pub fn store_keyboard_navigation(on: bool) -> io::Result<()> {
+        crate::store(DOMAIN, "keyboard-navigation", on)
+    }
+
     pub fn store_modifier_key(
         keyboard: Option<&str>,
         key: &str,

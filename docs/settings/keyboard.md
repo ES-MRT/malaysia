@@ -17,11 +17,11 @@ the sidebar.
 | Keyboard brightness | Only with a keyboard light; it changes the light at once. |
 | Turn keyboard backlight off after inactivity | Never, or after 5, 10 or 30 seconds, 1 or 5 minutes. The light also goes off when the display sleeps, and the next key or touch brings it back at its level. |
 | Press fn key to | Change the input source, show emoji and symbols, start dictation, or do nothing. |
-| Keyboard navigation | Tab moves the focus to every control, Shift-Tab back. |
+| Keyboard navigation | Tab moves the focus to every control, Shift-Tab back. Off, Tab moves only between text fields and lists. Control+F7 turns it on or off. Only Malaysia's own apps follow it, see [Keyboard navigation and text replacements](#keyboard-navigation-and-text-replacements). |
 | Touch Bar Settings… | Only on a Mac with a Touch Bar: what it shows, the Control Strip and what fn does. |
 | Keyboard Shortcuts… | [The shortcuts](#keyboard-shortcuts), the function keys and the modifier keys. |
 | Input Sources | The languages you type in. Edit… opens [Input Sources](#input-sources). |
-| Text Replacements… | A table of text and what replaces it as you type. Click a column title to sort. |
+| Text Replacements… | A table of text and what replaces it as you type, in the text fields of Malaysia's own apps. Click a column title to sort. |
 | Dictation | [Dictation](#dictation). |
 | Change Keyboard Type… | The [Keyboard Setup Assistant](#keyboard-type). |
 | Set Up Keyboard… | Opens Bluetooth to pair a keyboard. |
@@ -89,10 +89,10 @@ or `malaysia-prefsd read keyboard`). The compositor reads it again on each chang
 | `app-shortcuts` | keys by app id (`all` for every app) and by exact menu title | empty | Stored. |
 | `standard-function-keys` | `true`: an Apple keyboard's F1 to F12 are function keys and fn gives their printed features | `false` | The compositor. |
 | `key-labels` | `automatic`, `mac`, `generic`: show shortcuts as ⌃ ⌥ ⇧ ⌘ or as Ctrl, Alt, Shift, Super | `automatic` | The menus. |
-| `keyboard-navigation` | `true`, `false` | `true` | Stored. |
+| `keyboard-navigation` | `true`, `false` | `true` | BarrierKit's apps, at each Tab. The compositor turns it over on Control+F7. |
 | `adjust-backlight-in-low-light`, `turn-backlight-off-after` | `true`, `false`; seconds, `0` never | `true`, `0` | The compositor, see [The keyboard light](#the-keyboard-light). |
 | `touch-bar-shows`, `show-control-strip`, `touch-bar-press-globe-key` | `app-controls`, `expanded-control-strip`, `function-keys`, `quick-actions`, `spaces`; `true`, `false`; those five or the four of `press-globe-key` | `app-controls`, `true`, `expanded-control-strip` | Stored. |
-| `text-substitutions` | a table from the typed text to its replacement | empty | Stored. |
+| `text-substitutions` | a table from the typed text to its replacement | empty | BarrierKit's text fields, when one appears. |
 | `show-keyboard-menu`, `correct-spelling`, `capitalize-words`, `predictive-text`, `suggested-replies`, `double-space-period` | `true`, `false` | `false`, then `true` | Stored. |
 | `spelling`, `smart-quotes`, `double-quotes`, `single-quotes` | a language code such as `es` or `en_GB`, empty for automatic; `true`, `false`; the quotes around `abc` | empty, `true`, “abc”, ‘abc’ | Stored. |
 | `dictation`, `dictation-languages`, `dictation-microphone`, `dictation-shortcut`, `dictation-punctuation` | `true`, `false`; locales such as `es_MX`; a PipeWire or PulseAudio source, empty for automatic; `off`, `control-twice`, `globe-twice`, `right-command-twice`, `left-command-twice`, `command-twice`; `true`, `false` | `false`, the system's language, empty, `off`, `true` | Stored. |
@@ -125,24 +125,39 @@ lines on its input change the light level (`lux 300`) or send logind's sleep
 and wake (`sleep`, `wake`). The lab runs it as the system bus, with the folder
 mounted over `/sys/class/leds`.
 
+### Keyboard navigation and text replacements
+
+Apps built with BarrierKit, such as Settings, follow both, as AppKit's
+apps do on a Mac. With Keyboard navigation off, Tab and Shift-Tab skip every
+control but text fields and lists; a screen reader still reaches every
+control. A text replacement acts when a space or a punctuation mark is typed
+right after its text at the end of a single-line text field; password, search
+and multi-line fields never replace. BarrierKit's
+[Text and editing](https://github.com/ES-MRT/barrierkit/blob/main/docs/barrierkit/06-text-and-editing.md#text-replacements)
+page has the details. GTK and Qt apps keep their own behavior, for the reason
+below.
+
 ### Stored, not applied yet
 
 Malaysia keeps these choices so that they survive and apps can read them, but
 nothing acts on them yet, for these reasons:
 
-- **Keyboard navigation**, and the Keyboard category's keys that change it or
-  move the focus (Control+F1 to F8, Control+Return). No freedesktop setting
-  carries it to apps: the portal's
+- **Keyboard navigation and text replacements in GTK and Qt apps.** No
+  freedesktop setting carries them: the portal's
   [Settings](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.impl.portal.Settings.html)
   has no such key, GTK 4 always moves the focus to every control, and Qt's
-  `TabFocusBehavior` follows the setting only on macOS. Only BarrierKit's apps
-  could follow it, as AppKit's do, and BarrierKit does not read it yet.
-- **Text replacements and the typing options** (corrections, capitals,
-  predictive text, suggested replies, the double-space period, the spelling
-  language, smart quotes). On a Mac AppKit's text system applies them
+  `TabFocusBehavior` follows the setting only on macOS. On a Mac AppKit's text
+  system applies replacements
   ([NSSpellChecker](https://developer.apple.com/documentation/appkit/nsspellchecker/userreplacementsdictionary)),
-  not the input method; GNOME and KDE have nothing system-wide that does.
-  Only BarrierKit's text fields could follow them, and they do not yet.
+  not the input method, and GNOME and KDE have nothing system-wide that does.
+- **The Keyboard category's focus keys** other than Control+F7 (Control+F1,
+  F2, F4 to F6, F8 and Control+Return): Malaysia has no way yet to move the
+  keyboard focus to the menu bar, a toolbar, a floating window or the status
+  menus.
+- **The typing options** (corrections, capitals, predictive text, suggested
+  replies, the double-space period, the spelling language, smart quotes). They
+  start on, so following them would change what every BarrierKit app types,
+  Fushi included, for someone who never opened this pane.
 - **The keyboard type**, beyond the drawings. Linux has nothing to give it
   to: in xkeyboard-config's rules the model (`pc104`, `pc105`, `jp106`)
   changes only the geometry, which libxkbcommon ignores, so the keymap is the

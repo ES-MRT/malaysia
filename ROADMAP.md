@@ -1562,11 +1562,15 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   vkms with `keyboard-lab`'s stand-ins for logind, iio-sensor-proxy and a
   `kbd_backlight` folder; no real light or sensor has been tried, and the
   light coming back was seen after a wake from sleep, not after a key.
+  BarrierKit's apps follow Keyboard navigation and text replacements; seen in
+  Settings nested in the box: off, Tab skips the pane's controls for the search
+  field, on (with Control+F7) it reaches the sliders, and «omw» and a space
+  became the stored text in a text field. Not tried with a screen reader.
   Stored, not applied, each with its reason in
-  [Keyboard](docs/settings/keyboard.md#stored-not-applied-yet): keyboard
-  navigation and its focus keys, text replacements and every typing option
-  (no freedesktop setting reaches GTK or Qt; BarrierKit could follow them and
-  does not yet), the keyboard type (Linux's keyboard model does not change the
+  [Keyboard](docs/settings/keyboard.md#stored-not-applied-yet): both in GTK
+  and Qt apps (no freedesktop setting reaches them), the other focus keys, the
+  typing options (they start on and would change what every BarrierKit app
+  types), the keyboard type (Linux's keyboard model does not change the
   keymap), the Touch Bar (its mode is root-only), Dictation (no engine), fn for
   emoji (no character viewer), App Shortcuts and the macOS shortcuts of
   features Malaysia lacks. Layout names come from
