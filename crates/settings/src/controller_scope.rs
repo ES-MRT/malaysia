@@ -4,7 +4,7 @@ use bk::prelude::*;
 use config::{GameControllers, StoredValue};
 use serde::Serialize;
 
-use crate::controls::{choice_popup, use_synced};
+use crate::controls::{choice_popup, use_synced, with_value};
 use crate::game_controllers::store;
 use crate::localize::tr;
 
@@ -104,16 +104,7 @@ impl Component for ScopedSlider {
             Some((low, high)) => slider.labels(&[low, high]),
             None => slider,
         };
-        HStack::new()
-            .spacing(SPACE_2)
-            .cross_align(Alignment::Center)
-            .child(slider)
-            .child(
-                rect()
-                    .width(Size::px(design::SETTINGS_EQUALIZER_VALUE + 24.0))
-                    .cross_align(Alignment::End)
-                    .child(Text::new(unit.shown(*shown.read()))),
-            )
+        with_value(slider, unit.shown(*shown.read()))
     }
 }
 

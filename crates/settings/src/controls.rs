@@ -273,6 +273,11 @@ pub fn between_symbols(leading: Symbol, slider: Slider, trailing: Symbol) -> imp
 }
 
 pub fn with_percent(slider: Slider, fraction: f32) -> impl IntoElement {
+    let percent = tr!("percent", value = format!("{:.0}", fraction * 100.0));
+    with_value(slider, percent)
+}
+
+pub fn with_value(slider: Slider, shown: String) -> impl IntoElement {
     HStack::new()
         .spacing(SPACE_2)
         .cross_align(Alignment::Center)
@@ -284,10 +289,7 @@ pub fn with_percent(slider: Slider, fraction: f32) -> impl IntoElement {
             rect()
                 .width(Size::px(SETTINGS_EQUALIZER_VALUE))
                 .cross_align(Alignment::End)
-                .child(Text::new(tr!(
-                    "percent",
-                    value = format!("{:.0}", fraction * 100.0)
-                ))),
+                .child(Text::new(shown)),
         )
 }
 
