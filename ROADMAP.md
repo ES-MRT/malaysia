@@ -140,7 +140,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Spaces bar shows only on the main display, a display on another Desktop than
   the main one keeps its windows unspread, and dragging a window from one
   display to another in Expansion is not tried. Separate Spaces were seen only
-  nested, with the unseen second display, not on two real displays. The Dock and the menu bar
+  nested, with the unseen second display, not on two real displays; the same goes
+  for a window across two displays, on one Desktop or on two. The Dock and the menu bar
   slide in with the full-screen menu bar's spring, not the Dock's own hiding
   time. Split
   View uses the main display only. The Dock moves after the
@@ -829,13 +830,17 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   virtual displays without a GPU: a redraw of Fluid Ink went from 34 to 20
   milliseconds a display. A real GPU is not measured. A frame that fails was
   provoked by hand there; a surface lost on a real GPU is not checked.
+- Choosing another effect no longer stops the wallpaper: nested, on two displays
+  with an RTX 3060 and a debug build, the longest wait between two frames went
+  from 420 to 86 milliseconds with the black hole and from 1.2 seconds to under
+  75 milliseconds with the Solar System. Real displays are not measured.
 - The entrances and exits of the effects were seen on one nested display. The
   cost of two effects at once on a real GPU, and several displays, are not
   checked. An effect that is on at login appears without an entrance.
   While Desktops slide, the one leaving shows a still of its wallpaper, so
   its flakes stop for that moment and, without `with-windows`, the Dock's
-  snow slides with it. A window across two displays wears the snow of the one
-  its middle is on. Windows' and Dock's snow back after an unlock was not seen
+  snow slides with it. A window across two displays wears the snow and the
+  rain of both, seen nested only. Windows' and Dock's snow back after an unlock was not seen
   on screen. The snow's automatic detail was not seen on a real GPU nor on a
   battery, and what each level saves was not measured; it notices only late
   frames, not a fan or a warm computer. A
@@ -851,7 +856,11 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - The Sun effect was seen nested on one display without a GPU, over Fluid Ink:
   its tile, the day, the night with its moon, and its sheet in Spanish, whose
   preview and the desktop followed a switch, a menu and the hour. A real GPU and
-  its cost, two displays, scale 2 and the sheet in English are not checked. Sunrise and sunset are whole hours chosen by hand, not those
+  its cost, scale 2 and the sheet in English are not checked. Under a window the
+  shade goes on, so nothing bright trails a moving one, and the shadows slide
+  out and fade with the windows when the desktop is revealed and follow one into
+  the Dock, only on the Dock's display; seen nested on an RTX 3060 with two
+  displays, with the sun at a fixed hour. Sunrise and sunset are whole hours chosen by hand, not those
   of the place, and with the clock's time it still draws every frame. Its light
   does not reach the windows, whose shadows stay the compositor's, and the sun
   and the moon cannot be a picture of one's own. In the preview the sun is

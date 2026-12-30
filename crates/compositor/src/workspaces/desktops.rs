@@ -8,7 +8,7 @@ use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::Sta
 use smithay::utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Serial};
 
 use crate::capture::transformed_size;
-use crate::displays::{map_outputs, output_geometry, unmap_outputs};
+use crate::displays::{display_at, map_outputs, output_geometry, unmap_outputs};
 use crate::frames::{Frames, monotonic_now};
 use crate::protocols::window_style::Panel;
 use crate::spring::{Motion, Spring};
@@ -84,6 +84,80 @@ pub fn gap_x(position: f64, width: i32, scale: f64) -> Option<i32> {
 
 pub fn desktop_x(index: usize, position: f64, stride: i32) -> i32 {
     ((index as f64 - position) * f64::from(stride)).round() as i32
+}
+
+#[derive(Clone, Copy)]
+pub struct Sight<'a> {
+    pub desktops: &'a [Space<Window>],
+    pub frames: &'a [Frames],
+    pub mirrors: &'a [(Output, Output)],
+    pub main: &'a Output,
+    pub separate: bool,
+}
+
+impl<'a> Sight<'a> {
+    pub fn home(&self, window: Rectangle<i32, Logical>) -> &'a Output {
+        let centre = (window.loc + window.size.downscale(2)).to_f64();
+        display_at(self.frames, self.mirrors, centre).unwrap_or(self.main)
+    }
+
+    fn current_on(&self, output: &Output) -> Option<usize> {
+        let mut frames = self.frames.iter();
+        let shown = frames.find(|frames| frames.output == *output)?;
+        Some(shown.view.current)
+    }
+
+    pub fn seen(
+        self,
+        output: &'a Output,
+        current: usize,
+    ) -> impl Iterator<Item = (&'a Window, Rectangle<i32, Logical>)> {
+        let desktop = &self.desktops[current];
+        let own = desktop.elements().rev().filter_map(move |window| {
+            let geometry = desktop.element_geometry(window)?;
+            let shown = !self.separate
+                || self.home(geometry) == output
+                || self.crosses_onto(output, current, geometry);
+            shown.then_some((window, geometry))
+        });
+        let crossing = self.crossing(output);
+        crossing
+            .map(|(_, window, geometry)| (window, geometry))
+            .chain(own)
+    }
+
+    pub fn crosses_onto(
+        &self,
+        output: &Output,
+        entry: usize,
+        window: Rectangle<i32, Logical>,
+    ) -> bool {
+        let home = self.home(window);
+        self.separate
+            && home != output
+            && window.overlaps(output_geometry(output))
+            && self.current_on(home) == Some(entry)
+            && self
+                .current_on(output)
+                .is_some_and(|current| full_screen_window(&self.desktops[current]).is_none())
+    }
+
+    pub fn crossing(
+        self,
+        output: &'a Output,
+    ) -> impl Iterator<Item = (usize, &'a Window, Rectangle<i32, Logical>)> {
+        let current = self.current_on(output);
+        let others = self.desktops.iter().enumerate();
+        others
+            .filter(move |(entry, _)| self.separate && Some(*entry) != current)
+            .flat_map(move |(entry, desktop)| {
+                desktop.elements().rev().filter_map(move |window| {
+                    let geometry = desktop.element_geometry(window)?;
+                    self.crosses_onto(output, entry, geometry)
+                        .then_some((entry, window, geometry))
+                })
+            })
+    }
 }
 
 pub fn suspend(window: &Window, output: &Output) {
@@ -177,6 +251,16 @@ impl State {
         &mut self.frames[index].view
     }
 
+    pub fn sight(&self) -> Sight<'_> {
+        Sight {
+            desktops: &self.desktops,
+            frames: &self.frames,
+            mirrors: &self.mirrors,
+            main: &self.output,
+            separate: self.dock.separate_spaces,
+        }
+    }
+
     pub fn view_is(&self, output: &Output, other: &Output) -> bool {
         self.view_index(output) == self.view_index(other)
     }
@@ -249,13 +333,10 @@ impl State {
         location: Point<f64, Logical>,
     ) -> Option<(&Window, Point<i32, Logical>)> {
         let output = self.output_at(location).unwrap_or(&self.output);
-        let desktop = &self.desktops[self.current_on(output)];
-        desktop
-            .elements()
-            .rev()
-            .filter(|window| self.on_display(window, output))
-            .find_map(|window| {
-                let drawn_at = desktop.element_location(window)? - window.geometry().loc;
+        self.sight()
+            .seen(output, self.current_on(output))
+            .find_map(|(window, geometry)| {
+                let drawn_at = geometry.loc - window.geometry().loc;
                 window
                     .is_in_input_region(&(location - drawn_at.to_f64()))
                     .then_some((window, drawn_at))

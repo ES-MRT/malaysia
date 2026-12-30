@@ -8,9 +8,10 @@ use config::{
 };
 use image::RgbaImage;
 use sctk::reexports::client::{Proxy, QueueHandle};
+use shaders::{Ink, SolarDisplay};
 
-use crate::gpu::Gpu;
-use crate::solar;
+use crate::solar::{self, Scene};
+use crate::workshop::{Made, Maker, Wanted};
 use crate::{App, THUMBNAIL, remember_wallpaper, rgba_plane, store_png};
 
 #[derive(Clone, PartialEq)]
@@ -39,7 +40,7 @@ impl Drawn {
         }
     }
 
-    pub fn remember(&self, gpu: &Gpu, dark: bool) {
+    pub fn remember(&self, maker: &Maker, dark: bool) {
         if let Drawn::Ink(ink) = self
             && ink.palette == InkPalette::Custom
         {
@@ -48,7 +49,7 @@ impl Drawn {
             }
             return;
         }
-        match self.still(gpu, dark) {
+        match self.still(maker, dark) {
             Ok(still) => {
                 remember_wallpaper(&rgba_plane(still.as_raw(), still.width(), still.height()))
             }
@@ -58,14 +59,14 @@ impl Drawn {
         }
     }
 
-    pub fn still(&self, gpu: &Gpu, dark: bool) -> Result<RgbaImage, Box<dyn Error>> {
+    pub fn still(&self, maker: &Maker, dark: bool) -> Result<RgbaImage, Box<dyn Error>> {
         if let Ok(still) = image::open(self.thumbnail(dark)?) {
             return Ok(still.into_rgba8());
         }
         let (width, height) = THUMBNAIL;
         let shots = match self {
-            Drawn::Ink(ink) => gpu.ink_snapshots(ink, THUMBNAIL)?,
-            Drawn::Solar(solar) => gpu.solar_snapshots(solar, THUMBNAIL)?,
+            Drawn::Ink(ink) => maker.ink_snapshots(ink, THUMBNAIL)?,
+            Drawn::Solar(solar) => maker.solar_snapshots(solar, THUMBNAIL)?,
         };
         let shown = |dark| match self {
             Drawn::Ink(ink) => config::fluid_ink_thumbnail(ink, dark),
@@ -122,6 +123,9 @@ impl App {
             Drawn::Ink(ink) => (None, false, ink.now.take()),
         };
         if self.shown_drawn.as_ref() != Some(&(drawn.clone(), dark)) {
+            if self.awaits(&drawn, dark) {
+                return;
+            }
             let set = match &drawn {
                 Drawn::Ink(ink) => {
                     self.gpu.set_ink(ink, dark);
@@ -139,7 +143,10 @@ impl App {
                 .as_ref()
                 .is_some_and(|(before, was_dark)| *was_dark == dark && drawn.keeps_still(before));
             if !same_still {
-                drawn.remember(&self.gpu, dark);
+                let drawn = drawn.clone();
+                self.gpu
+                    .workshop
+                    .keep(move |maker| drawn.remember(maker, dark));
             }
             (self.video, self.shown, self.shown_color) = (None, None, None);
             self.dynamic = false;
@@ -171,6 +178,27 @@ impl App {
         }
     }
 
+    fn awaits(&mut self, drawn: &Drawn, dark: bool) -> bool {
+        match drawn {
+            Drawn::Solar(_) if self.gpu.solar.is_none() => {
+                self.gpu.awaits(&Wanted::Solar, |maker| {
+                    Made::Solar(Scene::new(&maker.device, &maker.queue).map(Box::new))
+                })
+            }
+            Drawn::Ink(ink) if self.gpu.ink.is_none() => {
+                let (ink, displays) = (ink.clone(), self.laid_displays());
+                self.gpu.awaits(&Wanted::Ink, move |maker| {
+                    let mut made = Ink::new(&maker.device, &maker.queue, &maker.sampler, None);
+                    made.show(&ink, dark);
+                    made.set_displays(displays);
+                    made.warm();
+                    Made::Ink(Box::new(made))
+                })
+            }
+            _ => false,
+        }
+    }
+
     pub fn follow_backdrops(&mut self, qh: &QueueHandle<App>) {
         let followed = self.gpu.follows_windows();
         for wallpaper in &mut self.wallpapers {
@@ -183,15 +211,9 @@ impl App {
         self.gpu.ink.is_some() && self.wallpapers.iter().any(awaited)
     }
 
-    pub fn tell_displays(&mut self) {
-        let holes = self.gpu.black_holes().is_some();
-        let drawn = self.gpu.solar.is_some() || self.gpu.ink.is_some();
-        if !(holes || drawn) || self.ink_awaits_displays() {
-            return;
-        }
+    fn laid_displays(&self) -> Vec<SolarDisplay> {
         let mut offers = config::offers();
-        let displays: Vec<_> = self
-            .wallpapers
+        self.wallpapers
             .iter()
             .filter(|wallpaper| wallpaper.configured())
             .map(|wallpaper| {
@@ -199,7 +221,16 @@ impl App {
                 let id = wallpaper.output.id().protocol_id();
                 solar::display(id, info.as_ref(), wallpaper.size, &mut offers)
             })
-            .collect();
+            .collect()
+    }
+
+    pub fn tell_displays(&mut self) {
+        let holes = self.gpu.black_holes().is_some();
+        let drawn = self.gpu.solar.is_some() || self.gpu.ink.is_some();
+        if !(holes || drawn) || self.ink_awaits_displays() {
+            return;
+        }
+        let displays = self.laid_displays();
         if let Some(hole) = self.gpu.black_holes() {
             hole.swarms.set_displays(displays.clone());
         }
@@ -211,13 +242,13 @@ impl App {
     }
 }
 
-pub fn make_thumbnails(gpu: &Gpu) {
+pub fn make_thumbnails(maker: &Maker) {
     let selection = config::Wallpaper::load();
     for drawn in [
         Drawn::Ink(selection.fluid_ink),
         Drawn::Solar(Box::new(selection.solar_system)),
     ] {
-        if let Err(error) = drawn.still(gpu, false) {
+        if let Err(error) = drawn.still(maker, false) {
             tracing::warn!(%error, "an animated wallpaper has no thumbnail");
         }
     }

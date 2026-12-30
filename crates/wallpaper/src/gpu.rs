@@ -1,10 +1,12 @@
 use std::error::Error;
+use std::path::Path;
 use std::ptr::NonNull;
 use std::time::Instant;
 
 use ferricast_core::{YuvColour, YuvMatrix};
 use ferricast_player::{PixelFormat, RawFrame};
 use libheif_rs::Plane;
+use sctk::reexports::calloop::channel::Sender;
 use sctk::reexports::client::protocol::wl_surface::WlSurface;
 use sctk::reexports::client::{Connection, Proxy};
 use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle};
@@ -20,6 +22,7 @@ use shaders::{
 };
 
 use crate::solar::{self, Scene};
+use crate::workshop::{Finished, Made, Maker, Wanted, Workshop};
 
 type YuvToRgb = [[f32; 4]; 3];
 
@@ -74,10 +77,11 @@ pub struct Gpu {
     pub overlay_shown: WallpaperShader,
     weather_shown: WallpaperShader,
     pub still: bool,
+    pub workshop: Workshop,
 }
 
 impl Gpu {
-    pub fn new(picture: Picture) -> Result<Self, Box<dyn Error>> {
+    pub fn new(picture: Picture, finished: Sender<Finished>) -> Result<Self, Box<dyn Error>> {
         let (instance, adapter, device, queue) = connect()?;
         let (source, color) = source(&device, &queue, &picture)?;
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -92,6 +96,11 @@ impl Gpu {
             mapped_at_creation: false,
         });
         write_color(&queue, &uniforms, color);
+        let maker = Maker {
+            device: device.clone(),
+            queue: queue.clone(),
+            sampler: sampler.clone(),
+        };
         let mut gpu = Self {
             instance,
             adapter,
@@ -117,6 +126,7 @@ impl Gpu {
             overlay_shown: WallpaperShader::None,
             weather_shown: WallpaperShader::None,
             still: false,
+            workshop: Workshop::new(maker, finished)?,
         };
         if let Picture::Video { frame, .. } = picture {
             gpu.show(frame);
@@ -154,8 +164,25 @@ impl Gpu {
         self.bind_group = None;
     }
 
-    pub fn set_shader(&mut self, source: &str) -> Result<(), Box<dyn Error>> {
-        self.shader = Some(Glsl::new(&self.device, &self.queue, source)?);
+    pub fn awaits(
+        &mut self,
+        wanted: &Wanted,
+        make: impl FnOnce(&Maker) -> Made + Send + 'static,
+    ) -> bool {
+        let format = self.format.filter(|_| self.has_drawn);
+        format.is_some_and(|format| self.workshop.awaits(wanted, format, make))
+    }
+
+    pub fn receive(&mut self, wanted: Wanted, format: wgpu::TextureFormat, made: Box<Made>) {
+        self.workshop.receive(wanted, made, (format, self.format));
+    }
+
+    pub fn set_shader(&mut self, path: &Path, source: &str) -> Result<(), Box<dyn Error>> {
+        let shader = match self.workshop.take(&Wanted::Shader(path.to_owned())) {
+            Some(Made::Shader(shader)) => shader?,
+            _ => Glsl::new(&self.device, &self.queue, source)?,
+        };
+        self.shader = Some(shader);
         self.ink = None;
         self.solar = None;
         Ok(())
@@ -163,7 +190,10 @@ impl Gpu {
 
     pub fn set_ink(&mut self, ink: &FluidInk, scheme_dark: bool) {
         self.ink
-            .get_or_insert_with(|| Ink::new(&self.device, &self.queue, &self.sampler, None))
+            .get_or_insert_with(|| match self.workshop.take(&Wanted::Ink) {
+                Some(Made::Ink(ink)) => *ink,
+                _ => Ink::new(&self.device, &self.queue, &self.sampler, None),
+            })
             .show(ink, scheme_dark);
         self.shader = None;
         self.solar = None;
@@ -172,10 +202,13 @@ impl Gpu {
 
     pub fn set_solar(&mut self, options: &SolarSystem, dark: bool) -> Result<(), String> {
         if self.solar.is_none() {
-            let mut scene = Scene::new(&self.device, &self.queue)?;
+            let mut scene = match self.workshop.take(&Wanted::Solar) {
+                Some(Made::Solar(scene)) => scene?,
+                _ => Box::new(Scene::new(&self.device, &self.queue)?),
+            };
             scene.solar.show(options, dark);
             scene.solar.universe.jump();
-            self.solar = Some(Box::new(scene));
+            self.solar = Some(scene);
             self.shader = None;
             self.ink = None;
             self.drop_picture();
@@ -280,8 +313,14 @@ impl Gpu {
             for effect in &mut self.effects {
                 effect.presence.leaving = true;
             }
+        }
+        let made = |shader: &WallpaperShader| self.workshop.has(&Wanted::Effect(shader.clone()));
+        let arrived = chosen.shown().any(made);
+        if changed || arrived {
             for shader in chosen.shown() {
-                self.enter(chosen, shader);
+                if changed || self.workshop.has(&Wanted::Effect(shader.clone())) {
+                    self.enter(chosen, shader);
+                }
             }
             self.effects.sort_by_key(|effect| match effect.shader {
                 WallpaperShader::BlackHole => 0,
@@ -293,7 +332,7 @@ impl Gpu {
         for effect in effects.filter(|effect| !effect.presence.leaving) {
             effect.overlay.choose(chosen);
         }
-        changed
+        changed || arrived
     }
 
     fn enter(&mut self, chosen: &Choices, shader: &WallpaperShader) {
@@ -302,8 +341,22 @@ impl Gpu {
             effect.presence.leaving = false;
             return;
         }
+        let wanted = Wanted::Effect(shader.clone());
+        let (choices, entering) = (chosen.clone(), shader.clone());
+        let make = move |maker: &Maker| {
+            let (device, queue) = (&maker.device, &maker.queue);
+            Made::Effect(
+                Overlay::new(device, queue, &maker.sampler, &choices, &entering).map(Box::new),
+            )
+        };
+        if self.awaits(&wanted, make) {
+            return;
+        }
         let gpu = (&self.device, &self.queue);
-        let mut overlay = Overlay::new(gpu.0, gpu.1, &self.sampler, chosen, shader);
+        let mut overlay = match self.workshop.take(&wanted) {
+            Some(Made::Effect(overlay)) => overlay.map(|overlay| *overlay),
+            _ => Overlay::new(gpu.0, gpu.1, &self.sampler, chosen, shader),
+        };
         if let Some(Overlay::BlackHole(hole)) = &mut overlay
             && !self.has_drawn
         {
@@ -359,76 +412,6 @@ impl Gpu {
     pub fn follows_clock(&self) -> bool {
         self.chosen()
             .any(|effect| matches!(&effect.overlay, Overlay::Custom(custom) if custom.dated))
-    }
-
-    pub fn custom_snapshot(
-        &self,
-        shader: &WallpaperShader,
-        options: &ShaderOptions,
-        ground: &Plane<&[u8]>,
-    ) -> Result<Vec<u8>, Box<dyn Error>> {
-        let size = (ground.width, ground.height);
-        let mut custom = Custom::read(&self.device, &self.queue, &self.sampler, shader, options)?;
-        custom.set_format(SNAPSHOT);
-        let mut above = Above {
-            size: [
-                size.0 as f32 * SNAPSHOT_REDUCTION,
-                size.1 as f32 * SNAPSHOT_REDUCTION,
-            ],
-            frames: vec![SNAPSHOT_WINDOW],
-            ..Above::default()
-        };
-        custom.fit(&mut above, size);
-        let layers = custom.layers(&above).ok_or("no layers")?;
-        write(
-            &self.queue,
-            layers.wallpaper.texture(),
-            ground.data,
-            ground.stride as u32,
-        );
-        let (device, queue, frames) = (&self.device, &self.queue, SNAPSHOT_FRAMES);
-        snapshot_in(SNAPSHOT, device, queue, size, frames, |encoder, view| {
-            custom.draw(encoder, view, &mut above, SNAPSHOT_STEP, Presence::WHOLE);
-        })
-    }
-
-    pub fn shader_snapshot(
-        &self,
-        source: &str,
-        size: (u32, u32),
-    ) -> Result<Vec<u8>, Box<dyn Error>> {
-        let mut shader = Glsl::new(&self.device, &self.queue, source)?;
-        shader.set_format(SNAPSHOT);
-        snapshot(&self.device, &self.queue, size, |encoder, view| {
-            shader.draw(encoder, view, size, 0.0);
-        })
-    }
-
-    pub fn ink_snapshots(
-        &self,
-        shown: &FluidInk,
-        size: (u32, u32),
-    ) -> Result<[Vec<u8>; 2], Box<dyn Error>> {
-        let gpu = (&self.device, &self.queue);
-        let shown = FluidInk {
-            appearance: WallpaperAppearance::Automatic,
-            ..shown.clone()
-        };
-        let displays = vec![SolarDisplay::alone(size)];
-        let mut stage = InkStage::new(gpu, &shown, displays, false, INK_THUMBNAIL_ROWS);
-        let mut shot = |dark| {
-            stage.ink.show(&shown, dark);
-            stage.picture(0, size)
-        };
-        Ok([shot(false)?, shot(true)?])
-    }
-
-    pub fn solar_snapshots(
-        &self,
-        shown: &SolarSystem,
-        size: (u32, u32),
-    ) -> Result<[Vec<u8>; 2], Box<dyn Error>> {
-        solar::snapshots(&self.device, &self.queue, shown, size)
     }
 
     pub fn show(&mut self, frame: &RawFrame) {
@@ -674,6 +657,78 @@ impl Gpu {
         }
         grounds.clear();
         self.grounds = grounds;
+    }
+}
+
+impl Maker {
+    pub fn custom_snapshot(
+        &self,
+        shader: &WallpaperShader,
+        options: &ShaderOptions,
+        ground: &Plane<&[u8]>,
+    ) -> Result<Vec<u8>, Box<dyn Error>> {
+        let size = (ground.width, ground.height);
+        let mut custom = Custom::read(&self.device, &self.queue, &self.sampler, shader, options)?;
+        custom.set_format(SNAPSHOT);
+        let mut above = Above {
+            size: [
+                size.0 as f32 * SNAPSHOT_REDUCTION,
+                size.1 as f32 * SNAPSHOT_REDUCTION,
+            ],
+            frames: vec![SNAPSHOT_WINDOW],
+            ..Above::default()
+        };
+        custom.fit(&mut above, size);
+        let layers = custom.layers(&above).ok_or("no layers")?;
+        write(
+            &self.queue,
+            layers.wallpaper.texture(),
+            ground.data,
+            ground.stride as u32,
+        );
+        let (device, queue, frames) = (&self.device, &self.queue, SNAPSHOT_FRAMES);
+        snapshot_in(SNAPSHOT, device, queue, size, frames, |encoder, view| {
+            custom.draw(encoder, view, &mut above, SNAPSHOT_STEP, Presence::WHOLE);
+        })
+    }
+
+    pub fn shader_snapshot(
+        &self,
+        source: &str,
+        size: (u32, u32),
+    ) -> Result<Vec<u8>, Box<dyn Error>> {
+        let mut shader = Glsl::new(&self.device, &self.queue, source)?;
+        shader.set_format(SNAPSHOT);
+        snapshot(&self.device, &self.queue, size, |encoder, view| {
+            shader.draw(encoder, view, size, 0.0);
+        })
+    }
+
+    pub fn ink_snapshots(
+        &self,
+        shown: &FluidInk,
+        size: (u32, u32),
+    ) -> Result<[Vec<u8>; 2], Box<dyn Error>> {
+        let gpu = (&self.device, &self.queue);
+        let shown = FluidInk {
+            appearance: WallpaperAppearance::Automatic,
+            ..shown.clone()
+        };
+        let displays = vec![SolarDisplay::alone(size)];
+        let mut stage = InkStage::new(gpu, &shown, displays, false, INK_THUMBNAIL_ROWS);
+        let mut shot = |dark| {
+            stage.ink.show(&shown, dark);
+            stage.picture(0, size)
+        };
+        Ok([shot(false)?, shot(true)?])
+    }
+
+    pub fn solar_snapshots(
+        &self,
+        shown: &SolarSystem,
+        size: (u32, u32),
+    ) -> Result<[Vec<u8>; 2], Box<dyn Error>> {
+        solar::snapshots(&self.device, &self.queue, shown, size)
     }
 }
 

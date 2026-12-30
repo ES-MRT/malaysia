@@ -17,6 +17,8 @@ const LIMIT_PER_WIDTH: f32 = 0.025;
 const LANDS_ON_A_LEDGE: f32 = 0.4;
 const GROWTH: f32 = 0.1;
 const SHAKEN_SPEED: f32 = 420.0;
+pub const OUT_OF_PLACE: u32 = 0;
+pub const DOCK: u32 = 0;
 const DRIFTING_WIND: f32 = 90.0;
 const POINTER_REACH: f32 = 80.0;
 const SWEEP_REACH: f32 = 18.0;
@@ -358,11 +360,18 @@ impl Snow {
     }
 
     pub fn follow(&mut self, space: u32, ledges: impl Iterator<Item = Ledge> + Clone) {
-        let left_space = std::mem::replace(&mut self.space, space) != space;
+        let left_space =
+            std::mem::replace(&mut self.space, space) != space || space == OUT_OF_PLACE;
         let mut index = 1;
         while let Some(drift) = self.drifts.get_mut(index) {
-            match ledges.clone().find(|ledge| ledge.id == drift.ledge.id) {
-                Some(ledge) => {
+            let before = drift.ledge;
+            let minimizing = |ledge: &Ledge| {
+                space == OUT_OF_PLACE
+                    && ledge.id != DOCK
+                    && [ledge.width, ledge.height] != [before.width, before.height]
+            };
+            match ledges.clone().find(|ledge| ledge.id == before.id) {
+                Some(ledge) if !minimizing(&ledge) => {
                     if ledge != drift.ledge {
                         drift.fit(ledge);
                     }
@@ -374,7 +383,7 @@ impl Snow {
                     }
                     self.away.push(self.drifts.swap_remove(index));
                 }
-                None => {
+                _ => {
                     for cell in 0..drift.heights.len() {
                         drift.shed(cell, 1.0, [0.0; 2], &mut self.clumps, &mut self.chance);
                     }
@@ -722,6 +731,33 @@ mod tests {
             snow.drifts[1].heights.iter().sum::<f32>()
         };
         assert!(kept_after(1.0) > 2.0 * kept_after(30.0));
+    }
+
+    #[test]
+    fn snow_falls_from_windows_pushed_aside_and_all_at_once_from_one_that_minimizes() {
+        let still = Options {
+            amount: 0.0,
+            wind: 0.0,
+            melting: SnowMelting::Never,
+            ..options(SnowWeather::Flurries)
+        };
+        let snowed = || {
+            let mut snow = Snow::new(SIZE, &still, 1.0, 5);
+            snow.follow(1, [WINDOW].into_iter());
+            snow.drifts[1].heights.fill(2.0);
+            snow
+        };
+        let mut pushed = snowed();
+        for frame in 0..12 {
+            let left = WINDOW.left + frame as f32 * 90.0;
+            pushed.follow(OUT_OF_PLACE, [Ledge { left, ..WINDOW }].into_iter());
+            pushed.step(&still, 1.0 / 60.0);
+        }
+        assert!(!pushed.clumps.is_empty() && highest(&pushed.drifts[1]) < 2.0);
+        let mut minimized = snowed();
+        let width = WINDOW.width * 0.9;
+        minimized.follow(OUT_OF_PLACE, [Ledge { width, ..WINDOW }].into_iter());
+        assert!(!minimized.clumps.is_empty() && highest(&minimized.drifts[1]) == 0.0);
     }
 
     #[test]

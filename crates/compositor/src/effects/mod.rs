@@ -60,7 +60,7 @@ pub use clip::{Clipped, Magnified, round_edges};
 pub use genie::Genie;
 pub use label::{Name, app_id, with_text};
 pub use lines::Lines;
-pub use pile::{Pile, drop_pile, keep_pile};
+pub use pile::{Pile, drop_pile, keep_pile, shed_piles};
 pub use play::{GameLook, Played};
 pub use shadow::Shadow;
 
@@ -931,7 +931,9 @@ impl Effects {
         opacity: f32,
         frame: &mut Vec<Element>,
     ) {
-        frame.extend(Pile::on(surface, corner, scale, opacity, &self.pile).map(Element::Pile));
+        Pile::each_on(surface, corner, scale, opacity, &self.pile, |pile| {
+            frame.push(Element::Pile(pile));
+        });
     }
 
     fn push_water(

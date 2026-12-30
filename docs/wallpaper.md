@@ -303,7 +303,7 @@ has another universe.
 | React to the pointer | The pointer pushes flakes away and sweeps the snow it touches. |
 
 A pile slumps, melts and drifts in a strong wind. It falls when you move
-its window fast, minimize it or close it. Falling flakes are always behind the
+its window fast, reveal the desktop, minimize it or close it. Falling flakes are always behind the
 windows.
 
 ### Rain
@@ -463,6 +463,10 @@ them, since any other program could watch what you do.
   effect needs them.
 - Each window has a number that stays while it lives, so the effect knows whether
   it moved, closed or is only on another Desktop.
+- While the desktop is revealed the frames follow the windows out and back, marked
+  as out of place: their water goes along, and the speed shakes the snow off. A
+  window that minimizes or returns shrinks and grows in the same way: its snow
+  falls at once and its water waits until it is back.
 - With Draw the snow with each window, the wallpaper answers with the height of
   each pile, two bytes for every three points. The compositor draws it with the
   window, because only it knows what is in front.
@@ -693,6 +697,13 @@ Custom.
 A change of the settings draws each display again with the swap chain and the
 pipelines it already has; they are made again only when the size of a display
 changes. A display whose frame cannot be drawn is tried again a second later.
+
+When you choose another effect or animated wallpaper, the one on screen keeps
+moving while the new one is built, and the change starts when it is ready.
+`workshop.rs` in `crates/wallpaper/src` builds each on a thread of its own with
+its pipelines, and one more thread writes the thumbnails, the miniature and the
+colors in the order they were asked. Only the first wallpaper of a session is
+built before it is drawn.
 
 ### Thumbnails
 

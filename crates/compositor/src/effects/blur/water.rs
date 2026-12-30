@@ -7,6 +7,7 @@ use smithay::backend::renderer::gles::{
 };
 use smithay::backend::renderer::utils::CommitCounter;
 use smithay::backend::renderer::{Frame, FrameContext, Texture};
+use smithay::output::Output;
 use smithay::reexports::wayland_server::backend::ObjectId;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::user_data::UserDataMap;
@@ -51,26 +52,40 @@ struct Kept {
 
 struct Wet {
     teller: ObjectId,
+    output: Output,
     drops: Vec<Kept>,
 }
 
-type Slot = RefCell<Option<Wet>>;
+type Slot = RefCell<Vec<Wet>>;
 
-pub fn keep_drops(surface: &WlSurface, teller: ObjectId, rained_on: bool, bytes: &[u8]) {
+pub fn keep_drops(
+    surface: &WlSurface,
+    (teller, output): (ObjectId, Output),
+    rained_on: bool,
+    bytes: &[u8],
+) {
     let (words, _) = bytes.as_chunks::<4>();
     let (drops, _) = words.as_chunks::<6>();
     let drops = &drops[..drops.len().min(MOST_DROPS)];
     with_states(surface, |states| {
-        let slot = states.data_map.get_or_insert(|| Slot::new(None));
+        let slot = states.data_map.get_or_insert(Slot::default);
         let mut wet = slot.borrow_mut();
+        let before = wet.iter().position(|wet| wet.output == output);
         if !rained_on {
-            *wet = None;
+            if let Some(at) = before {
+                wet.swap_remove(at);
+            }
             return;
         }
-        let wet = wet.get_or_insert_with(|| Wet {
-            teller: teller.clone(),
-            drops: Vec::new(),
+        let at = before.unwrap_or_else(|| {
+            wet.push(Wet {
+                teller: teller.clone(),
+                output,
+                drops: Vec::new(),
+            });
+            wet.len() - 1
         });
+        let wet = &mut wet[at];
         wet.teller = teller;
         wet.drops.resize_with(drops.len(), || Kept {
             id: Id::new(),
@@ -89,7 +104,7 @@ pub fn keep_drops(surface: &WlSurface, teller: ObjectId, rained_on: bool, bytes:
 pub fn drop_drops(surface: &WlSurface, teller: &ObjectId) {
     with_states(surface, |states| {
         if let Some(slot) = states.data_map.get::<Slot>() {
-            slot.borrow_mut().take_if(|wet| wet.teller == *teller);
+            slot.borrow_mut().retain(|wet| wet.teller != *teller);
         }
     });
 }
@@ -97,7 +112,7 @@ pub fn drop_drops(surface: &WlSurface, teller: &ObjectId) {
 pub fn wet(surface: &WlSurface) -> bool {
     with_states(surface, |states| {
         let slot = states.data_map.get::<Slot>();
-        slot.is_some_and(|slot| slot.borrow().is_some())
+        slot.is_some_and(|slot| !slot.borrow().is_empty())
     })
 }
 

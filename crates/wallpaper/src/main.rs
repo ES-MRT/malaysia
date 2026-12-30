@@ -12,8 +12,8 @@ mod portal;
 mod power;
 mod solar;
 mod thumbnails;
+mod workshop;
 
-use std::cell::Cell;
 use std::error::Error;
 use std::hash::{BuildHasher, RandomState};
 use std::io::{BufWriter, Read, Write};
@@ -22,6 +22,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use config::{
@@ -58,7 +59,7 @@ use sctk::shell::wlr_layer::{
     Anchor, Layer, LayerShell, LayerShellHandler, LayerSurface, LayerSurfaceConfigure,
 };
 use sctk::{delegate_dispatch2, delegate_registry, registry_handlers};
-use shaders::{Above, BURIED, CELL, Choices};
+use shaders::{Above, BURIED, CELL, Choices, Glsl};
 use tracing_subscriber::filter::Targets;
 use tracing_subscriber::prelude::*;
 
@@ -69,6 +70,7 @@ use crate::gpu::{Gpu, Picture, video_rgba};
 use crate::localize::tr;
 use crate::notices::Notices;
 use crate::portal::Request;
+use crate::workshop::{Finished, Made, Maker, Wanted};
 
 const LATE_FRAME_LIMIT: Duration = Duration::from_millis(50);
 const CALM_FRAMES_PER_SECOND: f32 = 30.0;
@@ -398,6 +400,7 @@ impl App {
 
     fn show(&mut self, path: &Path, dark: bool, qh: &QueueHandle<App>) -> bool {
         let displays = self.displays();
+        self.gpu.workshop.settle();
         let opened = match config::is_shader(path) {
             true => open_shader(&mut self.gpu, path).map(|()| (None, None, false)),
             false => open(path, dark, |picture| {
@@ -478,10 +481,13 @@ impl App {
         let written = |shader: &WallpaperShader| {
             matches!(shader, WallpaperShader::Sun | WallpaperShader::File(_))
         };
-        if (written(&before.shader) || written(&now.shader))
-            && let Err(error) = remember_under_shader(&self.gpu, &now.options, &miniature)
-        {
-            tracing::warn!(%error, "the menu bar ink does not follow the shader");
+        if written(&before.shader) || written(&now.shader) {
+            let (shader, options) = (now.shader.clone(), now.options.clone());
+            self.gpu.workshop.keep(move |maker| {
+                if let Err(error) = remember_under_shader(maker, &shader, &options, &miniature) {
+                    tracing::warn!(%error, "the menu bar ink does not follow the shader");
+                }
+            });
         }
         self.remembered = now;
     }
@@ -546,7 +552,9 @@ impl App {
     fn show_color(&mut self, color: [u8; 3], qh: &QueueHandle<App>) {
         let [red, green, blue] = color;
         self.gpu.set_color(color);
-        remember_wallpaper(&rgba_plane(&[red, green, blue, 255], 1, 1));
+        self.gpu
+            .workshop
+            .keep(move |_| remember_wallpaper(&rgba_plane(&[red, green, blue, 255], 1, 1)));
         self.video = None;
         self.shown = None;
         self.shown_color = Some(color);
@@ -801,7 +809,7 @@ impl App {
     fn light_holes(&mut self, qh: &QueueHandle<App>) {
         let still = self.gpu.still;
         if let Some(hole) = self.gpu.black_holes()
-            && hole.swarms.set_wallpaper_light(WALLPAPER_LIGHT.get())
+            && hole.swarms.set_wallpaper_light(wallpaper_light())
             && still
         {
             hole.swarms.settle();
@@ -875,6 +883,9 @@ impl App {
                 if self.shown.as_ref() != Some(&path)
                     || (self.dynamic && self.shown_dark != chosen.dark) =>
             {
+                if config::is_shader(&path) && self.awaits_shader(&path) {
+                    return;
+                }
                 let nothing_shown = self.shown.is_none()
                     && self.shown_color.is_none()
                     && self.shown_drawn.is_none();
@@ -888,6 +899,18 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    fn awaits_shader(&mut self, path: &Path) -> bool {
+        let source = path.to_owned();
+        self.gpu
+            .awaits(&Wanted::Shader(path.to_owned()), move |maker| {
+                let shader = std::fs::read_to_string(source).map_err(|error| error.to_string());
+                Made::Shader(shader.and_then(|shader| {
+                    Glsl::new(&maker.device, &maker.queue, &shader)
+                        .map_err(|error| error.to_string())
+                }))
+            })
     }
 
     fn draw_ready(&mut self, qh: &QueueHandle<App>) {
@@ -1032,7 +1055,7 @@ fn chosen(fallback: Option<&Path>, spot: &WallpaperSpot) -> Chosen {
     }
 }
 
-fn make_all_thumbnails(gpu: &Gpu) {
+fn make_all_thumbnails(maker: &Maker) {
     let selection = config::Wallpaper::load();
     let mut shown = selection.gallery();
     let shaders = shown.iter().filter(|file| config::is_shader(file));
@@ -1040,7 +1063,7 @@ fn make_all_thumbnails(gpu: &Gpu) {
     let overlays = config::shaders();
     let mut made = false;
     for (shader, overlay) in wallpapers.chain(overlays.iter().map(|file| (file, true))) {
-        match make_shader_thumbnail(gpu, shader, overlay) {
+        match make_shader_thumbnail(maker, shader, overlay) {
             Ok(made_one) => made |= made_one,
             Err(error) => {
                 tracing::warn!(file = %shader.display(), %error, "the shader has no thumbnail")
@@ -1054,7 +1077,11 @@ fn make_all_thumbnails(gpu: &Gpu) {
     make_thumbnails(shown, made, folders.all(|folder| folder.is_dir()));
 }
 
-fn make_shader_thumbnail(gpu: &Gpu, file: &Path, overlay: bool) -> Result<bool, Box<dyn Error>> {
+fn make_shader_thumbnail(
+    maker: &Maker,
+    file: &Path,
+    overlay: bool,
+) -> Result<bool, Box<dyn Error>> {
     let Some(paths) = config::thumbnail_path(file, false)
         .zip(config::frame_path(file, false))
         .filter(|(small, frame)| !small.exists() || !frame.exists())
@@ -1068,9 +1095,9 @@ fn make_shader_thumbnail(gpu: &Gpu, file: &Path, overlay: bool) -> Result<bool, 
             let ground = RgbaImage::from_pixel(width, height, Rgba([red, green, blue, 255]));
             let ground = rgba_plane(ground.as_raw(), width, height);
             let shader = WallpaperShader::File(file.to_owned());
-            gpu.custom_snapshot(&shader, &ShaderOptions::new(), &ground)?
+            maker.custom_snapshot(&shader, &ShaderOptions::new(), &ground)?
         }
-        false => gpu.shader_snapshot(&std::fs::read_to_string(file)?, THUMBNAIL)?,
+        false => maker.shader_snapshot(&std::fs::read_to_string(file)?, THUMBNAIL)?,
     };
     let still = RgbaImage::from_raw(width, height, pixels).ok_or("the snapshot is short")?;
     store_pictures(&paths, &(still.clone(), still))?;
@@ -1079,13 +1106,16 @@ fn make_shader_thumbnail(gpu: &Gpu, file: &Path, overlay: bool) -> Result<bool, 
 
 fn open_shader(gpu: &mut Gpu, path: &Path) -> Result<(), Box<dyn Error>> {
     let source = std::fs::read_to_string(path)?;
-    gpu.set_shader(&source)?;
-    let (width, height) = THUMBNAIL;
-    remember_wallpaper(&rgba_plane(
-        &gpu.shader_snapshot(&source, THUMBNAIL)?,
-        width,
-        height,
-    ));
+    gpu.set_shader(path, &source)?;
+    gpu.workshop.keep(move |maker| {
+        let (width, height) = THUMBNAIL;
+        match maker.shader_snapshot(&source, THUMBNAIL) {
+            Ok(seen) => remember_wallpaper(&rgba_plane(&seen, width, height)),
+            Err(error) => {
+                tracing::warn!(%error, "the menu bar ink and the window tint keep their last values")
+            }
+        }
+    });
     Ok(())
 }
 
@@ -1181,12 +1211,20 @@ fn remembers(spot: &WallpaperSpot) -> bool {
     WallpaperSpot::main_display().chosen() == *spot
 }
 
-thread_local! {
-    static WALLPAPER_LIGHT: Cell<[u8; 3]> = const { Cell::new(config::HOLE_LIGHT) };
+static WALLPAPER_LIGHT: AtomicU32 = AtomicU32::new(packed(config::HOLE_LIGHT));
+
+const fn packed([red, green, blue]: [u8; 3]) -> u32 {
+    u32::from_be_bytes([0, red, green, blue])
+}
+
+fn wallpaper_light() -> [u8; 3] {
+    let [_, light @ ..] = WALLPAPER_LIGHT.load(Ordering::Relaxed).to_be_bytes();
+    light
 }
 
 fn remember_wallpaper(plane: &Plane<&[u8]>) {
-    WALLPAPER_LIGHT.set(config::hole_light(&sampled_rgba8(plane)));
+    let light = config::hole_light(&sampled_rgba8(plane));
+    WALLPAPER_LIGHT.store(packed(light), Ordering::Relaxed);
     if !remembers(&own_spot()) {
         return;
     }
@@ -1204,7 +1242,8 @@ fn remember_colors(plane: &Plane<&[u8]>) {
 }
 
 fn remember_under_shader(
-    gpu: &Gpu,
+    maker: &Maker,
+    shader: &WallpaperShader,
     options: &ShaderOptions,
     miniature: &Path,
 ) -> Result<(), Box<dyn Error>> {
@@ -1216,9 +1255,7 @@ fn remember_under_shader(
         ground.height(),
     ));
     let ground = rgba_plane(ground.as_raw(), width, height);
-    let seen = gpu
-        .custom_snapshot(&gpu.overlay_shown, options, &ground)
-        .ok();
+    let seen = maker.custom_snapshot(shader, options, &ground).ok();
     remember_colors(&rgba_plane(
         seen.as_deref().unwrap_or(ground.data),
         width,
@@ -1450,12 +1487,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         .nth(1)
         .or_else(|| std::env::var_os("MALAYSIA_WALLPAPER"))
         .map(PathBuf::from);
-    let gpu = Gpu::new(Picture::Still(&rgba_plane(&[0, 0, 0, 255], 1, 1)))?;
+    let (finished, finishing) = channel::channel();
+    let gpu = Gpu::new(Picture::Still(&rgba_plane(&[0, 0, 0, 255], 1, 1)), finished)?;
     let spot = own_spot();
     let shared = spot == WallpaperSpot::default();
     if shared {
-        make_all_thumbnails(&gpu);
-        drawn::make_thumbnails(&gpu);
+        gpu.workshop.keep(|maker| {
+            make_all_thumbnails(maker);
+            drawn::make_thumbnails(maker);
+        });
+        gpu.workshop.settle();
     }
     let (heard, received) = channel::channel();
     let mut event_loop = EventLoop::try_new()?;
@@ -1516,6 +1557,21 @@ fn main() -> Result<(), Box<dyn Error>> {
             if let (Event::Msg(heard), Some(scene)) = (event, &mut app.gpu.solar) {
                 app.notices.hear(heard, &mut scene.solar.universe);
             }
+        })
+        .map_err(|error| error.error)?;
+    let finished_qh = qh.clone();
+    event_loop
+        .handle()
+        .insert_source(finishing, move |event, _, app: &mut App| {
+            match event {
+                Event::Msg(Finished::Made(wanted, format, made)) => {
+                    app.gpu.receive(wanted, format, made);
+                }
+                Event::Msg(Finished::Kept) => {}
+                Event::Closed => return,
+            }
+            app.select(&finished_qh);
+            app.gpu.workshop.discard_unused();
         })
         .map_err(|error| error.error)?;
     if !shared {
@@ -1614,11 +1670,14 @@ fn follow_preferences(
                     let quiet = Timer::from_duration(STILL_QUIET);
                     let waiting = timers.insert_source(quiet, |_, _, app: &mut App| {
                         if app.still_due <= Instant::now() {
-                            make_all_thumbnails(&app.gpu);
-                            drawn::make_thumbnails(&app.gpu);
-                            if let Some((drawn, dark)) = &app.shown_drawn {
-                                drawn.remember(&app.gpu, *dark);
-                            }
+                            let shown = app.shown_drawn.clone();
+                            app.gpu.workshop.keep(move |maker| {
+                                make_all_thumbnails(maker);
+                                drawn::make_thumbnails(maker);
+                                if let Some((drawn, dark)) = shown {
+                                    drawn.remember(maker, dark);
+                                }
+                            });
                             app.remember_shader(true);
                         }
                         TimeoutAction::Drop

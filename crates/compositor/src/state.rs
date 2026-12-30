@@ -51,7 +51,7 @@ use crate::capture::{Capture, Readback, transformed_size};
 use crate::clamshell::Lid;
 use crate::cursor::Cursors;
 use crate::display_filter::{DisplayFilter, Filtered};
-use crate::displays::{display_at, output_geometry, secondary_elements};
+use crate::displays::{output_geometry, secondary_elements};
 use crate::effects::{
     Backdrop, Badge, Clipped, Effects, Genie, Glass, Light, Lines, Magnified, Name, Pile,
     Placement, Played, Shadow, Title, Water, round_edges, wet,
@@ -77,7 +77,7 @@ use crate::windows::hide::Hidden;
 use crate::windows::minimize::Minimized;
 use crate::windows::sheet::{asks_the_person, main_window};
 use crate::windows::tile_drag::TileDrag;
-use crate::workspaces::desktops::{MAX_DESKTOPS, Slide, desktop_x, gap, gap_x, stride};
+use crate::workspaces::desktops::{MAX_DESKTOPS, Sight, Slide, desktop_x, gap, gap_x, stride};
 use crate::workspaces::expansion::strip::{Hit, add_centre, close_centre, pill, split_shares};
 use crate::workspaces::expansion::{Expansion, Lifted, of_app};
 use crate::workspaces::full_screen::{
@@ -132,6 +132,7 @@ pub struct Row<'a> {
     pub layers: &'a LayerMap,
     pub shell_shown: ShellShown,
     pub focused: bool,
+    pub active: Option<usize>,
     pub closing: &'a [Closing],
     pub minimized: &'a [Minimized],
     pub now: Duration,
@@ -141,11 +142,8 @@ pub struct Row<'a> {
     pub cover: Option<f32>,
     pub covered: bool,
     pub primary: bool,
-    pub separate: bool,
+    pub sight: Sight<'a>,
     pub scene: &'a Output,
-    pub main: &'a Output,
-    pub frames: &'a [Frames],
-    pub mirrors: &'a [(Output, Output)],
     pub greetings_held: bool,
     pub edits_lock: bool,
     pub shade: f32,
@@ -276,7 +274,7 @@ pub fn elements(
         push_wallpapers(renderer, row.layers, wallpaper, 0, 1.0, scale, frame);
         return;
     }
-    if !row.primary && !row.separate {
+    if !row.primary && !row.sight.separate {
         return secondary_elements(renderer, effects, row, output, frame);
     }
     push_shell_over_minimized(renderer, effects, &row, output, frame);
@@ -293,25 +291,21 @@ pub fn elements(
         layers,
         shell_shown,
         focused,
+        active,
         closing,
         now,
         windows_shown,
         shade,
         primary,
-        separate,
+        sight,
         scene,
-        main,
-        frames,
-        mirrors,
         ..
     } = row;
     effects.windows_shown.set(windows_shown);
-    let in_view = |index: &usize| in_view(&desktops[*index], scene, main, separate);
+    let in_view = |index: &usize| in_view(&desktops[*index], scene, sight.main, sight.separate);
     let rank = |index: usize| (0..index).filter(in_view).count();
-    let here = |window: Rectangle<i32, Logical>| {
-        let centre = (window.loc + window.size.downscale(2)).to_f64();
-        !separate || display_at(frames, mirrors, centre).unwrap_or(main) == scene
-    };
+    let here = |window: Rectangle<i32, Logical>| !sight.separate || sight.home(window) == scene;
+    let spreads = expansion.progress.value > 0.0 || expansion.desktop_revealed() > 0.0;
     let position = slide.map_or(rank(current) as f64, |slide| slide.position.value);
     let carried = slide.and_then(|slide| slide.carried.as_ref());
     let vacated = slide.and_then(|slide| slide.vacated);
@@ -395,6 +389,25 @@ pub fn elements(
     let hovered = hovered(&row);
     let previewed = expansion.previewed.as_ref();
     let mut no_windows_shown = false;
+    for (entry, window, mut geometry) in sight.crossing(scene).filter(|_| !spreads) {
+        geometry.loc -= origin;
+        effects.push_window(
+            renderer,
+            window,
+            Placement {
+                geometry,
+                desktop_offset: (0, 0).into(),
+                expansion: 1.0,
+                ringed: false,
+                title: None,
+                roundness: roundness(false, None),
+            },
+            scale,
+            active.map_or(focused, |active| active == entry)
+                && main_window(&desktops[entry]) == Some(window),
+            frame,
+        );
+    }
     let others = desktops
         .iter()
         .enumerate()
@@ -432,20 +445,19 @@ pub fn elements(
             }
             let grown = growth.iter().find(|growth| growth.window == *window);
             let full_screen_growth = grown.filter(|growth| growth.pace == Pace::FullScreen);
-            let x = if Some(window) == carried || full_screen_growth.is_some() {
-                0
-            } else {
-                strip_x
+            let Some(geometry) = desktop.element_geometry(window) else {
+                continue;
             };
+            let crosses =
+                !spreads && index == current && sight.crosses_onto(scene, index, geometry);
+            if !crosses && !here(geometry) {
+                continue;
+            }
+            let still = crosses || Some(window) == carried || full_screen_growth.is_some();
+            let x = if still { 0 } else { strip_x };
             if x.abs() >= width {
                 continue;
             }
-            let Some(geometry) = desktop
-                .element_geometry(window)
-                .filter(|frame| here(*frame))
-            else {
-                continue;
-            };
             let main = index == current && (Some(window) == top || Some(window) == sheeted_main);
             let (mut geometry, factor) = match grown {
                 Some(growth) => cover(growth.drawn(geometry.to_f64()), geometry.size),
@@ -1084,6 +1096,7 @@ impl State {
             pointer,
             layers: &layers,
             shell_shown: self.shell_shown(&scene),
+            active,
             focused: active.is_none_or(|entry| entry == view.current)
                 && (active.is_some()
                     || self
@@ -1103,11 +1116,14 @@ impl State {
             cover: self.lock.cover(now),
             covered: self.lock.covers(now),
             primary,
-            separate: self.dock.separate_spaces,
+            sight: Sight {
+                desktops: &self.desktops,
+                frames: &self.frames,
+                mirrors: &self.mirrors,
+                main: &self.output,
+                separate: self.dock.separate_spaces,
+            },
             scene: &scene,
-            main: &self.output,
-            frames: &self.frames,
-            mirrors: &self.mirrors,
             greetings_held: self.greetings_held,
             edits_lock,
             shade: self.bar_reveal.shade.value as f32,
