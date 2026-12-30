@@ -1589,8 +1589,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the system's locale service answers.
 - Mouse: Malaysia's own proposal. The pane lists each mouse; its page has
   a drawing whose numbers match the rows (tilt and thumb wheel, and their rows, only on mice that have them),
-  Buttons, Wheel, Test and, for mice that can change them, Speed and Lights; each button
-  takes an action for every app or for one app, applied by the compositor
+  Buttons, Wheel, Test and, for mice that can change them, Speed and Lights, and Forget This Mouse… asks before it clears them; each button
+  takes an action for every app or for one app (choosing another action hides
+  Open an App…'s list), applied by the compositor
   before the app sees the press (`org.malaysia.Mouse1` lets Settings hear the
   mouse). Seen in the box with the compositor directly on vkms and
   `mouse-lab`'s simulated mice (3 buttons; 5 with tilt and fine wheel; a

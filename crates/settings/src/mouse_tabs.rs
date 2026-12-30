@@ -188,9 +188,12 @@ impl Component for ActionChoice {
                 *separator += 1;
             }
         }
+        let picking_app = *picking.read() == Some(Pick::App);
         let index = entries
             .iter()
             .position(|(entry, _)| match entry {
+                Entry::Pick(Pick::App) => picking_app,
+                _ if picking_app => false,
                 Entry::Set(action) => *action == self.current,
                 Entry::Shown => true,
                 Entry::Pick(_) => false,
@@ -198,26 +201,29 @@ impl Component for ActionChoice {
             .unwrap_or(0);
         let chosen_entries: Vec<Entry> = entries.iter().map(|(entry, _)| entry.clone()).collect();
         let (scope, code, current) = (self.scope.clone(), self.code, self.current.clone());
-        let chosen = use_synced(index, move |index: usize| match chosen_entries.get(index) {
-            Some(Entry::Set(action)) => scope.store_action(code, action),
-            Some(Entry::Pick(pick)) => {
-                let (mut picking, mut keys_open, mut command_open, mut gestures_open) =
-                    (picking, keys_open, command_open, gestures_open);
-                match pick {
-                    Pick::App => picking.set(Some(Pick::App)),
-                    Pick::Keys => keys_open.set(true),
-                    Pick::Command => command_open.set(true),
-                    Pick::Gestures => {
-                        if !matches!(current, ButtonAction::HoldAndMove(_)) {
-                            let gestures = ButtonAction::HoldAndMove(Box::default());
-                            scope.store_action(code, &gestures)?;
+        let chosen = use_synced(index, move |index: usize| {
+            let (mut picking, mut keys_open, mut command_open, mut gestures_open) =
+                (picking, keys_open, command_open, gestures_open);
+            picking.set(None);
+            match chosen_entries.get(index) {
+                Some(Entry::Set(action)) => scope.store_action(code, action),
+                Some(Entry::Pick(pick)) => {
+                    match pick {
+                        Pick::App => picking.set(Some(Pick::App)),
+                        Pick::Keys => keys_open.set(true),
+                        Pick::Command => command_open.set(true),
+                        Pick::Gestures => {
+                            if !matches!(current, ButtonAction::HoldAndMove(_)) {
+                                let gestures = ButtonAction::HoldAndMove(Box::default());
+                                scope.store_action(code, &gestures)?;
+                            }
+                            gestures_open.set(true);
                         }
-                        gestures_open.set(true);
                     }
+                    Ok(())
                 }
-                Ok(())
+                _ => Ok(()),
             }
-            _ => Ok(()),
         });
         let mut popup = PopUpButton::new(self.label.clone(), chosen);
         for (index, (_, name)) in entries.into_iter().enumerate() {

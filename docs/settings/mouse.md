@@ -45,6 +45,10 @@ installed apps.
 | Test | The last button pressed with its code, the wheel's steps and fine steps, the movement without acceleration, and every button marked Responded once pressed. A button seen here for the first time is added to the list. |
 | Speed and Lights | Only on mice Malaysia can change: speed levels, lights and report rate, each shown only when the mouse has it. |
 
+Below the tabs, Forget This Mouse… asks first, then puts everything changed for
+that model back as it comes. An app chosen with Open an App… is picked from a
+list beside the row, which goes away once an app or another action is chosen.
+
 ![What a button can do](../images/settings-mouse-actions.webp)
 
 ![Open an App…, with the apps to choose from](../images/settings-mouse-open-an-app.webp)

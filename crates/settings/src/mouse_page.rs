@@ -2,6 +2,7 @@ use bk::buttons::MenuButton;
 use bk::menu::MenuItem;
 use bk::patterns::settings::PageLink;
 use bk::prelude::*;
+use bk::views::feedback::Alert;
 use config::{
     BTN_BACK, BTN_EXTRA, BTN_FORWARD, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BTN_SIDE, BTN_TASK,
     ButtonAction, FoundMouse, Mouse, MouseKind, MouseModel, SIDE_KEYS, StoredValue, WHEEL_CODES,
@@ -652,19 +653,47 @@ impl Component for ForApp {
 }
 
 fn forget(mouse: &FoundMouse) -> Section {
-    let key = mouse.model_key();
-    let link = PageLink::current();
-    Section::new().child(
-        HStack::new()
+    Section::new().child(Forget {
+        key: mouse.model_key(),
+        name: mouse.name.clone(),
+    })
+}
+
+#[derive(PartialEq)]
+struct Forget {
+    key: String,
+    name: String,
+}
+
+impl Component for Forget {
+    fn render(&self) -> impl IntoElement {
+        let mut asking = use_state(|| false);
+        let (key, name) = (self.key.clone(), self.name.clone());
+        let link = PageLink::current();
+        rect()
             .width(Size::fill())
-            .child(Button::new(tr!("mouse-forget")).on_press(move |_| {
-                let _ = saved("models", unset_mouse(&["models", &key]));
-                if let Some(link) = link {
-                    link.replace(DOMAIN);
-                }
-            }))
-            .child(Spacer::new()),
-    )
+            .child(
+                HStack::new()
+                    .width(Size::fill())
+                    .child(Button::new(tr!("mouse-forget")).on_press(move |_| asking.set(true)))
+                    .child(Spacer::new()),
+            )
+            .alert(asking, move || {
+                let key = key.clone();
+                Alert::new(
+                    tr!("mouse-forget-question", name = name.clone()),
+                    tr!("mouse-forget-detail"),
+                )
+                .confirm(tr!("mouse-forget-confirm"), move |_| {
+                    if saved("models", unset_mouse(&["models", &key])).is_ok()
+                        && let Some(link) = link
+                    {
+                        link.replace(DOMAIN);
+                    }
+                })
+                .destructive()
+            })
+    }
 }
 
 #[cfg(test)]

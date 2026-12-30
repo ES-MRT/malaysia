@@ -1,9 +1,11 @@
+use config::MouseKind;
 use ctdesign::Rgba;
 
 use super::charts::*;
 use super::pads::*;
 use super::wheels::*;
 use super::*;
+use crate::mouse_drawings::mouse_svg;
 
 const PADS: [Pad; 10] = [
     Pad::Xbox360,
@@ -126,5 +128,16 @@ fn no_gradient_lies_on_an_ellipse_because_skia_paints_it_solid() {
             shaded_ellipses(flat_wheel_svg(0.0, style, Light::Multicolor)),
             0
         );
+    }
+    for kind in [
+        MouseKind::Basic,
+        MouseKind::Sides,
+        MouseKind::Ergonomic,
+        MouseKind::Gaming,
+        MouseKind::Mmo,
+    ] {
+        for top in [true, false] {
+            assert_eq!(shaded_ellipses(mouse_svg(kind, top, &[], BLUE)), 0);
+        }
     }
 }
