@@ -1561,12 +1561,14 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   vkms with `keyboard-lab`'s stand-ins for logind, iio-sensor-proxy and a
   `kbd_backlight` folder; no real light or sensor has been tried, and the
   light coming back was seen after a wake from sleep, not after a key.
-  Stored, not applied: keyboard navigation, fn for emoji or
-  dictation, the Touch Bar settings, text replacements and every text option,
-  all of Dictation (Malaysia has no engine), the keyboard type (only the
-  drawing reads it), App Shortcuts and the macOS shortcuts Malaysia cannot run
-  (Services, Presenter Overlay, Live Captions and Live Speech, VoiceOver,
-  contrast and the keyboard focus keys). Layout names come from
+  Stored, not applied, each with its reason in
+  [Keyboard](docs/settings/keyboard.md#stored-not-applied-yet): keyboard
+  navigation and its focus keys, text replacements and every typing option
+  (no freedesktop setting reaches GTK or Qt; BarrierKit could follow them and
+  does not yet), the keyboard type (Linux's keyboard model does not change the
+  keymap), the Touch Bar (its mode is root-only), Dictation (no engine), fn for
+  emoji (no character viewer), App Shortcuts and the macOS shortcuts of
+  features Malaysia lacks. Layout names come from
   xkeyboard-config in English, and the own language is put first only where
   the system's locale service answers.
 - Mouse: Malaysia's own proposal. The pane lists each mouse; its page has

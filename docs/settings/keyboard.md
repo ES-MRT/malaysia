@@ -128,20 +128,45 @@ mounted over `/sys/class/leds`.
 ### Stored, not applied yet
 
 Malaysia keeps these choices so that they survive and apps can read them, but
-nothing acts on them yet:
+nothing acts on them yet, for these reasons:
 
-- Keyboard navigation.
-- The keyboard type, beyond the drawings.
-- fn to show emoji and symbols (Malaysia has no character viewer) or to start
-  dictation.
-- The Touch Bar settings.
-- Text replacements, autocorrection, capitals, predictive text, suggested
-  replies, the double-space period, the spelling language and smart quotes.
-- Dictation: Malaysia has no dictation engine.
-- The shortcuts of Stage Manager, Quick Note, Game Overlay, the Keyboard
-  category's focus keys, Presenter Overlay, Services, the Fushi search window,
-  contrast, invert colors, Live Captions, Live Speech, the speak options,
-  VoiceOver, image smoothing and zoom focus following, and App Shortcuts.
+- **Keyboard navigation**, and the Keyboard category's keys that change it or
+  move the focus (Control+F1 to F8, Control+Return). No freedesktop setting
+  carries it to apps: the portal's
+  [Settings](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.impl.portal.Settings.html)
+  has no such key, GTK 4 always moves the focus to every control, and Qt's
+  `TabFocusBehavior` follows the setting only on macOS. Only BarrierKit's apps
+  could follow it, as AppKit's do, and BarrierKit does not read it yet.
+- **Text replacements and the typing options** (corrections, capitals,
+  predictive text, suggested replies, the double-space period, the spelling
+  language, smart quotes). On a Mac AppKit's text system applies them
+  ([NSSpellChecker](https://developer.apple.com/documentation/appkit/nsspellchecker/userreplacementsdictionary)),
+  not the input method; GNOME and KDE have nothing system-wide that does.
+  Only BarrierKit's text fields could follow them, and they do not yet.
+- **The keyboard type**, beyond the drawings. Linux has nothing to give it
+  to: in xkeyboard-config's rules the model (`pc104`, `pc105`, `jp106`)
+  changes only the geometry, which libxkbcommon ignores, so the keymap is the
+  same. The ISO swap of an Apple keyboard is the kernel's `hid_apple`
+  `iso_layout`, which only root may write and which the kernel detects by
+  itself. Japanese keys come from a `jp` input source.
+- **The Touch Bar settings.** The kernel's `hid-appletb-kbd` (Linux 6.15)
+  offers four modes in its `mode` file (0 Escape only, 1 F1 to F12, 2 media
+  and brightness keys, 3 nothing) and switches with fn by itself
+  ([ABI](https://github.com/torvalds/linux/blob/master/Documentation/ABI/testing/sysfs-driver-hid-appletb-kbd)).
+  Only root may write that file, logind cannot, and GNOME and KDE do not offer
+  it; `options hid-appletb-kbd mode=1` in modprobe's configuration chooses it
+  at boot. F1, F2, etc. Keys and Expanded Control Strip would be modes 1 and
+  2; App Controls, Quick Actions, Spaces and the Control Strip need a program
+  that draws the bar through `appletbdrm`, and nothing lets apps publish their
+  controls there.
+- **Dictation**, and fn or the dictation keys starting it. GNOME, KDE and
+  freedesktop have no speech-to-text service or portal, and Malaysia ships no
+  engine or language model.
+- **fn to show emoji and symbols**: Malaysia has no character viewer.
+- **The shortcuts of what Malaysia lacks**: Stage Manager, Quick Note, Game
+  Overlay, Presenter Overlay, Services, the Fushi search window, contrast,
+  invert colors, Live Captions, Live Speech, the speak options, VoiceOver,
+  image smoothing, zoom focus following, and App Shortcuts.
 
 ## See also
 
