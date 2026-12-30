@@ -52,6 +52,15 @@ impl Shared {
             .find(|account| Some(account.id()) == chosen.as_deref())
     }
 
+    pub fn use_unread(self) -> Option<Element> {
+        use_hook(move || self.accounts.start(goa::watch));
+        match &*self.accounts.feed.read() {
+            Feed::Loading => Some(rect().into_element()),
+            Feed::Missing => Some(unavailable(tr!("accounts-unavailable")).into_element()),
+            Feed::Ready(_) => None,
+        }
+    }
+
     pub fn accounts(self) -> Option<Accounts> {
         match &*self.accounts.feed.read() {
             Feed::Ready(accounts) => Some(accounts.clone()),
@@ -181,13 +190,9 @@ struct AccountList(Shared);
 impl Component for AccountList {
     fn render(&self) -> impl IntoElement {
         let shared = self.0;
-        let live = shared.accounts;
-        use_hook(move || live.start(goa::watch));
         let link = PageLink::current();
-        match &*live.feed.read() {
-            Feed::Loading => return rect().into_element(),
-            Feed::Missing => return unavailable(tr!("accounts-unavailable")).into_element(),
-            Feed::Ready(_) => {}
+        if let Some(unread) = shared.use_unread() {
+            return unread;
         }
         let accounts = shared.joined();
         if accounts.is_empty() {

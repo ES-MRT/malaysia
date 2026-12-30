@@ -52,6 +52,7 @@ pub struct Kinds(pub Shared);
 impl Component for Kinds {
     fn render(&self) -> impl IntoElement {
         let shared = self.0;
+        let unread = shared.use_unread();
         let link = PageLink::current();
         let mut has_google = use_state(|| false);
         use_hook(move || {
@@ -59,6 +60,9 @@ impl Component for Kinds {
                 has_google.set(found)
             })
         });
+        if let Some(unread) = unread {
+            return unread;
+        }
         let providers = shared
             .accounts()
             .map(|accounts| accounts.providers)
@@ -98,6 +102,7 @@ impl Component for Kinds {
         embedded(Form::new())
             .section(section(&NAMED))
             .section(section(&BY_SERVER).footer(tr!("accounts-own-footer")))
+            .into_element()
     }
 }
 
