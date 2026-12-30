@@ -55,6 +55,8 @@ installed apps.
 
 ![A vertical mouse](../images/settings-mouse-vertical.webp)
 
+![A trackball, with the precision button it handles itself](../images/settings-mouse-trackball.webp)
+
 ![A mouse Settings does not recognize, with two buttons that are only in the list](../images/settings-mouse-not-recognized.webp)
 
 ### Which buttons a mouse shows
