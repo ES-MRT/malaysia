@@ -290,7 +290,7 @@ impl Component for CommandSheet {
                     .width(Size::px(FIELD_WIDTH))
                     .child(TextField::new(name, tr!("mouse-command-name"))),
             ))
-            .child(Text::new(tr!("mouse-command-line")))
+            .child(Text::new(tr!("mouse-command-line")).width(Size::fill()))
             .child(TextField::new(line, tr!("mouse-command-line")))
             .child(labeled(
                 tr!("mouse-while-running"),
@@ -298,8 +298,8 @@ impl Component for CommandSheet {
                     .item(tr!("mouse-when-done-nothing"))
                     .item(tr!("mouse-when-done-notice")),
             ))
-            .child(secondary(tr!("mouse-command-note")))
-            .maybe_child(told.map(secondary))
+            .child(secondary(tr!("mouse-command-note")).width(Size::fill()))
+            .maybe_child(told.map(|told| secondary(told).width(Size::fill())))
             .child(
                 HStack::new()
                     .width(Size::fill())

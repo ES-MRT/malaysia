@@ -218,7 +218,7 @@ impl Component for LanguagesSheet {
                 ScrollView::new()
                     .width(Size::fill())
                     .height(Size::px(LIST_GROUP.row_min_height * SHOWN_ROWS))
-                    .child(list),
+                    .child(list.cross_align(Alignment::Start)),
             )
             .child(
                 SheetButtons::new(

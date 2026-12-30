@@ -1064,6 +1064,7 @@ fn stick_card(
         .child(
             VStack::new()
                 .width(Size::flex(1.0))
+                .cross_align(Alignment::Start)
                 .spacing(SPACE_2)
                 .child(value(tr!("pad-axis-x"), signed(shaped.0)))
                 .child(value(tr!("pad-axis-y"), signed(-shaped.1)))
@@ -1210,6 +1211,7 @@ pub fn sticks_tab(
         .child(
             VStack::new()
                 .width(Size::flex(1.0))
+                .cross_align(Alignment::Start)
                 .spacing(SPACE_2)
                 .child(value(
                     tr!("pad-left-of", name = left),
@@ -1768,6 +1770,7 @@ impl Component for TestBoard {
                 .cross_align(Alignment::Center)
                 .child(
                     VStack::new()
+                        .cross_align(Alignment::Start)
                         .child(Text::new(name))
                         .child(secondary(detail).font(CAPTION)),
                 )

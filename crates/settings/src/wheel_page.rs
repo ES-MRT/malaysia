@@ -322,6 +322,7 @@ impl Rig {
             .child(
                 VStack::new()
                     .width(Size::flex(1.0))
+                    .cross_align(Alignment::Start)
                     .spacing(SPACE_2)
                     .child(reading_line(
                         tr!("pad-now").to_owned(),
@@ -499,6 +500,7 @@ impl Rig {
                     .child(
                         VStack::new()
                             .width(Size::flex(1.0))
+                            .cross_align(Alignment::Start)
                             .spacing(SPACE_2)
                             .child(reading_line(
                                 tr!("pad-position-now").to_owned(),
@@ -569,6 +571,7 @@ impl Rig {
                     .child(
                         VStack::new()
                             .width(Size::flex(1.0))
+                            .cross_align(Alignment::Start)
                             .spacing(SPACE_2)
                             .child(reading_line(
                                 tr!("pad-gear-now").to_owned(),
@@ -893,6 +896,7 @@ impl Component for IdentifyGears {
         });
         match *asking.read() {
             Some((gear, _)) => VStack::new()
+                .cross_align(Alignment::Start)
                 .spacing(SPACE_1)
                 .child(Text::new(tr!("pad-put-gear", gear = GEARS[(gear + 1) % 8])))
                 .child(Button::new(tr!("pad-cancel")).on_press(move |_| asking.set(None)))
@@ -1011,6 +1015,7 @@ impl Component for PedalsLive {
             .child(
                 VStack::new()
                     .width(Size::flex(1.0))
+                    .cross_align(Alignment::Start)
                     .spacing(SPACE_3)
                     .child(secondary(note).font(CAPTION))
                     .child(Spacer::new())
