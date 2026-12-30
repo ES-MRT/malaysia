@@ -16,7 +16,7 @@
     inputs.crane.follows = "crane";
   };
   inputs.ferricast = {
-    url = "github:SergioRibera/ferricast/1d77e76c5f90088336173f58da0640cb9c7a91ef";
+    url = "github:SergioRibera/ferricast/55f463eb17a37b43687d710e0bee3115ce5f4baa";
     inputs.nixpkgs.follows = "nixpkgs";
     inputs.crane.follows = "crane";
   };
