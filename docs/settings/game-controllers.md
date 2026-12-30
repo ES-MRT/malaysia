@@ -22,7 +22,7 @@ inside the pane; the back arrow returns.
 | Option | What it does |
 |---|---|
 | Vibration | Lets any controller vibrate. |
-| Home button opens | Nothing, Game Mode, Haibara or another app. |
+| Home button opens | Nothing, Game Mode, Haibara or another app. With Other app…, the App row under it chooses which. |
 | Navigate the system with the controller | Lets a controller move through menus and windows when no game is in front. |
 | Turn off the controller when idle | After 5, 15 or 30 minutes, after 1 hour, or never. |
 | Show battery in the menu bar | Adds a [controller to the menu bar](../menu-bar.md#read-the-status-items) that fills with the lowest charge of the controllers that report one. |
@@ -52,7 +52,7 @@ Controller… removes what was chosen for it.
 | Buttons | What each button does: Default, another button, a key, a mouse click, a screenshot, a recording, Game Mode, Haibara, volume, or no action. Pressing a button highlights its row. Read the buttons as: the controller's own layout, A at the bottom, or B at the bottom. Restore Buttons puts them back. |
 | Sticks and Triggers | For each stick the dead zone, the outer zone, the response curve and inversion, drawn over the live reading; where the triggers start and end, their curve, and reading them as buttons; the touchpads and the motion sensor where there are. |
 | Vibration | On or off, intensity, a test of each motor and of all of them, and whether it vibrates on connecting or with system notifications. |
-| Test | Every reading at once: the sticks with their last ten seconds, the triggers, the buttons held, the reports per second, the latency, the drift of a stick left alone; Save writes it to a text file in Documents. |
+| Test | Every reading at once: the sticks with their last ten seconds, the triggers, the buttons held, the reports per second, the latency, the drift of a stick left alone; Save Test… writes it to a text file in Documents. |
 
 ![A controller, Buttons](../images/settings-game-controllers-buttons.webp)
 
@@ -272,9 +272,9 @@ bright the Switch Pro Controller's Home button glows. Automatic numbers the
 controllers in the order they connected. Identify blinks the lights and leaves
 them as they were.
 
-On a DualSense, Adaptive triggers By game leaves the resistance to the game;
+On a DualSense, Adaptive triggers Set by the game leaves the resistance to the game;
 Soft halves the force of what a game asks; Off ends the resistance and keeps
-what a game asks later at an eighth of its force. Haptic response sets how
+what a game asks later at an eighth of its force. Haptic feedback sets how
 strong the haptics and the rumble are, in eighths. Both are applied when the
 controller connects and when the profile in front changes them.
 
