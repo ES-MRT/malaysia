@@ -45,6 +45,7 @@ Mac**.
   [Energy or Battery](settings/energy-and-battery.md),
   [General](settings/general.md), [Appearance](settings/appearance.md),
   [Desktop & Dock](settings/desktop-and-dock.md),
+  [Screen Mirroring](settings/screen-mirroring.md),
   [Assistant](settings/assistant.md), [Game Mode](settings/game-mode.md),
   [Game Controllers](settings/game-controllers.md), [Mouse](settings/mouse.md),
   [Sound](settings/sound.md), [Focus](settings/focus.md),

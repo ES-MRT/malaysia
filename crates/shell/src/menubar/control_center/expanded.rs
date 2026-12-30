@@ -21,7 +21,7 @@ use super::super::now_playing::{self, Playback};
 use super::super::status::{Glyph, closes_on_escape};
 use super::super::status_menu::{MenuRow, Row, Trailing};
 use super::super::{
-    battery, bluetooth, fast_user, focuses, settings_pane, sound_enhancements, wifi,
+    battery, bluetooth, fast_user, focuses, mirroring, settings_pane, sound_enhancements, wifi,
 };
 use super::catalog::Control;
 use super::edit::reflow;
@@ -162,6 +162,9 @@ impl Expanded {
                 &*self.feeds.supply.feed.read(),
                 Feed::Ready(supply) if supply.battery.is_some()
             ),
+            Control::ScreenMirroring => {
+                matches!(&*self.feeds.mirroring.feed.read(), Feed::Ready(_))
+            }
             Control::NowPlaying | Control::FastUserSwitching => true,
             _ => false,
         };
@@ -412,6 +415,13 @@ impl Expanded {
                 None,
                 match &*feeds.bluetooth.feed.read() {
                     Feed::Ready(shown) => bluetooth::rows(shown),
+                    _ => Vec::new(),
+                },
+            ),
+            Control::ScreenMirroring => (
+                None,
+                match &*feeds.mirroring.feed.read() {
+                    Feed::Ready(shown) => mirroring::rows(shown),
                     _ => Vec::new(),
                 },
             ),

@@ -2,7 +2,7 @@ use bk::prelude::spawn;
 
 const GUIDE: &str = "https://github.com/ES-MRT/malaysia/blob/the-culling-branch/docs/";
 
-const TOPICS: [(&str, &str); 48] = [
+const TOPICS: [(&str, &str); 49] = [
     ("wifi", "network.md#join-a-wifi-network"),
     ("bluetooth", "network.md#pair-a-bluetooth-device"),
     ("network", "network.md#change-a-connection"),
@@ -60,6 +60,10 @@ const TOPICS: [(&str, &str); 48] = [
     ("wallpaper", "wallpaper.md#use-it"),
     ("graphics", "graphics.md#use-it"),
     ("displays", "displays.md#use-it"),
+    (
+        "screen-mirroring",
+        "settings/screen-mirroring.md#mirror-a-screen",
+    ),
     (
         "assistant",
         "settings/assistant.md#change-assistant-settings",

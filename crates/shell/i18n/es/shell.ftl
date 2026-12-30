@@ -1569,3 +1569,7 @@ wallpaper-ink-seven-to-three = Siete a tres
 wallpaper-play = Reproducir
 wallpaper-save = Guardar en el escritorio
 wallpaper-solar-system = Sistema solar
+mirroring-searching = Buscando…
+mirroring-no-devices = Aún no hay dispositivos
+mirroring-receive = Recibir en esta computadora
+mirroring-settings = Ajustes de Duplicar pantalla…
