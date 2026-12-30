@@ -59,8 +59,8 @@ const SPOTS: [&[(u8, f32, f32)]; 7] = [
         (2, 176.0, 60.0),
         (3, 150.0, 3.0),
         (6, 173.0, 33.0),
-        (4, 93.0, 65.0),
-        (5, 92.0, 104.0),
+        (5, 93.0, 65.0),
+        (4, 92.0, 104.0),
     ],
     &[
         (1, 136.0, 46.0),
@@ -68,8 +68,8 @@ const SPOTS: [&[(u8, f32, f32)]; 7] = [
         (3, 162.0, 14.0),
         (9, 176.0, 69.0),
         (8, 94.0, 96.0),
-        (4, 91.0, 117.0),
-        (5, 90.0, 134.0),
+        (5, 91.0, 117.0),
+        (4, 90.0, 134.0),
         (7, 82.0, 160.0),
     ],
     &[
@@ -80,8 +80,8 @@ const SPOTS: [&[(u8, f32, f32)]; 7] = [
         (9, 167.0, 64.0),
         (10, 138.0, 39.0),
         (11, 139.0, 58.0),
-        (4, 92.0, 107.0),
-        (5, 91.0, 128.0),
+        (5, 92.0, 107.0),
+        (4, 91.0, 128.0),
     ],
     &[
         (1, 124.0, 60.0),
@@ -103,8 +103,8 @@ const SPOTS: [&[(u8, f32, f32)]; 7] = [
         (2, 190.0, 62.0),
         (3, 170.0, -6.0),
         (6, 142.0, 34.0),
-        (4, 82.0, 32.0),
-        (5, 77.0, 56.0),
+        (5, 82.0, 32.0),
+        (4, 77.0, 56.0),
         (PRECISION, 75.0, 80.0),
     ],
 ];
@@ -376,5 +376,46 @@ mod tests {
         assert!(svg.contains(&tone(red, 0.28)));
         assert_eq!(number_of(2), Some(SIDE_KEY_FIRST));
         assert_eq!(label_of(number_of(13).unwrap()), "L12");
+    }
+
+    #[test]
+    fn forward_sits_nearer_the_tip_than_back_on_every_drawing_with_both() {
+        let lit_top = |svg: &str, number: u8| -> Option<f32> {
+            let group = svg.split(&format!(r#"id="b{number}""#)).nth(1)?;
+            let path = group.split(r#"d="M"#).nth(1)?;
+            let y: String = path
+                .split(' ')
+                .nth(1)?
+                .chars()
+                .take_while(|character| character.is_ascii_digit() || *character == '.')
+                .collect();
+            y.parse().ok()
+        };
+        let spot_top = |kind: MouseKind, number: u8| {
+            SPOTS[index(kind)]
+                .iter()
+                .find(|(own, _, _)| *own == number)
+                .map(|(_, _, y)| *y)
+        };
+        for kind in [
+            MouseKind::Basic,
+            MouseKind::Sides,
+            MouseKind::Ergonomic,
+            MouseKind::Gaming,
+            MouseKind::Mmo,
+            MouseKind::Vertical,
+            MouseKind::Trackball,
+        ] {
+            let (Some(forward), Some(back)) = (spot_top(kind, 5), spot_top(kind, 4)) else {
+                continue;
+            };
+            assert!(forward < back, "{kind:?} numbers back nearer the tip");
+            let svg = mouse_svg(kind, true, &[], &[], Rgba::rgb8(0, 0, 255));
+            let lit = (lit_top(&svg, 5), lit_top(&svg, 4));
+            assert!(
+                matches!(lit, (Some(forward), Some(back)) if forward < back),
+                "{kind:?} lights back nearer the tip: {lit:?}"
+            );
+        }
     }
 }

@@ -1612,7 +1612,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   mouse gives) and a vertical mouse («vertical» in that name) have drawings of
   their own; a mouse not recognized gets a plain, symmetric one with only the
   buttons it confirms, and the page counts the buttons that have no place on
-  the drawing; a pressed button on them was seen in a Skia render, not in a
+  the drawing (back nearer the palm, forward nearer the tip, from Logitech's
+  G502 guides; the MX guides name both buttons together); a pressed button on them was seen in a Skia render, not in a
   live window, since the nested desk hears no presses. Checked with `mouse-lab hidpp-check`'s simulated G502,
   MX Master, MX Anywhere over Bluetooth, a Bolt-style receiver, a receiver
   with a 3-button mouse, a vertical mouse, a trackball, another brand and a mouse that never answers, all

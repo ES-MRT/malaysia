@@ -27,7 +27,9 @@ in the Buttons tab, and on the tilting wheel (6) or thumb wheel (8) only when th
 mouse has one, as in the Wheel tab;
 beside it, aligned on one left edge, its name, how it is connected, its battery
 and how many buttons were found, and how many of them have no place on the
-drawing and are only in the list.
+drawing and are only in the list. Back (4) is the side button nearer the palm
+and forward (5) the one nearer the tip, as Logitech's G502 HERO and G502 X
+guides number them.
 
 | Drawing | When |
 |---|---|
