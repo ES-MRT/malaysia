@@ -26,7 +26,7 @@ The top shows the mouse's drawing with a number on each button it confirms, as
 in the Buttons tab, and on the tilting wheel (6) or thumb wheel (8) only when the
 mouse has one, as in the Wheel tab;
 beside it, aligned on one left edge, its name, how it is connected, its battery
-and how many buttons were found, and how many of them have no place on the
+how many buttons were found, and how many of them have no place on the
 drawing and are only in the list. Back (4) is the side button nearer the palm
 and forward (5) the one nearer the tip, as Logitech's G502 HERO and G502 X
 guides number them.
@@ -52,6 +52,10 @@ whether the tabs change All Apps or one app; Add an App… adds one from the
 installed apps.
 
 ![A mouse, Buttons](../images/settings-mouse-buttons.webp)
+
+![A vertical mouse](../images/settings-mouse-vertical.webp)
+
+![A mouse Settings does not recognize, with two buttons that are only in the list](../images/settings-mouse-not-recognized.webp)
 
 ### Which buttons a mouse shows
 
@@ -99,6 +103,8 @@ asks neither, shows the plain buttons and sends no settings.
 Below the tabs, Forget This Mouse… asks first, then puts everything changed for
 that model back as it comes. An app chosen with Open an App… is picked from a
 list beside the row, which goes away once an app or another action is chosen.
+
+![Forget This Mouse… asks first](../images/settings-mouse-forget.webp)
 
 ![What a button can do](../images/settings-mouse-actions.webp)
 
