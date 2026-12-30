@@ -11,7 +11,9 @@ use services::pointers::Hearing;
 use crate::controls::{secondary, use_synced};
 use crate::localize::tr;
 use crate::mouse_drawings::{number_of, small};
-use crate::mouse_page::{Scope, button_name, code_name, is_wheel, shown_buttons, store, stored};
+use crate::mouse_page::{
+    Scope, button_name, code_name, drawn, is_wheel, shown_buttons, store, stored,
+};
 use crate::mouse_tabs::plain_choices;
 
 const SHEET_WIDTH: f32 = 420.0;
@@ -93,13 +95,14 @@ impl Component for IdentifySheet {
             .map(|(action, _)| action.clone())
             .collect();
         let chosen = use_state(|| 0usize);
+        let drawn = drawn(&self.mouse, &self.model, self.kind);
         let Some(code) = found else {
             return VStack::new()
                 .width(Size::px(SHEET_WIDTH))
                 .spacing(SPACE_3)
                 .child(title(tr!("mouse-identify-title")))
                 .child(secondary(tr!("mouse-identify-detail")))
-                .child(small(self.kind, &[]))
+                .child(small(self.kind, &drawn, &[]))
                 .child(spinner(tr!("mouse-waiting")))
                 .child(
                     HStack::new()
@@ -127,7 +130,7 @@ impl Component for IdentifySheet {
             .spacing(SPACE_3)
             .child(title(tr!("mouse-found")))
             .child(secondary(format!("{arrives} {listed_text}")))
-            .child(small(self.kind, &lit))
+            .child(small(self.kind, &drawn, &lit))
             .child(labeled(
                 tr!("mouse-button-name"),
                 rect()

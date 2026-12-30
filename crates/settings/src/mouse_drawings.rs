@@ -9,36 +9,51 @@ use torin::prelude::{Gaps, Position};
 use crate::controller_look::{accent, svg_image};
 use crate::controls::{BLACK, WHITE};
 
-const TOPS: [&str; 5] = [
-    include_str!("mice/basic-top.svg"),
+const TOPS: [&str; 7] = [
+    include_str!("mice/neutral-top.svg"),
     include_str!("mice/sides-top.svg"),
     include_str!("mice/thumb-top.svg"),
     include_str!("mice/gaming-top.svg"),
     include_str!("mice/mmo-top.svg"),
+    include_str!("mice/vertical-top.svg"),
+    include_str!("mice/trackball-top.svg"),
 ];
-const SIDES: [&str; 5] = [
-    include_str!("mice/basic-side.svg"),
+const SIDES: [&str; 7] = [
+    include_str!("mice/neutral-side.svg"),
     include_str!("mice/sides-side.svg"),
     include_str!("mice/thumb-side.svg"),
     include_str!("mice/gaming-side.svg"),
     include_str!("mice/mmo-side.svg"),
+    include_str!("mice/vertical-side.svg"),
+    include_str!("mice/trackball-side.svg"),
 ];
-const TOP_BOXES: [(f32, f32, f32, f32); 5] = [
-    (90.2, 2.0, 120.0, 199.8),
+const TOP_BOXES: [(f32, f32, f32, f32); 7] = [
+    (72.2, -18.0, 137.6, 220.0),
     (88.6, 2.0, 123.4, 199.9),
     (76.3, 2.3, 138.7, 198.5),
     (91.3, 2.5, 116.6, 197.2),
     (83.5, 2.0, 131.2, 199.9),
+    (52.5, -19.0, 166.6, 222.0),
+    (59.1, -18.3, 157.6, 220.4),
 ];
-const SIDE_BOXES: [(f32, f32, f32, f32); 5] = [
-    (-3.7, 42.0, 302.0, 116.1),
+const SIDE_BOXES: [(f32, f32, f32, f32); 7] = [
+    (6.9, 60.0, 281.6, 101.6),
     (-3.7, 42.0, 302.0, 116.1),
     (3.1, 44.5, 285.2, 114.5),
     (-3.7, 42.0, 302.0, 116.1),
     (-3.7, 42.0, 302.0, 116.1),
+    (12.7, 17.6, 274.5, 144.2),
+    (9.1, 44.0, 279.2, 117.8),
 ];
-const SPOTS: [&[(u8, f32, f32)]; 5] = [
-    &[(1, 124.0, 60.0), (2, 176.0, 60.0), (3, 150.0, 3.0)],
+const SPOTS: [&[(u8, f32, f32)]; 7] = [
+    &[
+        (1, 124.0, 70.0),
+        (2, 176.0, 76.0),
+        (3, 150.0, -6.0),
+        (6, 178.0, 40.0),
+        (5, 84.0, 68.0),
+        (4, 84.0, 103.0),
+    ],
     &[
         (1, 124.0, 60.0),
         (2, 176.0, 60.0),
@@ -75,6 +90,23 @@ const SPOTS: [&[(u8, f32, f32)]; 5] = [
         (6, 173.0, 33.0),
         (10, 150.0, 88.0),
     ],
+    &[
+        (1, 140.0, 60.0),
+        (2, 188.0, 66.0),
+        (3, 154.0, -6.0),
+        (5, 84.0, 64.0),
+        (4, 84.0, 90.0),
+        (TOP_BUTTON, 147.0, 125.0),
+    ],
+    &[
+        (1, 146.0, 62.0),
+        (2, 190.0, 62.0),
+        (3, 170.0, -6.0),
+        (6, 142.0, 34.0),
+        (4, 82.0, 32.0),
+        (5, 77.0, 56.0),
+        (PRECISION, 75.0, 80.0),
+    ],
 ];
 const SIDE_KEYS_SPOT: (f32, f32) = (172.0, 54.0);
 const DRAWN_ACCENT: [(&str, f32); 6] = [
@@ -99,6 +131,8 @@ pub const GESTURE: u8 = 7;
 pub const WHEEL_MODE: u8 = 9;
 pub const SPEED_UP: u8 = 10;
 pub const SPEED_DOWN: u8 = 11;
+pub const TOP_BUTTON: u8 = 26;
+pub const PRECISION: u8 = 27;
 
 fn index(kind: MouseKind) -> usize {
     match kind {
@@ -107,6 +141,8 @@ fn index(kind: MouseKind) -> usize {
         MouseKind::Ergonomic => 2,
         MouseKind::Gaming => 3,
         MouseKind::Mmo => 4,
+        MouseKind::Vertical => 5,
+        MouseKind::Trackball => 6,
     }
 }
 
@@ -136,9 +172,20 @@ fn tone(color: Rgba, amount: f32) -> String {
     .to_hex()
 }
 
-pub fn mouse_svg(kind: MouseKind, top: bool, lit: &[u8], accent: Rgba) -> String {
+pub fn has_spot(kind: MouseKind, number: u8) -> bool {
+    SPOTS[index(kind)].iter().any(|(own, _, _)| *own == number)
+        || (kind == MouseKind::Mmo && number >= SIDE_KEY_FIRST)
+}
+
+pub fn mouse_svg(kind: MouseKind, top: bool, drawn: &[u8], lit: &[u8], accent: Rgba) -> String {
     let template = if top { TOPS } else { SIDES }[index(kind)];
     let mut svg = template.to_owned();
+    for number in drawn {
+        svg = svg.replace(
+            &format!(r#"id="p{number}" opacity="0""#),
+            &format!(r#"id="p{number}""#),
+        );
+    }
     for number in lit {
         svg = svg.replace(
             &format!(r#"id="b{number}" opacity="0""#),
@@ -188,9 +235,11 @@ pub fn badge(text: String, lit: bool) -> Element {
 }
 
 pub fn label_of(number: u8) -> String {
-    match number >= SIDE_KEY_FIRST {
-        true => format!("L{}", number - SIDE_KEY_FIRST + 1),
-        false => number.to_string(),
+    match number {
+        TOP_BUTTON => "6".to_owned(),
+        PRECISION => "7".to_owned(),
+        SIDE_KEY_FIRST.. => format!("L{}", number - SIDE_KEY_FIRST + 1),
+        _ => number.to_string(),
     }
 }
 
@@ -202,7 +251,7 @@ fn placed(child: Element, left: f32, top: f32, layer: i16) -> Element {
         .into_element()
 }
 
-pub fn mini(kind: MouseKind) -> Element {
+pub fn mini(kind: MouseKind, drawn: &[u8]) -> Element {
     let boxed = TOP_BOXES[index(kind)];
     let height = 26.0;
     let width = (height * boxed.2 / boxed.3).round();
@@ -211,26 +260,26 @@ pub fn mini(kind: MouseKind) -> Element {
         .height(Size::px(28.0))
         .center()
         .child(svg_image(
-            mouse_svg(kind, true, &[], accent()),
+            mouse_svg(kind, true, drawn, &[], accent()),
             width,
             height,
         ))
         .into_element()
 }
 
-pub fn small(kind: MouseKind, lit: &[u8]) -> Element {
+pub fn small(kind: MouseKind, drawn: &[u8], lit: &[u8]) -> Element {
     let (top, side) = (TOP_BOXES[index(kind)], SIDE_BOXES[index(kind)]);
     let (top_width, side_width) = (90.0, 150.0);
     HStack::new()
         .spacing(SPACE_3)
         .cross_align(Alignment::End)
         .child(svg_image(
-            mouse_svg(kind, true, lit, accent()),
+            mouse_svg(kind, true, drawn, lit, accent()),
             top_width,
             height_of(top, top_width),
         ))
         .child(svg_image(
-            mouse_svg(kind, false, lit, accent()),
+            mouse_svg(kind, false, drawn, lit, accent()),
             side_width,
             height_of(side, side_width),
         ))
@@ -240,8 +289,8 @@ pub fn small(kind: MouseKind, lit: &[u8]) -> Element {
 #[derive(PartialEq)]
 pub struct MouseDrawing {
     pub kind: MouseKind,
+    pub drawn: Vec<u8>,
     pub lit: Vec<u8>,
-    pub tilts: bool,
 }
 
 impl Component for MouseDrawing {
@@ -255,7 +304,7 @@ impl Component for MouseDrawing {
         let mut children = vec![
             placed(
                 svg_image(
-                    mouse_svg(self.kind, true, &self.lit, accent),
+                    mouse_svg(self.kind, true, &self.drawn, &self.lit, accent),
                     TOP_WIDTH,
                     top_height,
                 )
@@ -266,7 +315,7 @@ impl Component for MouseDrawing {
             ),
             placed(
                 svg_image(
-                    mouse_svg(self.kind, false, &self.lit, accent),
+                    mouse_svg(self.kind, false, &self.drawn, &self.lit, accent),
                     SIDE_WIDTH,
                     side_height,
                 )
@@ -278,7 +327,7 @@ impl Component for MouseDrawing {
         ];
         let scale = TOP_WIDTH / top.2;
         for (number, x, y) in SPOTS[at] {
-            if [TILT, THUMB_WHEEL].contains(number) && !self.tilts {
+            if !self.drawn.contains(number) {
                 continue;
             }
             children.push(placed(
@@ -321,7 +370,7 @@ mod tests {
     #[test]
     fn a_lit_button_shows_its_group_and_the_accent_takes_every_drawn_tone() {
         let red = Rgba::rgb8(0xff, 0x00, 0x00);
-        let svg = mouse_svg(MouseKind::Sides, true, &[4], red);
+        let svg = mouse_svg(MouseKind::Sides, true, &[], &[4], red);
         assert!(svg.contains(r#"id="b4">"#) && svg.contains(r#"id="b5" opacity="0""#));
         assert!(DRAWN_ACCENT.iter().all(|(drawn, _)| !svg.contains(drawn)));
         assert!(svg.contains(&tone(red, 0.28)));

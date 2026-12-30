@@ -399,7 +399,7 @@ pub fn buttons_tab(
                 current: current_action(settings, scope, model, code),
             })
     });
-    let handled = handled_by_mouse(kind).iter().map(|number| {
+    let handled = handled_by_mouse(mouse, kind).iter().map(|number| {
         Row::new(handled_name(*number))
             .icon(badge(label_of(*number), false))
             .detail(tr!("mouse-handled-detail"))

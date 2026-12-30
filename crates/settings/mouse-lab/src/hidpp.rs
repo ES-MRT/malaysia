@@ -27,10 +27,14 @@ const RECEIVER_INDEX: u8 = 0xff;
 const INVALID_SUBID: u8 = 1;
 const UNKNOWN_DEVICE: u8 = 8;
 const MOUSE: u8 = 3;
+const TRACKBALL: u8 = 5;
 const INVALID_FEATURE: u8 = 6;
 const INVALID_FUNCTION: u8 = 7;
 const INVALID_ARGUMENT: u8 = 2;
 const APPEAR: Duration = Duration::from_secs(8);
+const POINTER_REPORT: u8 = 0x01;
+const POINTER_REPORT_SIZE: usize = 7;
+const TAP: Duration = Duration::from_millis(60);
 const DESCRIPTOR: [u8; 114] = [
     0x05, 0x01, 0x09, 0x02, 0xa1, 0x01, 0x85, 0x01, 0x09, 0x01, 0xa1, 0x00, 0x05, 0x09, 0x19, 0x01,
     0x29, 0x08, 0x15, 0x00, 0x25, 0x01, 0x95, 0x08, 0x75, 0x01, 0x81, 0x02, 0x05, 0x01, 0x09, 0x30,
@@ -92,6 +96,7 @@ pub struct Lab {
     features: &'static [Feature],
     controls: &'static [(u16, u8)],
     pub slot: Option<u8>,
+    pointer: u8,
 }
 
 pub const GAMING: Lab = Lab {
@@ -111,6 +116,7 @@ pub const GAMING: Lab = Lab {
     ],
     controls: &[],
     slot: None,
+    pointer: MOUSE,
 };
 pub const ERGONOMIC: Lab = Lab {
     name: "Logitech Lab MX Master 3S",
@@ -138,6 +144,7 @@ pub const ERGONOMIC: Lab = Lab {
         (0xd7, 0xa0),
     ],
     slot: None,
+    pointer: MOUSE,
 };
 pub const RECEIVER: Lab = Lab {
     name: "Logitech Lab USB Receiver",
@@ -162,6 +169,7 @@ pub const RECEIVER: Lab = Lab {
         (0xc4, 0x30),
     ],
     slot: Some(2),
+    pointer: MOUSE,
 };
 pub const BLUETOOTH: Lab = Lab {
     name: "Lab MX Anywhere 3",
@@ -185,6 +193,7 @@ pub const BLUETOOTH: Lab = Lab {
         (0x56, 0x31),
     ],
     slot: None,
+    pointer: MOUSE,
 };
 pub const THREE_BUTTONS: Lab = Lab {
     name: "Logitech Lab Other Receiver",
@@ -196,6 +205,7 @@ pub const THREE_BUTTONS: Lab = Lab {
     features: &[Feature::Root, Feature::Name, Feature::Controls],
     controls: &[(0x50, 0x01), (0x51, 0x01), (0x52, 0x01)],
     slot: Some(1),
+    pointer: MOUSE,
 };
 pub const OTHER_BRAND: Lab = Lab {
     name: "Lab Other Brand",
@@ -207,6 +217,7 @@ pub const OTHER_BRAND: Lab = Lab {
     features: &[Feature::Root],
     controls: &[],
     slot: None,
+    pointer: MOUSE,
 };
 pub const SILENT: Lab = Lab {
     name: "Logitech Lab Quiet Mouse",
@@ -218,6 +229,47 @@ pub const SILENT: Lab = Lab {
     features: &[],
     controls: &[],
     slot: None,
+    pointer: MOUSE,
+};
+pub const VERTICAL: Lab = Lab {
+    name: "Logitech Lab Upright Mouse",
+    vendor: LOGITECH,
+    product: 0xc0a1,
+    bus: BUS_USB,
+    answers: true,
+    marketing: "Lab MX Vertical",
+    features: &[Feature::Root, Feature::Name, Feature::Controls],
+    controls: &[
+        (0x50, 0x01),
+        (0x51, 0x01),
+        (0x52, 0x31),
+        (0x53, 0x31),
+        (0x56, 0x31),
+        (0xfd, 0x30),
+    ],
+    slot: None,
+    pointer: MOUSE,
+};
+pub const BALL: Lab = Lab {
+    name: "Logitech Lab Ball Mouse",
+    vendor: LOGITECH,
+    product: 0xc0a2,
+    bus: BUS_USB,
+    answers: true,
+    marketing: "Lab MX Ergo",
+    features: &[Feature::Root, Feature::Name, Feature::Controls],
+    controls: &[
+        (0x50, 0x01),
+        (0x51, 0x01),
+        (0x52, 0x31),
+        (0x53, 0x31),
+        (0x56, 0x31),
+        (0x5b, 0x31),
+        (0x5d, 0x31),
+        (0xed, 0x30),
+    ],
+    slot: None,
+    pointer: TRACKBALL,
 };
 
 const DPI_LIST: [u8; 6] = [0x00, 0x64, 0xe0, 0x32, 0x64, 0x00];
@@ -421,9 +473,34 @@ impl Server {
                     let _ = send(&mut self.file, INPUT2, &payload);
                 }
             }
+            self.press_asked();
             sleep(Duration::from_millis(1));
         }
         let _ = send(&mut self.file, DESTROY, &[]);
+    }
+
+    fn press_asked(&mut self) {
+        let asked = self.record.with_extension("press");
+        let Ok(button) = std::fs::read_to_string(&asked) else {
+            return;
+        };
+        let _ = std::fs::remove_file(&asked);
+        let Some(held) = button
+            .trim()
+            .parse::<u32>()
+            .ok()
+            .and_then(|button| 1u8.checked_shl(button.checked_sub(1)?))
+        else {
+            return;
+        };
+        for buttons in [held, 0] {
+            let mut report = vec![POINTER_REPORT, buttons];
+            report.resize(POINTER_REPORT_SIZE, 0);
+            let mut payload = (report.len() as u16).to_le_bytes().to_vec();
+            payload.extend(report);
+            let _ = send(&mut self.file, INPUT2, &payload);
+            sleep(TAP);
+        }
     }
 
     fn answer(&mut self, request: &[u8]) -> Option<Vec<u8>> {
@@ -545,7 +622,7 @@ fn answer(
             .take(16)
             .copied()
             .collect()),
-        (Feature::Name, 2) => Ok(vec![MOUSE]),
+        (Feature::Name, 2) => Ok(vec![lab.pointer]),
         (Feature::Controls, 0) => Ok(vec![lab.controls.len() as u8]),
         (Feature::Controls, 1) => {
             let (control, flags) = *lab

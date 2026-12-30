@@ -7,12 +7,12 @@ use config::{
 };
 
 use crate::hidpp::{
-    BLUETOOTH, ERGONOMIC, Emulated, GAMING, Lab, OTHER_BRAND, RECEIVER, SILENT, THREE_BUTTONS,
-    effect_of, expected_free_spin,
+    BALL, BLUETOOTH, ERGONOMIC, Emulated, GAMING, Lab, OTHER_BRAND, RECEIVER, SILENT,
+    THREE_BUTTONS, VERTICAL, effect_of, expected_free_spin,
 };
 
 const LOGITECH: u16 = 0x046d;
-const HELD: [Lab; 7] = [
+const HELD: [Lab; 9] = [
     GAMING,
     ERGONOMIC,
     RECEIVER,
@@ -20,6 +20,8 @@ const HELD: [Lab; 7] = [
     THREE_BUTTONS,
     OTHER_BRAND,
     SILENT,
+    VERTICAL,
+    BALL,
 ];
 const LONGEST_ASK: std::time::Duration = std::time::Duration::from_secs(1);
 
@@ -87,6 +89,8 @@ fn run(held: &Path) -> io::Result<usize> {
         MouseKind::Basic,
         MouseKind::Sides,
         MouseKind::Sides,
+        MouseKind::Vertical,
+        MouseKind::Trackball,
     ]) {
         let before = lab.found()?;
         let mut found = before.clone();
@@ -124,6 +128,18 @@ fn run(held: &Path) -> io::Result<usize> {
         (announced, three.buttons.len()),
         (16, 0),
     );
+    for lab in [VERTICAL, BALL] {
+        let mut found = lab.found()?;
+        ask_mouse(&mut found);
+        report.expect(
+            &format!("{} tells its speed switch and side buttons", lab.marketing),
+            (
+                found.told.is_some_and(|told| told.speed_switch),
+                found.buttons.contains(&BTN_SIDE) && found.buttons.contains(&BTN_EXTRA),
+            ),
+            (true, true),
+        );
+    }
     let mut quiet = SILENT.found()?;
     ask_mouse(&mut quiet);
     report.expect(

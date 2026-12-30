@@ -22,11 +22,28 @@ leaves at Default does what the mouse does.
 
 ## A mouse's page
 
-The top shows the mouse's drawing with a number on each button, as in the
-Buttons tab, and on the tilting wheel (6) or thumb wheel (8) only when the
+The top shows the mouse's drawing with a number on each button it confirms, as
+in the Buttons tab, and on the tilting wheel (6) or thumb wheel (8) only when the
 mouse has one, as in the Wheel tab;
 beside it, aligned on one left edge, its name, how it is connected, its battery
-and how many buttons were found. Identify a
+and how many buttons were found, and how many of them have no place on the
+drawing and are only in the list.
+
+| Drawing | When |
+|---|---|
+| Trackball | HID++ says trackball (type 5), or the name the mouse gives has «trackball» |
+| Vertical mouse | the name the mouse gives has «vertical» |
+| Thumb wheel | HID++ finds a thumb wheel (`0x2150`), or, unasked, an MX Master |
+| Gaming, role-playing | a keyboard interface beside the mouse; role-playing once a side key is pressed |
+| Mouse with side buttons | back or forward among its buttons |
+| Not recognized | everything else: a plain, symmetric mouse with only the buttons it confirms (the wheel, its tilt, back and forward) |
+
+The name is the one the mouse gives over HID++, or the product name it
+reports to the kernel; a trackball or vertical mouse whose name says neither,
+as many do, is drawn by its buttons. A vertical mouse's top button and a
+trackball's precision button are numbered (6 and 7) only when the mouse lists
+the speed switch among its controls (`0xED` DPI Change or `0xFD` DPI switch, in
+Logitech's list of control IDs); the mouse handles it itself. Identify a
 Button… waits for a press, says how it reaches the system (for example
 `BTN_TASK`), lets you name it and choose what it does. Settings for chooses
 whether the tabs change All Apps or one app; Add an App… adds one from the
@@ -64,8 +81,7 @@ receiver's, as before.
 
 Two mice paired to one Bolt receiver reach the system through the receiver's
 single mouse device, so their presses cannot be told apart: Malaysia then
-asks neither, shows the plain buttons and sends no settings. Vertical mice and
-trackballs use the plain drawing for now.
+asks neither, shows the plain buttons and sends no settings.
 
 ![Identify a Button…](../images/settings-mouse-identify.webp)
 
@@ -207,7 +223,7 @@ Solaar's rule does; it also covers Logitech keyboards' raw reports.
 ## Test without a mouse
 
 `mouse-lab hold [--screen WIDTHxHEIGHT]` creates, through uinput, a
-three-button mouse, a five-button mouse with tilt and high-resolution wheel, an
+three-button mouse, a plain USB mouse with tilt, `BTN_TASK` and `BTN_0`, a five-button mouse with tilt and high-resolution wheel, an
 MX Master-style mouse with `BTN_TASK` and extra codes, a role-playing mouse
 with its keyboard interface, a QEMU-style absolute tablet and a keyboard, and
 keeps them until stopped. Other calls reach it through
@@ -221,7 +237,10 @@ answer HID++ 2.0 themselves: a G502 with DPI, report rate, lights and onboard
 profiles; an MX Master with DPI, SmartShift with torque, controls and a thumb
 wheel; an MX Anywhere over Bluetooth; a Bolt-style receiver (`c548`) with a
 keyboard, a 16-button mouse collection and an MX Anywhere in slot 2; and
-another receiver with a 3-button mouse in slot 1. Beside them come a mouse of
+another receiver with a 3-button mouse in slot 1; a vertical mouse and a
+trackball that list their speed switch. `mouse-lab hidpp-hold SECONDS FOLDER`
+keeps them for a desk instead; a file `PRODUCT.press` in that folder holding a
+button number (4 is back) makes that mouse press and release it. Beside them come a mouse of
 another brand and a Logitech mouse that never answers. It checks what Settings
 finds on each, before and after asking, that no question takes a second, that
 each keeps its model key, and what reaches them as options are stored, in a

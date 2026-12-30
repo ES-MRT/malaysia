@@ -28,6 +28,8 @@ const REL_WHEEL_HI_RES: u16 = 0x0b;
 const DOMAIN: &str = "mouse";
 static PLAIN: ButtonAction = ButtonAction::Default;
 const ERGONOMIC_NAMES: [&str; 1] = ["MX Master"];
+const TRACKBALL_NAME: &str = "trackball";
+const VERTICAL_NAME: &str = "vertical";
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
@@ -205,6 +207,8 @@ pub enum MouseKind {
     Ergonomic,
     Gaming,
     Mmo,
+    Vertical,
+    Trackball,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -228,6 +232,7 @@ pub struct FoundMouse {
 pub struct Told {
     pub trackball: bool,
     pub thumb_wheel: bool,
+    pub speed_switch: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -488,7 +493,12 @@ impl FoundMouse {
     pub fn kind(&self, model: Option<&MouseModel>) -> MouseKind {
         let pressed_side_key =
             model.is_some_and(|model| model.seen.iter().any(|code| SIDE_KEYS.contains(code)));
+        let name = self.name.to_lowercase();
         match self.side_keys {
+            _ if self.told.is_some_and(|told| told.trackball) || name.contains(TRACKBALL_NAME) => {
+                MouseKind::Trackball
+            }
+            _ if name.contains(VERTICAL_NAME) => MouseKind::Vertical,
             Some(_) if pressed_side_key => MouseKind::Mmo,
             Some(_) => MouseKind::Gaming,
             None if self.told.map_or_else(
@@ -713,6 +723,18 @@ mod tests {
             ..found[0].clone()
         };
         assert_eq!(thumb_wheel.kind(None), MouseKind::Ergonomic);
+        let named = |name: &str| FoundMouse {
+            name: name.into(),
+            ..found[1].clone()
+        };
+        assert_eq!(
+            named("ELECOM TrackBall Mouse").kind(None),
+            MouseKind::Trackball
+        );
+        assert_eq!(
+            named("Logitech MX Vertical").kind(None),
+            MouseKind::Vertical
+        );
     }
 
     #[test]

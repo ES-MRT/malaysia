@@ -135,9 +135,11 @@ fn no_gradient_lies_on_an_ellipse_because_skia_paints_it_solid() {
         MouseKind::Ergonomic,
         MouseKind::Gaming,
         MouseKind::Mmo,
+        MouseKind::Vertical,
+        MouseKind::Trackball,
     ] {
         for top in [true, false] {
-            assert_eq!(shaded_ellipses(mouse_svg(kind, top, &[], BLUE)), 0);
+            assert_eq!(shaded_ellipses(mouse_svg(kind, top, &[], &[], BLUE)), 0);
         }
     }
 }

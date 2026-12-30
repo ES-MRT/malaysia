@@ -27,6 +27,7 @@ const VIRTUAL: u8 = 0x80;
 const BACK_CONTROLS: [u16; 2] = [0x53, 0x54];
 const FORWARD_CONTROLS: [u16; 2] = [0x56, 0x57];
 const TILT_CONTROLS: RangeInclusive<u16> = 0x5a..=0x5d;
+const SPEED_CONTROLS: [u16; 2] = [0xed, 0xfd];
 const RECEIVER_SLOTS: RangeInclusive<u8> = 1..=6;
 const ADJUSTABLE_DPI: u16 = 0x2201;
 const SMART_SHIFT: u16 = 0x2110;
@@ -466,6 +467,10 @@ fn take(mouse: &mut FoundMouse, paired: bool, heard: Option<Heard>) {
     mouse.told = Some(Told {
         trackball: heard.kind == Some(TRACKBALL),
         thumb_wheel: heard.thumb_wheel,
+        speed_switch: heard
+            .controls
+            .iter()
+            .any(|(control, _)| SPEED_CONTROLS.contains(control)),
     });
 }
 
@@ -525,7 +530,7 @@ mod tests {
         let heard = Heard {
             name: Some("Lab Anywhere".into()),
             kind: Some(TRACKBALL),
-            controls: vec![(0x50, 1), (0x53, 0x31), (0xc4, 0x30), (0x56, VIRTUAL)],
+            controls: vec![(0x50, 1), (0x53, 0x31), (0xed, 0x30), (0x56, VIRTUAL)],
             ..Heard::default()
         };
         take(&mut mouse, true, Some(heard));
@@ -536,7 +541,8 @@ mod tests {
             mouse.told,
             Some(Told {
                 trackball: true,
-                thumb_wheel: false
+                thumb_wheel: false,
+                speed_switch: true
             })
         );
         let mut corded = FoundMouse {

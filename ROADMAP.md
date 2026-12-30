@@ -1608,9 +1608,14 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   mouse confirms; behind a receiver (a `hid-logitech-dj` child, or a Bolt
   receiver, which Linux 7.4 leaves to hid-generic) the 16 buttons and
   horizontal wheel the receiver declares are not used, and a Bolt's mouse is
-  found in its slot. Checked with `mouse-lab hidpp-check`'s simulated G502,
+  found in its slot. A trackball (HID++ type, or «trackball» in the name the
+  mouse gives) and a vertical mouse («vertical» in that name) have drawings of
+  their own; a mouse not recognized gets a plain, symmetric one with only the
+  buttons it confirms, and the page counts the buttons that have no place on
+  the drawing; a pressed button on them was seen in a Skia render, not in a
+  live window, since the nested desk hears no presses. Checked with `mouse-lab hidpp-check`'s simulated G502,
   MX Master, MX Anywhere over Bluetooth, a Bolt-style receiver, a receiver
-  with a 3-button mouse, another brand and a mouse that never answers, all
+  with a 3-button mouse, a vertical mouse, a trackball, another brand and a mouse that never answers, all
   through `/dev/uhid`; not with a real mouse, a real receiver, Bluetooth mice
   taken by `hid-logitech-hidpp`, or two mice on one Bolt receiver. Stored, not applied: the speed
   levels the mouse's own button cycles and save on mouse (both need onboard

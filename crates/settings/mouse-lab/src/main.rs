@@ -73,9 +73,9 @@ mouse-lab to|click|right-click X Y
 mouse-lab drag X1 Y1 X2 Y2
 mouse-lab type TEXT
 mouse-lab keys COMBO
-mouse-lab hidpp-hold SECONDS FOLDER   two simulated Logitech mice through /dev/uhid answer HID++ and write what reaches them in FOLDER
+mouse-lab hidpp-hold SECONDS FOLDER   simulated Logitech mice through /dev/uhid answer HID++, write what reaches them in FOLDER and press the button a PRODUCT.press file there names
 mouse-lab hidpp-check FOLDER   while hidpp-hold runs, stores mouse settings and checks what reached them
-devices: three five task mmo tablet keyboard
+devices: three plain five task mmo tablet keyboard
 buttons: left right middle side extra forward back task, a code such as 0x100, key1..key12 on mmo, a key name on keyboard";
 
 struct Model {
@@ -102,6 +102,16 @@ fn models() -> Vec<Model> {
             phys: "usb-mouse-lab-1/input0",
             keys: buttons(0x112),
             relative: pointer(&[REL_WHEEL]),
+            axes: Vec::new(),
+        },
+        Model {
+            device: "plain",
+            name: "Lab USB Mouse",
+            bus: BUS_USB,
+            product: 7,
+            phys: "usb-mouse-lab-7/input0",
+            keys: [buttons(0x112), vec![0x117, 0x100]].concat(),
+            relative: pointer(&WHEELS),
             axes: Vec::new(),
         },
         Model {

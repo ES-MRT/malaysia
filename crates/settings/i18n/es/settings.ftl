@@ -3104,17 +3104,22 @@ mouse-none = No hay ningún mouse conectado.
 mouse-connected = Conectado
 mouse-battery = Batería: { $percent } %
 mouse-buttons-found = { $count } botones encontrados
+mouse-unplaced = { $count ->
+    [one] 1 sin lugar en el dibujo: está en la lista
+   *[other] { $count } sin lugar en el dibujo: están en la lista
+}
 mouse-identify = Identificar un botón…
 mouse-forget = Olvidar este mouse…
 mouse-forget-question = ¿Quieres olvidar “{ $name }”?
 mouse-forget-detail = Todo lo que cambiaste en este mouse vuelve a como viene.
 mouse-forget-confirm = Olvidar mouse
-mouse-kind-basic = Mouse de 3 botones
+mouse-kind-basic = Modelo no reconocido
 mouse-kind-sides = Mouse con botones laterales
 mouse-kind-ergonomic = Rueda para el pulgar
 mouse-kind-gaming = Mouse para juegos
 mouse-kind-mmo = Para juegos de rol
-mouse-kind-trackball = Trackball
+mouse-kind-trackball = Mouse de bola
+mouse-kind-vertical = Mouse vertical
 mouse-settings-for = Ajustes para
 mouse-for-all-detail = Valen en todas las apps, salvo en las que tengan los suyos.
 mouse-for-app-detail = Solo valen mientras { $app } está al frente.
@@ -3136,6 +3141,8 @@ mouse-gesture-button = Botón de gestos
 mouse-wheel-mode-button = Botón de modo de la rueda
 mouse-speed-up-button = Subir la velocidad del cursor
 mouse-speed-down-button = Bajar la velocidad del cursor
+mouse-top-button = Botón de arriba
+mouse-precision-button = Botón de precisión
 mouse-handled = Lo maneja el mouse
 mouse-handled-detail = Lo cambia el propio mouse. Malaysia no recibe este botón.
 mouse-buttons-note = Presiona un botón del mouse para saltar a su fila. Cada uno puede hacer otra cosa.

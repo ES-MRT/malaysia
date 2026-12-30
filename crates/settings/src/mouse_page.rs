@@ -15,7 +15,8 @@ use crate::controller_page::tabs;
 use crate::controls::{GRAY, saved, secondary, unavailable, use_synced};
 use crate::localize::tr;
 use crate::mouse_drawings::{
-    GESTURE, MouseDrawing, SPEED_DOWN, SPEED_UP, WHEEL_MODE, badge, label_of, mini, number_of,
+    GESTURE, MouseDrawing, PRECISION, SPEED_DOWN, SPEED_UP, THUMB_WHEEL, TILT, TOP_BUTTON,
+    WHEEL_MODE, badge, has_spot, label_of, mini, number_of,
 };
 use crate::mouse_sheets::IdentifySheet;
 use crate::mouse_tabs::{buttons_tab, speed_tab, test_tab, wheel_tab};
@@ -192,13 +193,28 @@ pub fn tested_buttons(mouse: &FoundMouse, model: &MouseModel) -> Vec<u16> {
     tested
 }
 
-pub fn handled_by_mouse(kind: MouseKind) -> &'static [u8] {
+pub fn handled_by_mouse(mouse: &FoundMouse, kind: MouseKind) -> &'static [u8] {
+    let speed_switch = mouse.told.is_some_and(|told| told.speed_switch);
     match kind {
         MouseKind::Ergonomic => &[GESTURE, WHEEL_MODE],
         MouseKind::Gaming => &[WHEEL_MODE, SPEED_UP, SPEED_DOWN],
         MouseKind::Mmo => &[SPEED_UP],
-        MouseKind::Basic | MouseKind::Sides => &[],
+        MouseKind::Vertical if speed_switch => &[TOP_BUTTON],
+        MouseKind::Trackball if speed_switch => &[PRECISION],
+        _ => &[],
     }
+}
+
+pub fn drawn(mouse: &FoundMouse, model: &MouseModel, kind: MouseKind) -> Vec<u8> {
+    let mut drawn: Vec<u8> = shown_buttons(mouse, model)
+        .into_iter()
+        .filter_map(number_of)
+        .collect();
+    if mouse.sideways {
+        drawn.extend([TILT, THUMB_WHEEL]);
+    }
+    drawn.extend(handled_by_mouse(mouse, kind));
+    drawn
 }
 
 pub fn handled_name(number: u8) -> &'static str {
@@ -206,6 +222,8 @@ pub fn handled_name(number: u8) -> &'static str {
         GESTURE => tr!("mouse-gesture-button"),
         WHEEL_MODE => tr!("mouse-wheel-mode-button"),
         SPEED_UP => tr!("mouse-speed-up-button"),
+        TOP_BUTTON => tr!("mouse-top-button"),
+        PRECISION => tr!("mouse-precision-button"),
         _ => tr!("mouse-speed-down-button"),
     }
 }
@@ -224,14 +242,15 @@ pub fn connection(mouse: &FoundMouse) -> &'static str {
     }
 }
 
-fn kind_line(mouse: &FoundMouse, kind: MouseKind) -> &'static str {
+fn kind_line(kind: MouseKind) -> &'static str {
     match kind {
-        _ if mouse.told.is_some_and(|told| told.trackball) => tr!("mouse-kind-trackball"),
         MouseKind::Basic => tr!("mouse-kind-basic"),
         MouseKind::Sides => tr!("mouse-kind-sides"),
         MouseKind::Ergonomic => tr!("mouse-kind-ergonomic"),
         MouseKind::Gaming => tr!("mouse-kind-gaming"),
         MouseKind::Mmo => tr!("mouse-kind-mmo"),
+        MouseKind::Vertical => tr!("mouse-kind-vertical"),
+        MouseKind::Trackball => tr!("mouse-kind-trackball"),
     }
 }
 
@@ -303,7 +322,7 @@ pub fn mice_section(mice: &[FoundMouse], settings: &Mouse, opened: State<Opened>
         let chosen = mouse.clone();
         section.row(
             Row::navigation(mouse.name.clone(), move |_| open(opened, &chosen, ""))
-                .icon(mini(kind))
+                .icon(mini(kind, &drawn(mouse, &model, kind)))
                 .detail(detail)
                 .with_value(value),
         )
@@ -515,10 +534,12 @@ impl Component for Summary {
             )
             .child(secondary(tr!("mouse-connected")));
         let battery = mouse_battery(mouse).map(|percent| tr!("mouse-battery", percent = percent));
-        let found = tr!(
-            "mouse-buttons-found",
-            count = shown_buttons(mouse, &self.model).len()
-        );
+        let shown = shown_buttons(mouse, &self.model);
+        let found = tr!("mouse-buttons-found", count = shown.len());
+        let unplaced = shown
+            .iter()
+            .filter(|code| !number_of(**code).is_some_and(|number| has_spot(self.kind, number)))
+            .count();
         let sheet = IdentifySheet {
             mouse: mouse.clone(),
             kind: self.kind,
@@ -535,12 +556,13 @@ impl Component for Summary {
             .child(secondary(format!(
                 "{} · {}",
                 connection(mouse),
-                kind_line(mouse, self.kind)
+                kind_line(self.kind)
             )))
             .child(rect().height(Size::px(SPACE_2)))
             .child(state)
             .maybe_child(battery.map(secondary))
             .child(secondary(found))
+            .maybe_child((unplaced > 0).then(|| secondary(tr!("mouse-unplaced", count = unplaced))))
             .child(Spacer::new())
             .child(
                 rect()
@@ -557,8 +579,8 @@ impl Component for Summary {
             .cross_align(Alignment::Center)
             .child(MouseDrawing {
                 kind: self.kind,
+                drawn: drawn(mouse, &self.model, self.kind),
                 lit: self.lit.clone(),
-                tilts: mouse.sideways,
             })
             .child(info)
     }
