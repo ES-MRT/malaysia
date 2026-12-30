@@ -3,7 +3,8 @@
 Decide how fast keys repeat, what each shortcut does, and how the pointer moves.
 
 To open it, choose System Settings… in the system menu, then click Keyboard in
-the sidebar. Mouse and Trackpad show while one is connected.
+the sidebar. Mouse and Trackpad show while one is connected; if the last one
+leaves while its pane is open, Settings goes to Keyboard.
 
 ![Settings, Keyboard](../images/settings-keyboard.webp)
 

@@ -12,9 +12,9 @@ use crate::mouse_page::{
     MousePage, Opened, bottom, mice_section, opened_title, per_app, use_mouse_settings,
 };
 
-const MOUSE: &str = "mouse";
+pub const MOUSE: &str = "mouse";
 pub const MOUSE_PAGE: &str = "mouse-device";
-const TRACKPAD: &str = "trackpad";
+pub const TRACKPAD: &str = "trackpad";
 const TICKS: usize = 10;
 
 pub fn mouse_pane(mice: Vec<FoundMouse>, opened: State<Opened>) -> Pane {

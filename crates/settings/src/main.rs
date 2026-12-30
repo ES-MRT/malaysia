@@ -95,8 +95,11 @@ mod localize {
     bk::localize!();
 }
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use bk::app::{CLOSE_WINDOW, CommandGroup, CommandGroupPlacement, Commands, Instance, Launch};
-use bk::patterns::settings::{PaneGroup, SettingsWindow, view_items};
+use bk::patterns::settings::{Pane, PaneGroup, SettingsWindow, view_items};
 use bk::prelude::*;
 use ctdesign::SETTINGS;
 use services::accounts;
@@ -104,11 +107,13 @@ use services::bus::{Feed, use_live};
 use services::gamepads::use_controllers;
 use services::google_window;
 use services::gpu::{opengl, power_limit};
-use services::pointers::{use_mice, use_pointers};
+use services::pointers::{Pointers, use_mice, use_pointers};
 use services::power;
 use services::software_update::{Status, update_waiting};
 use simple::thumbnailing::sandbox::{RENDER, render};
 
+use crate::controller_page::BackToList;
+use crate::controls::{GRAY, pane_form};
 use crate::localize::tr;
 
 const APP_ID: &str = "org.malaysia.Settings";
@@ -215,11 +220,29 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .pane(password::pane(users, reader))
         .pane(users::pane(users));
     let pointers = *use_pointers().read();
+    let seen = use_hook(|| Rc::new(Cell::new(Pointers::default())));
+    seen.set(Pointers {
+        mouse: seen.get().mouse || pointers.mouse,
+        trackpad: seen.get().trackpad || pointers.trackpad,
+    });
+    let mouse_left = seen.get().mouse && !pointers.mouse;
+    let trackpad_left = seen.get().trackpad && !pointers.trackpad;
+    let keyboard = [
+        (pointers::MOUSE, tr!("mouse"), mouse_left),
+        (pointers::MOUSE_PAGE, tr!("mouse"), mouse_left),
+        (pointers::TRACKPAD, tr!("trackpad"), trackpad_left),
+    ]
+    .into_iter()
+    .filter(|(.., left)| *left)
+    .fold(keyboard::pane(), |keyboard, (id, title, _)| {
+        let form = pane_form(BackToList(keyboard::DOMAIN));
+        keyboard.page(Pane::new(id, title, Symbol::Keyboard, GRAY, form))
+    });
     let controllers = use_controllers();
     let opened = use_state(game_controllers::Opened::default);
     let mice = use_mice();
     let opened_mouse = use_state(mouse_page::Opened::default);
-    let mut input = PaneGroup::new(None).pane(keyboard::pane());
+    let mut input = PaneGroup::new(None).pane(keyboard);
     if pointers.mouse {
         input = input.pane(pointers::mouse_pane(mice.read().clone(), opened_mouse));
     }
