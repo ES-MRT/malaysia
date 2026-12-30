@@ -1567,10 +1567,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Vibrate on connect and with system notifications, the Elite's trigger travel,
   the 2015 Steam Controller's two-stage triggers, the 2026 one's tap and the
   Xbox trigger motors over Bluetooth act through the service; where the driver
-  offers no way, the row says Not available and why. Checked only with tests of
-  the logic: `gamepad-lab layer`, `gamepad-lab drivers xone-bt` and `gamepad-lab
-  xbox` hold the checks to run where there is uinput and uhid, and how far the
-  shorter travels reach waits for a real controller.
+  offers no way, the row says Not available and why. Seen with simulated
+  controllers: `gamepad-lab layer` for the first ones, and `gamepad-lab drivers
+  xone-bt` and `gamepad-lab xbox` for the trigger motors, bound by the kernel's
+  own `hid-microsoft`; how far the shorter travels reach waits for a real
+  controller. Lights and triggers are tried again for up to three seconds,
+  because udev may open their files after the controller appears: seen with
+  the first try refused.
   Settings waits for the kernel to say that `/proc/bus/input/devices` changed
   to show or hide the Mouse and Trackpad panes; not seen with a device plugged
   in.

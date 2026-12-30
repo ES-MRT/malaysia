@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::io;
 use std::time::Duration;
 
 use config::{Profile, Rumble};
@@ -29,19 +30,6 @@ pub struct Felt {
 
 impl Felt {
     pub fn new(controller: &Controller, fresh: bool) -> Felt {
-        let triggers = TriggerMotors::reachable(&controller.main)
-            .then(|| {
-                let mut motors = TriggerMotors::open(&controller.main)?;
-                motors.set([0; 2])?;
-                std::io::Result::Ok(motors)
-            })
-            .and_then(|opened| {
-                opened
-                    .inspect_err(|error| {
-                        eprintln!("{} keeps its triggers still: {error}", controller.name());
-                    })
-                    .ok()
-            });
         Felt {
             vibrates: controller.main.vibrates && !controller.kind.is_rig(),
             taps: controller.kind == Kind::Steam2026,
@@ -49,10 +37,19 @@ impl Felt {
             pulse: None,
             touched: [false; 2],
             game: Game::default(),
-            triggers,
+            triggers: None,
             sent: [0; 2],
             sent_at: Duration::ZERO,
         }
+    }
+
+    pub fn reach(&mut self, controller: &Controller) -> io::Result<()> {
+        if self.triggers.is_none() && TriggerMotors::reachable(&controller.main) {
+            let mut motors = TriggerMotors::open(&controller.main)?;
+            motors.set([0; 2])?;
+            self.triggers = Some(motors);
+        }
+        Ok(())
     }
 
     pub fn busy(&self, now: Duration) -> bool {
@@ -75,9 +72,7 @@ impl Felt {
     }
 
     pub fn heard(&mut self, request: &Request, now: Duration) {
-        if self.triggers.is_some() {
-            self.game.heard(request, now);
-        }
+        self.game.heard(request, now);
     }
 
     pub fn follow(

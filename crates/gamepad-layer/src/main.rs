@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::io;
 use std::os::fd::AsRawFd;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use config::{
@@ -24,6 +25,7 @@ use gamepads::uinput::{Blueprint, Request, Virtual};
 use felt::Felt;
 
 const RESCAN: Duration = Duration::from_secs(1);
+const LIGHTS_TRIED: u8 = 3;
 const WAIT_MS: i32 = 250;
 const MOVING_WAIT_MS: i32 = 10;
 const FELT_WAIT_MS: i32 = 25;
@@ -54,6 +56,7 @@ struct Pad {
     profile: Profile,
     shaped_for: Option<(String, u64)>,
     number: Option<usize>,
+    lights_left: u8,
     effects: HashMap<i16, i16>,
     touchpad: Option<Device>,
     motion: Option<Device>,
@@ -86,7 +89,8 @@ fn main() -> io::Result<()> {
     let mut sent = Vec::new();
     let mut events = [Event::default(); 64];
     while !ENDED.load(Ordering::Relaxed) {
-        if scanned.elapsed() >= RESCAN {
+        let rescanned = scanned.elapsed() >= RESCAN;
+        if rescanned {
             scanned = Instant::now();
             rescan(
                 &mut pads,
@@ -142,6 +146,9 @@ fn main() -> io::Result<()> {
                 }
             }
             if relit {
+                pad.lights_left = LIGHTS_TRIED;
+            }
+            if relit || rescanned && pad.lights_left > 0 {
                 light(pad, connected);
             }
             let gain = gain(&settings, pad);
@@ -546,6 +553,7 @@ fn layered(controller: Controller, now: Duration, fresh: bool) -> io::Result<Pad
         profile: Profile::default(),
         shaped_for: None,
         number: None,
+        lights_left: 0,
         effects: HashMap::new(),
         motion_free: true,
         watched: None,
@@ -554,10 +562,15 @@ fn layered(controller: Controller, now: Duration, fresh: bool) -> io::Result<Pad
     })
 }
 
-fn light(pad: &Pad, connected: usize) {
+fn light(pad: &mut Pad, connected: usize) {
+    pad.lights_left -= 1;
+    let reached = pad.felt.reach(&pad.controller);
     let lit = gamepads::lights::light(&pad.controller, &pad.profile.device, connected)
-        .and_then(|_| gamepads::dualsense::set(&pad.controller, &pad.profile));
-    if let Err(error) = lit {
+        .and_then(|_| gamepads::dualsense::set(&pad.controller, &pad.profile))
+        .and(reached);
+    if let Err(error) = lit
+        && pad.lights_left == 0
+    {
         eprintln!(
             "{} keeps its lights and triggers: {error}",
             pad.controller.name()
@@ -631,7 +644,10 @@ fn run(keys: &Virtual, action: PadAction) -> io::Result<()> {
         PadAction::Haibara => shortcut(keys, Action::Search),
         PadAction::VolumeUp => tap(keys, &[KEY_VOLUMEUP]),
         PadAction::VolumeDown => tap(keys, &[KEY_VOLUMEDOWN]),
-        PadAction::GameMode => toggle_game_mode(),
+        PadAction::GameMode => {
+            std::thread::spawn(toggle_game_mode);
+            Ok(())
+        }
         _ => Ok(()),
     }
 }
@@ -704,12 +720,16 @@ fn tap(keys: &Virtual, pressed: &[u16]) -> io::Result<()> {
     Ok(())
 }
 
-fn toggle_game_mode() -> io::Result<()> {
+fn toggle_game_mode() {
+    static TOGGLING: Mutex<()> = Mutex::new(());
+    let _toggling = TOGGLING.lock().unwrap_or_else(PoisonError::into_inner);
     let next = match config::GameMode::load().mode {
         GameModeChoice::On => GameModeChoice::Automatic,
         _ => GameModeChoice::On,
     };
-    config::store("game-mode", "mode", next.key())
+    if let Err(error) = config::store("game-mode", "mode", next.key()) {
+        eprintln!("Game Mode was not changed: {error}");
+    }
 }
 
 fn keys_blueprint() -> Blueprint {

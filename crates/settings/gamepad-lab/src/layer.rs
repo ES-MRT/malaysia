@@ -372,9 +372,16 @@ fn system_buttons(
         read(copy);
         tap(rig, home)?;
         sleep(SETTLE);
-        let stored = std::fs::read_to_string(folder.join("game-mode.domain")).unwrap_or_default();
+        let started = Instant::now();
+        let on = || {
+            std::fs::read_to_string(folder.join("game-mode.domain"))
+                .is_ok_and(|stored| stored.contains("\"on\""))
+        };
+        while !on() && started.elapsed() < APPEAR {
+            sleep(SETTLE);
+        }
         report.check(
-            stored.contains("\"on\"") && !pressed(copy, home),
+            on() && !pressed(copy, home),
             "Home turns Game Mode on and the game does not see it".to_owned(),
         );
     }

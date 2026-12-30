@@ -251,21 +251,22 @@ impl Emulated {
     pub fn controller(&self) -> io::Result<Controller> {
         let mac = written(self.mac);
         let started = Instant::now();
+        let mut seen = None;
         loop {
             let found = controllers(&std::fs::read_to_string(DEVICES)?)
                 .into_iter()
                 .find(|controller| controller.main.uniq.eq_ignore_ascii_case(&mac));
-            if let Some(controller) = found {
-                sleep(SETTLE);
+            if let Some(controller) = found.clone().filter(|_| found == seen) {
                 return Ok(controller);
             }
+            seen = found;
             if started.elapsed() > APPEAR {
                 return Err(io::Error::new(
                     io::ErrorKind::NotFound,
                     format!("no driver bound {} within {APPEAR:?}", self.hid.name()),
                 ));
             }
-            sleep(SETTLE / 4);
+            sleep(SETTLE);
         }
     }
 
