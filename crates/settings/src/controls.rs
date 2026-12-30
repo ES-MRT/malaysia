@@ -376,12 +376,6 @@ pub fn slider_pair(first: (&'static str, Slider), second: (&'static str, Slider)
         .child(column(second))
 }
 
-pub fn done(mut open: State<bool>) -> HStack {
-    HStack::new()
-        .child(Spacer::new())
-        .child(Button::new(tr!("done")).on_press(move |_| open.set(false)))
-}
-
 pub fn sheet_button(label: &'static str, sheet: impl Fn(State<bool>) -> Element + 'static) -> Rect {
     let mut open = use_state(|| false);
     rect()
@@ -390,7 +384,7 @@ pub fn sheet_button(label: &'static str, sheet: impl Fn(State<bool>) -> Element 
 }
 
 pub fn done_sheet(form: Form, open: State<bool>) -> Element {
-    embedded(form.section(Section::new().header(done(open)))).into_element()
+    embedded(form.section(Section::new().header(done_row(open)))).into_element()
 }
 
 pub fn previewed_sheet(
@@ -415,7 +409,7 @@ pub fn previewed_sheet(
                 .height(Size::flex(1.0))
                 .child(ScrollView::new().expanded().child(embedded(form))),
         )
-        .child(rect().padding(SPACE_2).child(done(open)))
+        .child(rect().padding(SPACE_2).child(done_row(open)))
 }
 
 pub fn use_wallpaper_miniature() -> Option<Vec<u8>> {

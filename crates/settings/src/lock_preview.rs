@@ -10,7 +10,7 @@ use torin::prelude::Area;
 
 use crate::arrange::{Screen, hint};
 use crate::black_hole::ABOVE_THE_PICTURE;
-use crate::controls::{WHITE, ask_shell, done, saved};
+use crate::controls::{WHITE, ask_shell, done_row, saved};
 use crate::localize::tr;
 use crate::lock_scene::{CORNER, Look, Miniature, Shown};
 use crate::spots::{lock_chosen, seen_spots};
@@ -182,7 +182,7 @@ impl Component for Header {
                         room: LARGE_ROOM,
                         only: None,
                     })
-                    .child(done(large))
+                    .child(done_row(large))
                     .into_element()
             })
     }

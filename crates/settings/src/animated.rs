@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use bk::app::use_watched;
+use bk::app::{Shortcut, use_watched};
 use bk::prelude::*;
 use config::{MenuBar, Wallpaper, domain_path, offers};
 use ctdesign::{LIST_GROUP, SPACE_2};
@@ -228,6 +228,10 @@ pub fn animated_sheet(
                 .padding(SPACE_2)
                 .child(restore)
                 .child(Spacer::new())
-                .child(Button::new(tr!("done")).on_press(move |_| presented.set(false))),
+                .child(
+                    Button::new(tr!("done"))
+                        .keyboard_shortcut(Shortcut::CANCEL_ACTION)
+                        .on_press(move |_| presented.set(false)),
+                ),
         )
 }

@@ -4,7 +4,7 @@ use ctdesign::LIST_GROUP;
 use design::SETTINGS_SHORTCUTS_WIDTH;
 use torin::prelude::Content;
 
-use crate::controls::{done, keep, sheet_button};
+use crate::controls::{done_row, keep, sheet_button};
 use crate::keyboard::{DOMAIN, use_keyboard};
 use crate::localize::tr;
 
@@ -106,7 +106,7 @@ impl Component for Substitutions {
                     )
                     .child(TextField::new(with, tr!("substitution-with")).width(Size::flex(1.0))),
             )
-            .child(done(self.open))
+            .child(done_row(self.open))
     }
 }
 

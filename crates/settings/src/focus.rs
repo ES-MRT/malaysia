@@ -10,7 +10,7 @@ use ctdesign::Rgba;
 use torin::prelude::Position;
 
 use crate::controls::{
-    BLUE, CYAN, GREEN, INDIGO, app_icon, done, done_sheet, embedded, minutes, saved, time,
+    BLUE, CYAN, GREEN, INDIGO, app_icon, done_row, done_sheet, embedded, minutes, saved, time,
     time_field, time_label, use_synced,
 };
 use crate::localize::tr;
@@ -414,7 +414,7 @@ impl Component for ScheduleSheet {
                 removing.set(true)
             })),
         );
-        let closing = done(open).alert(removing, move || {
+        let closing = done_row(open).alert(removing, move || {
             Alert::new(tr!("focus-remove-schedule-question"), "")
                 .confirm(tr!("focus-remove-schedule-confirm"), move |_| {
                     let _ = change(kind, |focus| {

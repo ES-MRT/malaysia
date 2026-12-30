@@ -1,3 +1,4 @@
+use bk::app::Shortcut;
 use bk::prelude::*;
 use bk::views::feedback::SheetButtons;
 use config::{
@@ -108,7 +109,11 @@ impl Component for IdentifySheet {
                     HStack::new()
                         .width(Size::fill())
                         .child(Spacer::new())
-                        .child(Button::new(tr!("cancel")).on_press(move |_| open.set(false))),
+                        .child(
+                            Button::new(tr!("cancel"))
+                                .keyboard_shortcut(Shortcut::CANCEL_ACTION)
+                                .on_press(move |_| open.set(false)),
+                        ),
                 )
                 .into_element();
         };
@@ -385,7 +390,11 @@ impl Component for GesturesSheet {
                 HStack::new()
                     .width(Size::fill())
                     .child(Spacer::new())
-                    .child(Button::new(tr!("mouse-done")).on_press(move |_| open.set(false))),
+                    .child(
+                        Button::new(tr!("mouse-done"))
+                            .keyboard_shortcut(Shortcut::CANCEL_ACTION)
+                            .on_press(move |_| open.set(false)),
+                    ),
             )
     }
 }

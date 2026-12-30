@@ -1,4 +1,4 @@
-use bk::app::use_watched;
+use bk::app::{Shortcut, use_watched};
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::sidebar::SymbolTile;
@@ -356,6 +356,7 @@ impl Component for ClockOptions {
                         .child(Spacer::new())
                         .child(
                             Button::new(tr!("ok"))
+                                .keyboard_shortcut(Shortcut::CANCEL_ACTION)
                                 .style(ButtonStyle::bordered_prominent)
                                 .on_press(move |_| open.set(false)),
                         ),

@@ -11,7 +11,7 @@ use services::locale::Region;
 use torin::prelude::Content;
 
 use crate::controls::{
-    StoredChoice, StoredSwitch, done, embedded, keep, secondary, trailing, use_loaded,
+    StoredChoice, StoredSwitch, done_row, embedded, keep, secondary, trailing, use_loaded,
 };
 use crate::dictation::{code, regions_in_use};
 use crate::key_drawing::{drawing, printed_keys};
@@ -212,7 +212,7 @@ impl Component for Editor {
                             .child(content),
                     ),
             )
-            .child(done(self.open))
+            .child(done_row(self.open))
             .into_element()
     }
 }
