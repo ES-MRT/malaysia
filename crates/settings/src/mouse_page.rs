@@ -194,7 +194,7 @@ pub fn tested_buttons(mouse: &FoundMouse, model: &MouseModel) -> Vec<u16> {
 pub fn handled_by_mouse(kind: MouseKind) -> &'static [u8] {
     match kind {
         MouseKind::Ergonomic => &[GESTURE, WHEEL_MODE],
-        MouseKind::Gaming => &[SPEED_UP, SPEED_DOWN],
+        MouseKind::Gaming => &[WHEEL_MODE, SPEED_UP, SPEED_DOWN],
         MouseKind::Mmo => &[SPEED_UP],
         MouseKind::Basic | MouseKind::Sides => &[],
     }
@@ -528,6 +528,7 @@ impl Component for Summary {
         let info = VStack::new()
             .width(Size::fill())
             .spacing(SPACE_1)
+            .cross_align(Alignment::Start)
             .child(Text::new(mouse.name.clone()).font(HEADLINE))
             .child(secondary(format!(
                 "{} · {}",
@@ -550,11 +551,12 @@ impl Component for Summary {
             .width(Size::fill())
             .height(Size::px(SUMMARY_HEIGHT))
             .padding(SPACE_2)
-            .spacing(SPACE_4)
+            .spacing(SPACE_2)
             .cross_align(Alignment::Center)
             .child(MouseDrawing {
                 kind: self.kind,
                 lit: self.lit.clone(),
+                tilts: mouse.sideways,
             })
             .child(info)
     }

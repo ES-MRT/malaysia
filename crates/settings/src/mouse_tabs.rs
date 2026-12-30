@@ -11,7 +11,7 @@ use crate::apps::{installed_except, named};
 use crate::controller_tabs::tile;
 use crate::controls::{GREEN, secondary, use_synced};
 use crate::localize::tr;
-use crate::mouse_drawings::{badge, label_of};
+use crate::mouse_drawings::{THUMB_WHEEL, TILT, badge, label_of};
 use crate::mouse_page::{
     Scope, button_name, code_name, handled_by_mouse, handled_name, icon_of, is_wheel, last_pressed,
     mine, shown_buttons, store, stored, tested_buttons,
@@ -473,12 +473,14 @@ pub fn wheel_tab(
         } else {
             tr!("mouse-tilt")
         };
+        let number = if ergonomic { THUMB_WHEEL } else { TILT };
+        let row = Row::new(label).icon(badge(label_of(number), false));
         let current = settings
             .apps
             .get(&scope.app)
             .and_then(|own| own.sideways)
             .unwrap_or(model.sideways);
-        section = section.row(Row::new(label).control(Choice {
+        section = section.row(row.control(Choice {
             scope: scope.clone(),
             key: "sideways",
             here: true,

@@ -4,7 +4,7 @@ use config::{
     SIDE_KEYS,
 };
 use ctdesign::Rgba;
-use torin::prelude::Position;
+use torin::prelude::{Gaps, Position};
 
 use crate::controller_look::{accent, svg_image};
 use crate::controls::{BLACK, WHITE};
@@ -91,6 +91,10 @@ const GAP: f32 = 14.0;
 const BADGE: f32 = 16.0;
 const BADGE_OVERHANG: f32 = BADGE / 2.0 + 2.0;
 pub const SIDE_KEY_FIRST: u8 = 12;
+pub const TILT: u8 = 6;
+pub const THUMB_WHEEL: u8 = 8;
+const DRAWING_LAYER: i16 = 1;
+const BADGE_LAYER: i16 = 2;
 pub const GESTURE: u8 = 7;
 pub const WHEEL_MODE: u8 = 9;
 pub const SPEED_UP: u8 = 10;
@@ -190,10 +194,10 @@ pub fn label_of(number: u8) -> String {
     }
 }
 
-fn placed(child: Element, left: f32, top: f32) -> Element {
+fn placed(child: Element, left: f32, top: f32, layer: i16) -> Element {
     rect()
         .position(Position::new_absolute().left(left).top(top))
-        .layer(1)
+        .layer(layer)
         .child(child)
         .into_element()
 }
@@ -237,6 +241,7 @@ pub fn small(kind: MouseKind, lit: &[u8]) -> Element {
 pub struct MouseDrawing {
     pub kind: MouseKind,
     pub lit: Vec<u8>,
+    pub tilts: bool,
 }
 
 impl Component for MouseDrawing {
@@ -257,6 +262,7 @@ impl Component for MouseDrawing {
                 .into_element(),
                 0.0,
                 0.0,
+                DRAWING_LAYER,
             ),
             placed(
                 svg_image(
@@ -267,14 +273,19 @@ impl Component for MouseDrawing {
                 .into_element(),
                 TOP_WIDTH + GAP,
                 side_top,
+                DRAWING_LAYER,
             ),
         ];
         let scale = TOP_WIDTH / top.2;
         for (number, x, y) in SPOTS[at] {
+            if [TILT, THUMB_WHEEL].contains(number) && !self.tilts {
+                continue;
+            }
             children.push(placed(
                 badge(label_of(*number), self.lit.contains(number)),
                 (x - top.0) * scale - BADGE / 2.0,
                 (y - top.1) * scale - BADGE / 2.0,
+                BADGE_LAYER,
             ));
         }
         if self.kind == MouseKind::Mmo {
@@ -284,14 +295,22 @@ impl Component for MouseDrawing {
                 badge(label_of(SIDE_KEY_FIRST), lit),
                 TOP_WIDTH + GAP + (SIDE_KEYS_SPOT.0 - side.0) * side_scale,
                 side_top + (SIDE_KEYS_SPOT.1 - side.1) * side_scale - BADGE,
+                BADGE_LAYER,
             ));
         }
-        rect().padding(BADGE_OVERHANG).child(
-            rect()
-                .width(Size::px(TOP_WIDTH + GAP + SIDE_WIDTH))
-                .height(Size::px(top_height))
-                .children(children),
-        )
+        rect()
+            .padding(Gaps::new(
+                BADGE_OVERHANG,
+                0.0,
+                BADGE_OVERHANG,
+                BADGE_OVERHANG,
+            ))
+            .child(
+                rect()
+                    .width(Size::px(TOP_WIDTH + GAP + SIDE_WIDTH))
+                    .height(Size::px(top_height))
+                    .children(children),
+            )
     }
 }
 

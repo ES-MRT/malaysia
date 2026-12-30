@@ -20,8 +20,11 @@ leaves at Default does what the mouse does.
 
 ## A mouse's page
 
-The top shows the mouse's drawing with a number on each button, its name, how
-it is connected, its battery and how many buttons were found. Identify a
+The top shows the mouse's drawing with a number on each button, as in the
+Buttons tab, and on the tilting wheel (6) or thumb wheel (8) only when the
+mouse has one, as in the Wheel tab;
+beside it, aligned on one left edge, its name, how it is connected, its battery
+and how many buttons were found. Identify a
 Button… waits for a press, says how it reaches the system (for example
 `BTN_TASK`), lets you name it and choose what it does. Settings for chooses
 whether the tabs change All Apps or one app; Add an App… adds one from the

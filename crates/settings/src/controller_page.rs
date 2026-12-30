@@ -408,6 +408,7 @@ impl Summary {
         let info = VStack::new()
             .width(Size::px(INFO_WIDTH))
             .spacing(SPACE_1)
+            .cross_align(Alignment::Start)
             .child(Text::new(self.name).font(HEADLINE))
             .child(secondary(self.line))
             .child(rect().height(Size::px(SPACE_2)))
