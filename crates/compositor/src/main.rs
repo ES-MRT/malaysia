@@ -39,6 +39,7 @@ mod shake;
 mod shell_call;
 mod spring;
 mod state;
+mod text_replacements;
 mod theme_fade;
 mod tools;
 mod virtual_keyboard;
@@ -461,6 +462,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         lock,
         idle,
         keyboard_light: Default::default(),
+        typing: Default::default(),
         shell_calls: shell_call::spawn(),
         nap: nap::spawn(),
         window_buttons: window_buttons::spawn(),
@@ -484,6 +486,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     state.limit_games();
     state.watch_screen_on();
     state.apply_input_sources();
+    state.act_as_input_method();
     state.watch_idle();
     if let Err(error) = config::watch(&state.loop_handle) {
         tracing::warn!(%error, "the settings are not followed live");

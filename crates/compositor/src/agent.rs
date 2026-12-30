@@ -51,6 +51,12 @@ pub struct Agent {
     taken_back_at: Option<Duration>,
 }
 
+impl Agent {
+    pub fn controls(&self) -> bool {
+        self.links.iter().any(|link| link.connected)
+    }
+}
+
 struct Link {
     id: u64,
     token: RegistrationToken,
@@ -219,13 +225,11 @@ impl State {
     }
 
     fn publish_control(&mut self) {
-        let controlled = self.agent.links.iter().any(|link| link.connected);
+        let controlled = self.agent.controls();
         if !controlled {
             self.agent.at = None;
         }
-        self.seat
-            .text_input()
-            .set_compositor_input_method(controlled);
+        self.act_as_input_method();
         self.needs_redraw = true;
         if CONTROLLED.swap(controlled, Ordering::Relaxed) == controlled {
             return;

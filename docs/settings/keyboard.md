@@ -23,7 +23,7 @@ the sidebar.
 | Touch Bar Settings… | Only on a Mac with a Touch Bar: what it shows, the Control Strip and what fn does. |
 | Keyboard Shortcuts… | [The shortcuts](#keyboard-shortcuts), the function keys and the modifier keys. |
 | Input Sources | The languages you type in. Edit… opens [Input Sources](#input-sources). |
-| Text Replacements… | A table of text and what replaces it as you type, in the text fields of Malaysia's own apps. Click a column title to sort. |
+| Text Replacements… | A table of text and what replaces it as you type, in Malaysia's apps and in most others. Click a column title to sort. |
 | Dictation | [Dictation](#dictation). |
 | Change Keyboard Type… | The [Keyboard Setup Assistant](#keyboard-type). |
 | Set Up Keyboard… | Opens Bluetooth to pair a keyboard. |
@@ -45,7 +45,9 @@ None of them acts yet, see [Stored, not applied yet](#stored-not-applied-yet).
 ![Text Replacements](../images/settings-keyboard-text-replacements.webp)
 
 Write the text in Replace and its replacement in With, then press +. Choose a row
-and press − to remove it.
+and press − to remove it. A replacement appears when you type a space or a
+punctuation mark after its text; Undo gives back what you typed. Passwords,
+numbers, addresses of web and mail, and terminals never replace.
 
 ## Keyboard Shortcuts
 
@@ -217,7 +219,7 @@ or `malaysia-prefsd read keyboard`). The compositor reads it again on each chang
 | `keyboard-access` | `true`, `false` | `true` | The compositor: `false` leaves Control+F2 to F6 and F8 to the apps. Control+F1 turns it over; no switch shows it. |
 | `adjust-backlight-in-low-light`, `turn-backlight-off-after` | `true`, `false`; seconds, `0` never | `true`, `0` | The compositor, see [The keyboard light](#the-keyboard-light). |
 | `touch-bar-shows`, `show-control-strip`, `touch-bar-press-globe-key` | `app-controls`, `expanded-control-strip`, `function-keys`, `quick-actions`, `spaces`; `true`, `false`; those five or the four of `press-globe-key` | `app-controls`, `true`, `expanded-control-strip` | Stored. |
-| `text-substitutions` | a table from the typed text to its replacement | empty | BarrierKit's text fields, when one appears. |
+| `text-substitutions` | a table from the typed text to its replacement | empty | BarrierKit's text fields, when one appears, and the compositor for other apps. |
 | `show-keyboard-menu`, `correct-spelling`, `capitalize-words`, `predictive-text`, `suggested-replies`, `double-space-period` | `true`, `false` | `false`, then `true` | Stored. |
 | `spelling`, `smart-quotes`, `double-quotes`, `single-quotes` | a language code such as `es` or `en_GB`, empty for automatic; `true`, `false`; the quotes around `abc` | empty, `true`, “abc”, ‘abc’ | Stored. |
 | `dictation`, `dictation-languages`, `dictation-microphone`, `dictation-shortcut`, `dictation-punctuation` | `true`, `false`; locales such as `es_MX`; a PipeWire or PulseAudio source, empty for automatic; `off`, `control-twice`, `globe-twice`, `right-command-twice`, `left-command-twice`, `command-twice`; `true`, `false` | `false`, the system's language, empty, `off`, `true` | Stored. |
@@ -259,22 +261,36 @@ control. A text replacement acts when a space or a punctuation mark is typed
 right after its text at the end of a single-line text field; password, search
 and multi-line fields never replace. BarrierKit's
 [Text and editing](https://github.com/ES-MRT/barrierkit/blob/main/docs/barrierkit/06-text-and-editing.md#text-replacements)
-page has the details. GTK and Qt apps keep their own behavior, for the reason
-below.
+page has the details. GTK and Qt apps keep their own keyboard navigation, for
+the reason below.
+
+In every other app the compositor replaces the text, through `text-input-v3`,
+the protocol an input method uses. When a space or a punctuation mark is
+pressed, and both the keys just typed and the text the app reports before its
+cursor end with a stored text, it asks the app to delete that text and insert
+the replacement, then passes the key on. An empty table leaves apps without any
+of this. It does not replace:
+
+- in fields the app marks as a password, a PIN, a number, a telephone, an
+  address of web or mail, a date, a terminal, or hidden or sensitive text;
+- in apps that do not speak `text-input-v3` (XWayland's, and Electron's unless
+  they turn on their Wayland input method) or do not report the text around
+  the cursor, as Konsole and foot;
+- while an input method such as fcitx5 or IBus is connected to the compositor,
+  which then keeps the text field for itself;
+- a text with a letter typed with a dead key, and one the app had not yet
+  reported when the space came, as when it is busy: what was typed stays.
 
 ### Stored, not applied yet
 
 Malaysia keeps these choices so that they survive and apps can read them, but
 nothing acts on them yet, for these reasons:
 
-- **Keyboard navigation and text replacements in GTK and Qt apps.** No
-  freedesktop setting carries them: the portal's
+- **Keyboard navigation in GTK and Qt apps.** No freedesktop setting carries
+  it: the portal's
   [Settings](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.impl.portal.Settings.html)
   has no such key, GTK 4 always moves the focus to every control, and Qt's
-  `TabFocusBehavior` follows the setting only on macOS. On a Mac AppKit's text
-  system applies replacements
-  ([NSSpellChecker](https://developer.apple.com/documentation/appkit/nsspellchecker/userreplacementsdictionary)),
-  not the input method, and GNOME and KDE have nothing system-wide that does.
+  `TabFocusBehavior` follows the setting only on macOS.
 - **Control+F5 and Control+Return in GTK and Qt apps.** The compositor asks a
   BarrierKit window to move its own focus (`move_focus` of
   `limitless_focus_v1`); nothing asks that of another toolkit, so the app gets

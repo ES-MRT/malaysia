@@ -885,6 +885,7 @@ pub struct State {
     pub lock: crate::lock::Lock,
     pub idle: crate::idle::Idle,
     pub keyboard_light: crate::keyboard_light::KeyboardLight,
+    pub typing: crate::text_replacements::Typing,
     pub shell_calls: std::sync::mpsc::Sender<crate::shell_call::Call>,
     pub nap: crate::nap::Nap,
     pub window_buttons: crate::window_buttons::WindowButtons,

@@ -330,6 +330,7 @@ impl State {
         if before.input_sources != self.keyboard.input_sources {
             self.apply_input_sources();
         }
+        self.act_as_input_method();
     }
 
     pub fn apply_input_sources(&mut self) {
