@@ -229,7 +229,6 @@ impl State {
         if !controlled {
             self.agent.at = None;
         }
-        self.act_as_input_method();
         self.needs_redraw = true;
         if CONTROLLED.swap(controlled, Ordering::Relaxed) == controlled {
             return;

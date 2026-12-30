@@ -4,6 +4,7 @@ mod backend;
 mod capture;
 mod capture_bus;
 mod clamshell;
+mod compose;
 mod config;
 mod cursor;
 mod display_filter;
@@ -100,7 +101,7 @@ use smithay::wayland::pointer_gestures::PointerGesturesState;
 use smithay::wayland::relative_pointer::RelativePointerManagerState;
 use smithay::wayland::security_context::SecurityContextState;
 use smithay::wayland::selection::primary_selection::PrimarySelectionState;
-use smithay::wayland::text_input::TextInputManagerState;
+use smithay::wayland::text_input::{TextInputManagerState, TextInputSeat};
 use smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState;
 use smithay::wayland::virtual_pointer::VirtualPointerManagerState;
 use smithay::wayland::selection::data_device::DataDeviceState;
@@ -463,6 +464,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         idle,
         keyboard_light: Default::default(),
         typing: Default::default(),
+        composer: compose::Composer::of_the_locale(),
         shell_calls: shell_call::spawn(),
         nap: nap::spawn(),
         window_buttons: window_buttons::spawn(),
@@ -486,7 +488,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     state.limit_games();
     state.watch_screen_on();
     state.apply_input_sources();
-    state.act_as_input_method();
+    state.seat.text_input().set_compositor_input_method(true);
     state.show_on_touch_bar();
     state.watch_idle();
     if let Err(error) = config::watch(&state.loop_handle) {

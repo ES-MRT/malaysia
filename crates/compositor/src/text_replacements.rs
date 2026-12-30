@@ -6,6 +6,7 @@ use smithay::reexports::wayland_protocols::wp::text_input::zv3::server::{
     zwp_text_input_manager_v3 as manager,
     zwp_text_input_v3::{ContentHint, ContentPurpose, Request, ZwpTextInputV3},
 };
+use smithay::reexports::wayland_protocols_misc::zwp_input_method_v2::server::zwp_input_method_v2::ZwpInputMethodV2;
 use smithay::reexports::wayland_server::backend::ClientId;
 use smithay::reexports::wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
@@ -103,35 +104,42 @@ fn replacement<'a>(
 }
 
 impl State {
-    pub fn act_as_input_method(&self) {
-        let acts = self.agent.controls() || !self.keyboard.text_substitutions.is_empty();
-        if acts || !self.seat.input_method().has_instance() {
-            self.seat.text_input().set_compositor_input_method(acts);
-        }
-    }
-
     fn replaces_text(&self) -> bool {
         !self.keyboard.text_substitutions.is_empty() && !self.seat.input_method().has_instance()
     }
 
     pub fn follow_typing(&mut self, modifiers: &ModifiersState, keysym: Keysym) {
-        if keysym.is_modifier_key() || !self.replaces_text() {
+        if keysym.is_modifier_key() {
             return;
         }
-        if self.typing.field.is_none() || !self.typing.prose {
+        if !self.replaces_here() {
             return self.typing.interrupt();
         }
         let shortcut = modifiers.ctrl || modifiers.alt || modifiers.logo;
         match keysym.key_char().filter(|_| !shortcut) {
             Some(BACKSPACE) => _ = self.typing.typed.pop(),
-            Some(character) if !character.is_control() => {
-                if ends_a_word(character) {
-                    self.replace_typed();
-                }
-                self.typing.typed.push(character);
-            }
+            Some(character) if !character.is_control() => self.follow_character(character),
             _ => self.typing.interrupt(),
         }
+    }
+
+    pub fn follow_composed(&mut self, written: &str) {
+        if self.replaces_here() {
+            for character in written.chars() {
+                self.follow_character(character);
+            }
+        }
+    }
+
+    fn replaces_here(&self) -> bool {
+        self.replaces_text() && self.typing.field.is_some() && self.typing.prose
+    }
+
+    fn follow_character(&mut self, character: char) {
+        if ends_a_word(character) {
+            self.replace_typed();
+        }
+        self.typing.typed.push(character);
     }
 
     fn replace_typed(&mut self) {
@@ -158,11 +166,11 @@ impl State {
     }
 
     fn enter_newest_text_input(&self, client: &Client) {
-        let text_input = self.seat.text_input();
-        if !text_input.compositor_input_method() || self.seat.input_method().has_instance() {
+        if self.seat.input_method().has_instance() {
             return;
         }
         let mut newest = None;
+        let text_input = self.seat.text_input();
         text_input.with_focused_text_input(|field, surface| {
             newest = Some((field.clone(), surface.clone()));
         });
@@ -208,6 +216,10 @@ where
 
     fn destroyed(state: &mut Self, client: ClientId, resource: &I, data: &Data) {
         data.destroyed(state, client, resource);
+        let input_method = (resource as &dyn Any).is::<ZwpInputMethodV2>();
+        if input_method && !state.seat.input_method().has_instance() {
+            state.seat.text_input().enter();
+        }
     }
 }
 

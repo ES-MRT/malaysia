@@ -322,10 +322,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   halts at a slanted one.
 - Text input and the input method are not tried with a real input method
   such as fcitx5. A virtual keyboard is checked with `wtype` nested, into
-  foot and the lock screen. GTK 4.19.2 and later leave dead keys and compose
-  sequences to the compositor, which does not do them yet: with a Spanish
-  layout gtk4-demo writes «cafe» for «café», unless `GTK_IM_MODULE=simple`.
-  GTK 3, Qt 6 and foot write it right.
+  foot and the lock screen. The compositor composes dead keys and Compose
+  sequences in fields that speak text-input-v3, see
+  [Keyboard](docs/settings/keyboard.md#accents-and-compose-sequences): seen
+  nested in the box with a Spanish layout in GTK 4, GTK 3, Qt 6, Firefox, foot,
+  Settings, password fields and the lock screen, one accent each. A small
+  stand-in input method kept the keys while connected, and the accents came
+  back when it left. Not tried in Electron.
 - A virtual pointer is checked with `wlrctl` nested, into `wev`: motion,
   a left click and a scroll. No remote desktop has used it yet.
 - Explicit sync (`wp_linux_drm_syncobj_manager_v1`) is served only where the
@@ -1605,9 +1608,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Other apps get text replacements from the compositor through text-input-v3:
   seen nested in the box in GTK 4 (gtk4-demo), GTK 3 (Mousepad) and Qt 6
   (qt6ct), each with its Undo, and untouched in a password field, foot and
-  Settings. Not tried with fcitx5 or IBus, nor in a browser. Smithay hands the
-  surrounding text only to an input method, so `text_replacements.rs` reads
-  the requests in its own `Dispatch`; an accessor in Smithay would remove it.
+  Settings; a text with an accent is replaced too. Not tried with fcitx5 or
+  IBus, nor in a browser. Smithay hands the surrounding text only to an input
+  method, so `text_replacements.rs` reads the requests in its own `Dispatch`;
+  an accessor in Smithay would remove it.
   Touch Bar shows writes `hid-appletb-kbd`'s `mode` through a udev rule; seen
   with a stand-in folder, never on a Mac with a Touch Bar, nor the rule itself.
   Stored, not applied, each with its reason in

@@ -294,8 +294,26 @@ of this. It does not replace:
   the cursor, as Konsole and foot;
 - while an input method such as fcitx5 or IBus is connected to the compositor,
   which then keeps the text field for itself;
-- a text with a letter typed with a dead key, and one the app had not yet
-  reported when the space came, as when it is busy: what was typed stays.
+- a text the app had not yet reported when the space came, as when it is busy:
+  what was typed stays.
+
+### Accents and Compose sequences
+
+A dead key, such as ´ on a Spanish keyboard, waits for its letter: ´ and then e
+write é. The Compose key waits for a whole sequence. The waiting accent is shown
+in the text field, in the apps that draw it. An accent that does not go with the
+letter is written before it, ´x; Escape or Delete drops it, and so does a
+shortcut, a click or a change of window. A held letter written with an accent
+does not repeat.
+
+In a field that speaks `text-input-v3` the compositor composes: it keeps the
+keys and sends the finished letter, as IBus does in GNOME. GTK needs it since
+[4.19.2](https://gitlab.gnome.org/GNOME/gtk/-/blob/4.19.2/NEWS), which no longer
+composes by itself on Wayland. The sequences are libxkbcommon's for the session's
+language, or the general ones where it has none, with `~/.XCompose` if there is
+one, read when the session starts. Everywhere else, and while an input method
+such as fcitx5 or IBus is connected, the keys pass untouched and the app or the
+input method composes.
 
 ### Stored, not applied yet
 

@@ -439,6 +439,10 @@ impl State {
                             state.suppressed_keys.push(keycode);
                             FilterResult::Intercept(Some(action))
                         }
+                        None if state.composes(modifiers, handle.modified_sym()) => {
+                            state.suppressed_keys.push(keycode);
+                            FilterResult::Intercept(None)
+                        }
                         None => {
                             state.follow_typing(modifiers, handle.modified_sym());
                             FilterResult::Forward
@@ -484,7 +488,7 @@ impl State {
         state: ButtonState,
         time: InputTime,
     ) {
-        self.typing.interrupt();
+        self.interrupt_typing();
         if self.selection.is_some() {
             let at = self.seat.get_pointer().unwrap().current_location();
             match state {
