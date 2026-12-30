@@ -28,12 +28,18 @@ struct Part {
     held: Vec<u16>,
 }
 
+struct Known {
+    key: String,
+    place: Option<Place>,
+    rests: [Option<bool>; ABS_COUNT],
+}
+
 pub struct Rig {
     base: Controller,
     pub offered: Offered,
     pub infos: [AbsInfo; ABS_COUNT],
     copied: usize,
-    known: Vec<(String, Option<Place>)>,
+    known: Vec<Known>,
     parts: Vec<Part>,
     plain: Profile,
     lever: Option<Lever>,
@@ -104,12 +110,16 @@ impl Rig {
     }
 
     pub fn takes(&mut self, part: &Controller) -> bool {
-        if let Some((_, place)) = self.known.iter().find(|(key, _)| *key == part.key) {
-            return place.is_some();
+        if let Some(known) = self.known.iter().find(|known| known.key == part.key) {
+            return known.place.is_some();
         }
         let place = self.offered.place(&self.base.main, part);
         let taken = place.is_some();
-        self.known.push((part.key.clone(), place));
+        self.known.push(Known {
+            key: part.key.clone(),
+            place,
+            rests: [None; ABS_COUNT],
+        });
         taken
     }
 
@@ -170,6 +180,10 @@ impl Rig {
                 .map(|(kind, code, value)| Sent::Pad(Event::new(kind, code, value))),
         );
         let part = self.parts.remove(index);
+        let key = &part.controller.key;
+        if let Some(known) = self.known.iter_mut().find(|known| known.key == *key) {
+            known.rests = part.remap.rests;
+        }
         match part.controller.kind {
             Kind::Shifter => self.moved.lever = None,
             Kind::Pedals => self.pressed = [None; 3],
@@ -181,23 +195,39 @@ impl Rig {
     }
 
     pub fn join(&mut self, controller: Controller, now: Duration) -> io::Result<()> {
-        let place = self
-            .known
-            .iter()
-            .find(|(key, _)| *key == controller.key)
-            .and_then(|(_, place)| place.clone())
-            .unwrap_or_default();
         let real = Device::open(controller.main.path(), false)?;
         let infos = crate::ranges(&real, &controller.main.axes)?;
         real.grab(true)?;
+        self.add(controller, real, infos, now);
+        Ok(())
+    }
+
+    fn add(
+        &mut self,
+        controller: Controller,
+        real: Device,
+        infos: [AbsInfo; ABS_COUNT],
+        now: Duration,
+    ) {
+        let known = self.known.iter().find(|known| known.key == controller.key);
+        let place = known
+            .and_then(|known| known.place.clone())
+            .unwrap_or_default();
+        let mut remap = Remap::new(controller.kind, &controller.main, infos);
+        remap.used_at = now;
+        for (rest, before) in remap
+            .rests
+            .iter_mut()
+            .zip(known.iter().flat_map(|known| known.rests))
+        {
+            *rest = before.or(*rest);
+        }
         for (own, code) in &place.axes {
             let offered = &mut self.infos[usize::from(*code)];
             if offered.minimum == offered.maximum {
                 *offered = infos[usize::from(*own)];
             }
         }
-        let mut remap = Remap::new(controller.kind, &controller.main, infos);
-        remap.used_at = now;
         self.parts.push(Part {
             controller,
             real,
@@ -206,7 +236,6 @@ impl Rig {
             place,
             held: Vec::new(),
         });
-        Ok(())
     }
 
     pub fn shape(&mut self, real: &Device, remap: &mut Remap, profile: &Profile) {
@@ -604,8 +633,14 @@ impl Rig {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
     use gamepads::codes::*;
-    use gamepads::devices::Found;
+    use gamepads::devices::{DEVICES, Found, found};
+    use gamepads::evdev::{FF_CONSTANT, FF_GAIN};
+    use gamepads::force::towards_the_right;
+    use gamepads::uinput::{Blueprint, Request, Virtual};
 
     const BUTTONS: u16 = 10;
     const FIRST_GEAR: u16 = BTN_TRIGGER_HAPPY1;
@@ -644,6 +679,11 @@ mod tests {
         infos
     }
 
+    fn pedals() -> Controller {
+        let axes = [ABS_GAS, ABS_BRAKE, ABS_RUDDER];
+        device(Kind::Pedals, Vec::new(), &axes)
+    }
+
     impl Bench {
         fn of(profile: Profile) -> Bench {
             let keys: Vec<u16> = [BTN_GEAR_DOWN, BTN_GEAR_UP]
@@ -659,11 +699,7 @@ mod tests {
                 profile,
                 now: Duration::from_secs(1),
             };
-            bench.plug(device(
-                Kind::Pedals,
-                Vec::new(),
-                &[ABS_GAS, ABS_BRAKE, ABS_RUDDER],
-            ));
+            bench.plug(pedals());
             bench.plug(device(
                 Kind::Shifter,
                 (FIRST_GEAR..FIRST_GEAR + 7).collect(),
@@ -679,21 +715,8 @@ mod tests {
 
         fn plug(&mut self, controller: Controller) {
             assert!(self.rig.takes(&controller));
-            let place = self.rig.known.last().unwrap().1.clone().unwrap();
             let own = infos(&controller.main.axes, 1000);
-            for (code, offered) in &place.axes {
-                if !self.rig.base.main.axes.contains(offered) {
-                    self.rig.infos[usize::from(*offered)] = own[usize::from(*code)];
-                }
-            }
-            self.rig.parts.push(Part {
-                remap: Remap::new(controller.kind, &controller.main, own),
-                controller,
-                real: silent(),
-                infos: own,
-                place,
-                held: Vec::new(),
-            });
+            self.rig.add(controller, silent(), own, self.now);
             self.rig.shape(&silent(), &mut self.base, &self.profile);
         }
 
@@ -777,6 +800,17 @@ mod tests {
     }
 
     #[test]
+    fn a_pedal_back_with_the_foot_already_down_is_pressed_and_not_at_rest() {
+        let mut bench = Bench::of(Profile::default());
+        bench.unplug(Kind::Pedals);
+        bench.plug(pedals());
+        let sent = bench.does(Kind::Pedals, pushed(ABS_GAS, 1000));
+        assert_eq!(sent, [(ABS_Z, 255)]);
+        let sent = bench.does(Kind::Pedals, pushed(ABS_GAS, 0));
+        assert_eq!(sent, [(ABS_Z, 0)]);
+    }
+
+    #[test]
     fn pedals_on_one_axis_leave_it_in_the_middle_and_not_braking() {
         let mut bench = Bench::of(Profile::default());
         bench.profile.pedals.combined = true;
@@ -851,5 +885,111 @@ mod tests {
             bench.does(Kind::Handbrake, pushed(ABS_Y, 100)),
             [(HANDBRAKE, 0)]
         );
+    }
+
+    fn simulated_wheel(folder: &std::path::Path) -> (Virtual, Controller) {
+        let phys = format!("soft-stop-{}/input0", std::process::id());
+        let wheel = Virtual::create(&Blueprint {
+            name: "Racing Wheel".to_owned(),
+            phys: phys.clone(),
+            keys: vec![BTN_JOYSTICK],
+            axes: vec![(ABS_X, AbsInfo::range(0, 65535))],
+            effects: vec![FF_CONSTANT, FF_GAIN],
+            ..Blueprint::default()
+        })
+        .unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+        let listed = std::fs::read_to_string(DEVICES).unwrap();
+        let mut main = found(&listed)
+            .into_iter()
+            .find(|device| device.phys == phys)
+            .unwrap();
+        std::fs::create_dir_all(folder.join("device")).unwrap();
+        std::fs::write(folder.join("device/range"), "900").unwrap();
+        main.sysfs = format!("/..{}", folder.display());
+        let controller = Controller {
+            main,
+            ..device(Kind::Wheel, Vec::new(), &[])
+        };
+        (wheel, controller)
+    }
+
+    #[test]
+    #[ignore = "needs a writable /dev/uinput"]
+    fn a_wheel_is_pushed_back_past_the_chosen_rotation_and_let_go_inside_it() {
+        let folder = std::env::temp_dir().join(format!("soft-stop-{}", std::process::id()));
+        let (wheel, controller) = simulated_wheel(&folder);
+        let range = || std::fs::read_to_string(folder.join("device/range")).unwrap();
+        let real = Device::open(controller.main.path(), true).unwrap();
+        let ranges = crate::ranges(&real, &[ABS_X]).unwrap();
+        let mut rig = Rig::new(&controller, &[], &ranges, &[FF_CONSTANT, FF_GAIN]);
+        let mut remap = Remap::new(Kind::Wheel, &controller.main, ranges);
+        let mut profile = Profile::default();
+        profile.wheel.game_chooses = false;
+        profile.wheel.rotation = 540;
+        profile.wheel.soft_stop = true;
+        rig.shape(&real, &mut remap, &profile);
+        assert_eq!(range(), "580");
+        let done = AtomicBool::new(false);
+        let received = Mutex::new(Vec::new());
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                while !done.load(Ordering::Relaxed) {
+                    let asked = wheel.requests(|_| 0).unwrap();
+                    received.lock().unwrap().extend(asked);
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            });
+            let mut now = Duration::from_secs(1);
+            let mut turned_to = |degrees: f32, profile: &Profile| {
+                let value = AbsInfo::range(0, 65535).of_offset(degrees / 290.0);
+                let settings = GameControllers::default();
+                remap.event(
+                    &settings,
+                    profile,
+                    pushed(ABS_X, value),
+                    now,
+                    &mut Vec::new(),
+                );
+                received.lock().unwrap().clear();
+                for _ in 0..30 {
+                    now += Duration::from_millis(10);
+                    rig.push(&real, profile, &remap, now);
+                }
+                std::thread::sleep(Duration::from_millis(50));
+                received.lock().unwrap().clone()
+            };
+            let pushes = |asked: &[Request]| -> Vec<f32> {
+                asked
+                    .iter()
+                    .filter_map(|request| match request {
+                        Request::Upload(effect) => Some(towards_the_right(effect)),
+                        _ => None,
+                    })
+                    .collect()
+            };
+            let let_go =
+                |asked: &[Request]| asked.iter().any(|one| matches!(one, Request::Erase(_)));
+            assert_eq!(pushes(&turned_to(265.0, &profile)), []);
+            let right = pushes(&turned_to(277.5, &profile));
+            assert!(right.is_sorted_by(|one, next| one >= next), "{right:?}");
+            assert!((right.last().unwrap() + 0.5).abs() < 0.02, "{right:?}");
+            let steepest = right.windows(2).map(|pair| pair[0] - pair[1]);
+            assert!(steepest.fold(-right[0], f32::max) < 0.21, "{right:?}");
+            let end = pushes(&turned_to(290.0, &profile));
+            assert!((end.last().unwrap() + 1.0).abs() < 0.02, "{end:?}");
+            let inside = turned_to(200.0, &profile);
+            assert!(let_go(&inside));
+            let left = pushes(&turned_to(-290.0, &profile));
+            assert!((left.last().unwrap() - 1.0).abs() < 0.02, "{left:?}");
+            profile.force.on = false;
+            let off = turned_to(-290.0, &profile);
+            assert!(let_go(&off) && off.contains(&Request::Gain(0)), "{off:?}");
+            assert_eq!(pushes(&off), []);
+            rig.end(&real, &profile);
+            done.store(true, Ordering::Relaxed);
+        });
+        assert_eq!(range(), "540");
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }

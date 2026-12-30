@@ -17,7 +17,7 @@ impl Remap {
     }
 
     pub fn rests_high(&self, code: u16) -> bool {
-        self.rests_high[usize::from(code)] == Some(true)
+        self.rests[usize::from(code)] == Some(true)
     }
 
     pub fn pressed(&self, pedals: &Pedals, which: usize) -> Option<f32> {
@@ -39,7 +39,7 @@ impl Remap {
 
     pub(super) fn note_rest(&mut self, event: Event) {
         let first = self.infos[usize::from(event.code)].level(event.value);
-        self.rests_high[usize::from(event.code)].get_or_insert(first >= BARELY_TOUCHED);
+        self.rests[usize::from(event.code)].get_or_insert(first >= BARELY_TOUCHED);
     }
 
     pub(super) fn pedal(&self, pedals: &Pedals, which: usize, code: u16) -> f32 {

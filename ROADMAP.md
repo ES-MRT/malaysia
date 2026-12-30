@@ -1553,11 +1553,14 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   it, with nothing changed until someone chooses them ([what games
   receive](docs/settings/game-controllers.md#what-games-receive-from-a-wheel)):
   the gears, clutch, pedals, forces and the layout of the joined controller are
-  checked with tests of their logic. `gamepad-lab joined <malaysia-gamepads>`
-  checks all of it through the layer with four simulated devices, and has not
-  run yet: it needs `/dev/uinput`. Not seen: a real wheel, a real game or
-  Proton recognising the added axes and buttons, and the soft stop, which a
-  simulated wheel cannot show because it has no `range` file. udev leaves
+  checked with tests of their logic, and through the layer with four simulated
+  devices by `gamepad-lab joined <malaysia-gamepads>`: each option, pedals
+  unplugged and back with one held down, and that the forces of the system end
+  when force feedback goes off and when the service stops, also the spring of a
+  driver that has no other, and grow from nothing when the wheel comes back. The
+  soft stop was checked in the service's own code, on a simulated wheel with a
+  stand-in for the driver's `range` file. Not seen: a real wheel, a real game or
+  Proton recognising the added axes and buttons. udev leaves
   writing that file to root; without it the service scales the steering to the
   rotation chosen. Games on SDL's HIDAPI drivers or Steam Input read the controller directly and skip the layer.
   Vibrate on connect and with system notifications, the Elite's trigger travel,

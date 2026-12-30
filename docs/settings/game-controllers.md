@@ -189,7 +189,13 @@ What each driver offers, in Linux 6.15 and in the drivers people install apart:
 | `hid-fanatecff` | Yes | Yes | Applied by the service, in each effect |
 | `hid-pidff` and `hid-universal-pidff` | What the wheel's descriptor lists | What the wheel's descriptor lists | Applied by the driver |
 
-Not seen on a real wheel, with a real game or with Proton. The driver's `range`
+How a pedal rests, up or down, is learnt from its first reading and kept while
+the wheel stays connected. The first time pedals connect, keep the foot off
+them; one that was learnt the wrong way is learnt again when the wheel itself
+reconnects.
+
+Seen with simulated devices, not on a real wheel, with a real game or with
+Proton. The driver's `range`
 file sets how far the wheel turns, and udev leaves writing it to root. When the
 service cannot write it, it reads how far the driver lets the wheel turn and
 scales the steering, so the game still gets the rotation chosen here.

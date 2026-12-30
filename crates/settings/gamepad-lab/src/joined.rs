@@ -9,9 +9,11 @@ use std::time::Duration;
 use gamepads::codes::*;
 use gamepads::devices::{DEVICES, Found, OWN_PHYS, found};
 use gamepads::evdev::{
-    Device, EV_ABS, EV_KEY, Effect, Event, FF_CONSTANT, FF_DAMPER, FF_FRICTION, FF_SPRING,
+    Device, EV_ABS, EV_KEY, Effect, Event, FF_AUTOCENTER, FF_CONSTANT, FF_DAMPER, FF_FRICTION,
+    FF_GAIN, FF_SPRING,
 };
-use gamepads::uinput::Request;
+use gamepads::shape::pedal;
+use gamepads::uinput::{Request, Virtual};
 
 use crate::layer::{RELOADED, Running, SETTLE, appeared, pressed, read};
 use crate::measure::Report;
@@ -79,11 +81,29 @@ pub fn through_joined_rig(number: usize, layer: &Path) -> io::Result<Report> {
     let folder = std::env::temp_dir().join(format!("gamepad-lab-joined-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder)?;
-    let wheel = Rig::create(Model::Wheel, number)?;
+    let mut report = with_wheel(&Rig::create(Model::Wheel, number)?, &folder, |lab| {
+        checked(lab, number, layer)
+    })?;
+    let plain = with_wheel(&without_springs(number)?, &folder, |lab| {
+        centred_by_the_driver(lab, layer)
+    })?;
+    report.lines.extend(plain.lines);
+    report
+        .lines
+        .extend(came_back(number, &folder, layer)?.lines);
+    std::fs::remove_dir_all(&folder)?;
+    Ok(report)
+}
+
+fn with_wheel(
+    wheel: &Rig,
+    folder: &Path,
+    check: impl FnOnce(Lab) -> io::Result<Report>,
+) -> io::Result<Report> {
     let controller = wheel.controller()?;
     let asked = Mutex::new(Vec::new());
     let done = AtomicBool::new(false);
-    let report = std::thread::scope(|scope| {
+    std::thread::scope(|scope| {
         scope.spawn(|| {
             while !done.load(Ordering::Relaxed) {
                 let seen = wheel.effects().unwrap_or_default();
@@ -95,18 +115,104 @@ pub fn through_joined_rig(number: usize, layer: &Path) -> io::Result<Report> {
             }
         });
         let lab = Lab {
-            folder: &folder,
+            folder,
             copy: format!("{OWN_PHYS}/{}", controller.key),
-            wheel: &wheel,
+            wheel,
             asked: &asked,
             report: Report::default(),
         };
-        let report = checked(lab, number, layer);
+        let report = check(lab);
         done.store(true, Ordering::Relaxed);
         report
-    });
-    std::fs::remove_dir_all(&folder)?;
-    report
+    })
+}
+
+fn without_springs(number: usize) -> io::Result<Rig> {
+    let model = Model::Wheel;
+    let mut blueprints = model.blueprints(number);
+    blueprints[0].effects = vec![FF_CONSTANT, FF_GAIN, FF_AUTOCENTER];
+    let devices = vec![Virtual::create(&blueprints[0])?];
+    Ok(Rig {
+        model,
+        blueprints,
+        devices,
+    })
+}
+
+fn started(folder: &Path, layer: &Path) -> io::Result<Running> {
+    let running = Running(
+        Command::new(layer)
+            .env("MALAYSIA_CONFIG_DIR", folder)
+            .env_remove("WAYLAND_DISPLAY")
+            .spawn()?,
+    );
+    sleep(JOINED);
+    Ok(running)
+}
+
+fn centred_by_the_driver(mut lab: Lab, layer: &Path) -> io::Result<Report> {
+    let centering = |on| Request::Play(FF_AUTOCENTER as i16, on);
+    lab.choose("force = { centering = 0.3 }")?;
+    let mut running = started(lab.folder, layer)?;
+    sleep(EASED);
+    let centred = lab.asked().last() == Some(&centering(true));
+    lab.choose("force = { on = false, centering = 0.3 }")?;
+    let off = lab.asked().contains(&centering(false));
+    lab.report.check(
+        centred && off,
+        "a wheel without springs centres with its driver's, until force feedback goes off"
+            .to_owned(),
+    );
+    lab.choose("force = { centering = 0.3 }")?;
+    sleep(EASED);
+    let again = lab.asked().last() == Some(&centering(true));
+    lab.asked().clear();
+    let ended = stopped(&mut running)?;
+    lab.report.check(
+        again && ended && lab.asked().last() == Some(&centering(false)),
+        "when the service ends, the driver's spring does not stay behind".to_owned(),
+    );
+    Ok(lab.report)
+}
+
+fn came_back(number: usize, folder: &Path, layer: &Path) -> io::Result<Report> {
+    let mut running = None;
+    with_wheel(&Rig::create(Model::Wheel, number)?, folder, |lab| {
+        lab.choose("force = { centering = 0.3 }")?;
+        running = Some(started(folder, layer)?);
+        sleep(EASED);
+        Ok(lab.report)
+    })?;
+    sleep(RELOADED);
+    let copied = !copies(&std::fs::read_to_string(DEVICES)?).is_empty();
+    with_wheel(&Rig::create(Model::Wheel, number)?, folder, |mut lab| {
+        sleep(JOINED + EASED);
+        let springs: Vec<f32> = lab
+            .asked()
+            .iter()
+            .filter_map(|request| match request {
+                Request::Upload(effect) if effect.kind == FF_SPRING => {
+                    Some(f32::from(effect.payload.0[2]) / 32767.0)
+                }
+                _ => None,
+            })
+            .collect();
+        let alive = running
+            .as_mut()
+            .is_some_and(|running| matches!(running.0.try_wait(), Ok(None)));
+        lab.report.check(
+            alive
+                && !copied
+                && springs.first().is_some_and(|first| *first < 0.05)
+                && springs.last().is_some_and(|last| near(*last, 0.3)),
+            format!(
+                "a wheel that leaves takes its copy, and back again its forces grow from nothing ({:?} to {:?})",
+                springs.first(),
+                springs.last()
+            ),
+        );
+        Ok(lab.report)
+    })
 }
 
 fn checked(mut lab: Lab, number: usize, layer: &Path) -> io::Result<Report> {
@@ -116,13 +222,7 @@ fn checked(mut lab: Lab, number: usize, layer: &Path) -> io::Result<Report> {
     for part in [&pedals, &shifter, &handbrake] {
         part.controller()?;
     }
-    let mut running = Running(
-        Command::new(layer)
-            .env("MALAYSIA_CONFIG_DIR", lab.folder)
-            .env_remove("WAYLAND_DISPLAY")
-            .spawn()?,
-    );
-    sleep(JOINED);
+    let mut running = started(lab.folder, layer)?;
     let shown = copies(&std::fs::read_to_string(DEVICES)?);
     lab.report.check(
         shown.len() == 1 && shown[0].phys == lab.copy,
@@ -172,17 +272,19 @@ fn joined_controls(
     handbrake: &Rig,
 ) -> io::Result<()> {
     read(game);
-    for (own, offered, name) in [
-        (ABS_GAS, ABS_THROTTLE, "throttle"),
-        (ABS_BRAKE, ABS_RZ, "brake"),
-        (ABS_RUDDER, ABS_Y, "clutch"),
+    let untouched = config::Pedals::default();
+    for (own, offered, name, shape) in [
+        (ABS_GAS, ABS_THROTTLE, "throttle", untouched.throttle),
+        (ABS_BRAKE, ABS_RZ, "brake", untouched.brake),
+        (ABS_RUDDER, ABS_Y, "clutch", untouched.clutch),
     ] {
+        let wanted = pedal(0.75, &shape);
         push(pedals, own, 0.75)?;
         let seen = level(game, offered)?;
         push(pedals, own, 0.0)?;
         lab.report.check(
-            near(seen, 0.75) && near(level(game, offered)?, 0.0),
-            format!("the {name} of separate pedals moves the wheel's own ({seen:.2})"),
+            near(seen, wanted) && near(level(game, offered)?, 0.0),
+            format!("the {name} of separate pedals moves the wheel's own as far as its travel says ({seen:.2} of {wanted:.2})"),
         );
     }
     let codes = gear_codes(lab);
@@ -390,19 +492,24 @@ fn forces(lab: &mut Lab, game: &Device) -> io::Result<()> {
     game.erase(id)
 }
 
+fn stopped(running: &mut Running) -> io::Result<bool> {
+    unsafe { libc::kill(running.0.id() as libc::pid_t, libc::SIGTERM) };
+    let ended = running.0.wait()?;
+    sleep(SETTLE);
+    Ok(ended.success())
+}
+
 fn ended(lab: &mut Lab, running: &mut Running) -> io::Result<()> {
     lab.choose("force = { centering = 0.3 }")?;
     sleep(EASED);
     lab.asked().clear();
-    unsafe { libc::kill(running.0.id() as libc::pid_t, libc::SIGTERM) };
-    let ended = running.0.wait()?;
-    sleep(SETTLE);
+    let ended = stopped(running)?;
     let erased = lab
         .asked()
         .iter()
         .any(|request| matches!(request, Request::Erase(_)));
     lab.report.check(
-        ended.success() && erased,
+        ended && erased,
         "when the service ends, its forces leave the wheel".to_owned(),
     );
     Ok(())
