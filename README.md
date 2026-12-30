@@ -34,4 +34,13 @@ Every page is in the [documentation index](docs/README.md): how each part is
 used and, beside it, how it is built. [ROADMAP.md](ROADMAP.md) says what is
 missing and what is not verified.
 
+## Trademarks
+
+Malaysia is an independent project. It is not affiliated with, sponsored by or
+endorsed by Microsoft, Sony Interactive Entertainment, Nintendo or Valve. Xbox,
+PlayStation, DualShock, DualSense, Nintendo Switch, Steam and Steam Controller
+are trademarks of their owners. Malaysia uses those names only as a reference, to
+say which game controllers it works with. It uses no logo of theirs, and the
+controller drawings are its own.
+
 License: [MIT](LICENSE)

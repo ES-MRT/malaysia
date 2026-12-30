@@ -52,6 +52,10 @@ The name, the battery level when it reports one, and a drawing whose buttons,
 sticks, triggers and D-pad follow what you press. If your session may not read the
 controller, the pane says so.
 
+Brand names such as Xbox, PlayStation, Nintendo Switch and Steam Controller only
+say which controller is meant: Malaysia is not related to their owners. See
+[Trademarks](../../README.md#trademarks).
+
 ## See also
 
 - [Keys and gestures](../keys-and-gestures.md)
