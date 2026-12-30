@@ -1559,7 +1559,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   when force feedback goes off and when the service stops, also the spring of a
   driver that has no other, and grow from nothing when the wheel comes back. The
   soft stop was checked in the service's own code, on a simulated wheel with a
-  stand-in for the driver's `range` file. Not seen: a real wheel, a real game or
+  stand-in for the driver's `range` file. Identify Gears… and Calibrate… were seen
+  learning a simulated shifter and pedal. Not seen: a real wheel, a real game or
   Proton recognising the added axes and buttons. udev leaves
   writing that file to root; without it the service scales the steering to the
   rotation chosen. Games on SDL's HIDAPI drivers or Steam Input read the controller directly and skip the layer.

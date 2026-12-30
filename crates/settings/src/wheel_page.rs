@@ -145,6 +145,21 @@ fn gear_of(held: Held, buttons: [u8; 8]) -> Option<usize> {
         .position(|number| *number > 0 && held.has(Part::Number(*number)))
 }
 
+fn gear_heard(
+    (gear, mut found): (usize, [u8; 8]),
+    held: Held,
+    gears: usize,
+) -> Option<(Option<usize>, [u8; 8])> {
+    found[gear] =
+        (1..=32u8).find(|number| held.has(Part::Number(*number)) && !found.contains(number))?;
+    let next = match gear {
+        0 => None,
+        last if last == gears => Some(0),
+        _ => Some(gear + 1),
+    };
+    Some((next, found))
+}
+
 impl Component for Rig {
     fn render_key(&self) -> DiffKey {
         DiffKey::from(
@@ -619,6 +634,7 @@ impl Rig {
                                     Some(_) => reading.lever,
                                     None => reading.live.held,
                                 },
+                                gears: shifter.gears,
                                 on_wheel: self.has(Kind::Shifter).is_none(),
                             }),
                     );
@@ -915,50 +931,38 @@ impl ShiftTile {
 struct IdentifyGears {
     scope: Scope,
     held: Held,
+    gears: u8,
     on_wheel: bool,
 }
 
 impl Component for IdentifyGears {
     fn render(&self) -> impl IntoElement {
         let mut asking = use_state(|| None::<(usize, [u8; 8])>);
-        let (held, on_wheel) = (self.held, self.on_wheel);
+        let (on_wheel, gears) = (self.on_wheel, usize::from(self.gears).clamp(1, 7));
         let scope = self.scope.clone();
-        use_side_effect(move || {
-            let Some((gear, mut found)) = *asking.read() else {
-                return;
-            };
-            let Some(number) = (1..=32u8)
-                .find(|number| held.has(Part::Number(*number)) && !found.contains(number))
+        use_side_effect_with_deps(&self.held, move |held| {
+            let asked = *asking.read();
+            let Some((next, found)) = asked.and_then(|asked| gear_heard(asked, *held, gears))
             else {
                 return;
             };
-            found[(gear + 1) % 8] = number;
-            match gear + 1 == GEARS.len() {
-                true => {
-                    let stored: Vec<i64> = [
-                        found[7], found[0], found[1], found[2], found[3], found[4], found[5],
-                        found[6],
-                    ]
-                    .iter()
-                    .map(|number| i64::from(*number))
-                    .collect();
-                    let _ = scope
-                        .store(&["shifter", "gear-buttons"], stored)
-                        .and_then(|()| scope.store(&["shifter", "gears-on-wheel"], on_wheel));
-                    asking.set(None);
-                }
-                false => asking.set(Some((gear + 1, found))),
+            if next.is_none() {
+                let stored: Vec<i64> = found.map(i64::from).to_vec();
+                let _ = scope
+                    .store(&["shifter", "gear-buttons"], stored)
+                    .and_then(|()| scope.store(&["shifter", "gears-on-wheel"], on_wheel));
             }
+            asking.set(next.map(|gear| (gear, found)));
         });
         match *asking.read() {
             Some((gear, _)) => VStack::new()
                 .cross_align(Alignment::Start)
                 .spacing(SPACE_1)
-                .child(Text::new(tr!("pad-put-gear", gear = GEARS[(gear + 1) % 8])))
+                .child(Text::new(tr!("pad-put-gear", gear = GEARS[gear])))
                 .child(Button::new(tr!("pad-cancel")).on_press(move |_| asking.set(None)))
                 .into_element(),
             None => Button::new(tr!("pad-identify-gears"))
-                .on_press(move |_| asking.set(Some((0, [0; 8]))))
+                .on_press(move |_| asking.set(Some((1, [0; 8]))))
                 .into_element(),
         }
     }
@@ -996,14 +1000,14 @@ impl Component for PedalsLive {
     fn render(&self) -> impl IntoElement {
         let mut seen = use_state(|| None::<[(f32, f32); 3]>);
         let levels = [self.live.clutch, self.live.brake, self.live.throttle];
-        use_side_effect(move || {
+        use_side_effect_with_deps(&levels, move |levels| {
             let Some(mut ranges) = *seen.read() else {
                 return;
             };
             let mut grew = false;
             for (range, level) in ranges.iter_mut().zip(levels) {
-                if level < range.0 || level > range.1 {
-                    *range = (range.0.min(level), range.1.max(level));
+                if *level < range.0 || *level > range.1 {
+                    *range = (range.0.min(*level), range.1.max(*level));
                     grew = true;
                 }
             }
@@ -1403,5 +1407,24 @@ mod tests {
         held.set(Part::Number(7));
         assert_eq!(gear_of(held, [7, 1, 2, 3, 4, 5, 6, 0]), Some(0));
         assert_eq!(gear_of(Held::default(), [7, 1, 2, 3, 4, 5, 6, 0]), None);
+    }
+
+    #[test]
+    fn the_gears_are_learnt_from_first_to_the_last_the_lever_has_and_then_reverse() {
+        let mut asked = (1, [0; 8]);
+        for number in [11, 12, 13, 14, 15] {
+            let mut held = Held::default();
+            held.set(Part::Number(number));
+            let (next, found) = gear_heard(asked, held, 5).unwrap();
+            asked = (next.unwrap(), found);
+            assert_eq!(gear_heard(asked, held, 5), None);
+        }
+        let mut held = Held::default();
+        held.set(Part::Number(11));
+        held.set(Part::Number(20));
+        assert_eq!(
+            gear_heard(asked, held, 5),
+            Some((None, [20, 11, 12, 13, 14, 15, 0, 0]))
+        );
     }
 }
