@@ -14,7 +14,8 @@ use gamepads::{Family, Kind, Motor, Part};
 use services::gamepads::{Controller, Force, play, use_timing};
 
 use crate::controller_drawings::charts::{bar_svg, curve_chart_svg, stick_graph_svg, traces_svg};
-use crate::controller_look::{GREEN, RED, accent, grid, svg_image};
+use crate::controller_drawings::labels::face_letter;
+use crate::controller_look::{GREEN, RED, accent, grid, pad_of, piece_of, svg_image};
 use crate::controller_page::{codes, part_label, parts};
 use crate::controller_scope::{Scope, ScopedChoice, ScopedSlider, ScopedSwitch, Unit, path};
 use crate::controls::{secondary, use_synced};
@@ -612,7 +613,12 @@ impl Component for IdentifyButtons {
 }
 
 pub fn part_glyph(kind: Kind, part: Part) -> Element {
-    let (text, shape) = match part {
+    let (text, shape) = glyph(kind, part);
+    shape.view(text)
+}
+
+fn glyph(kind: Kind, part: Part) -> (String, Glyph) {
+    match part {
         Part::South | Part::East | Part::West | Part::North
             if kind.family() == Family::PlayStation =>
         {
@@ -624,13 +630,12 @@ pub fn part_glyph(kind: Kind, part: Part) -> Element {
             };
             (symbol.to_owned(), Glyph::Round(false))
         }
-        Part::South | Part::East | Part::West | Part::North => {
-            let label = part_label(kind, part);
-            (
-                label.chars().last().map(String::from).unwrap_or_default(),
-                Glyph::Round(false),
-            )
-        }
+        Part::South | Part::East | Part::West | Part::North => (
+            piece_of(kind, part)
+                .map_or("", |piece| face_letter(pad_of(kind), piece))
+                .to_owned(),
+            Glyph::Round(false),
+        ),
         Part::LeftStick | Part::RightStick => (
             if part == Part::LeftStick { "L" } else { "R" }.to_owned(),
             Glyph::Round(true),
@@ -675,8 +680,7 @@ pub fn part_glyph(kind: Kind, part: Part) -> Element {
             Glyph::Key,
         ),
         other => (key_word(kind, other).to_owned(), Glyph::Key),
-    };
-    shape.view(text)
+    }
 }
 
 fn key_word(kind: Kind, part: Part) -> &'static str {
@@ -1798,5 +1802,23 @@ impl Component for TestBoard {
                 Button::new(tr!("pad-save-test"))
                     .on_press(move |_| crate::controller_page::save_test(&summary)),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_face_button_glyph_is_the_letter_printed_on_it_in_every_language() {
+        for (kind, printed) in [
+            (Kind::Xbox360, ["A", "B", "X", "Y"]),
+            (Kind::Steam2026, ["A", "B", "X", "Y"]),
+            (Kind::SwitchPro, ["B", "A", "Y", "X"]),
+        ] {
+            let shown =
+                [Part::South, Part::East, Part::West, Part::North].map(|part| glyph(kind, part).0);
+            assert_eq!(shown, printed);
+        }
     }
 }

@@ -56,7 +56,7 @@ pub fn pad_svg(pad: Pad, look: &Look, light: Light) -> String {
     let d = kind.outline;
     let mut shades = Shades::default();
     let mut o = format!(
-        r#"<ellipse cx="150" cy="195.5" rx="122" ry="6.5" fill="{}"/>"#,
+        r#"<circle r="1" transform="matrix(122 0 0 6.5 150 195.5)" fill="{}"/>"#,
         shades.radial(&SHADOW, CENTRED)
     );
     let trigger_color = if dark { "#6c6f76" } else { "#c9ccd2" };

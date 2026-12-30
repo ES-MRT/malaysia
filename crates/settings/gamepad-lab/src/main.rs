@@ -16,7 +16,7 @@ use crate::models::Model;
 use crate::rig::Rig;
 use crate::uhid::{Emulated, Hid};
 
-const USAGE: &str = "usage: gamepad-lab measure <model|all> | hold <model,...> [seconds] [still|wave] | layer <model,...> <malaysia-gamepads> | drivers <hid,...|all> | hold-hid <hid,...> [seconds] [charge 0-10]\nmodels: x360 xone elite ps4 ps5 swpro sw2pro steam steam15 generic wheel pedals shifter\nhid (through the kernel's own drivers): ps5-usb ps5-bt ps4-usb swpro-bt";
+const USAGE: &str = "usage: gamepad-lab measure <model|all> | hold <model,...> [seconds] [still|wave|rest] | layer <model,...> <malaysia-gamepads> | drivers <hid,...|all> | hold-hid <hid,...> [seconds] [charge 0-10]\nmodels: x360 xone elite ps4 ps5 swpro sw2pro steam steam15 generic wheel pedals shifter\nhid (through the kernel's own drivers): ps5-usb ps5-bt ps4-usb swpro-bt";
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -131,6 +131,7 @@ fn hold(models: &[Model], rest: &[&str]) -> ExitCode {
         .and_then(|word| word.parse().ok())
         .unwrap_or(600u64);
     let waving = rest.get(1) == Some(&"wave");
+    let resting = rest.get(1) == Some(&"rest");
     let rigs: Vec<Rig> = match models
         .iter()
         .enumerate()
@@ -157,7 +158,9 @@ fn hold(models: &[Model], rest: &[&str]) -> ExitCode {
     while started.elapsed() < Duration::from_secs(seconds) {
         let time = started.elapsed().as_secs_f32();
         for rig in &rigs {
-            let _ = pose(rig, if waving { Some(time) } else { None });
+            if !resting {
+                let _ = pose(rig, if waving { Some(time) } else { None });
+            }
             let _ = rig.effects();
         }
         sleep(Duration::from_millis(16));

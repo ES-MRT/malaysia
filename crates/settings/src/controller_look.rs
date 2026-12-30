@@ -19,6 +19,7 @@ pub const GREEN: Rgba = Rgba::rgb8(0x34, 0xc7, 0x59);
 const BOARD_WIDTH: f32 = 240.0;
 const EMPTY_WIDTH: f32 = 150.0;
 const FADED: f32 = 0.45;
+const RESTING: f32 = 0.05;
 
 pub fn pad_of(kind: Kind) -> Pad {
     match kind {
@@ -108,12 +109,17 @@ pub fn look_of(kind: Kind, live: &Live) -> Look {
         .filter(|(_, held)| *held)
         .map(|(piece, _)| piece);
     let analog = kind.analog_triggers() && kind != Kind::Generic;
+    let stick = |(along, down): (f32, f32)| match along.hypot(down) < RESTING {
+        true => (0.0, 0.0),
+        false => (along, down),
+    };
+    let trigger = |level: f32| Some(level).filter(|level| analog && *level >= RESTING);
     Look {
         lit: held.chain(dpad).collect::<Pieces>(),
-        left_stick: live.left_stick,
-        right_stick: live.right_stick,
-        left_trigger: analog.then_some(live.left_trigger),
-        right_trigger: analog.then_some(live.right_trigger),
+        left_stick: stick(live.left_stick),
+        right_stick: stick(live.right_stick),
+        left_trigger: trigger(live.left_trigger),
+        right_trigger: trigger(live.right_trigger),
     }
 }
 
@@ -244,4 +250,31 @@ pub fn grid(items: Vec<Element>, columns: usize) -> VStack {
         .width(Size::fill())
         .spacing(SPACE_2)
         .children(rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_controller_left_alone_shows_nothing_pressed_though_its_axes_never_read_exactly_centre() {
+        let live = Live {
+            left_stick: (1.5e-5, 1.5e-5),
+            right_stick: (-0.03, 0.02),
+            left_trigger: 0.0,
+            right_trigger: 0.01,
+            ..Live::default()
+        };
+        assert_eq!(look_of(Kind::Xbox360, &live), Look::default());
+        let pressed = Live {
+            left_stick: (0.4, 0.0),
+            right_trigger: 0.6,
+            ..live
+        };
+        let look = look_of(Kind::Xbox360, &pressed);
+        assert_eq!(
+            (look.left_stick, look.right_trigger),
+            ((0.4, 0.0), Some(0.6))
+        );
+    }
 }

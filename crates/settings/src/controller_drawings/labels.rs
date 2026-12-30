@@ -6,7 +6,7 @@ use super::charts::{
     GATE, GATE_HEIGHT, GATE_WIDTH, SLOT_HEIGHT, SLOT_WIDTH, gate_svg, slot_step, slot_svg,
 };
 use super::pads::{FACE_PIECES, FIT, kind, pad_svg};
-use super::{Face, Light, Look, Pad};
+use super::{Face, Light, Look, Pad, Piece};
 use crate::controls::{BLACK, WHITE};
 
 const INK: Rgba = Rgba::rgb8(0x1d, 0x1d, 0x1f);
@@ -23,6 +23,13 @@ fn letters(face: Face) -> Option<[&'static str; 4]> {
         Face::Numbers => Some(["3", "4", "2", "1"]),
         Face::PlayStation => None,
     }
+}
+
+pub fn face_letter(pad: Pad, piece: Piece) -> &'static str {
+    let index = FACE_PIECES.iter().position(|own| *own == piece);
+    letters(kind(pad).face)
+        .zip(index)
+        .map_or("", |(letters, index)| letters[index])
 }
 
 fn word(

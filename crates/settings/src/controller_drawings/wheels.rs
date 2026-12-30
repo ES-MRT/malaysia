@@ -104,7 +104,7 @@ fn shadow(shades: &mut Shades, cy: f64, rx: f64) -> String {
         ],
         CENTRED,
     );
-    format!(r#"<ellipse cx="100" cy="{cy}" rx="{rx}" ry="5" fill="{fill}"/>"#)
+    format!(r#"<circle r="1" transform="matrix({rx} 0 0 5 100 {cy})" fill="{fill}"/>"#)
 }
 
 pub fn wheel_svg(angle: f32, style: u8, light: Light) -> String {

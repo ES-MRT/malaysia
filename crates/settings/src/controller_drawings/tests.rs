@@ -106,3 +106,25 @@ fn two_different_drawings_never_share_a_gradient_id() {
     let lit = ids(pad_svg(Pad::DualSense, &lit, Light::Accent(BLUE)));
     assert!(plain.iter().all(|id| !lit.contains(id)));
 }
+
+#[test]
+fn no_gradient_lies_on_an_ellipse_because_skia_paints_it_solid() {
+    let shaded_ellipses = |svg: String| {
+        svg.split("<ellipse")
+            .skip(1)
+            .filter(|rest| rest[..rest.find('>').unwrap_or(rest.len())].contains("url("))
+            .count()
+    };
+    for pad in PADS {
+        for look in looks() {
+            assert_eq!(shaded_ellipses(pad_svg(pad, &look, Light::Multicolor)), 0);
+        }
+    }
+    for style in 1..=6 {
+        assert_eq!(shaded_ellipses(wheel_svg(0.0, style, Light::Multicolor)), 0);
+        assert_eq!(
+            shaded_ellipses(flat_wheel_svg(0.0, style, Light::Multicolor)),
+            0
+        );
+    }
+}
