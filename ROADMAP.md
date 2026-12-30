@@ -1550,6 +1550,21 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   contrast and the keyboard focus keys). Layout names come from
   xkeyboard-config in English, and the own language is put first only where
   the system's locale service answers.
+- Mouse: Malaysia's own proposal. The pane lists each mouse; its page has
+  Buttons, Wheel, Test and, for gaming mice, Speed and Lights; each button
+  takes an action for every app or for one app, applied by the compositor
+  before the app sees the press (`org.malaysia.Mouse1` lets Settings hear the
+  mouse). Seen in the box with the compositor directly on vkms and
+  `mouse-lab`'s simulated mice (3 buttons; 5 with tilt and fine wheel; a
+  Bluetooth one with BTN_TASK; a role-playing one whose side keys come from a
+  second, keyboard interface): every mouse listed and the tablet left out, the
+  Test tab hearing BTN_SIDE, BTN_EXTRA, KEY_3 and the wheel, the side keys
+  joined to their mouse as Side button 1 to 12, Show Desktop run from a side
+  button set in Settings and from a side key set for Settings alone. Not seen
+  on hardware: a real role-playing mouse, tilt and thumb wheels, the
+  Bluetooth battery. Stored, not applied: free spin, speed levels, lights,
+  report rate and save on mouse, which need each maker's protocol (HID++,
+  libratbag's).
 - Lock Screen, Password and Users: a fingerprint is enrolled but does not unlock,
   automatic login needs GDM or LightDM, and Never does not stop the lock before
   sleep.

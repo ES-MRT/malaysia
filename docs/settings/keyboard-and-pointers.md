@@ -14,13 +14,8 @@ settings](keyboard.md).
 
 ## Mouse
 
-| Option | What it does |
-|---|---|
-| Tracking speed | How far the pointer goes for each movement of your hand. |
-| Pointer acceleration | It goes further when you move faster. |
-| Natural scrolling | Content follows your fingers. |
-| Secondary click | The right side, or the left one for a left hand. |
-| Scrolling speed | How much each turn of the wheel moves. |
+Its options, each mouse's page and buttons per app are in [Change mouse
+settings](mouse.md).
 
 ## Trackpad
 

@@ -1,0 +1,109 @@
+# Change mouse settings
+
+See each mouse you connect, test its buttons and wheel, and decide what every
+button does, for all apps or only for one. Buttons the mouse did not announce
+are found when you press them.
+
+To open it, choose System Settings… in the system menu, then click Mouse in the
+sidebar. Link a Bluetooth Mouse… at the bottom opens Bluetooth.
+
+## The pane
+
+| Section | What it does |
+|---|---|
+| Mice | Each connected mouse with its drawing, how it is connected and how many buttons it has, or its battery. Click one to open its page. |
+| General | Tracking speed, pointer acceleration, natural scrolling, secondary click and scrolling speed, for every mouse. |
+| Per App | All Apps, then each app with buttons of its own. + adds an installed app, − removes it, Open shows its buttons on the first mouse's page. |
+
+An app's own buttons apply on their own while that app is in front; a button it
+leaves at Default does what the mouse does.
+
+## A mouse's page
+
+The top shows the mouse's drawing with a number on each button, its name, how
+it is connected, its battery and how many buttons were found. Identify a
+Button… waits for a press, says how it reaches the system (for example
+`BTN_TASK`), lets you name it and choose what it does. Settings for chooses
+whether the tabs change All Apps or one app; Add an App… adds one from the
+installed apps.
+
+| Tab | What it has |
+|---|---|
+| Buttons | One row per button with what it does: Default, a click, Back or Forward, Mission Control, app windows, the desktop, the desktop on either side, brightness, volume, media, Haibara, Fushi, a screenshot, an app, a keyboard shortcut, an own command, hold and move, or no action. Pressing a button jumps to its row. Buttons the mouse handles itself say Handled by the mouse. Repeat while held keeps brightness and volume going. Restore Buttons puts them back. |
+| Wheel | Scrolling speed for this mouse, natural scrolling as in Mouse, natural or reversed, smooth scrolling, what tilting the wheel or the thumb wheel does (scroll sideways, volume, brightness, tabs, desktops, zoom, nothing), inverting the thumb wheel, and free spin. |
+| Test | The last button pressed with its code, the wheel's steps and fine steps, the movement without acceleration, and every button marked Responded once pressed. A button seen here for the first time is added to the list. |
+| Speed and Lights | Only on gaming mice: speed levels, lights, report rate and saving on the mouse. |
+
+An own command runs as you, in your home folder, without administrator rights;
+it can show a notice when it ends, which says why if it failed. Try Now runs it
+from the sheet. Hold and move gives the button five uses: a plain press, and a
+movement up, down, left or right past a distance you choose; the pointer stays
+still meanwhile.
+
+## Stored, not applied yet
+
+These are kept in the settings file, but Malaysia cannot send them to a mouse
+yet, so the page says Handled by the mouse: free spin, speed levels and the
+level in use, light color, effect and brightness, turning the lights off with
+the display, report rate and saving on the mouse. The gesture, wheel-mode and
+speed buttons that a mouse handles itself are shown but cannot be changed.
+
+## How it works
+
+The settings live in the `mouse` domain. Beside the general keys, `models`
+holds one table per model, named by its USB vendor and product
+(`046d:b034`), and `apps` one table per app id.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `models.<model>.seen` | none | Buttons found by pressing them. |
+| `models.<model>.names.<code>` | none | A name you gave a button. |
+| `models.<model>.buttons.<code>` | Default | What a button does; `do` names the action, `with` carries an app id, keys, a command or the hold-and-move table. |
+| `models.<model>.repeat` | true | Brightness and volume repeat while held. |
+| `models.<model>.scroll-speed` | the general one | Scrolling speed of this mouse. |
+| `models.<model>.natural` | `as-mouse` | `as-mouse`, `natural` or `reversed`. |
+| `models.<model>.smooth-scrolling` | true | Use high-resolution wheel steps. |
+| `models.<model>.sideways` | `scroll` | Tilt or thumb wheel: `scroll`, `volume`, `brightness`, `tabs`, `spaces`, `zoom`, `nothing`. |
+| `models.<model>.invert-sideways` | false | Invert the thumb wheel. |
+| `models.<model>.free-spin`, `speed-levels`, `speed-level`, `light-color`, `light-effect`, `light-brightness`, `lights-off-with-display`, `report-rate`, `save-on-mouse` | fast, 800/1600/3200/6400, 1, accent, steady, 0.7, true, 1000, true | Stored only. |
+| `apps.<app>.buttons.<code>`, `apps.<app>.sideways` | none | The app's own buttons and tilt; they win over the model's while the app is in front. |
+
+The compositor looks up each button press by the app in front, the mouse's
+model and the button code, before any app sees it. Clicks are remapped in
+place; shortcuts run only where the same keyboard shortcut would, and the rest
+does nothing while the screen is locked. Apps open through the shell; keys are
+sent as a separate keyboard, so they do not lift keys you hold, in the layout in
+use; a command runs with the compositor's own display. A button with Default
+passes through unchanged.
+
+A mouse for role-playing games has a second, keyboard interface on the same
+USB device that sends the keys 1 to `=` for its side buttons. Malaysia treats a
+keyboard with the same vendor and product and the same USB port (the part of
+`phys` before the last `/`) as part of the mouse, as libinput's device groups
+do: its keys show as Side button 1 to 12, and type their digits until you give
+them an action.
+
+Settings hears the mouse through the compositor's `org.malaysia.Mouse1`
+D-Bus interface, which only Malaysia's own programs may call. Each call keeps
+the compositor listening for two seconds; while nobody listens, a press costs
+one atomic read. While Settings is in front and listening, presses and the
+wheel are reported; a button with its own action is kept from the app, so
+testing it does not trigger the action, while buttons at Default still work,
+so a secondary or middle click keeps working in Settings and the Dock.
+
+## Test without a mouse
+
+`mouse-lab hold [--screen WIDTHxHEIGHT]` creates, through uinput, a
+three-button mouse, a five-button mouse with tilt and high-resolution wheel, an
+MX Master-style mouse with `BTN_TASK` and extra codes, a role-playing mouse
+with its keyboard interface, a QEMU-style absolute tablet and a keyboard, and
+keeps them until stopped. Other calls reach it through
+`$XDG_RUNTIME_DIR/malaysia/mouse-lab.sock`: `press five side`, `press mmo key3`,
+`scroll five -2`, `scroll five 1 sideways`, `move three 40 0`, `click 640 400`, `drag 10 10 300 200`,
+`type hello`, `keys ctrl+shift+super+3`. It needs write access to
+`/dev/uinput`.
+
+## See also
+
+- [Keyboard, mouse, trackpad and controllers](keyboard-and-pointers.md)
+- On a Mac: [Mouse settings](https://support.apple.com/guide/mac-help/mh29222/mac)

@@ -65,7 +65,7 @@ enum Phase {
 
 pub struct Lock {
     manager: SessionLockManagerState,
-    socket: OsString,
+    pub socket: OsString,
     phase: Phase,
     owner: Option<ExtSessionLockV1>,
     surfaces: Vec<(Output, LockSurface)>,

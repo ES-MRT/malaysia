@@ -20,10 +20,10 @@ use smithay::input::pointer::{
     GesturePinchEndEvent, GesturePinchUpdateEvent, GestureSwipeBeginEvent, GestureSwipeEndEvent,
     GestureSwipeUpdateEvent, MotionEvent,
 };
-use smithay::reexports::input::Device as InputDevice;
 use smithay::reexports::input::event::gesture::{
     GestureEventCoordinates, GestureSwipeUpdateEvent as LibinputSwipeUpdate,
 };
+use smithay::reexports::input::{Device as InputDevice, DeviceCapability};
 use smithay::reexports::wayland_server::protocol::{
     wl_data_source::WlDataSource, wl_surface::WlSurface,
 };
@@ -33,6 +33,7 @@ use smithay::wayland::shell::wlr_layer::{KeyboardInteractivity, Layer};
 
 use crate::assisted_keys::typed_by_hand;
 use crate::keys::shortcut_keysym;
+use crate::mouse_buttons::{model_of, mouse_button_of};
 use crate::protocols::window_style::Panel;
 use crate::screenshot::destination;
 use crate::shell_call::{
@@ -108,7 +109,7 @@ const LAYOUTS: [(Action, Layout); 19] = [
 ];
 
 #[derive(Debug, PartialEq)]
-enum KeyAction {
+pub enum KeyAction {
     Quit,
     SwitchVt(i32),
     GoToDesktop(usize),
@@ -235,7 +236,7 @@ impl State {
         self.cancel_switch();
     }
 
-    fn may_run(&self, action: &KeyAction) -> bool {
+    pub fn may_run(&self, action: &KeyAction) -> bool {
         let always = match action {
             KeyAction::SwitchVt(_) => true,
             KeyAction::Quit => !self.lock.locked(),
@@ -268,7 +269,7 @@ impl State {
                 || changes_hardware(shortcut))
     }
 
-    fn run_shortcut(&mut self, shortcut: Action, back: bool, time: InputTime) {
+    pub fn run_shortcut(&mut self, shortcut: Action, back: bool, time: InputTime) {
         if shortcut == Action::Help {
             self.reveal_bar();
         }
@@ -577,6 +578,14 @@ impl State {
         }
         match event {
             InputEvent::Keyboard { event, .. } => {
+                if self.side_key(
+                    &event.device(),
+                    event.key_code(),
+                    event.state(),
+                    event.time(),
+                ) {
+                    return;
+                }
                 self.restore_keymap::<I>();
                 self.note_keyboard(&event.device());
                 let Some(keycode) = self.remapped::<I>(event.key_code()) else {
@@ -589,22 +598,29 @@ impl State {
                 }
             }
             InputEvent::DeviceAdded { device } => {
-                if let (Backend::Drm(drm), Some(device)) = (
-                    &mut self.backend,
-                    (&device as &dyn Any).downcast_ref::<InputDevice>(),
-                ) {
+                let Some(device) = (&device as &dyn Any).downcast_ref::<InputDevice>() else {
+                    return;
+                };
+                if device.has_capability(DeviceCapability::Keyboard) {
+                    self.note_side_keys(device);
+                }
+                if let Backend::Drm(drm) = &mut self.backend {
                     drm.add_input_device(device.clone());
                 }
             }
             InputEvent::DeviceRemoved { device } => {
-                if let (Backend::Drm(drm), Some(device)) = (
-                    &mut self.backend,
-                    (&device as &dyn Any).downcast_ref::<InputDevice>(),
-                ) {
+                let Some(device) = (&device as &dyn Any).downcast_ref::<InputDevice>() else {
+                    return;
+                };
+                self.forget_device(device);
+                if let Backend::Drm(drm) = &mut self.backend {
                     drm.remove_input_device(device);
                 }
             }
             InputEvent::PointerMotion { event, .. } => {
+                if self.holds_pointer((event.delta_x_unaccel(), event.delta_y_unaccel())) {
+                    return;
+                }
                 self.shake
                     .observe(event.delta_x(), self.start_time.elapsed());
                 self.move_pointer_by(event.delta(), event.delta_unaccel(), event.time());
@@ -622,12 +638,11 @@ impl State {
             }
             InputEvent::PointerButton { event, .. } => {
                 self.forget_globe();
-                self.press_button(
-                    event.button(),
-                    event.button_code(),
-                    event.state(),
-                    event.time(),
-                );
+                let model = model_of(&event.device());
+                let pressed = event.button_code();
+                if let Some(code) = self.mouse_button(model, pressed, event.state(), event.time()) {
+                    self.press_button(mouse_button_of(code), code, event.state(), event.time());
+                }
             }
             InputEvent::PointerAxis { event, .. } => {
                 self.forget_globe();
@@ -635,14 +650,27 @@ impl State {
                     return self.zoom_by(steps);
                 }
                 let source = event.source();
-                let speed = f64::from(match source {
-                    AxisSource::Finger => self.trackpad.scroll_speed,
-                    _ => self.mouse.scroll_speed,
-                });
+                let model = model_of(&event.device()).filter(|_| source != AxisSource::Finger);
+                let wheel = self.wheel(model);
+                let speed = match (source, wheel) {
+                    (AxisSource::Finger, _) => f64::from(self.trackpad.scroll_speed),
+                    (_, Some(wheel)) => wheel.speed,
+                    _ => f64::from(self.mouse.scroll_speed),
+                };
                 let mut frame = AxisFrame::new(event.time()).source(source);
                 for axis in [Axis::Horizontal, Axis::Vertical] {
-                    let v120 = event.amount_v120(axis);
-                    let amount = scrolled(&event, axis);
+                    let mut v120 = event.amount_v120(axis);
+                    let mut amount = scrolled(&event, axis);
+                    if let (Some(wheel), Some(model)) = (wheel, model)
+                        && amount != 0.0
+                    {
+                        let Some(turned) =
+                            self.turn_wheel(wheel, model, axis, amount, v120, event.time())
+                        else {
+                            continue;
+                        };
+                        (amount, v120) = turned;
+                    }
                     if amount != 0.0 {
                         frame = frame
                             .value(axis, amount * speed)

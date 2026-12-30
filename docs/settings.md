@@ -79,7 +79,8 @@ Each page says what every option does and ends with where to go next.
 | Settings | What you do there |
 |---|---|
 | [Keyboard](settings/keyboard.md) | Repeat, modifiers, shortcuts, languages and dictation. |
-| [Mouse, Trackpad, Game Controllers](settings/keyboard-and-pointers.md#mouse) | They show while one is connected. |
+| [Mouse](settings/mouse.md) | Each mouse's buttons, wheel and test, and buttons per app. |
+| [Trackpad, Game Controllers](settings/keyboard-and-pointers.md#trackpad) | They show while one is connected. |
 | [Printers & Scanners](settings/printers-and-scanners.md) | Printers, ink and what is printing. |
 
 ### Open a pane from the terminal

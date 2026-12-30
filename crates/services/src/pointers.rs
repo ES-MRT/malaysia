@@ -1,12 +1,21 @@
-use freya_core::prelude::State;
+use std::time::Duration;
 
-use crate::poll::{readiness, use_awaited};
+use config::FoundMouse;
+use freya_core::prelude::State;
+use zbus::blocking::Connection;
+
+use crate::poll::{readiness, use_awaited, use_polled};
 
 const DEVICES: &str = "/proc/bus/input/devices";
 const PROPERTY_POINTER: u64 = 1;
 const PROPERTY_POINTING_STICK: u64 = 1 << 5;
 const BUTTON_TOOL_FINGER: usize = 0x145;
 const WORD_BITS: usize = 64;
+const MOUSE_NAME: &str = "org.malaysia.Mouse";
+const MOUSE_PATH: &str = "/org/malaysia/Mouse";
+const MOUSE_INTERFACE: &str = "org.malaysia.Mouse1";
+const LISTEN: Duration = Duration::from_millis(50);
+const KEPT_HEARD: usize = 256;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Pointers {
@@ -20,6 +29,86 @@ pub fn pointers() -> Pointers {
 
 pub fn use_pointers() -> State<Pointers> {
     use_awaited(|| readiness(DEVICES), pointers, pointers)
+}
+
+pub fn use_mice() -> State<Vec<FoundMouse>> {
+    use_awaited(|| readiness(DEVICES), mice, mice)
+}
+
+fn mice() -> Vec<FoundMouse> {
+    config::mice(&std::fs::read_to_string(DEVICES).unwrap_or_default())
+}
+
+pub fn mouse_battery(mouse: &FoundMouse) -> Option<u8> {
+    std::fs::read_dir(format!("/sys{}/device/power_supply", mouse.sysfs))
+        .ok()?
+        .flatten()
+        .find_map(|supply| {
+            std::fs::read_to_string(supply.path().join("capacity"))
+                .ok()?
+                .trim()
+                .parse()
+                .ok()
+        })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Heard {
+    pub vendor: u16,
+    pub product: u16,
+    pub code: u16,
+    pub value: i32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Hearing {
+    pub heard: Vec<Heard>,
+    pub total: usize,
+    pub moved: f64,
+}
+
+pub fn use_hearing() -> State<Hearing> {
+    let (mut bus, mut since, mut start, mut kept) = (None, None, 0.0, Hearing::default());
+    use_polled(LISTEN, Hearing::default, move || {
+        if bus.is_none() {
+            bus = Connection::session().ok();
+        }
+        let told = bus.as_ref().and_then(|bus| {
+            bus.call_method(
+                Some(MOUSE_NAME),
+                MOUSE_PATH,
+                Some(MOUSE_INTERFACE),
+                "Heard",
+                &(since.unwrap_or(u64::MAX),),
+            )
+            .ok()?
+            .body()
+            .deserialize::<(u64, Vec<(u64, u16, u16, u16, i32)>, f64)>()
+            .ok()
+        });
+        let Some((next, heard, moved)) = told else {
+            bus = None;
+            return kept.clone();
+        };
+        if since.replace(next).is_none() {
+            start = moved;
+        }
+        kept.moved = moved - start;
+        kept.total += heard.len();
+        kept.heard.extend(
+            heard
+                .into_iter()
+                .map(|(_, vendor, product, code, value)| Heard {
+                    vendor,
+                    product,
+                    code,
+                    value,
+                }),
+        );
+        let extra = kept.heard.len().saturating_sub(KEPT_HEARD);
+        kept.heard.drain(..extra);
+        kept.clone()
+    })
 }
 
 fn listed(devices: &str) -> Pointers {

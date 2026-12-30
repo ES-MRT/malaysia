@@ -99,7 +99,13 @@ pub use lock_custom::{
 pub use lock_screen::{CLOCK_WEIGHTS, ClockTypeface, LockScreen, NEVER_ASK};
 pub use logs::{LogOutput, Logs, follow_logs_setting};
 pub use menubar::{MenuBar, RECENT_ITEMS, Shown, UserShown};
-pub use mouse::{Mouse, SCROLL_SPEEDS, SecondaryButton, TRACKING_SPEEDS};
+pub use mouse::{
+    AppButtons, BTN_BACK, BTN_EXTRA, BTN_FORWARD, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BTN_SIDE,
+    BTN_TASK, ButtonAction, FoundMouse, FreeSpin, HOLD_DISTANCES, HoldAndMove, LightColor,
+    LightEffect, Mouse, MouseKind, MouseModel, Natural, OwnCommand, SCROLL_SPEEDS, SIDE_KEYS,
+    SecondaryButton, Sideways, TRACKING_SPEEDS, WHEEL_CODES, WhenDone, finished, mice, model_key,
+    store_mouse, unset_mouse,
+};
 pub use notifications::{
     AlertStyle, AppNotifications, Grouping, Notifications, Previews, store_app, store_previews,
 };
@@ -171,6 +177,23 @@ pub fn unset(domain: &str, key: &str) -> io::Result<()> {
 
 fn store_at(domain: &str, path_in_table: &[&str], value: toml::Value) -> io::Result<()> {
     edit(domain, |table| set(table, path_in_table, value))
+}
+
+fn unset_at(domain: &str, path_in_table: &[&str]) -> io::Result<()> {
+    edit(domain, |table| {
+        let Some((key, parents)) = path_in_table.split_last() else {
+            return;
+        };
+        let mut table = Some(table);
+        for parent in parents {
+            table = table
+                .and_then(|inner| inner.get_mut(*parent))
+                .and_then(toml::Value::as_table_mut);
+        }
+        if let Some(table) = table {
+            table.remove(*key);
+        }
+    })
 }
 
 pub fn changes() -> calloop::channel::Channel<Change> {

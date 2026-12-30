@@ -22,6 +22,8 @@ mod logind;
 mod localize {
     ctappearance::localize!();
 }
+mod mouse_buttons;
+mod mouse_feed;
 mod mouse_keys;
 mod nap;
 mod pacing;
@@ -443,6 +445,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         keyboard,
         mouse: ::config::Mouse::load(),
         wheel_rest: [0.0; 2],
+        mouse_buttons: mouse_buttons::MouseButtons::default(),
         trackpad: ::config::Trackpad::load(),
         dock_push: None,
         lid: Default::default(),
@@ -529,6 +532,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })?;
     state.capture_bus = capture_bus::serve(capture_requests)
         .inspect_err(|error| tracing::warn!(%error, "the Screenshot toolbar cannot capture"))
+        .ok();
+    let _mouse_feed = mouse_feed::serve()
+        .inspect_err(|error| tracing::warn!(%error, "Settings cannot hear the mouse"))
         .ok();
     ::config::follow_logs_setting();
     event_loop.run(None, &mut state, |state| {

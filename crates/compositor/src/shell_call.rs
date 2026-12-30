@@ -44,6 +44,11 @@ pub const ASK_ATTENTION: ShellCall = ShellCall {
     ..FOCUS_DOCK
 };
 
+pub const OPEN_APP: ShellCall = ShellCall {
+    member: "OpenApp",
+    ..FOCUS_DOCK
+};
+
 pub const TOGGLE_NOTIFICATION_CENTER: ShellCall = ShellCall {
     name: "org.malaysia.Notifications",
     path: "/org/malaysia/Notifications",

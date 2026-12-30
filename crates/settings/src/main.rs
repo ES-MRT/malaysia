@@ -57,6 +57,10 @@ mod lock_wallpaper;
 mod menu_bar;
 mod modifier_keys;
 mod monitor;
+mod mouse_drawings;
+mod mouse_page;
+mod mouse_sheets;
+mod mouse_tabs;
 mod network;
 mod night_shift;
 mod notifications;
@@ -100,7 +104,7 @@ use services::bus::{Feed, use_live};
 use services::gamepads::use_controllers;
 use services::google_window;
 use services::gpu::{opengl, power_limit};
-use services::pointers::use_pointers;
+use services::pointers::{use_mice, use_pointers};
 use services::power;
 use services::software_update::{Status, update_waiting};
 use simple::thumbnailing::sandbox::{RENDER, render};
@@ -213,9 +217,11 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
     let pointers = *use_pointers().read();
     let controllers = use_controllers();
     let opened = use_state(game_controllers::Opened::default);
+    let mice = use_mice();
+    let opened_mouse = use_state(mouse_page::Opened::default);
     let mut input = PaneGroup::new(None).pane(keyboard::pane());
     if pointers.mouse {
-        input = input.pane(pointers::mouse_pane());
+        input = input.pane(pointers::mouse_pane(mice.read().clone(), opened_mouse));
     }
     if pointers.trackpad {
         input = input.pane(pointers::trackpad_pane());

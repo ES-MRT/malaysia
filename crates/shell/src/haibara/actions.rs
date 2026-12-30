@@ -14,7 +14,7 @@ use crate::power::{self, Power};
 
 type Label = fn() -> &'static str;
 
-const PANES: [(&str, Label); 68] = [
+const PANES: [(&str, Label); 69] = [
     ("wifi", || tr!("pane-wifi")),
     ("bluetooth", || tr!("pane-bluetooth")),
     ("network", || tr!("pane-network")),
@@ -81,6 +81,7 @@ const PANES: [(&str, Label); 68] = [
     ("game-mode", || tr!("game-mode")),
     ("keyboard", || tr!("pane-keyboard")),
     ("mouse", || tr!("pane-mouse")),
+    ("mouse-device", || tr!("pane-mouse-device")),
     ("trackpad", || tr!("pane-trackpad")),
     ("game-controllers", || tr!("pane-game-controllers")),
     ("game-controllers-controller", || {
@@ -164,7 +165,7 @@ pub fn all(apps: &[DesktopApp]) -> Vec<Hit> {
             PANES
                 .iter()
                 .filter(|(pane, _)| match *pane {
-                    "mouse" => pointers.mouse,
+                    "mouse" | "mouse-device" => pointers.mouse,
                     "trackpad" => pointers.trackpad,
                     _ => true,
                 })

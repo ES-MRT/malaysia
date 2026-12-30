@@ -38,6 +38,13 @@ impl Dock {
         let _ = self.0.unbounded_send(Asked::Attention(app_id));
     }
 
+    fn open_app(&self, app_id: String) {
+        match crate::apps::App::find(&app_id) {
+            Some(app) => app.open(&[]),
+            None => eprintln!("{app_id} is not installed"),
+        }
+    }
+
     fn toggle_hiding(&self) {
         if let Err(error) = Settings::store("autohide", !Settings::load().autohide) {
             eprintln!("the Dock hiding was not saved: {error}");

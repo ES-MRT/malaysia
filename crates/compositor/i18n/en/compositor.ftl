@@ -13,3 +13,6 @@ screen-recording = Screen Recording { $date } at { $time }{ $evening ->
     }
 frames-per-second = FPS
 lowest-frames = 1% low
+mouse = Mouse
+command-done = { $name } finished
+command-failed = { $name } did not finish

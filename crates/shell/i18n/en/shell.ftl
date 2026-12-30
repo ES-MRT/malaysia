@@ -1113,6 +1113,7 @@ auth-password = Password
 pane-haibara = Haibara
 pane-keyboard = Keyboard
 pane-mouse = Mouse
+pane-mouse-device = Mouse Buttons
 pane-trackpad = Trackpad
 pane-printers = Printers & Scanners
 lock-sleep = Sleep

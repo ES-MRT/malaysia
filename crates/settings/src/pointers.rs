@@ -2,30 +2,47 @@ use bk::app::use_watched;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use config::{
-    Mouse, SCROLL_SPEEDS, SecondaryButton, SecondaryClick, SwipeFingers, TRACKING_SPEEDS, Trackpad,
-    domain_path,
+    FoundMouse, SCROLL_SPEEDS, SecondaryButton, SecondaryClick, SwipeFingers, TRACKING_SPEEDS,
+    Trackpad, domain_path,
 };
 
 use crate::controls::{GRAY, StoredChoice, StoredSwitch, embedded, keep, pane_form, use_synced};
 use crate::localize::tr;
+use crate::mouse_page::{
+    MousePage, Opened, bottom, mice_section, opened_title, per_app, use_mouse_settings,
+};
 
 const MOUSE: &str = "mouse";
+pub const MOUSE_PAGE: &str = "mouse-device";
 const TRACKPAD: &str = "trackpad";
 const TICKS: usize = 10;
 
-pub fn mouse_pane() -> Pane {
+pub fn mouse_pane(mice: Vec<FoundMouse>, opened: State<Opened>) -> Pane {
+    let title = opened_title(&mice, &opened.read());
     Pane::new(
         MOUSE,
         tr!("mouse"),
         Symbol::CapsuleOnRectangle,
         GRAY,
-        pane_form(MouseSettings),
+        pane_form(MouseSettings {
+            mice: mice.clone(),
+            opened,
+        }),
     )
     .topic(tr!("tracking-speed"))
     .topic(tr!("natural-scrolling"))
     .topic(tr!("secondary-click"))
     .topic(tr!("scrolling-speed"))
     .topic(tr!("pointer-acceleration"))
+    .topic(tr!("mouse-per-app"))
+    .topic(tr!("mouse-identify"))
+    .page(Pane::new(
+        MOUSE_PAGE,
+        title,
+        Symbol::CapsuleOnRectangle,
+        GRAY,
+        pane_form(MousePage { mice, opened }),
+    ))
 }
 
 pub fn trackpad_pane() -> Pane {
@@ -115,12 +132,14 @@ fn choice(
 }
 
 #[derive(PartialEq)]
-struct MouseSettings;
+struct MouseSettings {
+    mice: Vec<FoundMouse>,
+    opened: State<Opened>,
+}
 
 impl Component for MouseSettings {
     fn render(&self) -> impl IntoElement {
-        let mouse = use_watched(|| vec![domain_path(MOUSE)], Mouse::load);
-        let mouse = mouse.read();
+        let mouse = use_mouse_settings();
         let secondary = choice(
             MOUSE,
             "secondary-click",
@@ -131,29 +150,34 @@ impl Component for MouseSettings {
             ],
             usize::from(mouse.secondary_click == SecondaryButton::Left),
         );
-        embedded(
-            Form::new()
-                .section(
-                    Section::new()
-                        .row(Speed::tracking(MOUSE, mouse.tracking_speed))
-                        .row(Row::new(tr!("pointer-acceleration")).control(StoredSwitch {
-                            domain: MOUSE,
-                            key: "acceleration",
-                            label: tr!("pointer-acceleration"),
-                            on: mouse.acceleration,
-                        })),
-                )
-                .section(
-                    Section::new()
-                        .row(natural_scrolling(
-                            MOUSE,
-                            mouse.natural_scrolling,
-                            tr!("natural-scrolling-detail"),
-                        ))
-                        .row(Row::new(tr!("secondary-click")).control(secondary))
-                        .row(Speed::scrolling(MOUSE, mouse.scroll_speed)),
-                ),
-        )
+        let general = Section::titled(tr!("mouse-general"))
+            .footer(tr!("mouse-general-note"))
+            .row(Speed::tracking(MOUSE, mouse.tracking_speed))
+            .row(
+                Row::new(tr!("pointer-acceleration"))
+                    .detail(tr!("mouse-acceleration-detail"))
+                    .control(StoredSwitch {
+                        domain: MOUSE,
+                        key: "acceleration",
+                        label: tr!("pointer-acceleration"),
+                        on: mouse.acceleration,
+                    }),
+            )
+            .row(natural_scrolling(
+                MOUSE,
+                mouse.natural_scrolling,
+                tr!("natural-scrolling-detail"),
+            ))
+            .row(Row::new(tr!("secondary-click")).control(secondary))
+            .row(Speed::scrolling(MOUSE, mouse.scroll_speed));
+        let form = Form::new();
+        let form = match self.mice.is_empty() {
+            true => form,
+            false => form.section(mice_section(&self.mice, &mouse, self.opened)),
+        };
+        form.section(general)
+            .section(per_app(&mouse, &self.mice, self.opened))
+            .section(bottom())
     }
 }
 

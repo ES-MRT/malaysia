@@ -781,7 +781,9 @@ fn configure_mouse(device: &mut InputDevice, mouse: &Mouse) {
     let left_handed = mouse.secondary_click == SecondaryButton::Left;
     let accelerated = device.config_accel_set_profile(profile);
     let speed = device.config_accel_set_speed(mouse.tracking_speed.into());
-    let natural = device.config_scroll_set_natural_scroll_enabled(mouse.natural_scrolling);
+    let natural = device.config_scroll_set_natural_scroll_enabled(
+        mouse.natural_scrolling_of(device.id_vendor() as u16, device.id_product() as u16),
+    );
     let click = device.config_left_handed_set(left_handed);
     tracing::info!(
         name = %device.name(),

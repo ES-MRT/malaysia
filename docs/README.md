@@ -46,14 +46,14 @@ Mac**.
   [General](settings/general.md), [Appearance](settings/appearance.md),
   [Desktop & Dock](settings/desktop-and-dock.md),
   [Assistant](settings/assistant.md), [Game Mode](settings/game-mode.md),
-  [Game Controllers](settings/game-controllers.md),
+  [Game Controllers](settings/game-controllers.md), [Mouse](settings/mouse.md),
   [Sound](settings/sound.md), [Focus](settings/focus.md),
   [Screen Time](settings/screen-time.md),
   [Privacy & Security](settings/privacy-and-security.md),
   [Password](settings/password.md),
   [Users & Groups](settings/users-and-groups.md),
-  [Keyboard](settings/keyboard.md),
-  [Mouse, trackpad and controllers](settings/keyboard-and-pointers.md)
+  [Keyboard](settings/keyboard.md), [Mouse](settings/mouse.md),
+  [Trackpad and controllers](settings/keyboard-and-pointers.md)
   and [Printers & Scanners](settings/printers-and-scanners.md)
 - [Software Update](software-update.md): the system, Flatpak and Snap apps, and
   going back

@@ -856,6 +856,7 @@ pub struct State {
     pub keys: crate::keys::Keys,
     pub mouse: config::Mouse,
     pub wheel_rest: [f64; 2],
+    pub mouse_buttons: crate::mouse_buttons::MouseButtons,
     pub trackpad: config::Trackpad,
     pub dock_push: Option<(Output, Duration)>,
     pub lid: Lid,

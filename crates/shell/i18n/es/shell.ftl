@@ -1112,7 +1112,8 @@ auth-password = Contraseña
 
 pane-haibara = Haibara
 pane-keyboard = Teclado
-pane-mouse = Ratón
+pane-mouse = Mouse
+pane-mouse-device = Botones del mouse
 pane-trackpad = Trackpad
 pane-printers = Impresoras y escáneres
 lock-sleep = Reposo
