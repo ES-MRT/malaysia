@@ -1225,15 +1225,16 @@ impl Component for ForceBoard {
                     .child(svg_image(
                         traces_svg(
                             &[&sent, &[LIMIT; FORCE_SAMPLES]],
-                            474.0,
+                            396.0,
                             110.0,
                             &[BLUE, RED],
                         ),
-                        474.0,
+                        396.0,
                         110.0,
                     ))
                     .child(
                         VStack::new()
+                            .width(Size::fill())
                             .height(Size::px(110.0))
                             .child(secondary(tr!("pad-right")).font(CAPTION))
                             .child(Spacer::new())

@@ -43,6 +43,7 @@ fn word(
 ) -> Element {
     rect()
         .position(Position::new_absolute().left(left).top(top))
+        .layer(1)
         .width(Size::px(width))
         .height(Size::px(line))
         .center()

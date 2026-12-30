@@ -1498,11 +1498,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Game Controllers: the pane, each controller's page and the racing wheel
   follow the proposal, and
   `malaysia-gamepads` applies buttons, dead zones, curves, pedals, the wheel's
-  centre and rotation, and vibration and force strength per app in front. Not
-  seen with a controller: the box of `vm.sh` has no `/dev/uinput` or
-  `/dev/input`, so `gamepad-lab measure` and `gamepad-lab layer`, which drive
-  thirteen simulated controllers through uinput, have not run, nor has the
-  layer with a real game or Proton. Stored and shown but not applied: turning
+  centre and rotation, and vibration and force strength per app in front.
+  Seen with thirteen simulated controllers in a second box container that has
+  `/dev/uinput` and `/dev/input`: `gamepad-lab measure` passes every button,
+  stick, trigger, pad, paddle, motion, rumble and 250 reports a second at about
+  1 ms, and `gamepad-lab layer` passes keys, swapped buttons, dead zones and
+  rumble through the copy; each page was seen live in Settings. Not seen with a
+  real controller, a real game or Proton. Stored and shown but not applied: turning
   off when idle, moving around the system, the battery in the menu bar, the
   Home and Share buttons' system actions, lights, motion, touchpad as mouse,
   adaptive triggers, the speaker and the microphone, which the kernel does not

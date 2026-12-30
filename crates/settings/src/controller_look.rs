@@ -198,13 +198,17 @@ pub fn kinds_board() -> impl IntoElement {
             .background_style(ShapeStyle::Role(Role::ContentBackground))
             .child(drawing)
             .child(
-                HStack::new().spacing(SPACE_2).child(kind_icon(kind)).child(
-                    VStack::new()
-                        .width(Size::flex(1.0))
-                        .cross_align(Alignment::Start)
-                        .child(Text::new(title).font(HEADLINE))
-                        .child(crate::controls::secondary(note).font(CAPTION)),
-                ),
+                HStack::new()
+                    .width(Size::fill())
+                    .spacing(SPACE_2)
+                    .child(kind_icon(kind))
+                    .child(
+                        VStack::new()
+                            .width(Size::flex(1.0))
+                            .cross_align(Alignment::Start)
+                            .child(Text::new(title).font(HEADLINE))
+                            .child(crate::controls::secondary(note).font(CAPTION)),
+                    ),
             )
             .into_element()
     };

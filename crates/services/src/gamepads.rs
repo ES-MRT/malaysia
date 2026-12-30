@@ -44,8 +44,8 @@ pub fn listed() -> Vec<Controller> {
 }
 
 pub fn use_battery(controller: &Controller) -> State<Option<Battery>> {
-    let supplies = format!("/sys{}/device/power_supply", controller.main.sysfs);
-    use_polled(LOOK_AGAIN, || None, move || battery(&supplies))
+    let controller = controller.clone();
+    use_polled(LOOK_AGAIN, || None, move || battery(&controller))
 }
 
 pub fn use_live(controller: &Controller) -> State<Option<Live>> {
@@ -74,14 +74,17 @@ pub fn use_timing(controller: &Controller) -> State<Timing> {
     })
 }
 
-fn battery(supplies: &str) -> Option<Battery> {
-    fs::read_dir(supplies).ok()?.flatten().find_map(|supply| {
-        let read = |file| fs::read_to_string(supply.path().join(file)).ok();
-        Some(Battery {
-            percentage: read("capacity")?.trim().parse().ok()?,
-            charging: read("status").is_some_and(|status| status.trim() == "Charging"),
+pub fn battery(controller: &Controller) -> Option<Battery> {
+    fs::read_dir(format!("/sys{}/device/power_supply", controller.main.sysfs))
+        .ok()?
+        .flatten()
+        .find_map(|supply| {
+            let read = |file| fs::read_to_string(supply.path().join(file)).ok();
+            Some(Battery {
+                percentage: read("capacity")?.trim().parse().ok()?,
+                charging: read("status").is_some_and(|status| status.trim() == "Charging"),
+            })
         })
-    })
 }
 
 pub fn play(controller: &Controller, force: Force, length: Duration, gain: f32) {

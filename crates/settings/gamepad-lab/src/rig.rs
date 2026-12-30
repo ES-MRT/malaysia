@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use gamepads::codes::*;
 use gamepads::devices::{Controller, DEVICES, controllers};
-use gamepads::evdev::{AbsInfo, EV_ABS, EV_KEY, EV_SYN, Event};
+use gamepads::evdev::{AbsInfo, Device, EV_ABS, EV_KEY, EV_SYN, Event};
 use gamepads::uinput::{Blueprint, Request, Virtual};
 
 use crate::models::Model;
@@ -44,6 +44,14 @@ impl Rig {
                 1 + usize::from(controller.touchpad.is_some())
                     + usize::from(controller.motion.is_some())
                     == wanted
+                    && [
+                        Some(&controller.main),
+                        controller.touchpad.as_ref(),
+                        controller.motion.as_ref(),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .all(|device| Device::open(device.path(), true).is_ok())
             });
             match found {
                 Some(controller) if complete => return Ok(controller),

@@ -71,7 +71,9 @@ pub fn controllers(devices: &str) -> Vec<Controller> {
     let found = found(devices);
     let mut controllers: Vec<Controller> = found
         .iter()
-        .filter(|device| !device.sensor() && !device.touchpad())
+        .filter(|device| {
+            !device.sensor() && !device.touchpad() && !device.phys.starts_with(OWN_PHYS)
+        })
         .filter_map(|device| {
             let kind = recognise(device.id, &device.name, &device.keys, &device.axes)?;
             Some(Controller {
@@ -112,9 +114,6 @@ fn parsed(device: &str) -> Option<Found> {
     let field = |name: &str| device.lines().find_map(|line| line.strip_prefix(name));
     let words = |name: &str| field(name).map(bits).unwrap_or_default();
     let phys = field("P: Phys=").unwrap_or("").trim().to_owned();
-    if phys.starts_with(OWN_PHYS) {
-        return None;
-    }
     let number = |part: &str| {
         field("I: ")?
             .split_whitespace()

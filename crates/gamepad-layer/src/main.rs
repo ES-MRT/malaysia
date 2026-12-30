@@ -164,7 +164,16 @@ fn layered(controller: Controller) -> io::Result<Pad> {
             .main
             .axes
             .iter()
-            .map(|code| (*code, infos[usize::from(*code)]))
+            .map(|code| {
+                (
+                    *code,
+                    AbsInfo {
+                        fuzz: 0,
+                        flat: 0,
+                        ..infos[usize::from(*code)]
+                    },
+                )
+            })
             .collect(),
         effects,
         ..Blueprint::default()

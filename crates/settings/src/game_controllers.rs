@@ -6,14 +6,12 @@ use config::{
     unset_controllers,
 };
 use gamepads::Kind;
-use services::gamepads::{Battery, Controller, use_battery};
+use services::gamepads::{Battery, Controller, battery};
 
 use crate::apps::{app_row, named};
 use crate::controller_look::{kinds_board, listed_icon, no_controllers};
 use crate::controller_page::{AddApp, ControllerPage, changes_summary, display_name, new_profile};
-use crate::controls::{
-    GRAY, ORANGE, choice_popup, embedded, pane_form, saved, secondary, use_synced,
-};
+use crate::controls::{GRAY, ORANGE, choice_popup, embedded, pane_form, saved, use_synced};
 use crate::localize::tr;
 use crate::wheel_page::WheelPage;
 
@@ -224,21 +222,14 @@ fn controller_row(
     Row::navigation(display_name(controller), move |_| open(opened, &chosen, ""))
         .icon(listed_icon(controller.kind, controller.main.id))
         .detail(detail)
-        .control(BatteryValue(controller.clone()))
+        .with_value(battery_value(controller))
 }
 
-#[derive(PartialEq)]
-struct BatteryValue(Controller);
-
-impl Component for BatteryValue {
-    fn render(&self) -> impl IntoElement {
-        let battery = use_battery(&self.0);
-        let shown = match *battery.read() {
-            Some(Battery { charging: true, .. }) => tr!("pad-charging").to_owned(),
-            Some(Battery { percentage, .. }) => tr!("percent", value = percentage.to_string()),
-            None => tr!("pad-connected").to_owned(),
-        };
-        secondary(shown)
+fn battery_value(controller: &Controller) -> String {
+    match battery(controller) {
+        Some(Battery { charging: true, .. }) => tr!("pad-charging").to_owned(),
+        Some(Battery { percentage, .. }) => tr!("percent", value = percentage.to_string()),
+        None => tr!("pad-connected").to_owned(),
     }
 }
 

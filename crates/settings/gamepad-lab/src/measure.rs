@@ -84,7 +84,7 @@ fn buttons(
         let pressed = |held: bool| -> io::Result<bool> {
             match part {
                 Part::Touchpad => rig.touch(0.5, 0.5, held)?,
-                Part::Dpad if rig.has_axis(ABS_HAT0Y) => {
+                Part::Dpad if gamepads::live::axes(kind, &controller.main.axes).hat => {
                     rig.emit(0, &[Event::new(EV_ABS, ABS_HAT0Y, -i32::from(held))])?
                 }
                 _ => match codes.iter().find(|code| keys.contains(code)) {
@@ -195,7 +195,11 @@ fn axes(rig: &Rig, reader: &Reader, report: &mut Report) -> io::Result<()> {
         rig.emit(0, &pedals)?;
         let live = reader.read()?;
         report.check(
-            near(live.throttle, 0.62) && near(live.brake, 0.34),
+            near(live.throttle, 0.62)
+                && near(
+                    live.brake,
+                    if axes.pedals[1].is_some() { 0.34 } else { 0.0 },
+                ),
             format!(
                 "pedals: throttle {:.0} %, brake {:.0} %, clutch {:.0} %",
                 live.throttle * 100.0,
@@ -234,14 +238,33 @@ fn timing(rig: &Rig, controller: &Controller, report: &mut Report) -> io::Result
     let started = Instant::now();
     let interval = Duration::from_secs(1) / REPORTS;
     let code = rig.blueprints[0].axes.first().map(|(code, _)| *code);
-    for step in 0..REPORTS {
-        match code {
-            Some(code) => rig.emit(0, &[rig.offset(code, (step as f32 / 20.0).sin() * 0.5)])?,
-            None => rig.press(0, rig.blueprints[0].keys[0], step % 2 == 0)?,
-        }
-        sleep((interval * (step + 1)).saturating_sub(started.elapsed()));
-    }
-    let timing = monitor.take();
+    let sending = std::sync::atomic::AtomicBool::new(true);
+    let timing = std::thread::scope(|scope| {
+        let reading = scope.spawn(|| {
+            let mut timing = monitor.take();
+            while sending.load(std::sync::atomic::Ordering::Relaxed) {
+                sleep(Duration::from_millis(1));
+                timing = monitor.take();
+            }
+            timing
+        });
+        let sent = (0..REPORTS).try_for_each(|step| {
+            match code {
+                Some(code) => rig.emit(
+                    0,
+                    &[rig.offset(code, if step % 2 == 0 { 0.4 } else { -0.4 })],
+                )?,
+                None => rig.press(0, rig.blueprints[0].keys[0], step % 2 == 0)?,
+            }
+            sleep((interval * (step + 1)).saturating_sub(started.elapsed()));
+            Ok::<(), io::Error>(())
+        });
+        sending.store(false, std::sync::atomic::Ordering::Relaxed);
+        let timing = reading
+            .join()
+            .map_err(|_| io::Error::other("the reader stopped"));
+        sent.and(timing)
+    })?;
     let latency = timing.latency.unwrap_or(Duration::MAX);
     report.check(
         timing.reports_per_second.abs_diff(REPORTS) <= REPORTS / 10

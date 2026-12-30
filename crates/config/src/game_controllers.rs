@@ -706,6 +706,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_button_given_a_key_or_another_button_in_the_file_is_read_as_such() {
+        let settings: GameControllers = crate::tolerant(
+            "[profiles.default]\nbuttons = { south = { do = \"key\", with = 30 }, east = { do = \"button\", with = 308 } }\nleft-stick = { dead-zone = 0.2 }\n"
+                .parse::<toml::Table>()
+                .unwrap(),
+        );
+        let profile = settings.effective("045e:028e:pad", "");
+        assert_eq!(profile.buttons.get("south"), Some(&PadAction::Key(30)));
+        assert_eq!(profile.buttons.get("east"), Some(&PadAction::Button(308)));
+        assert_eq!(profile.left_stick.dead_zone, 0.2);
+    }
+
+    #[test]
     fn an_app_follows_the_profile_of_all_apps_except_where_it_changed_something() {
         let settings: GameControllers = crate::tolerant(
             "[profiles.default.left-stick]\ndead-zone = 0.1\ncurve = \"smooth\"\n\
