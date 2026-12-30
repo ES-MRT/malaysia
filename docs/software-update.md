@@ -87,7 +87,7 @@ Automatic Updates says On, Only checks or Off. Its ⓘ button has these:
 | Option | What it does |
 |---|---|
 | Check for updates when this page opens | Asks at most once an hour. On at first. Turned off, it asks only with Check for Updates. |
-| Download new updates when available | Prepares an update as soon as this page finds it. It does not install it. Off at first, and only on NixOS with a flake. |
+| Download new updates when available | Prepares an update as soon as this page finds it. It does not install it. It does nothing while the option above is off. Off at first, and only on NixOS with a flake. |
 | Install NixOS updates | Says whether NixOS updates itself. If not, How to Turn It On… gives you the line to add to the configuration of NixOS, with a button to copy it: Malaysia does not edit that file. The button shows with channels, or with a flake that belongs to root. |
 | Update Flatpak apps | Shown if you have Flatpak. Updates them once a day, except on a metered network. It starts turned off. |
 | Update Snap apps | Shown if you have Snap, which updates its apps by itself. Turning it off puts them all on hold, with your password. |

@@ -246,7 +246,8 @@ impl Component for SoftwareUpdates {
         }
         if nixos {
             let wanted = settings.read().clone();
-            let downloads = wanted.download && matches!(status.source, Source::Flake { .. });
+            let downloads =
+                wanted.check && wanted.download && matches!(status.source, Source::Flake { .. });
             let state = if status.installs_itself || downloads {
                 tr!("on")
             } else if wanted.check {

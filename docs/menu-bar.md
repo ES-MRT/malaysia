@@ -102,7 +102,7 @@ check mark is on.
 | Show the day of the week | On at first. |
 | Show date | The day and the month. On at first. |
 | Use a 24-hour clock | 16:20 instead of 4:20, also in the widgets and on the lock screen. Off at first. |
-| Show AM/PM | Beside a 12-hour clock. On at first; a 24-hour clock never shows it. |
+| Show AM/PM | Beside a 12-hour clock. On at first; a 24-hour clock never shows it, and dims this switch. |
 
 A click on the clock opens [Notification Center](notifications.md).
 

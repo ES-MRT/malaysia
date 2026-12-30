@@ -335,7 +335,17 @@ impl Component for ClockOptions {
                     tr!("use-24-hour-clock"),
                     clock.clock_24_hour,
                 ))
-                .row(switch("clock-am-pm", tr!("show-am-pm"), clock.clock_am_pm));
+                .row(
+                    Row::new(tr!("show-am-pm")).control(
+                        StoredSwitch {
+                            domain: DOMAIN,
+                            key: "clock-am-pm",
+                            label: tr!("show-am-pm"),
+                            on: clock.clock_am_pm,
+                        }
+                        .disabled(clock.clock_24_hour),
+                    ),
+                );
             VStack::new()
                 .spacing(SPACE_3)
                 .child(Text::new(tr!("clock-options")).font(HEADLINE))
