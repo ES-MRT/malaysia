@@ -84,7 +84,13 @@ pub fn curve_chart_svg(power: f32, mark: Option<f32>, accent: Rgba) -> String {
     document(CURVE_CHART, CURVE_CHART, &o)
 }
 
-pub fn traces_svg(series: &[&[f32]], width: f32, height: f32, colors: &[Rgba]) -> String {
+pub fn traces_svg(
+    series: &[&[f32]],
+    samples: usize,
+    width: f32,
+    height: f32,
+    colors: &[Rgba],
+) -> String {
     let mut o = format!(
         r##"<rect x="0.5" y="0.5" width="{}" height="{}" rx="6" fill="#ffffff" stroke="#000" stroke-opacity=".12"/>"##,
         width - 1.0,
@@ -98,10 +104,10 @@ pub fn traces_svg(series: &[&[f32]], width: f32, height: f32, colors: &[Rgba]) -
         );
     }
     for (values, color) in series.iter().zip(colors) {
-        let last = (values.len().max(2) - 1) as f32;
+        let missing = samples - values.len();
         let path = polyline(values.iter().enumerate().map(|(index, value)| {
             (
-                4.0 + (width - 8.0) * index as f32 / last,
+                4.0 + (width - 8.0) * (missing + index) as f32 / (samples - 1) as f32,
                 height - 5.0 - (height - 10.0) * value,
             )
         }));

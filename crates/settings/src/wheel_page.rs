@@ -1231,6 +1231,7 @@ impl Component for ForceBoard {
                     .child(svg_image(
                         traces_svg(
                             &[&sent, &[LIMIT; FORCE_SAMPLES]],
+                            FORCE_SAMPLES,
                             396.0,
                             110.0,
                             &[BLUE, RED],

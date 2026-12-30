@@ -86,6 +86,7 @@ fn every_drawing_is_a_well_formed_svg_in_every_look_and_light() {
     well_formed(&curve_chart_svg(1.6, Some(0.5), BLUE));
     well_formed(&traces_svg(
         &[&[0.0, 0.5, 1.0], &[1.0, 0.2]],
+        3,
         474.0,
         110.0,
         &[BLUE, BLUE],
@@ -93,6 +94,12 @@ fn every_drawing_is_a_well_formed_svg_in_every_look_and_light() {
     well_formed(&bar_svg(0.62, 22.0, 110.0, [Some(0.05), Some(0.95)], BLUE));
     well_formed(&gate_svg("R", BLUE));
     well_formed(&slot_svg(3, 1, BLUE));
+}
+
+#[test]
+fn a_trace_with_fewer_samples_than_the_chart_ends_at_its_right_edge() {
+    let drawn = traces_svg(&[&[0.0, 1.0]], 5, 48.0, 20.0, &[BLUE]);
+    assert!(drawn.contains("M34.0 15.0L44.0 5.0"));
 }
 
 #[test]

@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use bk::buttons::MenuButton;
 use bk::menu::MenuItem;
+use bk::platform::Timers;
 use bk::prelude::*;
 use config::{
     Adaptive, Curve, HomeLight, LightBar, Motion, PadAction, PadLayout, PadMode, PlayerLight,
@@ -25,6 +26,8 @@ const GRAPH: f32 = 132.0;
 const CURVE: f32 = 96.0;
 const HISTORY_SECONDS: usize = 10;
 const SAMPLES: usize = 160;
+const SAMPLE_EVERY: Duration =
+    Duration::from_micros((HISTORY_SECONDS * 1_000_000 / SAMPLES) as u64);
 const TEST: Duration = Duration::from_millis(1000);
 const ORANGE: Rgba = Rgba::rgb8(0xff, 0x95, 0x00);
 
@@ -1408,7 +1411,7 @@ pub fn rumble_tab(form: Form, controller: &Controller, profile: &Profile, scope:
         .padding(SPACE_2)
         .spacing(SPACE_2)
         .child(svg_image(
-            traces_svg(&[&first, &second], 534.0, 96.0, &colors),
+            traces_svg(&[&first, &second], first.len(), 534.0, 96.0, &colors),
             534.0,
             96.0,
         ))
@@ -1538,15 +1541,20 @@ impl Component for TestBoard {
         let kind = controller.kind;
         let live = self.live;
         let timing = use_timing(controller);
-        let mut history = use_state(|| VecDeque::<[f32; 3]>::with_capacity(SAMPLES));
+        let history = use_state(|| VecDeque::<[f32; 3]>::with_capacity(SAMPLES));
         let mut rest = use_state(|| VecDeque::<(f32, f32)>::with_capacity(SAMPLES));
-        use_side_effect_with_deps(&live, move |live| {
-            let mut kept = history.write();
-            if kept.len() == SAMPLES {
-                kept.pop_front();
-            }
-            kept.push_back([live.left_stick.0, live.left_stick.1, live.left_trigger]);
+        let latest = use_reactive(&live);
+        let samples = use_hook(|| {
+            Timers::get().every(SAMPLE_EVERY, move || {
+                let (mut history, live) = (history, latest.peek());
+                let mut kept = history.write();
+                if kept.len() == SAMPLES {
+                    kept.pop_front();
+                }
+                kept.push_back([live.left_stick.0, live.left_stick.1, live.left_trigger]);
+            })
         });
+        use_drop(move || samples.invalidate());
         if live.held.count() == 0 && live.left_stick.0.hypot(live.left_stick.1) < 0.25 {
             let mut kept = rest.write();
             if kept.len() == SAMPLES {
@@ -1680,7 +1688,6 @@ impl Component for TestBoard {
                 })
                 .collect()
         });
-        let enough = kept.len() > 1;
         let colors = [accent(), GREEN, RED];
         let stick_name = if one {
             tr!("pad-stick")
@@ -1712,13 +1719,17 @@ impl Component for TestBoard {
         let chart = VStack::new()
             .width(Size::fill())
             .spacing(SPACE_1)
-            .maybe_child(enough.then(|| {
-                svg_image(
-                    traces_svg(&[&series[0], &series[1], &series[2]], 474.0, 120.0, &colors),
+            .child(svg_image(
+                traces_svg(
+                    &[&series[0], &series[1], &series[2]],
+                    SAMPLES,
                     474.0,
                     120.0,
-                )
-            }))
+                    &colors,
+                ),
+                474.0,
+                120.0,
+            ))
             .child(
                 HStack::new()
                     .width(Size::px(474.0))
