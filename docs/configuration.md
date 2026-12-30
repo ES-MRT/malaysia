@@ -209,8 +209,8 @@ Its keys, values and defaults are in [Change Keyboard settings](settings/keyboar
 
 | Key | Values | Default |
 |---|---|---|
-| `idle-timeout-seconds` | seconds without input before the screen locks, `0` never; read while `password-delay-seconds` is unset or the display never turns off | `600` |
-| `password-delay-seconds` | seconds from the display turning off to the lock, `-1` never | unset |
+| `idle-timeout-seconds` | seconds without input before the screen locks, `0` never; read while `password-delay-seconds` is unset | `600` |
+| `password-delay-seconds` | seconds from the display turning off to the lock, `-1` never; a display that never turns off never locks | unset |
 | `display-sleep-battery-seconds` | `display-sleep-seconds` on battery | the same |
 | `show-user`, `show-message`, `message`, `show-power-buttons` | what the lock screen shows | `true`, `false`, empty, `false` |
 | `show-large-clock`, `clock-typeface`, `clock-weight` | the date and the [large clock](lock-and-login.md#change-the-large-clock): `true`, `false`; `soft`, `rounded`, `stencil`, `serif`, `slab`, `rail`; `1` to `1000` | `true`, `soft`, `700` |

@@ -262,16 +262,12 @@ impl LockScreen {
     }
 
     pub fn lock_after(&self, on_battery: bool) -> Option<Duration> {
-        let idle = (self.idle_timeout_seconds > 0)
-            .then_some(Duration::from_secs(self.idle_timeout_seconds));
         let Some(delay) = self.password_delay_seconds else {
-            return idle;
+            return (self.idle_timeout_seconds > 0)
+                .then_some(Duration::from_secs(self.idle_timeout_seconds));
         };
         let delay = Duration::from_secs(u64::try_from(delay).ok()?);
-        match self.display_sleep(on_battery) {
-            Some(sleep) => sleep.checked_add(delay),
-            None => idle,
-        }
+        self.display_sleep(on_battery)?.checked_add(delay)
     }
 
     pub fn password_delay(&self) -> i64 {
@@ -302,7 +298,7 @@ mod tests {
     }
 
     #[test]
-    fn a_password_delay_counts_from_the_display_and_a_display_that_never_sleeps_still_locks() {
+    fn a_password_delay_counts_from_the_display_and_a_display_that_never_sleeps_never_locks() {
         let mut settings = LockScreen {
             display_sleep_battery_seconds: Some(60),
             password_delay_seconds: Some(5),
@@ -311,7 +307,8 @@ mod tests {
         assert_eq!(settings.lock_after(true), Some(Duration::from_secs(65)));
         assert_eq!(settings.lock_after(false), Some(Duration::from_secs(605)));
         settings.display_sleep_seconds = 0;
-        assert_eq!(settings.lock_after(false), Some(Duration::from_secs(600)));
+        assert_eq!(settings.lock_after(false), None);
+        assert_eq!(settings.lock_after(true), Some(Duration::from_secs(65)));
         settings.password_delay_seconds = Some(NEVER_ASK);
         assert_eq!(settings.lock_after(true), None);
         settings.password_delay_seconds = Some(i64::MAX);

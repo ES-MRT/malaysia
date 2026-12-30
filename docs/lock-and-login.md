@@ -141,8 +141,8 @@ Settings › Lock Screen has these:
 | Clock | The [large clock](#change-the-large-clock): whether it shows, its typeface and its weight. |
 | Use the same wallpaper as the desktop | Off, the lock screen has [its own](#give-it-a-wallpaper-of-its-own). |
 | Displays, Full player | With customization on, [what each display shows](#choose-what-each-display-shows). |
-| Turn display off when inactive | How long you can be away: from 1 minute to 3 hours, or Never. It starts at 10 minutes. A laptop has one time for the battery and one for the adapter. Never can shorten the life of the display, and it also holds while locked. |
-| Require password after display is turned off | Immediately, 5 seconds to 8 hours later, or Never. |
+| Turn display off when inactive | How long you can be away: from 1 minute to 3 hours, or Never. It starts at 10 minutes. A laptop has one time for the battery and one for the adapter. With Never the screen does not lock by itself while the computer is on, so lock it yourself; Never can also shorten the life of the display, and it holds while locked. |
+| Require password after display is turned off | Immediately, 5 seconds to 8 hours later, or Never. It counts from the display turning off. |
 | User name and photo | Yours, on the lock screen. |
 | Message | A text of your own, such as who to call if you lose the computer. Set… writes it. |
 | Sleep, Restart, and Shut Down buttons | The buttons work without unlocking. |

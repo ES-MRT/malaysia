@@ -225,8 +225,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Not seen on a screen: the preview in Settings with the date hidden and
   something beside it, its Sleep, Restart and Shut Down labels, and Weight greyed
   in the editor for an own font with one weight.
-- The idle lock has one time, not one for the battery and one for the power
-  adapter as the display sleep has, and no screen saver or dimming comes first. An idle
+- The idle lock counts from the display turning off, so with the display at Never
+  the screen does not lock by itself. `idle-timeout-seconds`, which a file written
+  by hand can use in its place, has one time for the battery and the power
+  adapter. No screen saver or dimming comes first. An idle
   inhibitor still counts when other windows cover its own whole. Display sleep turns off the
   KMS output and is checked only on the virtual GPU of the session check, not
   on a real panel.
