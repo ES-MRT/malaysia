@@ -451,7 +451,8 @@ impl Component for Page {
             tr!("mouse-tab-wheel"),
             tr!("mouse-tab-test"),
         ];
-        if matches!(kind, MouseKind::Gaming | MouseKind::Mmo) {
+        let abilities = mouse.abilities;
+        if abilities.speed || abilities.lights || abilities.report_rate {
             names.push(tr!("mouse-tab-speed"));
         }
         let lit: Vec<u8> = pressed.and_then(number_of).into_iter().collect();
@@ -475,7 +476,7 @@ impl Component for Page {
             0 => buttons_tab(form, mouse, kind, &model, &self.settings, &self.scope),
             1 => wheel_tab(form, mouse, kind, &model, &self.settings, &self.scope),
             2 => test_tab(form, mouse, &model, &hearing),
-            _ => speed_tab(form, &model, &self.scope),
+            _ => speed_tab(form, mouse, &model, &self.scope),
         };
         let form = match (shown_tab, pressed) {
             (0, Some(code)) => form.highlighted(Some(button_name(code, &model).into())),

@@ -36,7 +36,11 @@ pub fn use_mice() -> State<Vec<FoundMouse>> {
 }
 
 fn mice() -> Vec<FoundMouse> {
-    config::mice(&std::fs::read_to_string(DEVICES).unwrap_or_default())
+    let mut mice = config::mice(&std::fs::read_to_string(DEVICES).unwrap_or_default());
+    for mouse in &mut mice {
+        mouse.abilities = config::mouse_abilities(mouse);
+    }
+    mice
 }
 
 pub fn mouse_battery(mouse: &FoundMouse) -> Option<u8> {

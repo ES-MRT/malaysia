@@ -21,7 +21,7 @@ use crate::mouse_sheets::{CommandSheet, GesturesSheet, ShortcutSheet};
 const TICKS: usize = 10;
 const SPEED_RANGE: (f32, f32) = (100.0, 26000.0);
 const MOST_LEVELS: usize = 5;
-const REPORT_RATES: [u32; 6] = [125, 250, 500, 1000, 2000, 4000];
+const REPORT_RATES: [u32; 4] = [125, 250, 500, 1000];
 const STEP: f64 = 120.0;
 
 type Label = fn() -> &'static str;
@@ -506,9 +506,9 @@ pub fn wheel_tab(
         );
     }
     let form = form.section(section);
-    match matches!(kind, MouseKind::Ergonomic | MouseKind::Gaming) {
+    match mouse.abilities.free_spin {
         true => form.section(
-            Section::new().footer(tr!("mouse-free-spin-note")).row(
+            Section::new().row(
                 Row::new(tr!("mouse-free-spin"))
                     .detail(tr!("mouse-free-spin-detail"))
                     .control(Choice {
@@ -649,7 +649,7 @@ fn level_name(index: usize) -> String {
     tr!("mouse-level", number = number)
 }
 
-pub fn speed_tab(form: Form, model: &MouseModel, scope: &Scope) -> Form {
+pub fn speed_tab(form: Form, mouse: &FoundMouse, model: &MouseModel, scope: &Scope) -> Form {
     let levels = &model.speed_levels;
     let level = (model.speed_level as usize).min(levels.len().saturating_sub(1));
     let tiles = levels.iter().enumerate().fold(
@@ -667,7 +667,6 @@ pub fn speed_tab(form: Form, model: &MouseModel, scope: &Scope) -> Form {
         },
     );
     let speed = Section::titled(tr!("mouse-speed-levels"))
-        .footer(tr!("mouse-handled-note"))
         .child(tiles)
         .row(
             Row::new(tr!("mouse-level-in-use")).control(Choice {
@@ -691,7 +690,6 @@ pub fn speed_tab(form: Form, model: &MouseModel, scope: &Scope) -> Form {
             levels: levels.clone(),
         });
     let lights = Section::titled(tr!("mouse-lights"))
-        .footer(tr!("mouse-handled-note"))
         .row(Row::new(tr!("mouse-light-color")).control(Choice {
             scope: scope.clone(),
             key: "light-color",
@@ -735,34 +733,29 @@ pub fn speed_tab(form: Form, model: &MouseModel, scope: &Scope) -> Form {
                 on: model.lights_off_with_display,
             }),
         );
-    let sending = Section::titled(tr!("mouse-sending"))
-        .footer(tr!("mouse-handled-note"))
-        .row(
-            Row::new(tr!("mouse-report-rate"))
-                .detail(tr!("mouse-report-rate-detail"))
-                .control(Choice {
-                    scope: scope.clone(),
-                    key: "report-rate",
-                    here: false,
-                    label: tr!("mouse-report-rate"),
-                    choices: REPORT_RATES
-                        .into_iter()
-                        .map(|rate| (rate, tr!("mouse-hertz", value = rate)))
-                        .collect(),
-                    current: model.report_rate,
-                }),
-        )
-        .row(
-            Row::new(tr!("mouse-save-on-mouse"))
-                .detail(tr!("mouse-save-on-mouse-detail"))
-                .control(ModelSwitch {
-                    scope: scope.clone(),
-                    key: "save-on-mouse",
-                    label: tr!("mouse-save-on-mouse"),
-                    on: model.save_on_mouse,
-                }),
-        );
-    form.section(speed).section(lights).section(sending)
+    let sending = Section::titled(tr!("mouse-sending")).row(
+        Row::new(tr!("mouse-report-rate"))
+            .detail(tr!("mouse-report-rate-detail"))
+            .control(Choice {
+                scope: scope.clone(),
+                key: "report-rate",
+                here: false,
+                label: tr!("mouse-report-rate"),
+                choices: REPORT_RATES
+                    .into_iter()
+                    .map(|rate| (rate, tr!("mouse-hertz", value = rate)))
+                    .collect(),
+                current: model.report_rate,
+            }),
+    );
+    [
+        (mouse.abilities.speed, speed),
+        (mouse.abilities.lights, lights),
+        (mouse.abilities.report_rate, sending),
+    ]
+    .into_iter()
+    .filter(|(able, _)| *able)
+    .fold(form, |form, (_, section)| form.section(section))
 }
 
 #[derive(PartialEq)]

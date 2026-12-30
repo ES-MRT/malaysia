@@ -1573,7 +1573,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   xkeyboard-config in English, and the own language is put first only where
   the system's locale service answers.
 - Mouse: Malaysia's own proposal. The pane lists each mouse; its page has
-  Buttons, Wheel, Test and, for gaming mice, Speed and Lights; each button
+  Buttons, Wheel, Test and, for mice that can change them, Speed and Lights; each button
   takes an action for every app or for one app, applied by the compositor
   before the app sees the press (`org.malaysia.Mouse1` lets Settings hear the
   mouse). Seen in the box with the compositor directly on vkms and
@@ -1584,9 +1584,15 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   joined to their mouse as Side button 1 to 12, Show Desktop run from a side
   button set in Settings and from a side key set for Settings alone. Not seen
   on hardware: a real role-playing mouse, tilt and thumb wheels, the
-  Bluetooth battery. Stored, not applied: free spin, speed levels, lights,
-  report rate and save on mouse, which need each maker's protocol (HID++,
-  libratbag's).
+  Bluetooth battery. Logitech mice that speak HID++ 2.0 take the speed level
+  in use, report rate, free spin and lights through hidraw, and the page shows
+  only what each mouse can change; checked with `mouse-lab hidpp-check`'s
+  simulated G502 and MX Master answering the protocol through `/dev/uhid`, not
+  with a real mouse, a receiver or Bluetooth. Stored, not applied: the speed
+  levels the mouse's own button cycles and save on mouse (both need onboard
+  profiles), DPI and report rates of newer features (0x2202, 0x8061), RGB
+  Effects (0x8071), and every other maker, none of which publishes its
+  protocol.
 - Lock Screen, Password and Users: a fingerprint is enrolled but does not unlock,
   automatic login needs GDM or LightDM, and Never does not stop the lock before
   sleep.

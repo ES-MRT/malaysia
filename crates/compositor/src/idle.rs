@@ -92,6 +92,7 @@ impl State {
             drm.wake();
             tracing::info!("display awake");
             self.forget_frames_in_flight();
+            self.refresh_mouse_hardware();
             self.needs_redraw = true;
         }
         if woke || lit || self.idle.timer.is_none() {
@@ -283,6 +284,7 @@ impl State {
             drm.sleep();
             tracing::info!("display asleep");
             self.turn_keyboard_light_off();
+            self.refresh_mouse_hardware();
             self.confirm_lock();
         }
     }

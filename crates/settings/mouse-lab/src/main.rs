@@ -1,6 +1,9 @@
+mod check;
+mod hidpp;
+
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::thread::sleep;
 use std::time::Duration;
@@ -70,6 +73,8 @@ mouse-lab to|click|right-click X Y
 mouse-lab drag X1 Y1 X2 Y2
 mouse-lab type TEXT
 mouse-lab keys COMBO
+mouse-lab hidpp-hold SECONDS FOLDER   two simulated Logitech mice through /dev/uhid answer HID++ and write what reaches them in FOLDER
+mouse-lab hidpp-check FOLDER   while hidpp-hold runs, stores mouse settings and checks what reached them
 devices: three five task mmo tablet keyboard
 buttons: left right middle side extra forward back task, a code such as 0x100, key1..key12 on mmo, a key name on keyboard";
 
@@ -433,6 +438,11 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let outcome = match args.split_first() {
         None => Err(USAGE.to_owned()),
+        Some((verb, [folder])) if verb == "hidpp-check" => check::check(Path::new(folder)),
+        Some((verb, [seconds, folder])) if verb == "hidpp-hold" => match seconds.parse() {
+            Ok(seconds) => check::hold(seconds, Path::new(folder)),
+            Err(_) => Err(USAGE.to_owned()),
+        },
         Some((verb, rest)) if verb == "hold" => match screen_of(rest) {
             Some(screen) => hold(screen).map_err(|error| error.to_string()),
             None => Err(USAGE.to_owned()),

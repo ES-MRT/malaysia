@@ -607,6 +607,7 @@ impl State {
                 if let Backend::Drm(drm) = &mut self.backend {
                     drm.add_input_device(device.clone());
                 }
+                self.refresh_mouse_hardware();
             }
             InputEvent::DeviceRemoved { device } => {
                 let Some(device) = (&device as &dyn Any).downcast_ref::<InputDevice>() else {

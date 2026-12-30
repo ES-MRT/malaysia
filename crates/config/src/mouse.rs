@@ -219,6 +219,15 @@ pub struct FoundMouse {
     pub sideways: bool,
     pub hi_res: bool,
     pub side_keys: Option<String>,
+    pub abilities: MouseAbilities,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MouseAbilities {
+    pub speed: bool,
+    pub report_rate: bool,
+    pub free_spin: bool,
+    pub lights: bool,
 }
 
 pub fn tracking_speed<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
@@ -615,6 +624,7 @@ pub fn mice(devices: &str) -> Vec<FoundMouse> {
                 .iter()
                 .find(|other| other.sends_side_keys() && other.beside(device))
                 .map(|other| other.event.to_owned()),
+            abilities: MouseAbilities::default(),
         })
         .collect()
 }

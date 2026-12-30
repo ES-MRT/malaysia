@@ -25,6 +25,7 @@ mod localize {
 }
 mod mouse_buttons;
 mod mouse_feed;
+mod mouse_hardware;
 mod mouse_keys;
 mod nap;
 mod pacing;
@@ -447,6 +448,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         mouse: ::config::Mouse::load(),
         wheel_rest: [0.0; 2],
         mouse_buttons: mouse_buttons::MouseButtons::default(),
+        mouse_hardware: mouse_hardware::MouseHardware::start(),
         trackpad: ::config::Trackpad::load(),
         dock_push: None,
         lid: Default::default(),

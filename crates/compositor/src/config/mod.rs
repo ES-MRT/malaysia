@@ -53,6 +53,7 @@ pub fn watch(loop_handle: &LoopHandle<'static, State>) -> Result<(), Box<dyn std
                 dominant = appearance.dominant;
                 state.restyle(wallpaper_replaced);
                 state.apply_accessibility();
+                state.refresh_mouse_hardware();
             }
             Change::Keys { domain, .. } => {
                 for reader in readers(&domain) {
@@ -74,6 +75,7 @@ impl State {
                 if let Backend::Drm(drm) = &mut self.backend {
                     drm.configure_pointers(&self.mouse, &self.trackpad);
                 }
+                self.refresh_mouse_hardware();
             }
             Reader::Dock => {
                 let separate = self.dock.separate_spaces;

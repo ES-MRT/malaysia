@@ -32,7 +32,7 @@ installed apps.
 | Buttons | One row per button with what it does: Default, a click, Back or Forward, Mission Control, app windows, the desktop, the desktop on either side, brightness, volume, media, Haibara, Fushi, a screenshot, an app, a keyboard shortcut, an own command, hold and move, or no action. Pressing a button jumps to its row. Buttons the mouse handles itself say Handled by the mouse. Repeat while held keeps brightness and volume going. Restore Buttons puts them back. |
 | Wheel | Scrolling speed for this mouse, natural scrolling as in Mouse, natural or reversed, smooth scrolling, what tilting the wheel or the thumb wheel does (scroll sideways, volume, brightness, tabs, desktops, zoom, nothing), inverting the thumb wheel, and free spin. |
 | Test | The last button pressed with its code, the wheel's steps and fine steps, the movement without acceleration, and every button marked Responded once pressed. A button seen here for the first time is added to the list. |
-| Speed and Lights | Only on gaming mice: speed levels, lights, report rate and saving on the mouse. |
+| Speed and Lights | Only on mice Malaysia can change: speed levels, lights and report rate, each shown only when the mouse has it. |
 
 An own command runs as you, in your home folder, without administrator rights;
 it can show a notice when it ends, which says why if it failed. Try Now runs it
@@ -40,12 +40,31 @@ from the sheet. Hold and move gives the button five uses: a plain press, and a
 movement up, down, left or right past a distance you choose; the pointer stays
 still meanwhile.
 
-## Stored, not applied yet
+## Settings the mouse keeps
 
-These are kept in the settings file, but Malaysia cannot send them to a mouse
-yet, so the page says Handled by the mouse: free spin, speed levels and the
-level in use, light color, effect and brightness, turning the lights off with
-the display, report rate and saving on the mouse. The gesture, wheel-mode and
+Logitech mice that speak HID++ 2.0 take these from Malaysia when you change
+them, again each time the mouse connects, and the lights also when the display
+sleeps and wakes. An option you never changed is never sent, so the mouse keeps
+its own.
+
+| Option | What the mouse gets |
+|---|---|
+| Speed level in use | Its dots per inch, the closest value the sensor allows (Adjustable DPI, `0x2201`). |
+| Report rate | 125 to 1000 Hz, the closest the mouse allows (Adjustable Report Rate, `0x8060`); faster rates need Extended Report Rate. |
+| Free spin | Fast spin is SmartShift at the mouse's own threshold; Always is free spin; Never keeps the steps (SmartShift `0x2110`, or `0x2111` with tunable torque). |
+| Lights | Each zone (Color LED Effects, `0x8070`): Steady is a fixed color, Breathe breathing, On press a ripple, Wave and Multicolor a color cycle, Off and the sleeping display turn it off; the color is the accent and brightness scales it. |
+
+A mouse with onboard profiles (`0x8100`) is put in host mode first, because it
+takes a speed or a report rate only there; until it is unplugged its own
+profile no longer applies.
+
+Not sent yet: the other speed levels that the mouse's own button cycles and
+Save on the mouse, which both mean writing its onboard profiles; Extended
+Adjustable DPI (`0x2202`) and Extended Report Rate (`0x8061`) of newer mice,
+and RGB Effects (`0x8071`). Razer, SteelSeries, Corsair, Roccat, Glorious and
+Zowie publish only lighting SDKs, not the protocol of their mice, so their
+mice show none of these options. Checked only with simulated mice: a real
+mouse, a receiver and Bluetooth are not verified. The gesture, wheel-mode and
 speed buttons that a mouse handles itself are shown but cannot be changed.
 
 ## How it works
@@ -65,7 +84,8 @@ holds one table per model, named by its USB vendor and product
 | `models.<model>.smooth-scrolling` | true | Use high-resolution wheel steps. |
 | `models.<model>.sideways` | `scroll` | Tilt or thumb wheel: `scroll`, `volume`, `brightness`, `tabs`, `spaces`, `zoom`, `nothing`. |
 | `models.<model>.invert-sideways` | false | Invert the thumb wheel. |
-| `models.<model>.free-spin`, `speed-levels`, `speed-level`, `light-color`, `light-effect`, `light-brightness`, `lights-off-with-display`, `report-rate`, `save-on-mouse` | fast, 800/1600/3200/6400, 1, accent, steady, 0.7, true, 1000, true | Stored only. |
+| `models.<model>.free-spin`, `speed-levels`, `speed-level`, `light-color`, `light-effect`, `light-brightness`, `lights-off-with-display`, `report-rate` | fast, 800/1600/3200/6400, 1, accent, steady, 0.7, true, 1000 | Sent to the mouse once set; see Settings the mouse keeps. |
+| `models.<model>.save-on-mouse` | true | Stored only. |
 | `apps.<app>.buttons.<code>`, `apps.<app>.sideways` | none | The app's own buttons and tilt; they win over the model's while the app is in front. |
 
 The compositor looks up each button press by the app in front, the mouse's
@@ -91,6 +111,13 @@ wheel are reported; a button with its own action is kept from the app, so
 testing it does not trigger the action, while buttons at Default still work,
 so a secondary or middle click keeps working in Settings and the Dock.
 
+The compositor talks to the mouse from a thread of its own, through the
+mouse's `/dev/hidraw` node: the one of the same HID device or of another
+interface of the same USB device, whichever answers the HID++ ping. Settings
+asks the same node which features the mouse has. `70-malaysia-mice.rules`
+gives the person at the seat access to Logitech hidraw nodes (`uaccess`), as
+Solaar's rule does; it also covers Logitech keyboards' raw reports.
+
 ## Test without a mouse
 
 `mouse-lab hold [--screen WIDTHxHEIGHT]` creates, through uinput, a
@@ -102,6 +129,13 @@ keeps them until stopped. Other calls reach it through
 `scroll five -2`, `scroll five 1 sideways`, `move three 40 0`, `click 640 400`, `drag 10 10 300 200`,
 `type hello`, `keys ctrl+shift+super+3`. It needs write access to
 `/dev/uinput`.
+
+`mouse-lab hidpp-check` creates two Logitech mice through `/dev/uhid` that
+answer HID++ 2.0 themselves, a G502 with DPI, report rate, lights and onboard
+profiles and an MX Master with DPI and SmartShift with torque, and checks what
+Settings finds on each and what reaches them as options are stored, in a
+settings folder of its own. It needs `/dev/uhid` and the hidraw nodes the
+kernel makes for them.
 
 ## See also
 
