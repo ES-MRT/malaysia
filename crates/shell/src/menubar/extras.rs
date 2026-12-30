@@ -722,16 +722,25 @@ impl Component for Extras {
             items.push(add_page(opened, ink, pill, layout, summoned).into_element());
         }
         if !other_captures.read().is_empty() {
-            items.push(item(
-                "screen-recording",
-                bar(RECORDING),
-                None,
-                tr!("stop-recording"),
-                Callback::new(|_| {
-                    capture::stop();
-                    None
-                }),
-            ));
+            items.push(
+                StatusItem {
+                    id: "screen-recording".to_owned(),
+                    glyph: bar(RECORDING),
+                    label: None,
+                    alt: tr!("stop-recording").to_owned(),
+                    ink,
+                    pill,
+                    opened,
+                    switches_on_hover: false,
+                    summoned: None,
+                    capsule: None,
+                    open: Callback::new(|_| {
+                        capture::stop();
+                        None
+                    }),
+                }
+                .into_element(),
+            );
         }
         items.push(page_item(0));
         items.drain(..hidden_items(room - widened - capsules_width, items.len()));
