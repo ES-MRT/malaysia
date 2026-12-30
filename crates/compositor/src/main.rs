@@ -72,7 +72,8 @@ use smithay::reexports::wayland_protocols::wp::color_management::v1::server::wp_
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::WmCapabilities;
 use smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode as KdeDefaultMode;
 use smithay::reexports::wayland_protocols_wlr::foreign_toplevel::v1::server::zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1;
-use smithay::reexports::wayland_server::Display;
+use smithay::reexports::wayland_server::backend::ClientId;
+use smithay::reexports::wayland_server::{Display, DisplayHandle};
 use smithay::utils::{Clock, Monotonic};
 use smithay::wayland::commit_timing::CommitTimingManagerState;
 use smithay::wayland::compositor::CompositorState;
@@ -139,6 +140,8 @@ use crate::shake::Shake;
 use crate::state::{Backend, ClientState, State};
 use crate::workspaces::expansion::Expansion;
 use crate::zoom::Zoom;
+
+const CLIENTS_END_WITHIN: Duration = Duration::from_millis(500);
 
 fn render_node(renderer: &GlesRenderer) -> Result<DrmNode, String> {
     let device = EGLDevice::device_for_display(renderer.egl_context().display())
@@ -539,8 +542,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     })?;
     drop(xwayland);
+    end_clients(&state.display_handle);
+    let ended = Instant::now() + CLIENTS_END_WITHIN;
+    while Instant::now() < ended && !connected(&state.display_handle).is_empty() {
+        event_loop.dispatch(CLIENTS_END_WITHIN / 10, &mut state)?;
+        state.display_handle.flush_clients()?;
+    }
     if let Backend::Drm(drm) = &mut state.backend {
         drm.pause();
     }
     Ok(())
+}
+
+fn connected(display: &DisplayHandle) -> Vec<ClientId> {
+    let mut clients = Vec::new();
+    display
+        .backend_handle()
+        .with_all_clients(|client| clients.push(client));
+    clients
+}
+
+fn end_clients(display: &DisplayHandle) {
+    let own = std::process::id().cast_signed();
+    for client in connected(display) {
+        if let Ok(credentials) = display.backend_handle().get_client_credentials(client)
+            && credentials.pid > 1
+            && credentials.pid != own
+        {
+            unsafe { libc::kill(credentials.pid, libc::SIGTERM) };
+        }
+    }
 }

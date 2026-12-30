@@ -66,7 +66,7 @@ Ctrl+Super+drag does nothing in full screen, in Split View and on a sheet.
 | Ctrl+Super+Q | Lock Screen. |
 | Shift+Super+Q, Alt+Shift+Super+Q | Log Out, with or without the alert. |
 | Sleep key | On an Apple keyboard, where it is F6, Do Not Disturb on or off. On any other, suspend. |
-| Ctrl+Alt+Backspace | Quit the compositor, and the session with it. |
+| Ctrl+Alt+Backspace | Quit the compositor, and the session with it. Every app is asked to end first (`SIGTERM`) and has half a second. |
 | Ctrl+Alt+F1 to F12 | Go to another text console (VT). Only directly on a display. |
 
 ### Volume and brightness
