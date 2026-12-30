@@ -10,8 +10,9 @@ controllers it knows.
 
 ## The list
 
-Each controller shows its drawing, as symmetric as the controller itself, how
-it is connected, its player number and its battery. Click one to open its page
+Each controller shows its drawing, as symmetric as the controller itself, with
+its bumpers raised on the shoulders and its triggers peeking out behind them,
+how it is connected, its player number and its battery. Click one to open its page
 inside the pane; the back arrow returns.
 
 | Option | What it does |

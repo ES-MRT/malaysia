@@ -147,7 +147,9 @@ struct Dpad {
 struct Shoulder {
     x: f64,
     top: f64,
-    band: &'static str,
+    bumper: &'static str,
+    light: &'static str,
+    shadow: &'static str,
 }
 
 enum Shoulders {

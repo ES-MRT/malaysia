@@ -96,7 +96,7 @@ pub fn pad_svg(pad: Pad, look: &Look, light: Light) -> String {
         }
         Shoulders::Traced(sides) => {
             for (side, trigger) in sides.iter().zip(triggers) {
-                let (x, top, y) = (side.x, side.top, side.top - 12.0);
+                let (x, top, y) = (side.x, side.top, side.top - 10.0);
                 o += &format!(
                     r##"<path d="M{} {}V{}Q{} {y} {} {y}H{}Q{} {y} {} {}V{}Z" fill="{}" stroke="#000000" stroke-opacity=".6" stroke-width="1.2"/><path d="M{} {}H{}" stroke="#ffffff" stroke-opacity=".5" stroke-width="1.1" stroke-linecap="round"/>"##,
                     x - 15.0,
@@ -134,6 +134,28 @@ pub fn pad_svg(pad: Pad, look: &Look, light: Light) -> String {
         (0.5, &body[1], None),
         (1.0, &body[2], None),
     ]);
+    if let (true, Shoulders::Traced(sides)) = (kind.bumpers, &kind.shoulders) {
+        let (color, light) = if dark {
+            ("#5a5d64", 0.35)
+        } else {
+            ("#d5d8dd", 0.8)
+        };
+        for (side, piece) in sides
+            .iter()
+            .zip([Piece::LeftShoulder, Piece::RightShoulder])
+        {
+            let color = tint(piece, color);
+            let fill = shades.linear(&[
+                (0.0, &tone(color, 0.35), None),
+                (0.45, color, None),
+                (1.0, &tone(color, -0.45), None),
+            ]);
+            o += &format!(
+                r##"<path d="{}" fill="{fill}" stroke="#000000" stroke-opacity=".6" stroke-width="1.1" stroke-linejoin="round"/><path d="{}" fill="none" stroke="#ffffff" stroke-opacity="{light}" stroke-width="1" stroke-linecap="round"/>"##,
+                side.bumper, side.light
+            );
+        }
+    }
     o += &format!(r#"<path d="{d}" fill="{body}"/>"#);
     let extra = kind
         .extra_lit
@@ -151,16 +173,9 @@ pub fn pad_svg(pad: Pad, look: &Look, light: Light) -> String {
     let sheen = shades.linear(&[(0.0, "#ffffff", Some(0.2)), (0.5, "#ffffff", Some(0.0))]);
     o += &format!(r#"<path d="{d}" fill="{sides}"/><path d="{d}" fill="{sheen}"/>"#);
     if let (true, Shoulders::Traced(sides)) = (kind.bumpers, &kind.shoulders) {
-        let color = if dark { "#6c6f76" } else { "#eceef1" };
-        for (side, piece) in sides
-            .iter()
-            .zip([Piece::LeftShoulder, Piece::RightShoulder])
-        {
-            o += &format!(
-                r##"<path d="{}" fill="{}" stroke="#000000" stroke-opacity=".4" stroke-width=".8" stroke-linejoin="round"/>"##,
-                side.band,
-                shades.slab(tint(piece, color))
-            );
+        let shadow = shades.linear(&[(0.0, "#000000", Some(0.2)), (1.0, "#000000", Some(0.0))]);
+        for side in sides {
+            o += &format!(r#"<path d="{}" fill="{shadow}"/>"#, side.shadow);
         }
     }
     o += &format!(

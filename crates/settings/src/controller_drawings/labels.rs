@@ -6,7 +6,7 @@ use super::charts::{
     GATE, GATE_HEIGHT, GATE_WIDTH, SLOT_HEIGHT, SLOT_WIDTH, gate_svg, slot_step, slot_svg,
 };
 use super::pads::{FACE_PIECES, FIT, kind, pad_svg};
-use super::{Face, Light, Look, Pad, Piece, Shoulders};
+use super::{Face, Light, Look, Pad};
 use crate::controls::{BLACK, WHITE};
 
 const INK: Rgba = Rgba::rgb8(0x1d, 0x1d, 0x1f);
@@ -22,14 +22,6 @@ fn letters(face: Face) -> Option<[&'static str; 4]> {
         Face::Nintendo => Some(["B", "Y", "A", "X"]),
         Face::Numbers => Some(["3", "4", "2", "1"]),
         Face::PlayStation => None,
-    }
-}
-
-fn trigger_names(face: Face) -> [&'static str; 2] {
-    match face {
-        Face::Xbox => ["LT", "RT"],
-        Face::Nintendo => ["ZL", "ZR"],
-        Face::PlayStation | Face::Numbers => ["L2", "R2"],
     }
 }
 
@@ -107,29 +99,6 @@ impl Component for PadDrawing {
                 };
                 words.push(label(letters[index], place(x, y), size, color));
             }
-        }
-        let centres = match &kind.shoulders {
-            Shoulders::Boxed(boxes) => [boxes[0], boxes[1]]
-                .map(|(x, y, width, height)| (x + width / 2.0, y + height / 2.0 + 1.0)),
-            Shoulders::Traced(sides) => sides.each_ref().map(|side| (side.x, side.top - 5.5)),
-        };
-        let size = (7.6 * scale).round().max(5.0);
-        let triggers = [
-            (Piece::LeftTrigger, look.left_trigger),
-            (Piece::RightTrigger, look.right_trigger),
-        ];
-        for ((name, (x, y)), (piece, level)) in trigger_names(kind.face)
-            .into_iter()
-            .zip(centres)
-            .zip(triggers)
-        {
-            let pressed = look.lit.contains(piece) || level.is_some_and(|level| level > 0.5);
-            words.push(label(
-                name,
-                place(x, y),
-                size,
-                if pressed { WHITE } else { INK },
-            ));
         }
         let height = (self.width * 2.0 / 3.0 * 10.0).round() / 10.0;
         rect()
