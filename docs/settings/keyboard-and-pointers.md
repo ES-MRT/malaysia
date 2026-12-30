@@ -19,7 +19,9 @@ settings](mouse.md).
 
 ## Trackpad
 
-Trackpad shows in the sidebar while the computer has one. It has three tabs.
+Trackpad shows in the sidebar while the computer has one, built in, on a cable or
+over Bluetooth. The touchpad of a [game controller](game-controllers.md) does not
+count. It has three tabs.
 
 ![Settings, Trackpad, Point & Click](../images/settings-trackpad.webp)
 

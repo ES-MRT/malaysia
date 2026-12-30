@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use config::FoundMouse;
 use freya_core::prelude::State;
+use gamepads::devices::controllers;
 use zbus::blocking::Connection;
 
 use crate::poll::{readiness, use_awaited, use_polled};
@@ -136,6 +137,10 @@ pub fn use_hearing() -> State<Hearing> {
 
 fn listed(devices: &str) -> Pointers {
     let mut found = Pointers::default();
+    let of_controllers: Vec<String> = controllers(devices)
+        .into_iter()
+        .filter_map(|controller| Some(controller.touchpad?.sysfs))
+        .collect();
     for device in devices.split("\n\n") {
         let field = |name: &str| device.lines().find_map(|line| line.strip_prefix(name));
         let drives_pointer = field("H: Handlers=").is_some_and(|handlers| {
@@ -157,7 +162,8 @@ fn listed(devices: &str) -> Pointers {
         found.mouse |= properties == 0;
         found.trackpad |= properties & PROPERTY_POINTER != 0
             && properties & PROPERTY_POINTING_STICK == 0
-            && fingers;
+            && fingers
+            && !field("S: Sysfs=").is_some_and(|sysfs| of_controllers.iter().any(|of| of == sysfs));
     }
     found
 }
@@ -175,6 +181,18 @@ mod tests {
     const TRACKPOINT: &str = "N: Name=\"TPPS/2 IBM TrackPoint\"\nH: Handlers=mouse1 event6 \nB: PROP=21\nB: EV=7\nB: KEY=70000 0 0 0 0\n";
     const MOUSE: &str = "N: Name=\"Logitech USB Receiver\"\nH: Handlers=sysrq kbd mouse2 event7 \nB: PROP=0\nB: EV=17\nB: KEY=ffff0000 0 0 0 0\n";
     const PEN: &str = "N: Name=\"Wacom Intuos Pen\"\nH: Handlers=mouse3 event8 \nB: PROP=1\nB: EV=b\nB: KEY=c03 0 0 0 0 0\n";
+
+    const DUALSENSE: &str = "I: Bus=0003 Vendor=054c Product=0ce6 Version=8111\nN: Name=\"Sony Interactive Entertainment DualSense Wireless Controller\"\nP: Phys=\nS: Sysfs=/devices/usb1/1-2/1-2:1.3/0003:054C:0CE6.0004/input/input21\nU: Uniq=10:18:49:aa:bb:cc\nH: Handlers=event21 js0 \nB: PROP=0\nB: KEY=7fdb000000000000 0 0 0 0\nB: ABS=3003f\n";
+    const DUALSENSE_TOUCHPAD: &str = "I: Bus=0003 Vendor=054c Product=0ce6 Version=8111\nN: Name=\"Sony Interactive Entertainment DualSense Wireless Controller Touchpad\"\nP: Phys=\nS: Sysfs=/devices/usb1/1-2/1-2:1.3/0003:054C:0CE6.0004/input/input23\nU: Uniq=10:18:49:aa:bb:cc\nH: Handlers=mouse2 event23 \nB: PROP=5\nB: KEY=2420 10000 0 0 0 0\nB: ABS=260800000000003\n";
+    const MAGIC_TRACKPAD: &str = "I: Bus=0005 Vendor=004c Product=0265 Version=0100\nN: Name=\"Magic Trackpad\"\nP: Phys=a0:b1:c2:d3:e4:f5\nS: Sysfs=/devices/virtual/misc/uhid/0005:004C:0265.0005/input/input24\nU: Uniq=aa:bb:cc:dd:ee:ff\nH: Handlers=mouse3 event24 \nB: PROP=5\nB: KEY=e520 10000 0 0 0 0\nB: ABS=673800001000003\n";
+
+    #[test]
+    fn the_touchpad_of_a_controller_is_not_a_trackpad() {
+        let trackpad = |devices: &[&str]| listed(&devices.join("\n")).trackpad;
+        assert!(!trackpad(&[DUALSENSE_TOUCHPAD, DUALSENSE]));
+        assert!(trackpad(&[DUALSENSE, DUALSENSE_TOUCHPAD, MAGIC_TRACKPAD]));
+        assert!(trackpad(&[DUALSENSE, DUALSENSE_TOUCHPAD, TRACKPAD]));
+    }
 
     #[test]
     fn a_trackpad_and_a_mouse_are_told_from_a_trackpoint_a_pen_and_a_keyboard() {
