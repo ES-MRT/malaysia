@@ -2541,7 +2541,9 @@ dependencies = [
 name = "mouse-lab"
 version = "0.1.0"
 dependencies = [
+ "config",
  "gamepads",
+ "libc",
 ]
 
 [[package]]
