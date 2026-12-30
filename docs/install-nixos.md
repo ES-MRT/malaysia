@@ -173,7 +173,7 @@ The module leaves these NixOS options alone. Add the ones you want to
 
 | Option | For |
 |---|---|
-| `services.ferricast.openFirewall = true;` | [Receiving a screen](settings/screen-mirroring.md#receive-a-screen): lets phones and computers reach this one through the firewall. |
+| `services.ferricast.openFirewall = true;` | [Receiving a screen](settings/screen-mirroring.md#receive-a-screen), and sending this one by Google Cast: lets phones, computers and TVs reach this computer through the firewall. |
 | `services.ferricast.miracast.capabilities = true;` and `services.ferricast.miracast.wifiDirect = true;` | Miracast over Wi‑Fi Direct. The first lets ferricast change the network; the second lets the members of its group use the Wi‑Fi card's. |
 | `services.flatpak.enable = true;` | Flatpak apps. The portals it needs are already on, but Flatpak itself has not been run on Malaysia. |
 

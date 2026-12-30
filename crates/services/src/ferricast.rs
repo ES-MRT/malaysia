@@ -12,7 +12,6 @@ const RECEIVER: &str = "rs.sergioribera.ferricast.Receiver1";
 const RECEIVER_PATH: &str = "/rs/sergioribera/ferricast/Receiver";
 const MANAGER: &str = "rs.sergioribera.ferricast.Manager1";
 const MANAGER_PATH: &str = "/rs/sergioribera/ferricast";
-const WINDOW: &str = "window";
 
 pub struct Protocol {
     pub id: &'static str,
@@ -65,7 +64,6 @@ pub struct Mirroring {
     pub devices: Vec<Device>,
     pub monitors: Vec<Monitor>,
     pub monitor: String,
-    pub sends_window: bool,
     pub sends_sound: bool,
     pub receives: bool,
     pub name: String,
@@ -81,9 +79,6 @@ pub struct Mirroring {
 impl Mirroring {
     fn source(&self) -> (&'static str, HashMap<&'static str, Value<'_>>) {
         let mut source = HashMap::from([("audio", self.sends_sound.into())]);
-        if self.sends_window {
-            return (WINDOW, source);
-        }
         let monitor = self
             .monitors
             .iter()
@@ -176,7 +171,6 @@ fn read(bus: &Connection) -> zbus::Result<Mirroring> {
             })
             .collect(),
         monitor: get(&settings, "CaptureMonitor").unwrap_or_default(),
-        sends_window: get::<String>(&settings, "CaptureSource").is_some_and(|kind| kind == WINDOW),
         sends_sound: on(&settings, "CaptureAudio"),
         receives: on(&settings, "Advertising"),
         name: get(&settings, "DisplayName").unwrap_or_default(),

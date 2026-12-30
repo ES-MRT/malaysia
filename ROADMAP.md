@@ -2205,9 +2205,13 @@ scale, on a rotated output, or in the NixOS machine check.
 - Screen Mirroring was checked nested on the laptop, with ferricast 0.1.4 on both
   ends: sent from the pane over AirPlay and Google Cast, stopped from the Control
   Center's card, received over AirPlay after it was accepted, and the pane without
-  the service. Not checked: a real TV, phone or Mac, Miracast, the sound, sending
-  one window, the graphics card's path, and the service in a NixOS session, whose
-  module was only evaluated.
+  the service. Checked again in the box between two network namespaces. Google
+  Cast stays black behind NixOS's closed firewall while the pane says that it is
+  sending. One window cannot be sent, so it is not offered: `offer_to_record`
+  lists only the window chosen for a recording. The menu bar starts the service
+  at login, 44 MB when nobody uses it. Not checked: a real TV, phone or Mac,
+  Miracast, the sound, the graphics card's path, and the service in a NixOS
+  session, whose module was only evaluated.
 - Now Playing's waveform was seen in the box with a test rhythm on a null
   sink, from the example player and from Firefox 162, with an orange, a blue,
   a grey and no artwork, in the menu bar, its panel and the lock screen. Only

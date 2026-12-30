@@ -229,9 +229,10 @@ pub(crate) fn follow_on<T>(
             send(Feed::Missing);
             return;
         };
+        let mut starts = true;
         loop {
             let watched = async {
-                let owner = owner(&dbus, name).await?;
+                let owner = owner(&dbus, name, std::mem::take(&mut starts)).await?;
                 let rule = MatchRule::builder()
                     .msg_type(Type::Signal)
                     .sender(owner.as_str())?
@@ -273,12 +274,14 @@ pub(crate) fn follow_on<T>(
     });
 }
 
-async fn owner(dbus: &DBusProxy<'_>, name: &'static str) -> zbus::Result<String> {
+async fn owner(dbus: &DBusProxy<'_>, name: &'static str, starts: bool) -> zbus::Result<String> {
     let bus_name = BusName::try_from(name)?;
     if let Ok(owner) = dbus.get_name_owner(bus_name.clone()).await {
         return Ok(owner.to_string());
     }
-    dbus.start_service_by_name(name.try_into()?, 0).await?;
+    if starts {
+        dbus.start_service_by_name(name.try_into()?, 0).await?;
+    }
     Ok(dbus.get_name_owner(bus_name).await?.to_string())
 }
 

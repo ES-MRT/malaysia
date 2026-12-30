@@ -7,6 +7,8 @@ To open it, choose System Settings… in the system menu, then click Screen
 Mirroring in the sidebar. The [Control Center](../control-center.md) has it too:
 press Screen Mirroring and choose a device.
 
+![Settings, Screen Mirroring](../images/settings-screen-mirroring.webp)
+
 ## Send this screen
 
 1. Turn on the TV or the other computer, on the same network.
@@ -19,14 +21,13 @@ Cast or Miracast.
 
 | Option | What it does |
 |---|---|
-| What to send | The entire screen, or a window that you pick each time you connect. |
-| Display | Which display is sent. It shows with two or more. |
+| Display | Which display is sent, always whole. It shows with two or more. |
 | Send the sound too | Plays the computer's sound on the device. |
 
 ## Receive a screen
 
-Turn on Receive on this computer. It is off until you do, because it opens ports
-on your network.
+Turn on Receive on this computer. On NixOS it is off until you do, because it
+opens ports on your network; ferricast installed another way starts with it on.
 
 | Option | What it does |
 |---|---|
@@ -45,6 +46,7 @@ Showing on This Computer, with a button to stop, allow or decline it.
 | What you see | What to do |
 |---|---|
 | The pane says that it needs the ferricast service | It is not installed or could not start. On NixOS, `services.ferricast.enable` installs it; `journalctl --user -u ferricast-service` says why it stopped. |
+| Google Cast says that it is sending, and the TV stays black | The TV fetches the picture from this computer, and the firewall stops it. On NixOS, set `services.ferricast.openFirewall = true;`. AirPlay does not need it. |
 | The phone does not find this computer | The firewall may be closed: on NixOS, set `services.ferricast.openFirewall = true;`. |
 | Miracast finds nothing | It needs access to the Wi‑Fi card: see [the NixOS options](../install-nixos.md#turn-on-yourself). |
 
@@ -60,8 +62,10 @@ Showing on This Computer, with a button to stop, allow or decline it.
   not running.
 - The options are ferricast's own, so they are not in Malaysia's
   [configuration](../configuration.md).
-- The window that shows a received screen, the picker of windows, the codes and
-  the notifications are ferricast's.
+- The window that shows a received screen, the codes and the notifications are
+  ferricast's.
+- One window cannot be sent: the compositor only offers a program the window
+  chosen for a recording, so ferricast's picker finds none.
 - The switch says what was asked for: ferricast does not say on the bus that
   another program holds its ports.
 

@@ -20,7 +20,6 @@ pub fn pane(mirroring: Live<Mirroring>) -> Pane {
         pane_form(Options { mirroring }),
     )
     .topic(tr!("mirroring-send"))
-    .topic(tr!("mirroring-what"))
     .topic(tr!("mirroring-sound"))
     .topic(tr!("mirroring-receive"))
     .topic(tr!("mirroring-ask"))
@@ -108,20 +107,8 @@ fn devices(mirroring: &Mirroring, mut connecting: State<Vec<String>>) -> Section
 }
 
 fn sending(mirroring: &Mirroring) -> Section {
-    let kind = match mirroring.sends_window {
-        true => "window",
-        false => "screen",
-    };
-    let mut section = Section::new().row(Row::new(tr!("mirroring-what")).control(Choice {
-        label: tr!("mirroring-what"),
-        property: "CaptureSource",
-        choices: vec![
-            ("screen".to_owned(), tr!("mirroring-screen").to_owned()),
-            ("window".to_owned(), tr!("mirroring-window").to_owned()),
-        ],
-        chosen: kind.to_owned(),
-    }));
-    if mirroring.monitors.len() > 1 && !mirroring.sends_window {
+    let mut section = Section::new();
+    if mirroring.monitors.len() > 1 {
         let main = (String::new(), tr!("mirroring-main-display").to_owned());
         let monitors = mirroring
             .monitors
