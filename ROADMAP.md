@@ -1506,7 +1506,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   keyboard, all but Lock Screen and Force Quit, and nothing asks first; so
   the sheet that records a shortcut cannot record those two's keys.
 - Game Controllers: the pane, each controller's page and the racing wheel
-  follow the proposal, and
+  follow the proposal, drawn as symmetric as the controllers are, and
   `malaysia-gamepads` applies buttons, dead zones, curves, pedals, the wheel's
   centre and rotation, and vibration and force strength per app in front.
   Seen with thirteen simulated controllers in a second box container that has
