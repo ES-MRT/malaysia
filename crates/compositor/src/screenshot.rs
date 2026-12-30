@@ -21,6 +21,7 @@ use crate::displays::output_geometry;
 use crate::localize::tr;
 use crate::shell_call::PLAY_SHUTTER;
 use crate::state::{Element, State};
+use crate::windows::sheet::{frame_with_sheets, sheet_root};
 
 pub const PNG: &str = "image/png";
 pub const CROSSHAIR: CursorImageStatus = CursorImageStatus::Named(CursorIcon::Crosshair);
@@ -311,9 +312,8 @@ impl State {
             return Some(selected_area(*start, pointer.constrain(screen)));
         }
         let (window, _) = self.window_under(pointer)?;
-        self.shown_desktop_of(window)?
-            .element_geometry(window)
-            .map(|area| area.to_f64())
+        let desktop = self.shown_desktop_of(window)?;
+        frame_with_sheets(desktop, sheet_root(desktop, window)).map(|area| area.to_f64())
     }
 
     pub fn press_selection(&mut self, at: Point<f64, Logical>) {

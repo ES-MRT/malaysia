@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use limitless::server::effects::limitless_effects_v1::limitless_visual_effect_v1::Material;
 use smithay::desktop::Space;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::utils::{IsAlive, Logical, Point};
+use smithay::utils::{IsAlive, Logical, Point, Rectangle};
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
 use smithay::wayland::shell::xdg::dialog::ToplevelDialogHint;
@@ -242,6 +242,24 @@ pub fn sheet_root<'a>(desktop: &'a Space<Window>, sheet: &'a Window) -> &'a Wind
         main = parent;
     }
     main
+}
+
+pub fn with_sheets<'a>(
+    desktop: &'a Space<Window>,
+    window: &'a Window,
+) -> impl DoubleEndedIterator<Item = &'a Window> {
+    desktop.elements().filter(move |drawn| {
+        shown(drawn.toplevel().unwrap().wl_surface()) && sheet_root(desktop, drawn) == window
+    })
+}
+
+pub fn frame_with_sheets(
+    desktop: &Space<Window>,
+    window: &Window,
+) -> Option<Rectangle<i32, Logical>> {
+    with_sheets(desktop, window)
+        .filter_map(|drawn| desktop.element_geometry(drawn))
+        .reduce(Rectangle::merge)
 }
 
 pub fn child_below(desktop: &Space<Window>, parent: &Window) -> Option<Window> {

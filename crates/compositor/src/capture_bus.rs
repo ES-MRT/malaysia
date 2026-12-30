@@ -14,6 +14,7 @@ use crate::displays::output_geometry;
 use crate::screenshot::{Destination, destination, new_recording};
 use crate::state::State;
 use crate::windows::frame::Window;
+use crate::windows::sheet::{frame_with_sheets, sheet_root};
 
 const NAME: &str = "org.malaysia.Capture";
 const PATH: &str = "/org/malaysia/Capture";
@@ -279,9 +280,10 @@ impl State {
                 let listed = desktop
                     .elements()
                     .rev()
+                    .filter(|window| sheet_root(desktop, window) == *window)
                     .filter(|window| self.on_display(window, &output));
                 let frames = listed.filter_map(|window| {
-                    let frame = desktop.element_geometry(window)?;
+                    let frame = frame_with_sheets(desktop, window)?;
                     let at = frame.loc - screen.loc;
                     Some((window.id() as u32, at.x, at.y, frame.size.w, frame.size.h))
                 });

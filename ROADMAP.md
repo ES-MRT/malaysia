@@ -953,7 +953,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Screenshots: Shift+Super+4 keeps the compositor's own selection, with no
   camera pointer, no size readout and no constrained drag (Shift, Option); the
   toolbar's selection has them. A selection ends at the edge of the display it
-  started on, in both.
+  started on, in both. A window is always taken with its sheets: macOS takes a
+  sheet alone, or the window without it, with Command held.
 - Screenshot toolbar: with several displays, what macOS takes with the Capture
   button in the entire screen mode, where its thumbnail floats and what it
   does when a display is unplugged were not seen, and Apple does not document
@@ -2608,8 +2609,10 @@ scale, on a rotated output, or in the NixOS machine check.
   a translucent one (Settings). With three pauses the video lasts only what was
   recorded and the tone keeps its place against the picture. Not checked: the
   graphics card's path, a window on a second display or moved between two of
-  different scale, menus and sheets inside the video, X11 apps, a real
-  microphone.
+  different scale, menus inside the video, X11 apps, a real
+  microphone. A window with a sheet was seen pressed on either, in a picture, with
+  the key and the toolbar, and in a video, and a GTK dialog larger than its
+  window in a picture; not at scale 2, nor a sheet of a sheet.
 - The capsules' rim and the wallpaper's shade: the opacities (white 5 % and
   16.5 %, blue 33 %) and the 50 % shade were measured on macOS 27.3 at 1x. Estimated:
   the bar luminance where the rim turns strong (.05, between a weak rim at

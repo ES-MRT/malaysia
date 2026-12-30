@@ -228,7 +228,9 @@ impl State {
         };
         shed_piles(window.toplevel().unwrap().wl_surface());
         let scale = self.output.current_scale().fractional_scale();
-        let Some((picture, area, _)) = self.picture(window, geometry, false, true, scale) else {
+        let Some((picture, area, _)) =
+            self.picture(&[(window.clone(), geometry)], false, true, scale)
+        else {
             return;
         };
         self.desktops[entry].unmap_elem(window);

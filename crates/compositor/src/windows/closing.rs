@@ -163,7 +163,8 @@ impl State {
             None => return,
         };
         let scale = self.output.current_scale().fractional_scale();
-        let Some((texture, area, glass)) = self.picture(&window, geometry, false, true, scale)
+        let Some((texture, area, glass)) =
+            self.picture(&[(window.clone(), geometry)], false, true, scale)
         else {
             return;
         };
@@ -181,8 +182,7 @@ impl State {
 
     pub fn picture(
         &mut self,
-        window: &Window,
-        geometry: Rectangle<i32, Logical>,
+        windows: &[(Window, Rectangle<i32, Logical>)],
         main: bool,
         shadowed: bool,
         scale: f64,
@@ -191,26 +191,25 @@ impl State {
             !matches!(element, Element::Water(_))
                 && (shadowed || !matches!(element, Element::Shadow(_) | Element::Pile(_)))
         };
-        settle_presenting(window);
-        let mut elements = Vec::new();
         let (renderer, effects) = self.backend.renderer_and_effects();
-        let placement = |desktop_offset| Placement {
-            geometry,
-            desktop_offset,
-            expansion: 1.0,
-            ringed: false,
-            title: None,
-            roundness: 1.0,
+        let mut drawn_at = |desktop_offset| {
+            let mut elements = Vec::new();
+            for (window, geometry) in windows {
+                settle_presenting(window);
+                let placement = Placement {
+                    geometry: *geometry,
+                    desktop_offset,
+                    expansion: 1.0,
+                    ringed: false,
+                    title: None,
+                    roundness: 1.0,
+                };
+                effects.push_window(renderer, window, placement, scale, main, &mut elements);
+            }
+            elements.retain(kept);
+            elements
         };
-        effects.push_window(
-            renderer,
-            window,
-            placement(Point::default()),
-            scale,
-            main,
-            &mut elements,
-        );
-        elements.retain(kept);
+        let mut elements = drawn_at(Point::default());
         let drawn = elements
             .iter()
             .map(|element| element.geometry(scale.into()))
@@ -222,13 +221,12 @@ impl State {
             (logical.loc + logical.size).to_i32_ceil(),
         );
         let texels = round_edges(area.to_f64().to_physical(scale));
+        let alert = matches!(windows, [(window, _)] if is_alert(window));
         let glass = elements.drain(..).find_map(|element| match element {
-            Element::Glass(glass) if is_alert(window) => Some(glass),
+            Element::Glass(glass) if alert => Some(glass),
             _ => None,
         });
-        let at_origin = placement(texels.loc.upscale(-1));
-        effects.push_window(renderer, window, at_origin, scale, main, &mut elements);
-        elements.retain(kept);
+        elements = drawn_at(texels.loc.upscale(-1));
         if glass.is_some() {
             elements.retain(|element| !matches!(element, Element::Glass(_)));
         }

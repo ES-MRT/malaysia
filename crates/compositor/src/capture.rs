@@ -1,5 +1,4 @@
 use std::error::Error;
-use std::iter::successors;
 use std::time::Duration;
 
 use smithay::backend::allocator::Fourcc;
@@ -39,7 +38,7 @@ use crate::shell_call::PLAY_SHUTTER;
 use crate::state::{Element, State};
 use crate::windows::frame::Window;
 use crate::windows::hide::executable_of;
-use crate::windows::sheet::{main_window, modal_child, sheet_root};
+use crate::windows::sheet::{main_window, sheet_root, with_sheets};
 
 const SHM_FORMATS: [(wl_shm::Format, Fourcc); 2] = [
     (wl_shm::Format::Xrgb8888, Fourcc::Xrgb8888),
@@ -550,10 +549,8 @@ impl State {
         }
         let cursor_elements = elements.len();
         let main = main_window(desktop) == Some(window);
-        let with_sheets: Vec<Window> =
-            successors(Some(window.clone()), |parent| modal_child(desktop, parent)).collect();
         let (renderer, effects) = self.backend.renderer_and_effects();
-        for shown in with_sheets.iter().rev() {
+        for shown in with_sheets(desktop, window).rev() {
             let geometry = desktop.element_geometry(shown)?;
             let placement = Placement {
                 geometry: Rectangle::new(geometry.loc - frame.loc, geometry.size),
@@ -579,13 +576,15 @@ impl State {
         let Some(desktop) = self.shown_desktop_of(window) else {
             return;
         };
+        let window = sheet_root(desktop, window);
         let main = main_window(desktop) == Some(window);
-        let Some(geometry) = desktop.element_geometry(window) else {
-            return;
-        };
+        let windows: Vec<_> = with_sheets(desktop, window)
+            .rev()
+            .filter_map(|drawn| Some((drawn.clone(), desktop.element_geometry(drawn)?)))
+            .collect();
         let output = self.window_output(window);
         let scale = output.current_scale().fractional_scale();
-        let Some((mut texture, ..)) = self.picture(window, geometry, main, shadowed, scale) else {
+        let Some((mut texture, ..)) = self.picture(&windows, main, shadowed, scale) else {
             return;
         };
         match read_texture(self.backend.renderer(), &mut texture, Fourcc::Abgr8888) {

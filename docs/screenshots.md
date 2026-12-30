@@ -11,7 +11,8 @@ it. The file is on the Desktop a moment later.
 
 1. Press Shift+Super+3. You get one file for each display.
 2. For a part of the screen, press Shift+Super+4 and drag over it.
-3. For one window, press Shift+Super+4, then Space, and click the window.
+3. For one window, press Shift+Super+4, then Space, and click the window. If it
+   has a sheet open, the picture has both, and you can click either.
 4. A small picture of the result floats at the bottom right for five seconds.
    [Click it or drag it](#use-the-thumbnail).
 
@@ -155,6 +156,9 @@ take a window alone even when another covers it.
   holds the pointer, and `FocusedDisplay` names the one of the window that has
   the keyboard. A window is taken at the scale of the display that holds its
   centre.
+- A window's sheets are drawn over it, those of its sheets too (`with_sheets` in
+  `crates/compositor/src/windows/sheet.rs`). `Windows` lists a window and its
+  sheets as one, with the frame around them all.
 - The toolbar opens through `Open` on `org.malaysia.Screenshot`, which
   `malaysia-shell screenshot --open` calls. Other apps ask for a picture through
   [the portal](portals.md#screenshot), and one that asks to choose opens the
