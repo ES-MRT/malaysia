@@ -53,7 +53,7 @@ pub fn spring(omega: f64, damping: f64, offset: f64, velocity: f64, seconds: f64
     )
 }
 
-fn rests(omega: f64, offset: f64, velocity: f64, stride: f64) -> bool {
+pub fn rests(omega: f64, offset: f64, velocity: f64, stride: f64) -> bool {
     offset.abs().max(velocity.abs() / omega) * stride < 0.5
 }
 

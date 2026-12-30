@@ -917,7 +917,6 @@ impl State {
             self.advance_edit_space(now);
             self.advance_tile_drag(now);
             self.advance_popovers(now);
-            self.advance_panels(now);
             self.advance_closing(now);
             self.advance_theme_fade(now);
             self.advance_lock_cover(now);
@@ -928,6 +927,7 @@ impl State {
             self.advance_zoom(now);
             self.tint_windows(now);
         }
+        self.advance_panels(now);
         self.refresh_inhibited();
         self.follow_game();
         self.follow_full_screen(index, &output);

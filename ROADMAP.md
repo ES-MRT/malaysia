@@ -334,8 +334,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 ### Windows
 
 - A titled window fades and shrinks to 98 % on close; a panel and a
-  full-screen window disappear at once. A window opens with no motion: the two
-  macOS passes disagree on its 2 % scale. An alert with no parent window opens
+  full-screen window disappear at once. A window grows from 98 % as it opens,
+  as in the first macOS pass; the second one did not see it. This
+  was seen nested, not directly on a display. An alert with no parent window opens
   with macOS's growth, for the desktop's own alerts only; it and the 180 ms of
   the Scale effect were seen in the box in single frames, not timed.
 - Every window is cut to its window geometry, so a client's own shadow (GTK)

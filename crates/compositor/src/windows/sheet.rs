@@ -14,9 +14,10 @@ use crate::effects::focus_fade::FocusFade;
 use crate::effects::{app_id, with_text};
 use crate::protocols::effects::{self, EffectState, Kind};
 use crate::protocols::window_style::Panel;
-use crate::spring::REDUCED_MOTION;
+use crate::spring::{REDUCED_MOTION, rests, spring};
 use crate::state::State;
 use crate::windows::frame::{Window, shown};
+use crate::workspaces::full_screen::is_full_screen;
 
 const ALERTS: [&str; 4] = [
     "org.malaysia.AgentAlert",
@@ -130,6 +131,22 @@ fn presented_sheet(elapsed: Duration) -> Option<Presented> {
             lift: f64::from(ctdesign::GLASS_SHEET_OFFSET * (1.0 - slid)),
             scale: 1.0,
         }
+    })
+}
+
+fn presented_window(elapsed: Duration, longest_side: i32) -> Option<Presented> {
+    let omega = f64::from(design::WINDOW_OPEN_OMEGA);
+    let (missing, velocity) = spring(
+        omega,
+        f64::from(design::WINDOW_OPEN_DAMPING),
+        f64::from(1.0 - design::WINDOW_OPEN_SCALE),
+        0.0,
+        elapsed.as_secs_f64(),
+    );
+    (!rests(omega, missing, velocity, f64::from(longest_side))).then_some(Presented {
+        opacity: 1.0,
+        lift: 0.0,
+        scale: 1.0 - missing,
     })
 }
 
@@ -336,9 +353,6 @@ impl State {
             let mut has_sheets = false;
             for window in desktop.elements() {
                 let is_sheet = sheet_parent(window).is_some();
-                if !is_sheet && !asks_the_person(window) {
-                    continue;
-                }
                 has_sheets |= is_sheet;
                 if !shown(window.toplevel().unwrap().wl_surface()) {
                     continue;
@@ -348,10 +362,17 @@ impl State {
                     drawn: Cell::new(None),
                 });
                 let elapsed = now.saturating_sub(presenting.started);
-                let drawn = match (is_sheet, is_alert(window)) {
-                    (false, _) => LONE_ALERT.presented(elapsed),
-                    (true, true) => SHEET_ALERT.presented(elapsed),
-                    (true, false) => presented_sheet(elapsed),
+                let drawn = if is_sheet && is_alert(window) {
+                    SHEET_ALERT.presented(elapsed)
+                } else if is_sheet {
+                    presented_sheet(elapsed)
+                } else if asks_the_person(window) {
+                    LONE_ALERT.presented(elapsed)
+                } else if window.panel().is_none() && !is_full_screen(window) {
+                    let size = window.geometry().size;
+                    presented_window(elapsed, size.w.max(size.h))
+                } else {
+                    None
                 };
                 let drawn = drawn.filter(|_| !held);
                 presenting.drawn.set(drawn);
@@ -396,5 +417,15 @@ mod tests {
             assert!((drawn - scale).abs() < 0.02, "{milliseconds} ms: {drawn}");
         }
         assert!(LONE_ALERT.presented(Duration::from_millis(430)).is_none());
+    }
+
+    #[test]
+    fn a_window_opens_opaque_at_98_percent_and_is_at_its_size_within_250_ms() {
+        let at = |milliseconds| presented_window(Duration::from_millis(milliseconds), 1800);
+        let first = at(0).unwrap();
+        assert_eq!(first.opacity, 1.0);
+        assert!((first.scale - 0.98).abs() < 1e-6);
+        assert!(at(100).unwrap().scale > first.scale);
+        assert!((250..2000).all(|milliseconds| at(milliseconds).is_none()));
     }
 }

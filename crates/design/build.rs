@@ -85,6 +85,8 @@ FULL_SCREEN_OMEGA f32 spring.full-screen-omega
 FULL_SCREEN_DAMPING f32 spring.full-screen-damping
 TILE_OMEGA f32 spring.tile-omega
 TILE_DAMPING f32 spring.tile-damping
+WINDOW_OPEN_OMEGA f32 spring.window-open-omega
+WINDOW_OPEN_DAMPING f32 spring.window-open-damping
 WINDOW_CLOSE_OMEGA f32 spring.window-close-omega
 WINDOW_CLOSE_DAMPING f32 spring.window-close-damping
 SPACES_STRIP_EXPAND_OMEGA f32 spring.spaces-strip-expand-omega
@@ -261,6 +263,7 @@ WINDOW_TILE_MARGIN i32 window.tile-margin
 WINDOW_ZOOM_LONGEST_S f32 window.zoom.longest-s
 WINDOW_ZOOM_SECONDS_PER_LOG f32 window.zoom.seconds-per-log
 WINDOW_ZOOM_LOG_STEP f32 window.zoom.log-step
+WINDOW_OPEN_SCALE f32 window.open-scale
 WINDOW_CLOSE_SCALE f32 window.close-scale
 WINDOW_ALERT_START_SCALE f32 window.alert.start-scale
 WINDOW_ALERT_PEAK_SCALE f32 window.alert.peak-scale
