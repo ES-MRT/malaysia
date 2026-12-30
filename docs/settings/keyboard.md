@@ -13,9 +13,9 @@ the sidebar.
 |---|---|
 | Key repeat rate | How fast a held key repeats. Off stops it. |
 | Delay until repeat | How long you hold a key before it repeats. |
-| Adjust keyboard brightness in low light | Only with a keyboard light. |
+| Adjust keyboard brightness in low light | Only with a keyboard light. With a light sensor, the light goes off in bright light and comes back in the dark. |
 | Keyboard brightness | Only with a keyboard light; it changes the light at once. |
-| Turn keyboard backlight off after inactivity | Never, or after 5, 10 or 30 seconds, 1 or 5 minutes. |
+| Turn keyboard backlight off after inactivity | Never, or after 5, 10 or 30 seconds, 1 or 5 minutes. The light also goes off when the display sleeps, and the next key or touch brings it back at its level. |
 | Press fn key to | Change the input source, show emoji and symbols, start dictation, or do nothing. |
 | Keyboard navigation | Tab moves the focus to every control, Shift-Tab back. |
 | Touch Bar Settings… | Only on a Mac with a Touch Bar: what it shows, the Control Strip and what fn does. |
@@ -90,7 +90,7 @@ or `malaysia-prefsd read keyboard`). The compositor reads it again on each chang
 | `standard-function-keys` | `true`: an Apple keyboard's F1 to F12 are function keys and fn gives their printed features | `false` | The compositor. |
 | `key-labels` | `automatic`, `mac`, `generic`: show shortcuts as ⌃ ⌥ ⇧ ⌘ or as Ctrl, Alt, Shift, Super | `automatic` | The menus. |
 | `keyboard-navigation` | `true`, `false` | `true` | Stored. |
-| `adjust-backlight-in-low-light`, `turn-backlight-off-after` | `true`, `false`; seconds, `0` never | `true`, `0` | Stored. |
+| `adjust-backlight-in-low-light`, `turn-backlight-off-after` | `true`, `false`; seconds, `0` never | `true`, `0` | The compositor, see [The keyboard light](#the-keyboard-light). |
 | `touch-bar-shows`, `show-control-strip`, `touch-bar-press-globe-key` | `app-controls`, `expanded-control-strip`, `function-keys`, `quick-actions`, `spaces`; `true`, `false`; those five or the four of `press-globe-key` | `app-controls`, `true`, `expanded-control-strip` | Stored. |
 | `text-substitutions` | a table from the typed text to its replacement | empty | Stored. |
 | `show-keyboard-menu`, `correct-spelling`, `capitalize-words`, `predictive-text`, `suggested-replies`, `double-space-period` | `true`, `false` | `false`, then `true` | Stored. |
@@ -103,12 +103,34 @@ device. Select Keyboard lists the keyboards in `/proc/bus/input/devices`. The
 drawing of a source is compiled with libxkbcommon from its layout and variant,
 as the compositor compiles the keymap, and shows the first level of each key.
 
+### The keyboard light
+
+The compositor turns the light off after `turn-backlight-off-after` seconds
+without input and when the display sleeps, and puts its level back with the
+next input, as GNOME's power plugin and KDE's PowerDevil do through UPower. It
+writes through logind's `Session.SetBrightness("leds", …)`, which lets the
+person in front of the seat change the light without root; a light the person
+turned off stays off.
+
+With `adjust-backlight-in-low-light`, it claims the ambient light sensor from
+iio-sensor-proxy (`net.hadess.SensorProxy`, `ClaimLight` and `LightLevel`) and
+turns the light off above 20 lux and back on below 15, the steps ChromeOS's
+power manager uses for its keyboard light. A sensor that reports in its own
+vendor unit rather than lux is left alone. GNOME and KDE drive only the
+display from that sensor.
+
+`keyboard-lab stand-in <folder>` serves stand-ins for logind and
+iio-sensor-proxy on the session bus and puts a keyboard light in the folder;
+lines on its input change the light level (`lux 300`) or send logind's sleep
+and wake (`sleep`, `wake`). The lab runs it as the system bus, with the folder
+mounted over `/sys/class/leds`.
+
 ### Stored, not applied yet
 
 Malaysia keeps these choices so that they survive and apps can read them, but
 nothing acts on them yet:
 
-- Keyboard navigation, the keyboard light in low light and its turn-off time.
+- Keyboard navigation.
 - The keyboard type, beyond the drawings.
 - fn to show emoji and symbols (Malaysia has no character viewer) or to start
   dictation.

@@ -2252,6 +2252,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "keyboard-lab"
+version = "0.1.0"
+dependencies = [
+ "config",
+ "zbus",
+]
+
+[[package]]
 name = "keyboard-types"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

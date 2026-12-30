@@ -81,6 +81,10 @@ impl State {
         self.idle.notifier.notify_activity(&self.seat);
         self.idle.last_activity = Instant::now();
         self.idle.locked_by_idle = false;
+        let lit = std::mem::take(&mut self.keyboard_light.idle_off);
+        if lit {
+            self.settle_keyboard_light();
+        }
         let woke = self.display_asleep();
         if let Backend::Drm(drm) = &mut self.backend
             && woke
@@ -90,7 +94,7 @@ impl State {
             self.forget_frames_in_flight();
             self.needs_redraw = true;
         }
-        if woke || self.idle.timer.is_none() {
+        if woke || lit || self.idle.timer.is_none() {
             self.watch_idle();
         }
     }
@@ -232,7 +236,9 @@ impl State {
         let sleep = self
             .display_sleep()
             .filter(|_| matches!(&self.backend, Backend::Drm(drm) if !drm.asleep()));
-        lock.into_iter().chain(sleep)
+        lock.into_iter()
+            .chain(sleep)
+            .chain(self.keyboard_light_off_after())
     }
 
     fn lock_timeout(&self) -> Option<Duration> {
@@ -256,6 +262,9 @@ impl State {
             self.idle.locked_by_idle = true;
             self.lock_session();
         }
+        if reached(self.keyboard_light_off_after()) {
+            self.turn_keyboard_light_off();
+        }
         if reached(self.display_sleep()) {
             self.sleep_display();
         }
@@ -273,6 +282,7 @@ impl State {
             self.idle.awake_since = Instant::now();
             drm.sleep();
             tracing::info!("display asleep");
+            self.turn_keyboard_light_off();
             self.confirm_lock();
         }
     }

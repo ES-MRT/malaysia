@@ -321,6 +321,12 @@ impl State {
                 self.release_keys();
             }
         }
+        if before.turn_backlight_off_after != self.keyboard.turn_backlight_off_after {
+            self.watch_idle();
+        }
+        if before.adjust_backlight_in_low_light != self.keyboard.adjust_backlight_in_low_light {
+            self.settle_keyboard_light();
+        }
         if before.input_sources != self.keyboard.input_sources {
             self.apply_input_sources();
         }

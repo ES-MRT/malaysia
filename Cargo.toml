@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/compositor", "crates/config", "crates/darling", "crates/design", "crates/gamepad-layer", "crates/gamepads", "crates/haibara", "crates/people", "crates/record", "crates/services", "crates/settings", "crates/settings/gamepad-lab", "crates/settings/mouse-lab", "crates/shaders", "crates/shell", "crates/tools", "crates/wallpaper"]
+members = ["crates/compositor", "crates/config", "crates/darling", "crates/design", "crates/gamepad-layer", "crates/gamepads", "crates/haibara", "crates/people", "crates/record", "crates/services", "crates/settings", "crates/settings/gamepad-lab", "crates/settings/keyboard-lab", "crates/settings/mouse-lab", "crates/shaders", "crates/shell", "crates/tools", "crates/wallpaper"]
 
 [workspace.package]
 version = "0.1.0"

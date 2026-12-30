@@ -148,6 +148,8 @@ impl KeyboardType {
     pub const KEYS: &[&str] = &["ansi", "iso", "jis"];
 }
 
+pub const LEDS: &str = "/sys/class/leds";
+pub const KEYBOARD_LED: &str = "kbd_backlight";
 pub const BACKLIGHT_OFF_AFTER: [u32; 6] = [0, 5, 10, 30, 60, 300];
 pub const TOUCH_BAR_SHOWS: &[&str] = &[
     "app-controls",

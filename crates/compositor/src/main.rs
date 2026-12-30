@@ -15,6 +15,7 @@ mod game;
 mod handlers;
 mod idle;
 mod input;
+mod keyboard_light;
 mod keys;
 mod layers;
 mod lock;
@@ -457,6 +458,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         mirrors: Vec::new(),
         lock,
         idle,
+        keyboard_light: Default::default(),
         shell_calls: shell_call::spawn(),
         nap: nap::spawn(),
         window_buttons: window_buttons::spawn(),
@@ -470,6 +472,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 |error| tracing::warn!(%error, "logind's lock, unlock and sleep are not followed"),
             )
             .ok();
+        if let Err(error) = keyboard_light::follow_ambient_light(&state.loop_handle) {
+            tracing::warn!(%error, "the ambient light is not followed");
+        }
         if let Err(error) = clamshell::watch_power(&state.loop_handle, &mut state.lid) {
             tracing::warn!(%error, "the power source is not followed");
         }

@@ -106,6 +106,21 @@ impl Logind {
         });
     }
 
+    pub fn set_brightness(&self, subsystem: &str, name: &str, level: u32) {
+        let sent = Message::method_call(self.session.as_ref(), "SetBrightness")
+            .and_then(|message| message.destination(LOGIND))
+            .and_then(|message| message.interface(SESSION))
+            .and_then(|message| {
+                message
+                    .with_flags(zbus::message::Flags::NoReplyExpected)?
+                    .build(&(subsystem, name, level))
+            })
+            .and_then(|message| self.connection.send(&message));
+        if let Err(error) = sent {
+            tracing::warn!(%error, "logind did not take the brightness");
+        }
+    }
+
     pub fn set_locked_hint(&self, locked: bool) {
         let sent = Message::method_call(self.session.as_ref(), "SetLockedHint")
             .and_then(|message| message.destination(LOGIND))

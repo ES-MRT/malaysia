@@ -883,6 +883,7 @@ pub struct State {
     pub by_surface: HashMap<WlSurface, Window>,
     pub lock: crate::lock::Lock,
     pub idle: crate::idle::Idle,
+    pub keyboard_light: crate::keyboard_light::KeyboardLight,
     pub shell_calls: std::sync::mpsc::Sender<crate::shell_call::Call>,
     pub nap: crate::nap::Nap,
     pub window_buttons: crate::window_buttons::WindowButtons,

@@ -2,16 +2,14 @@ use std::path::Path;
 use std::sync::OnceLock;
 use std::sync::mpsc::{Sender, channel};
 
-use config::{Energy, offers};
+use config::{Energy, KEYBOARD_LED, LEDS, offers};
 
 use crate::bus::system;
 use crate::ddc;
 use crate::power::keep;
 
 const BACKLIGHT: &str = "/sys/class/backlight";
-const LEDS: &str = "/sys/class/leds";
 const BEFORE_BATTERY: &str = "brightness-before-battery";
-const KEYBOARD_LED: &str = "kbd_backlight";
 const BUILT_IN_PANELS: [&str; 3] = ["eDP-", "LVDS-", "DSI-"];
 
 #[derive(Clone, PartialEq)]

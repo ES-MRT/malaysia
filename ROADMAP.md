@@ -1556,8 +1556,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   keyboard by `vendor:product` changes only that keyboard, and a source added
   in Settings reaches the keymap. Not seen on hardware: the keyboard
   backlight card, the Touch Bar button, fn alone changing the source on an
-  Apple keyboard, two real keyboards. Stored, not applied: keyboard
-  navigation, the backlight's auto-adjust and turn-off time, fn for emoji or
+  Apple keyboard, two real keyboards. The keyboard light's turn-off time,
+  its turning off with the display and the low-light setting were seen on
+  vkms with `keyboard-lab`'s stand-ins for logind, iio-sensor-proxy and a
+  `kbd_backlight` folder; no real light or sensor has been tried, and the
+  light coming back was seen after a wake from sleep, not after a key.
+  Stored, not applied: keyboard navigation, fn for emoji or
   dictation, the Touch Bar settings, text replacements and every text option,
   all of Dictation (Malaysia has no engine), the keyboard type (only the
   drawing reads it), App Shortcuts and the macOS shortcuts Malaysia cannot run
