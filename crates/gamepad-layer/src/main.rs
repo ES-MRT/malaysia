@@ -55,9 +55,13 @@ fn main() -> io::Result<()> {
         let app = focused.lock().map(|app| app.clone()).unwrap_or_default();
         for pad in &mut pads {
             if pad.shaped_for.as_ref() != Some(&(app.clone(), generation)) {
+                let heard = pad.shaped_for.as_ref().map(|_| pad.profile.device);
                 pad.profile = settings.effective(&pad.controller.key, &app);
                 pad.shaped_for = Some((app.clone(), generation));
                 let _ = pad.real.set_gain(gain(&settings, pad));
+                if heard != Some(pad.profile.device) {
+                    gamepads::audio::apply(&pad.controller, &pad.profile.device);
+                }
                 if let Some(degrees) = (pad.controller.kind == gamepads::Kind::Wheel
                     && !pad.profile.wheel.game_chooses)
                     .then_some(pad.profile.wheel.rotation)

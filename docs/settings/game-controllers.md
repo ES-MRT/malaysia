@@ -73,6 +73,23 @@ Input, skip the copy, and Steam Input may then see the controller twice. The
 service needs write access to `/dev/uinput`; Malaysia's udev rule gives it to
 the person at the seat.
 
+## The controller's sound
+
+A DualShock 4 or DualSense plugged in with a cable is also a sound card, and
+Sound lists it like any other output and input. Controller speaker sets how
+loud the DualShock 4 plays; over USB it plays through its headphone jack.
+Controller microphone off mutes the DualSense's microphone for every app. Both
+are applied when the controller connects and when the setting changes, so
+a volume changed in Sound stays until then. The mute button keeps working on
+its own: the kernel mutes the microphone inside the controller and lights the
+button, which the system can neither read nor light.
+
+`malaysia-gamepads` finds the controller's output and input in PipeWire by
+their `sysfs.path`, which sits under the same USB device as the controller,
+and sets them with `pactl`. It waits up to ten seconds for PipeWire to list
+them after the controller appears. Over Bluetooth the kernel gives these
+controllers no sound card, so both settings do nothing there.
+
 ## Compared with other apps
 
 Each of these apps was read from its own documentation. Settings has what fits

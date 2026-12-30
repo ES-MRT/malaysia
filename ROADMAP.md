@@ -1507,8 +1507,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   real controller, a real game or Proton. Stored and shown but not applied: turning
   off when idle, moving around the system, the battery in the menu bar, the
   Home and Share buttons' system actions, lights, motion, touchpad as mouse,
-  adaptive triggers, the speaker and the microphone, which the kernel does not
-  expose or which need a later step. The wheel's rotation needs write access to
+  adaptive triggers, which the kernel does not
+  expose or which need a later step. The DualShock 4's speaker volume and the
+  DualSense's microphone switch reach the controller's PipeWire output and
+  input: seen in the box with stand-in nodes under the simulated controllers'
+  sysfs path, applied when they appeared 2 s after the controller, within 1 s
+  of a change, and leaving the built-in output alone. Not seen with a real
+  controller's sound card; over Bluetooth there is none. The wheel's rotation needs write access to
   the driver's `range` file, which udev leaves to root. Games on SDL's HIDAPI
   drivers or Steam Input read the controller directly and skip the layer.
   Settings waits for the kernel to say that `/proc/bus/input/devices` changed

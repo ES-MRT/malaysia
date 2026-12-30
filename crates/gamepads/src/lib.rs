@@ -1,3 +1,4 @@
+pub mod audio;
 pub mod codes;
 pub mod devices;
 pub mod evdev;
