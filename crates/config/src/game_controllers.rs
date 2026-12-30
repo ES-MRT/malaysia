@@ -53,6 +53,7 @@ pub enum ShareAction {
 pub struct Assigned {
     pub name: String,
     pub profile: String,
+    pub identified: BTreeMap<String, u16>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]

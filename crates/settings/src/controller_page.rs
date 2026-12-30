@@ -178,13 +178,11 @@ pub fn parts(kind: Kind, controller: &Controller) -> Vec<Part> {
         true => kind
             .parts()
             .iter()
+            .filter(|(_, codes)| {
+                kind.is_rig() || codes.iter().any(|code| controller.main.keys.contains(code))
+            })
             .map(|(part, _)| *part)
-            .chain(
-                (1..=gamepads::live::numbered(&controller.main)
-                    .len()
-                    .max(if kind.is_rig() { 0 } else { 12 }) as u8)
-                    .map(Part::Number),
-            )
+            .chain((1..=gamepads::live::numbered(&controller.main).len() as u8).map(Part::Number))
             .chain([Part::Dpad])
             .collect(),
         false => {
@@ -195,6 +193,20 @@ pub fn parts(kind: Kind, controller: &Controller) -> Vec<Part> {
             parts
         }
     }
+}
+
+pub fn codes(kind: Kind, controller: &Controller) -> Vec<(Part, u16)> {
+    let numbered = gamepads::live::numbered(&controller.main);
+    parts(kind, controller)
+        .into_iter()
+        .filter_map(|part| {
+            match part {
+                Part::Number(number) => numbered.get(usize::from(number) - 1).copied(),
+                _ => kind.code_of(part),
+            }
+            .map(|code| (part, code))
+        })
+        .collect()
 }
 
 pub fn changes_summary(changes: &toml::Table) -> String {

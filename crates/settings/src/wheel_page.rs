@@ -786,7 +786,7 @@ impl Rig {
                 }
                 _ => PadAction::Default,
             };
-            let action = button_action(scope, Kind::Wheel, part, profile);
+            let action = button_action(scope, Kind::Wheel, &self.main, part, profile);
             Row::new(part_label(Kind::Wheel, part))
                 .icon(part_glyph(Kind::Wheel, part))
                 .control(ButtonAction {

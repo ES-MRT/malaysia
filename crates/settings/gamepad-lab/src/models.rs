@@ -54,7 +54,7 @@ impl Model {
     }
 
     pub fn blueprints(self, number: usize) -> Vec<Blueprint> {
-        let phys = format!("gamepad-lab/{number}");
+        let phys = format!("gamepad-lab-{}-{number}/input0", std::process::id());
         let main = Blueprint {
             phys: phys.clone(),
             ..self.main()

@@ -2557,6 +2557,7 @@ pad-kinds = Supported Controllers
 pad-vibration = Vibration
 pad-home-opens = Home button opens
 pad-other-app = Other app…
+pad-home-app = App
 pad-nothing = Nothing
 pad-navigate-system = Navigate the system with the controller
 pad-navigate-system-detail = The D-pad moves between items, A selects and B goes back.

@@ -23,11 +23,15 @@ const KEY_VOLUMEUP: u16 = 115;
 const MODIFIERS: [u16; 4] = [29, 56, 42, 125];
 const REL_X: u16 = 0;
 const REL_Y: u16 = 1;
+const REL_HWHEEL: u16 = 6;
+const REL_WHEEL: u16 = 8;
 const BUS_BLUETOOTH: u16 = 5;
 const BLUEZ: &str = "org.bluez";
 const BLUEZ_DEVICE: &str = "org.bluez.Device1";
 const SCREENSHOT: &str = "org.malaysia.Screenshot";
 const SCREENSHOT_PATH: &str = "/org/malaysia/Screenshot";
+const DOCK: &str = "org.malaysia.Dock";
+const DOCK_PATH: &str = "/org/malaysia/Dock";
 
 struct Pad {
     controller: Controller,
@@ -76,6 +80,9 @@ fn main() -> io::Result<()> {
                 let heard = pad.shaped_for.as_ref().map(|_| pad.profile.device);
                 let felt = pad.shaped_for.as_ref().map(|_| trigger_feel(&pad.profile));
                 pad.profile = settings.effective(&pad.controller.key, &app);
+                if let Some(assigned) = settings.controllers.get(&pad.controller.key) {
+                    pad.remap.identify(&assigned.identified);
+                }
                 pad.shaped_for = Some((app.clone(), generation));
                 let _ = pad.real.set_gain(gain(&settings, pad));
                 if heard != Some(pad.profile.device) || felt != Some(trigger_feel(&pad.profile)) {
@@ -309,9 +316,12 @@ fn layered(controller: Controller, now: Duration) -> io::Result<Pad> {
     let mut keys = controller.main.keys.clone();
     if controller.kind.is_rig() {
         keys.extend([BTN_GEAR_DOWN, BTN_GEAR_UP]);
-        keys.sort_unstable();
-        keys.dedup();
     }
+    if controller.kind == gamepads::Kind::Generic {
+        keys.extend(gamepads::remap::IDENTIFIED.map(|(_, standard)| standard));
+    }
+    keys.sort_unstable();
+    keys.dedup();
     let effects = match controller.main.vibrates {
         true => real.codes::<{ FF_COUNT / 8 }>(EV_FF)?.ones().collect(),
         false => Vec::new(),
@@ -423,6 +433,12 @@ fn deliver(pad: &Pad, keys: &Virtual, sent: &mut Vec<Sent>) {
                 Event::new(EV_REL, REL_Y, y),
                 Event::new(EV_SYN, 0, 0),
             ]),
+            Sent::Scroll(across, down) => keys.emit(&[
+                Event::new(EV_REL, REL_HWHEEL, across),
+                Event::new(EV_REL, REL_WHEEL, down),
+                Event::new(EV_SYN, 0, 0),
+            ]),
+            Sent::OpenHomeApp => open_app(GameControllers::load().home_app),
         };
     }
 }
@@ -438,6 +454,21 @@ fn run(keys: &Virtual, action: PadAction) -> io::Result<()> {
         PadAction::GameMode => toggle_game_mode(),
         _ => Ok(()),
     }
+}
+
+fn open_app(app_id: String) -> io::Result<()> {
+    if app_id.is_empty() {
+        return Ok(());
+    }
+    std::thread::spawn(move || {
+        let opened = zbus::blocking::Connection::session().and_then(|bus| {
+            bus.call_method(Some(DOCK), DOCK_PATH, Some(DOCK), "OpenApp", &(&app_id,))
+        });
+        if let Err(error) = opened {
+            eprintln!("{app_id} was not opened: {error}");
+        }
+    });
+    Ok(())
 }
 
 fn toggle_recording() -> io::Result<()> {
@@ -519,7 +550,7 @@ fn keys_blueprint() -> Blueprint {
         name: "Malaysia game controller keys".to_owned(),
         phys: OWN_PHYS.to_owned(),
         keys,
-        relative: vec![REL_X, REL_Y],
+        relative: vec![REL_X, REL_Y, REL_HWHEEL, REL_WHEEL],
         ..Blueprint::default()
     }
 }

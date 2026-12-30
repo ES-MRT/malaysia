@@ -1535,10 +1535,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   real controller, a real game or Proton. Not seen: turning off when idle (the
   box has no Bluetooth and a simulated controller has no address), a recording
   started or stopped by holding Share, and the udev rule for the touchpad and
-  motion sensor on real hardware. Home set to another app does nothing: Settings
-  has no way to choose the app yet. Stored and shown but not applied: the Steam
-  pads' D-pad, Stick and Scroll wheel modes, which the kernel does not
-  expose or which need a later step. The DualShock 4's speaker volume and the
+  motion sensor on real hardware. Home opens the app chosen under Other app
+  through the Dock, and the Steam pads' D-pad, Stick and Scroll wheel modes
+  press the d-pad, move the stick on their side and scroll: checked with the
+  layer's tests, not with a real Steam Controller or the Dock running. A
+  generic controller lists only the buttons it has, Another controller
+  button… offers its numbered ones, and the buttons named with Identify
+  Buttons… reach games as A, B, X, Y and the bumpers. The DualShock 4's speaker volume and the
   DualSense's microphone switch reach the controller's PipeWire output and
   input: seen in the box with stand-in nodes under the simulated controllers'
   sysfs path, applied when they appeared 2 s after the controller, within 1 s

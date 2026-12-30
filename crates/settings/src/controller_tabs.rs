@@ -15,7 +15,7 @@ use services::gamepads::{Controller, Force, play, use_timing};
 
 use crate::controller_drawings::charts::{bar_svg, curve_chart_svg, stick_graph_svg, traces_svg};
 use crate::controller_look::{GREEN, RED, accent, grid, svg_image};
-use crate::controller_page::{part_label, parts};
+use crate::controller_page::{codes, part_label, parts};
 use crate::controller_scope::{Scope, ScopedChoice, ScopedSlider, ScopedSwitch, Unit, path};
 use crate::controls::{secondary, use_synced};
 use crate::localize::tr;
@@ -253,7 +253,7 @@ fn own_rows(kind: Kind, profile: &Profile, scope: &Scope, controller: &Controlle
                         .get(&Part::Share.key())
                         .copied()
                         .unwrap_or(PadAction::Screenshot),
-                    ..button_action(scope, kind, Part::Share, profile)
+                    ..button_action(scope, kind, controller, Part::Share, profile)
                 }),
             home_light(),
         ],
@@ -328,7 +328,13 @@ fn own_rows(kind: Kind, profile: &Profile, scope: &Scope, controller: &Controlle
         ],
         Kind::Switch2Pro => vec![
             nintendo_layout(tr!("pad-nintendo-layout-short")),
-            Row::new(tr!("pad-c")).control(button_action(scope, kind, Part::C, profile)),
+            Row::new(tr!("pad-c")).control(button_action(
+                scope,
+                kind,
+                controller,
+                Part::C,
+                profile,
+            )),
             Row::value(
                 tr!("pad-back-buttons"),
                 set(&[Part::Grip(1), Part::Grip(2)]),
@@ -764,13 +770,21 @@ pub struct ButtonAction {
     pub part: Part,
     pub current: PadAction,
     pub own: Vec<(PadAction, &'static str)>,
+    pub choices: Vec<(Part, u16)>,
 }
 
-pub fn button_action(scope: &Scope, kind: Kind, part: Part, profile: &Profile) -> ButtonAction {
+pub fn button_action(
+    scope: &Scope,
+    kind: Kind,
+    controller: &Controller,
+    part: Part,
+    profile: &Profile,
+) -> ButtonAction {
     ButtonAction {
         scope: scope.clone(),
         kind,
         part,
+        choices: codes(kind, controller),
         current: profile
             .buttons
             .get(&part.key())
@@ -803,7 +817,11 @@ impl Component for ButtonAction {
         let (kind, key) = (self.kind, self.part.key());
         let picking = use_state(|| None::<Pick>);
         let specific = match self.current {
-            PadAction::Button(code) => kind.part_of(code).map(|part| part_label(kind, part)),
+            PadAction::Button(code) => self
+                .choices
+                .iter()
+                .find(|(_, own)| *own == code)
+                .map(|(part, _)| part_label(kind, *part)),
             PadAction::Key(code) => Some(tr!("pad-key-named", name = gamepads::keys::name(code))),
             PadAction::Click(code) => Some(click_name(code).to_owned()),
             _ => None,
@@ -885,12 +903,10 @@ impl Component for ButtonAction {
             Some(Pick::Button) => Some(
                 MenuButton::new(
                     tr!("pad-other-button"),
-                    kind.parts()
+                    self.choices
                         .iter()
-                        .filter_map(|(part, codes)| {
-                            codes.first().map(|code| {
-                                MenuItem::action(code.to_string(), part_label(kind, *part))
-                            })
+                        .map(|(part, code)| {
+                            MenuItem::action(code.to_string(), part_label(kind, *part))
                         })
                         .collect(),
                 )
@@ -963,7 +979,7 @@ pub fn buttons_tab(form: Form, controller: &Controller, profile: &Profile, scope
     let rows = parts(kind, controller).into_iter().map(|part| {
         Row::new(part_label(kind, part))
             .icon(part_glyph(kind, part))
-            .control(button_action(scope, kind, part, profile))
+            .control(button_action(scope, kind, controller, part, profile))
     });
     let buttons = rows.fold(
         Section::titled(tr!("pad-buttons")).footer(tr!("pad-buttons-note")),

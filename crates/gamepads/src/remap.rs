@@ -14,6 +14,16 @@ const SHARE_HOLD: Duration = Duration::from_millis(600);
 const SHARE_DOUBLE: Duration = Duration::from_millis(300);
 const USED_PAST: f32 = 0.25;
 const PAD_PIXELS: f32 = 2000.0;
+const PAD_LINES: f32 = 10.0;
+const PAD_DPAD_EDGE: f32 = 0.4;
+pub const IDENTIFIED: [(&str, u16); 6] = [
+    ("south", BTN_SOUTH),
+    ("east", BTN_EAST),
+    ("west", BTN_WEST),
+    ("north", BTN_NORTH),
+    ("left-shoulder", BTN_TL),
+    ("right-shoulder", BTN_TR),
+];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Sent {
@@ -21,6 +31,8 @@ pub enum Sent {
     Key(u16, i32),
     Action(PadAction),
     Pointer(i32, i32),
+    Scroll(i32, i32),
+    OpenHomeApp,
 }
 
 #[derive(Default)]
@@ -41,6 +53,8 @@ pub struct Remap {
     share: ShareButton,
     pads_seen: [[i32; 2]; 2],
     pointer_left: [f32; 2],
+    pads_pressed: [[i32; 2]; 2],
+    identified: Vec<(u16, u16)>,
 }
 
 impl Remap {
@@ -56,7 +70,16 @@ impl Remap {
             share: ShareButton::default(),
             pads_seen: [[0; 2]; 2],
             pointer_left: [0.0; 2],
+            pads_pressed: [[0; 2]; 2],
+            identified: Vec::new(),
         }
+    }
+
+    pub fn identify(&mut self, identified: &std::collections::BTreeMap<String, u16>) {
+        self.identified = IDENTIFIED
+            .iter()
+            .filter_map(|(name, standard)| Some((*identified.get(*name)?, *standard)))
+            .collect();
     }
 
     fn part(&self, code: u16) -> Option<Part> {
@@ -223,8 +246,17 @@ impl Remap {
     }
 
     fn pointer(&mut self, profile: &Profile, sent: &mut Vec<Sent>) {
-        for (side, pad) in self.mouse_pads(profile).into_iter().enumerate() {
-            let Some([x, y]) = pad else { continue };
+        let modes = [profile.pads.left, profile.pads.right];
+        let pads = [self.axes.left_pad, self.axes.right_pad];
+        for (side, (pad, mode)) in pads.into_iter().zip(modes).enumerate() {
+            let Some([x, y]) = pad.filter(|_| matches!(mode, PadMode::Mouse | PadMode::Scroll))
+            else {
+                continue;
+            };
+            let scale = match mode {
+                PadMode::Scroll => PAD_LINES,
+                _ => PAD_PIXELS,
+            };
             let now = [self.raw(x), self.raw(y)];
             let before = std::mem::replace(&mut self.pads_seen[side], now);
             if before == [0, 0] || now == [0, 0] || before == now {
@@ -235,13 +267,15 @@ impl Remap {
                 let info = self.infos[usize::from(code)];
                 let span = (info.maximum - info.minimum).max(1) as f32;
                 let travel = (now[axis] - before[axis]) as f32 / span;
-                let pixels =
-                    travel * PAD_PIXELS * profile.pads.sensitivity + self.pointer_left[axis];
+                let pixels = travel * scale * profile.pads.sensitivity + self.pointer_left[axis];
                 moved[axis] = pixels.trunc() as i32;
                 self.pointer_left[axis] = pixels.fract();
             }
             if moved != [0, 0] {
-                sent.push(Sent::Pointer(moved[0], moved[1]));
+                sent.push(match mode {
+                    PadMode::Scroll => Sent::Scroll(-moved[0], moved[1]),
+                    _ => Sent::Pointer(moved[0], moved[1]),
+                });
             }
         }
     }
@@ -287,7 +321,13 @@ impl Remap {
                 let opened = match general.home_opens {
                     HomeOpens::Haibara => Some(PadAction::Haibara),
                     HomeOpens::GameMode => Some(PadAction::GameMode),
-                    HomeOpens::App | HomeOpens::Nothing => None,
+                    HomeOpens::App => {
+                        if event.value == 1 {
+                            sent.push(Sent::OpenHomeApp);
+                        }
+                        return;
+                    }
+                    HomeOpens::Nothing => None,
                 };
                 if let Some(action) = opened.filter(|_| event.value == 1) {
                     sent.push(Sent::Action(action));
@@ -303,7 +343,12 @@ impl Remap {
         }
         let code = match action {
             PadAction::Default if profile.layout == PadLayout::SouthIsB => swapped_face(event.code),
-            PadAction::Default | PadAction::Handbrake => event.code,
+            PadAction::Default => self
+                .identified
+                .iter()
+                .find(|(own, _)| *own == event.code)
+                .map_or(event.code, |(_, standard)| *standard),
+            PadAction::Handbrake => event.code,
             PadAction::Button(code) => code,
             PadAction::ShiftDown => BTN_GEAR_DOWN,
             PadAction::ShiftUp => BTN_GEAR_UP,
@@ -345,7 +390,7 @@ impl Remap {
         )));
     }
 
-    fn axis(&self, profile: &Profile, event: Event, sent: &mut Vec<Sent>) {
+    fn axis(&mut self, profile: &Profile, event: Event, sent: &mut Vec<Sent>) {
         let code = event.code;
         for (pair, shape) in [
             (self.axes.left, &profile.left_stick),
@@ -372,6 +417,31 @@ impl Remap {
             );
             return self.send_offset(code, offset.clamp(-1.0, 1.0), sent);
         }
+        let pads = [self.axes.left_pad, self.axes.right_pad];
+        let modes = [profile.pads.left, profile.pads.right];
+        for (side, (pad, mode)) in pads.into_iter().zip(modes).enumerate() {
+            let Some([x, y]) = pad.filter(|pair| pair.contains(&code)) else {
+                continue;
+            };
+            let touch = (self.offset(x), self.offset(y));
+            match mode {
+                PadMode::Mouse => break,
+                PadMode::Scroll | PadMode::Nothing => return,
+                PadMode::Dpad => return self.pad_dpad(side, touch, sent),
+                PadMode::Stick => {
+                    let (stick_pair, shape) = match side {
+                        0 => (self.axes.left, &profile.left_stick),
+                        _ => (self.axes.right, &profile.right_stick),
+                    };
+                    let Some([stick_x, stick_y]) = stick_pair else {
+                        break;
+                    };
+                    let (shaped_x, shaped_y) = stick(touch, shape);
+                    self.send_offset(stick_x, shaped_x, sent);
+                    return self.send_offset(stick_y, shaped_y, sent);
+                }
+            }
+        }
         let pedals = &profile.pedals;
         let [throttle, brake, clutch] = self.axes.pedals;
         if pedals.combined
@@ -393,6 +463,33 @@ impl Remap {
             }
         }
         sent.push(Sent::Pad(event));
+    }
+}
+
+impl Remap {
+    fn pad_dpad(&mut self, side: usize, (x, y): (f32, f32), sent: &mut Vec<Sent>) {
+        let pressed = [x, y].map(|offset| match offset {
+            _ if offset <= -PAD_DPAD_EDGE => -1,
+            _ if offset >= PAD_DPAD_EDGE => 1,
+            _ => 0,
+        });
+        let before = std::mem::replace(&mut self.pads_pressed[side], pressed);
+        let buttons = [
+            [BTN_DPAD_LEFT, BTN_DPAD_RIGHT],
+            [BTN_DPAD_UP, BTN_DPAD_DOWN],
+        ];
+        for axis in 0..2 {
+            if before[axis] == pressed[axis] {
+                continue;
+            }
+            let button = |direction: i32| buttons[axis][usize::from(direction > 0)];
+            if before[axis] != 0 {
+                sent.push(Sent::Pad(Event::new(EV_KEY, button(before[axis]), 0)));
+            }
+            if pressed[axis] != 0 {
+                sent.push(Sent::Pad(Event::new(EV_KEY, button(pressed[axis]), 1)));
+            }
+        }
     }
 }
 
@@ -575,6 +672,115 @@ mod tests {
             &[key(BTN_MODE, 1), key(BTN_MODE, 0)],
         );
         assert_eq!(sent, [Sent::Action(PadAction::GameMode)]);
+    }
+
+    #[test]
+    fn an_identified_button_reaches_games_as_the_standard_button_it_was_named() {
+        let mut remap = pad(Kind::Generic, &[BTN_JOYSTICK, BTN_THUMB], &[ABS_X, ABS_Y]);
+        remap.identify(&[("south".to_owned(), BTN_THUMB)].into_iter().collect());
+        let sent = run(
+            &mut remap,
+            &Profile::default(),
+            &[key(BTN_THUMB, 1), key(BTN_JOYSTICK, 1)],
+        );
+        assert_eq!(
+            sent,
+            [
+                Sent::Pad(key(BTN_SOUTH, 1)),
+                Sent::Pad(key(BTN_JOYSTICK, 1))
+            ]
+        );
+    }
+
+    #[test]
+    fn home_set_to_an_app_asks_once_to_open_it() {
+        let mut remap = pad(Kind::DualShock4, &[BTN_MODE], &[]);
+        let general = GameControllers {
+            home_opens: HomeOpens::App,
+            ..GameControllers::default()
+        };
+        let sent = timed(
+            &mut remap,
+            &general,
+            &Profile::default(),
+            &[(0, &[key(BTN_MODE, 1), key(BTN_MODE, 0)])],
+        );
+        assert_eq!(sent, [Sent::OpenHomeApp]);
+    }
+
+    #[test]
+    fn a_pad_set_to_dpad_presses_the_direction_under_the_finger_and_lets_go_on_lifting() {
+        let mut remap = pad(Kind::Steam2026, &[], &[ABS_HAT0X, ABS_HAT0Y]);
+        let mut profile = Profile::default();
+        profile.pads.left = PadMode::Dpad;
+        let at = |x, y| {
+            [
+                Event::new(EV_ABS, ABS_HAT0X, x),
+                Event::new(EV_ABS, ABS_HAT0Y, y),
+            ]
+        };
+        assert_eq!(
+            run(&mut remap, &profile, &at(30000, 0)),
+            [Sent::Pad(key(BTN_DPAD_RIGHT, 1))]
+        );
+        assert_eq!(
+            run(&mut remap, &profile, &at(30000, -30000)),
+            [Sent::Pad(key(BTN_DPAD_UP, 1))]
+        );
+        assert_eq!(
+            run(&mut remap, &profile, &at(0, 0)),
+            [
+                Sent::Pad(key(BTN_DPAD_RIGHT, 0)),
+                Sent::Pad(key(BTN_DPAD_UP, 0))
+            ]
+        );
+    }
+
+    #[test]
+    fn a_pad_set_to_stick_moves_the_stick_on_its_side_and_the_game_never_sees_the_pad() {
+        let mut remap = pad(
+            Kind::Steam2026,
+            &[],
+            &[ABS_RX, ABS_RY, ABS_HAT1X, ABS_HAT1Y],
+        );
+        let mut profile = Profile::default();
+        profile.pads.right = PadMode::Stick;
+        profile.right_stick.dead_zone = 0.0;
+        let sent = run(
+            &mut remap,
+            &profile,
+            &[Event::new(EV_ABS, ABS_HAT1X, 32767)],
+        );
+        assert!(sent.contains(&Sent::Pad(Event::new(EV_ABS, ABS_RX, 32767))));
+        assert!(
+            !sent
+                .iter()
+                .any(|sent| matches!(sent, Sent::Pad(event) if event.code == ABS_HAT1X))
+        );
+    }
+
+    #[test]
+    fn a_pad_set_to_scroll_turns_a_slide_into_wheel_steps_and_never_moves_the_pointer() {
+        let mut remap = pad(Kind::Steam2026, &[], &[ABS_HAT1X, ABS_HAT1Y]);
+        let mut profile = Profile::default();
+        profile.pads.right = PadMode::Scroll;
+        let at = |x, y| {
+            [
+                Event::new(EV_ABS, ABS_HAT1X, x),
+                Event::new(EV_ABS, ABS_HAT1Y, y),
+                syn(),
+            ]
+        };
+        let moves = |sent: Vec<Sent>| -> Vec<Sent> {
+            sent.into_iter()
+                .filter(|sent| matches!(sent, Sent::Pointer(..) | Sent::Scroll(..)))
+                .collect()
+        };
+        assert_eq!(moves(run(&mut remap, &profile, &at(1000, 1000))), []);
+        assert_eq!(
+            moves(run(&mut remap, &profile, &at(1000, 1000 + 26214))),
+            [Sent::Scroll(0, 2)]
+        );
     }
 
     #[test]

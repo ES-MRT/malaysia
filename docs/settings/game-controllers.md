@@ -136,8 +136,9 @@ An unknown wheel uses the first.
   presses the arrow keys, A presses Return and B presses Escape; on a Nintendo
   controller A is the right button. When a game opens the controller, these
   buttons go to the game again.
-- **Home.** Turns Game Mode on or off, or opens Haibara. Set to Nothing, Home
-  reaches the game.
+- **Home.** Turns Game Mode on or off, opens Haibara, or opens the app chosen
+  in the App row that shows under it with Other app; the Dock opens it as if
+  you had clicked it. Set to Nothing, Home reaches the game.
 - **Share.** Share, Create on a PlayStation controller or Capture on a Nintendo
   one: a press takes a screenshot, a hold starts or stops a recording of the
   screen, and two quick presses save the last seconds of play, through the
@@ -150,8 +151,13 @@ An unknown wheel uses the first.
   pointer and clicks, with the Trackpad settings, only while this is on. On a
   Steam Controller, a pad set to Mouse moves the pointer and its click is a left
   click; the pointer also follows the tracking speed and primary button set in
-  [Mouse](mouse.md), which does not list it as a mouse of its own. The pad's
-  other modes are [not applied yet](#stored-not-applied-yet).
+  [Mouse](mouse.md), which does not list it as a mouse of its own. Set to
+  D-pad, the pad presses the d-pad direction under the finger, two at once on
+  a diagonal, and lets go when the finger lifts. Set to Stick, it moves the
+  stick on its side, with that stick's dead zone and curve. Set to Scroll
+  wheel, sliding on it scrolls the window under the pointer, as with natural
+  scrolling. Set to Nothing, games do not see it. Only a pad set to Mouse also
+  reaches the game as it is.
 - **Motion.** Off, games read nothing from the motion sensor. On a Steam
   Controller it can wait for a finger on the right pad, or for the right stick
   to leave its centre, because Linux does not report a finger on the stick.
@@ -165,8 +171,71 @@ rule gives the person at the seat those two devices for that.
 
 Not verified yet: turning off when idle, because the box has no Bluetooth; a
 recording started or stopped by holding Share; and the udev rule on a real
-controller. Home set to Other app does nothing, because Settings cannot choose
-the app yet.
+controller.
+
+## A controller Settings does not know
+
+Any controller the kernel reads as a gamepad or joystick appears in the list,
+even when Settings does not know its brand: a cheap USB pad, an arcade stick, a
+flight stick or an old joystick. It keeps the name the controller gives, such as
+USB Gamepad, and is drawn as the generic controller, with its four face buttons
+numbered 1 to 4. Everything on its page works as for a known controller: the
+buttons, the sticks and triggers, vibration and the Test tab, on every app or
+only on one.
+
+Its buttons are listed by number, Button 1, Button 2 and on, in the order the
+controller reports them, plus the D-pad when it has one. To learn which number
+is which, press the button: its row lights up, and the Test tab names every
+button held. Its sticks are the axes a gamepad uses: the left stick on the first
+two, the right stick on the next pair, and the triggers on the pair after that
+when there is one. Vibration shows when the controller says it can vibrate; one
+that does not say shows the test anyway, to try. Lights, the speaker, the
+microphone and the battery need a driver that knows the controller, so a generic
+one shows none of them.
+
+Many games only understand a standard gamepad, with A, B, X, Y and two bumpers.
+Button layout's Identify Buttons… asks you to press each of those six in turn
+and saves which numbered button it is for this model; from then on, with Read
+as set to Standard controller, games get those buttons as A, B, X, Y and the
+bumpers, and the rest keep their numbers. Read as set to As sent gives games
+the numbers the controller sends.
+
+For example, with a USB Gamepad of twelve buttons and two sticks:
+
+- To make Button 3 type the letter A in a game that only reads the keyboard,
+  open the Buttons tab, choose A keyboard key… for the Button 3 row and press
+  A. The game no longer sees Button 3; every app sees an A.
+- To swap Button 1 and Button 2, choose Another controller button… for each
+  and pick the other one. A game sees the swap through the copy the layer
+  offers.
+- To stop a worn stick from drifting, raise its dead zone in Sticks and
+  triggers until the Test tab's Stick drift reads None with the stick left
+  alone.
+- To do any of this only in one game, choose that game in Settings for before
+  changing anything; the rest of the apps keep All apps.
+
+These choices are kept in `~/.config/malaysia/game-controllers.domain`, as for
+any [domain](../configuration.md#use-it). Each button of a generic controller
+is `button-` and its number; the example above reads:
+
+```toml
+[profiles.default.buttons]
+button-3 = { do = "key", with = 30 }
+button-1 = { do = "button", with = 289 }
+button-2 = { do = "button", with = 288 }
+
+[profiles.default.left-stick]
+dead-zone = 0.2
+```
+
+`with` is the kernel's code: 30 is the A key, 288 and 289 are the first two
+joystick buttons. Settings writes these for you; the file is there to read or
+to copy to another computer.
+
+Settings counts a device as a generic controller when it has the gamepad
+South button, or a joystick trigger button and an X axis, and it is none of
+the kinds it knows. A device with no such button, such as a lone pedal or a
+button box, is recognised only when its name says so.
 
 ## How the settings reach games
 
@@ -187,7 +256,7 @@ notice no change:
 
 | Where | Options |
 |---|---|
-| Buttons | The buttons identified on a generic controller, trigger vibration, profile saved on the controller, trigger travel, two-stage triggers, the tap when touching the touchpads, and the touchpads' D-pad, Stick and Scroll wheel modes. |
+| Buttons | Trigger vibration, profile saved on the controller, trigger travel, two-stage triggers and the tap when touching the touchpads. |
 | Vibration | Vibrate on connect and Vibrate with system notifications. |
 | Wheel | Joining the parts into one controller and the soft stop. |
 | Pedals | The force to brake fully, the clutch bite point and No clutch pedal. |

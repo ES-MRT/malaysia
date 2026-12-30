@@ -2557,6 +2557,7 @@ pad-kinds = Tipos de control compatibles
 pad-vibration = Vibración
 pad-home-opens = El botón de inicio abre
 pad-other-app = Otra app…
+pad-home-app = App
 pad-nothing = Nada
 pad-navigate-system = Mover el sistema con el control
 pad-navigate-system-detail = La cruceta cambia de elemento, A elige y B regresa.

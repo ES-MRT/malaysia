@@ -194,7 +194,10 @@ impl Emulated {
         let (vendor, product) = hid.ids();
         let descriptor = hid.descriptor();
         let mut payload = fixed(hid.product().as_bytes(), 128);
-        payload.extend(fixed(format!("gamepad-lab/uhid-{number}").as_bytes(), 64));
+        payload.extend(fixed(
+            format!("gamepad-lab-{}-uhid-{number}/input0", std::process::id()).as_bytes(),
+            64,
+        ));
         payload.extend(fixed(&[], 64));
         payload.extend((descriptor.len() as u16).to_le_bytes());
         payload.extend(hid.bus().to_le_bytes());

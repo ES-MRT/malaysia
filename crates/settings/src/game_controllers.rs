@@ -1,4 +1,6 @@
 use bk::app::use_watched;
+use bk::buttons::MenuButton;
+use bk::menu::MenuItem;
 use bk::patterns::settings::{PageLink, Pane};
 use bk::prelude::*;
 use config::{
@@ -8,7 +10,7 @@ use config::{
 use gamepads::Kind;
 use services::gamepads::{Battery, Controller, battery};
 
-use crate::apps::{app_row, named};
+use crate::apps::{app_row, installed_except, named};
 use crate::controller_look::{kinds_board, listed_icon, no_controllers};
 use crate::controller_page::{AddApp, ControllerPage, changes_summary, display_name, new_profile};
 use crate::controls::{GRAY, ORANGE, choice_popup, embedded, pane_form, saved, use_synced};
@@ -239,14 +241,21 @@ fn general(settings: &GameControllers) -> Section {
         label,
         on,
     };
-    Section::titled(tr!("pad-general"))
+    let general = Section::titled(tr!("pad-general"))
         .footer(tr!("pad-general-note"))
         .row(Row::new(tr!("pad-vibration")).control(switch(
             "vibration",
             tr!("pad-vibration"),
             settings.vibration,
         )))
-        .row(Row::new(tr!("pad-home-opens")).control(HomeChoice(settings.home_opens)))
+        .row(Row::new(tr!("pad-home-opens")).control(HomeChoice(settings.home_opens)));
+    let general = match settings.home_opens == HomeOpens::App {
+        true => {
+            general.row(Row::new(tr!("pad-home-app")).control(HomeApp(settings.home_app.clone())))
+        }
+        false => general,
+    };
+    general
         .row(
             Row::new(tr!("pad-navigate-system"))
                 .detail(tr!("pad-navigate-system-detail"))
@@ -295,6 +304,31 @@ impl Component for HomeChoice {
             self.0,
             |choice| store(&["home-opens"], key_of(choice)),
         )
+    }
+}
+
+#[derive(PartialEq)]
+struct HomeApp(String);
+
+impl Component for HomeApp {
+    fn render(&self) -> impl IntoElement {
+        let apps = use_hook(|| installed_except(&[]));
+        let items = apps
+            .iter()
+            .map(|entry| {
+                MenuItem::action(
+                    services::apps::app_id(&entry.id).to_owned(),
+                    entry.name.clone(),
+                )
+            })
+            .collect();
+        let shown = match self.0.is_empty() {
+            true => tr!("mouse-do-app").to_owned(),
+            false => named(&self.0).name,
+        };
+        MenuButton::new(shown, items).on_activate(|id: String| {
+            let _ = store(&["home-app"], id);
+        })
     }
 }
 
