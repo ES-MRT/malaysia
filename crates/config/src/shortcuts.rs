@@ -91,7 +91,14 @@ pub enum Action {
     FullScreen,
     SplitLeft,
     SplitRight,
+    KeyboardAccess,
+    FocusMenuBar,
     FocusDock,
+    FocusWindow,
+    FocusToolbar,
+    FocusFloatingWindow,
+    FocusStatusMenus,
+    ContextualMenu,
     NextWindow,
     SwitchApps,
     SaveScreen,
@@ -135,7 +142,22 @@ pub enum Action {
 
 impl Action {
     pub fn goes_back_with_shift(self) -> bool {
-        matches!(self, Action::SwitchApps | Action::NextWindow)
+        matches!(
+            self,
+            Action::SwitchApps | Action::NextWindow | Action::FocusFloatingWindow
+        )
+    }
+
+    pub fn needs_keyboard_access(self) -> bool {
+        matches!(
+            self,
+            Action::FocusMenuBar
+                | Action::FocusDock
+                | Action::FocusWindow
+                | Action::FocusToolbar
+                | Action::FocusFloatingWindow
+                | Action::FocusStatusMenus
+        )
     }
 
     pub fn works_while_locked(self) -> bool {
@@ -249,15 +271,30 @@ pub const SHORTCUTS: [Shortcut; 112] = {
         shortcut(SplitLeft, "split-left", Windows, "Control+Alt+Left"),
         shortcut(SplitRight, "split-right", Windows, "Control+Alt+Right"),
         shortcut(ChangeTabFocus, "change-tab-focus", Keyboard, "Control+F7"),
-        shortcut(StoredOnly, "keyboard-access", Keyboard, "Control+F1"),
-        shortcut(StoredOnly, "focus-menu-bar", Keyboard, "Control+F2"),
+        shortcut(KeyboardAccess, "keyboard-access", Keyboard, "Control+F1"),
+        shortcut(FocusMenuBar, "focus-menu-bar", Keyboard, "Control+F2"),
         shortcut(FocusDock, "focus-dock", Keyboard, "Control+F3"),
-        shortcut(StoredOnly, "focus-window", Keyboard, "Control+F4"),
-        shortcut(StoredOnly, "focus-toolbar", Keyboard, "Control+F5"),
-        shortcut(StoredOnly, "focus-floating-window", Keyboard, "Control+F6"),
+        shortcut(FocusWindow, "focus-window", Keyboard, "Control+F4"),
+        shortcut(FocusToolbar, "focus-toolbar", Keyboard, "Control+F5"),
+        shortcut(
+            FocusFloatingWindow,
+            "focus-floating-window",
+            Keyboard,
+            "Control+F6",
+        ),
         shortcut(NextWindow, "next-window", Keyboard, "Super+`"),
-        shortcut(StoredOnly, "focus-status-menus", Keyboard, "Control+F8"),
-        shortcut(StoredOnly, "contextual-menu", Keyboard, "Control+Return"),
+        shortcut(
+            FocusStatusMenus,
+            "focus-status-menus",
+            Keyboard,
+            "Control+F8",
+        ),
+        shortcut(
+            ContextualMenu,
+            "contextual-menu",
+            Keyboard,
+            "Control+Return",
+        ),
         shortcut(SwitchApps, "switch-apps", Keyboard, "Super+Tab"),
         shortcut(
             PreviousInputSource,
@@ -666,6 +703,7 @@ impl Keyboard {
         let chosen = SHORTCUTS
             .iter()
             .filter(|shortcut| shortcut.action != Action::StoredOnly && shortcut.on(self))
+            .filter(|shortcut| self.keyboard_access || !shortcut.action.needs_keyboard_access())
             .filter_map(|shortcut| Some((Chord::parse(shortcut.keys(self))?, shortcut.action)));
         let special = SPECIAL_KEYS
             .iter()
@@ -744,6 +782,17 @@ mod tests {
         assert!(bound.contains(&Action::MissionControl));
         assert!(!bound.contains(&Action::Minimize));
         assert!(bound.contains(&Action::VolumeUp));
+    }
+
+    #[test]
+    fn without_keyboard_access_the_focus_keys_bind_nothing_but_the_one_that_brings_it_back() {
+        let keyboard = Keyboard {
+            keyboard_access: false,
+            ..Keyboard::default()
+        };
+        let binds = |action| keyboard.bound().any(|(_, bound)| bound == action);
+        assert!(!binds(Action::FocusMenuBar) && !binds(Action::FocusDock));
+        assert!(binds(Action::KeyboardAccess) && binds(Action::ChangeTabFocus));
     }
 
     #[test]

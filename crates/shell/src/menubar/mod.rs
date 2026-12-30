@@ -21,6 +21,7 @@ mod gtk;
 mod help;
 pub(crate) mod ink;
 mod items;
+mod keys;
 pub(crate) mod mpris;
 pub(crate) mod music;
 pub(crate) mod now_playing;
@@ -60,14 +61,14 @@ use design::{
 };
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
-use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
+use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
 };
 
 use crate::apps::{App as DesktopApp, SETTINGS};
-use crate::layer::{self, Followed, Strip};
+use crate::layer::{self, Followed, Strip, StripHandle};
 use crate::toplevels::{Toplevel, app_windows, hide_app, hide_others};
 use app_menu::{
     ABOUT_APP, HIDE_APP, HIDE_OTHERS, QUIT_APP, SHOW_ALL, active_id, app_named, keyed_items,
@@ -88,7 +89,7 @@ use services::bus::{Feed, use_live};
 use system_menu::{
     choose_system, open_shell, system_items, take_shortcuts, use_allowed, use_recent_apps,
 };
-use title::{Heading, Title, kept_titles};
+use title::{Heading, Title, kept_titles, lit_pill};
 use wayland_client::protocol::wl_seat::WlSeat;
 use window::{BRING_ALL_TO_FRONT, CLOSE_WINDOW, WINDOW};
 
@@ -141,6 +142,7 @@ pub fn run() -> Result<(), RunError> {
         let _ = control_center::EXPANSION.set(strip.expansion.clone());
         AppComponent::new(Bar {
             followed,
+            strip: strip.clone(),
             over_full_screen: strip.over_full_screen,
             over_windows: strip.over_windows,
             arrange: strip.arrange,
@@ -152,6 +154,7 @@ pub fn run() -> Result<(), RunError> {
 
 struct Bar {
     followed: Followed,
+    strip: StripHandle,
     over_full_screen: State<bool>,
     over_windows: State<bool>,
     arrange: Option<LimitlessArrangeV1>,
@@ -291,6 +294,19 @@ impl App for Bar {
             });
         }
         let count = kept + 1;
+        keys::use_forgotten_focus();
+        let title_ids = use_hook(|| Rc::new(RefCell::new(Vec::new())));
+        while title_ids.borrow().len() < count {
+            title_ids.borrow_mut().push(AccessibilityId::new_unique());
+        }
+        let title_ids = title_ids.borrow().clone();
+        let walk = keys::walk(
+            self.strip.clone(),
+            std::iter::once(String::new())
+                .chain(names.iter().take(kept).cloned())
+                .collect(),
+            title_ids.clone(),
+        );
         let titles = menus
             .into_iter()
             .take(kept)
@@ -299,6 +315,7 @@ impl App for Bar {
                 let face = if index == 0 { headline } else { body };
                 let name = menu.title.clone();
                 let current_menus = current_menus.clone();
+                let focus = title_ids[index + 1];
                 rect()
                     .height(Size::fill())
                     .on_sized(move |event: Event<SizedEventData>| {
@@ -308,6 +325,7 @@ impl App for Bar {
                         }
                     })
                     .child(Title {
+                        focus,
                         heading: Heading::Text(menu.title, face),
                         index: index + 1,
                         count,
@@ -363,6 +381,7 @@ impl App for Bar {
                 .content(Content::flex())
                 .cross_align(Alignment::Center)
                 .child(Title {
+                    focus: title_ids[0],
                     heading: Heading::System,
                     index: 0,
                     count: 1,
@@ -400,7 +419,9 @@ impl App for Bar {
             .direction(Direction::Horizontal)
             .content(Content::flex())
             .cross_align(Alignment::Center)
+            .on_global_key_down(walk)
             .child(Title {
+                focus: title_ids[0],
                 heading: Heading::System,
                 index: 0,
                 count,
@@ -440,6 +461,7 @@ impl App for Bar {
                     .height(Size::fill())
                     .direction(Direction::Horizontal)
                     .main_align(Alignment::End)
+                    .a11y_role(AccessibilityRole::Group)
                     .on_sized(move |event: Event<SizedEventData>| {
                         room.set_if_modified((event.area.size.width, names.clone(), kept))
                     })
@@ -452,13 +474,13 @@ impl App for Bar {
                         room: room.read().0,
                     }),
             )
-            .child(
-                rect()
-                    .a11y_role(AccessibilityRole::Button)
-                    .padding(ITEM_PADDING)
-                    .on_press(|_| _ = std::thread::spawn(toggle_notification_center))
-                    .child(clock_face(time, ink, body)),
-            )
+            .child(ClockItem {
+                strip: self.strip.clone(),
+                time,
+                ink,
+                pill,
+                face: body,
+            })
             .into_element()
     }
 }
@@ -529,6 +551,48 @@ fn faces(large_text: bool) -> (Font, Font) {
             },
         ),
         false => (BODY, HEADLINE),
+    }
+}
+
+#[derive(PartialEq)]
+struct ClockItem {
+    strip: StripHandle,
+    time: String,
+    ink: Rgba,
+    pill: Rgba,
+    face: Font,
+}
+
+impl Component for ClockItem {
+    fn render(&self) -> impl IntoElement {
+        let mut area = use_state(Area::default);
+        let focus = use_a11y();
+        let pill = keys::use_lit(focus).then(|| lit_pill(area.read().width(), self.pill));
+        let strip = self.strip.clone();
+        let press = move || {
+            strip.give_back_keys();
+            std::thread::spawn(toggle_notification_center);
+        };
+        rect()
+            .a11y_role(AccessibilityRole::MenuItem)
+            .a11y_alt(self.time.clone())
+            .a11y_id(focus)
+            .a11y_focusable(true)
+            .height(Size::fill())
+            .on_sized(move |event: Event<SizedEventData>| area.set_if_modified(event.area))
+            .on_press({
+                let press = press.clone();
+                move |_| press()
+            })
+            .on_key_down(keys::opened_by_keys(press))
+            .maybe_child(pill)
+            .child(
+                rect()
+                    .height(Size::fill())
+                    .padding(ITEM_PADDING)
+                    .center()
+                    .child(clock_face(self.time.clone(), self.ink, self.face)),
+            )
     }
 }
 

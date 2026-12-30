@@ -228,7 +228,8 @@ borders, glass and animations. Every key is in
 
 Apps describe their windows on AT-SPI, the accessibility bus of Linux desktops:
 each element with its role, name, state, actions and place. GTK and Qt do it on
-their own, and BarrierKit's apps through AccessKit. The NixOS module turns the
+their own, and BarrierKit's apps, the menu bar and the Dock through AccessKit.
+Popups, the open menus among them, are not there yet. The NixOS module turns the
 bus on (`services.gnome.at-spi2-core.enable`).
 
 `malaysia-accessibility` reads that bus so an AI app can use a window by its

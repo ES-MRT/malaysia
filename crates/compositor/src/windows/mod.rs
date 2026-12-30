@@ -4,6 +4,7 @@ pub mod edit_space;
 pub mod frame;
 pub mod hide;
 pub mod minimize;
+pub mod move_focus;
 pub mod placement;
 pub mod popover;
 pub mod sheet;

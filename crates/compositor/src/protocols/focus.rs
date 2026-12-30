@@ -7,7 +7,7 @@ use limitless::server::focus::limitless_focus_v1::limitless_focus_manager_v1::{
     self, LimitlessFocusManagerV1,
 };
 use limitless::server::focus::limitless_focus_v1::limitless_focus_surface_v1::{
-    self, LimitlessFocusSurfaceV1,
+    self, LimitlessFocusSurfaceV1, Part,
 };
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Client, DataInit, DisplayHandle, New, Resource, Weak};
@@ -20,7 +20,7 @@ use crate::protocols::gtk_shell::GtkMenus;
 use crate::protocols::sibling;
 use crate::state::State;
 
-pub const VERSION: u32 = 10;
+pub const VERSION: u32 = 11;
 
 #[derive(Default)]
 struct Followers {
@@ -92,6 +92,30 @@ pub fn places_own_bar(surface: &WlSurface) -> bool {
             .get::<Followers>()
             .is_some_and(|followers| followers.resources.borrow().iter().any(overlays))
     })
+}
+
+fn moves_focus(resource: &LimitlessFocusSurfaceV1) -> bool {
+    resource.is_alive() && resource.version() >= limitless_focus_surface_v1::EVT_MOVE_FOCUS_SINCE
+}
+
+pub fn can_move_focus(surface: &WlSurface) -> bool {
+    with_states(surface, |states| {
+        states
+            .data_map
+            .get::<Followers>()
+            .is_some_and(|followers| followers.resources.borrow().iter().any(moves_focus))
+    })
+}
+
+pub fn move_focus(surface: &WlSurface, part: Part) {
+    with_states(surface, |states| {
+        if let Some(followers) = states.data_map.get::<Followers>() {
+            let resources = followers.resources.borrow();
+            for resource in resources.iter().filter(|resource| moves_focus(resource)) {
+                resource.move_focus(part);
+            }
+        }
+    });
 }
 
 #[derive(Clone, Copy, Default)]

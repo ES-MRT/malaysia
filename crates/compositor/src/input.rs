@@ -1,8 +1,10 @@
 use std::any::Any;
+use std::io;
 use std::time::Instant;
 
 use config::Action;
 use limitless::server::arrange::limitless_arrange_v1::limitless_arrange_v1::Layout;
+use limitless::server::focus::limitless_focus_v1::limitless_focus_surface_v1::Part;
 use smithay::backend::input::{
     AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, GestureBeginEvent,
     GestureEndEvent, GesturePinchUpdateEvent as _, GestureSwipeUpdateEvent as _, InputBackend,
@@ -225,6 +227,14 @@ pub fn scrolled<I: InputBackend>(event: &impl PointerAxisEvent<I>, axis: Axis) -
         .unwrap_or_else(|| event.amount_v120(axis).unwrap_or(0.0) / 120.0 * NOTCH)
 }
 
+fn store_apart(store: fn(bool) -> io::Result<()>, on: bool) {
+    std::thread::spawn(move || {
+        if let Err(error) = store(on) {
+            tracing::warn!(%error, "the keyboard setting was not stored");
+        }
+    });
+}
+
 impl State {
     pub fn release_keys(&mut self) {
         let keyboard = self.seat.get_keyboard().unwrap();
@@ -260,6 +270,7 @@ impl State {
                 || changes_hardware(shortcut))
             && (!self.lock.locked() || shortcut.works_while_locked())
             && (!switches || self.may_switch_apps())
+            && self.may_move_focus(shortcut)
             && (!changes_source || self.keyboard.input_sources.len() > 1)
             && (!is_in_app_menu(shortcut) || self.exclusive_surface().is_none())
             && (!self.edits_lock() || works_over_lock_editor(shortcut))
@@ -336,14 +347,20 @@ impl State {
             Action::PreviousInputSource => self.next_input_source(true),
             Action::NextInputSource => self.next_input_source(false),
             Action::Desktop(number) => self.go_to_nth_desktop(number, time),
-            Action::ChangeTabFocus => {
-                let on = !self.keyboard.keyboard_navigation;
-                std::thread::spawn(move || {
-                    if let Err(error) = config::Keyboard::store_keyboard_navigation(on) {
-                        tracing::warn!(%error, "keyboard navigation was not stored");
-                    }
-                });
-            }
+            Action::ChangeTabFocus => store_apart(
+                config::Keyboard::store_keyboard_navigation,
+                !self.keyboard.keyboard_navigation,
+            ),
+            Action::KeyboardAccess => store_apart(
+                config::Keyboard::store_keyboard_access,
+                !self.keyboard.keyboard_access,
+            ),
+            Action::FocusMenuBar => self.focus_bar(Part::MenuBar),
+            Action::FocusStatusMenus => self.focus_bar(Part::StatusMenus),
+            Action::FocusWindow => self.focus_active_or_next_window(),
+            Action::FocusFloatingWindow => self.focus_floating_window(back),
+            Action::FocusToolbar => self.focus_part(Part::Toolbar),
+            Action::ContextualMenu => self.focus_part(Part::ContextualMenu),
             Action::ToggleScreenZoom => self.toggle_zoom(),
             Action::ScreenZoomOut => self.zoom_by(-1.0),
             Action::ScreenZoomIn => self.zoom_by(1.0),

@@ -794,6 +794,12 @@ impl App for Dock {
             &toplevels.iter().map(|toplevel| toplevel.last_active).max(),
             move |_| focused.set_if_modified(None),
         );
+        let has_keys = Platform::get().current_window().is_app_focused;
+        use_side_effect(move || {
+            if !*has_keys.read() {
+                focused.set_if_modified(None);
+            }
+        });
         if let Some(index) = *focused.read()
             && largesize <= icon
             && let Some(at) = placed.get(index)

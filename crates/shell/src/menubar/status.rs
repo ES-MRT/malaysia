@@ -23,6 +23,7 @@ use futures_util::StreamExt;
 use torin::prelude::{Alignment, Area, Direction, Position, Size};
 
 use super::Requests;
+use super::keys::{opened_by_keys, use_lit};
 
 pub(crate) type Opened = State<Option<(String, PopupId)>>;
 pub(super) type Dismissed = Rc<dyn Fn()>;
@@ -117,6 +118,8 @@ impl Component for StatusItem {
             .as_ref()
             .is_some_and(|(open, _)| *open == self.id);
         let mut switched_by_hover = use_state(|| false);
+        let focus = use_a11y();
+        let focused = use_lit(focus);
         let (id, open) = (self.id.clone(), self.open.clone());
         let press = move |_| {
             let shown = opened.peek().clone();
@@ -141,6 +144,8 @@ impl Component for StatusItem {
                 summoned.set(None);
             }
         });
+        let (id, open) = (self.id.clone(), self.open.clone());
+        let open_by_keys = move || show(opened, id.clone(), *area.peek(), &open);
         let (id, open) = (self.id.clone(), self.open.clone());
         let switches = self.switches_on_hover;
         let enter = move |_| {
@@ -167,6 +172,7 @@ impl Component for StatusItem {
                         .color(self.ink)
                         .into_element(),
                 ),
+                false if focused => (self.pill, *rim, content.clone()),
                 false => (MENUBAR_CAPSULE_FILL, *rim, content.clone()),
             };
             rect()
@@ -178,7 +184,7 @@ impl Component for StatusItem {
                 .center()
                 .child(shown)
         });
-        let pill = (is_open && capsule.is_none()).then(|| {
+        let pill = ((is_open || focused) && capsule.is_none()).then(|| {
             rect()
                 .position(
                     Position::new_absolute()
@@ -193,10 +199,13 @@ impl Component for StatusItem {
         rect()
             .a11y_role(AccessibilityRole::MenuItem)
             .a11y_alt(self.alt.clone())
+            .a11y_id(focus)
+            .a11y_focusable(true)
             .width(Size::px(width))
             .height(Size::fill())
             .on_sized(move |event: Event<SizedEventData>| area.set_if_modified(event.area))
             .on_all_press(press)
+            .on_key_down(opened_by_keys(open_by_keys))
             .on_pointer_enter(enter)
             .maybe_child(pill)
             .maybe_child(capsule)

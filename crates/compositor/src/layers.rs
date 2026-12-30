@@ -44,6 +44,8 @@ pub struct Placed;
 
 struct Summoned(Cell<bool>);
 
+struct GaveKeys(Cell<bool>);
+
 type Placement = (
     Size<i32, Logical>,
     Anchor,
@@ -103,6 +105,7 @@ pub struct BarReveal {
     pub shade: Spring,
     shaded: bool,
     shade_desktop: usize,
+    keyed: bool,
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -168,7 +171,7 @@ pub fn bar_alpha(expansion: &Expansion) -> f32 {
 
 #[derive(Clone, Copy)]
 pub struct ShellShown {
-    bar: f64,
+    pub bar: f64,
     dock: f64,
     desktop: f32,
     per_desktop: [(f64, f64); 2],
@@ -216,6 +219,13 @@ pub fn shell_layer<'l>(
     layers.layers_on(layer).find(|surface| {
         surface.namespace() == namespace && surface.user_data().get::<Shell>().is_some()
     })
+}
+
+fn gave_keys(surface: &LayerSurface) -> bool {
+    surface
+        .user_data()
+        .get::<GaveKeys>()
+        .is_some_and(|gave| gave.0.get())
 }
 
 pub fn is_haibara(surface: &LayerSurface) -> bool {
@@ -523,7 +533,7 @@ impl State {
                 + f64::from(bar.hide_below);
             let hidden = y > hide_line && !bar_menu_open(&layers);
             drop(layers);
-            if hidden {
+            if hidden && !self.bar_has_keyboard() {
                 self.hide_bar();
             }
         } else if y > f64::from(bar.reveal_edge) {
@@ -695,8 +705,19 @@ impl State {
             reveal.shade.advance(OMEGA, DAMPING, target, now, levels) == Some(true);
     }
 
+    fn bar_has_keyboard(&self) -> bool {
+        let focus = self.seat.get_keyboard().unwrap().current_focus();
+        focus
+            .and_then(|surface| self.shell_layer(&surface))
+            .is_some_and(|layer| layer.namespace() == "menubar")
+    }
+
     pub fn advance_bar(&mut self, now: Duration) {
         self.advance_shade(now);
+        let keyed = self.bar_has_keyboard();
+        if std::mem::replace(&mut self.bar_reveal.keyed, keyed) && !keyed {
+            self.track_bar(self.seat.get_pointer().unwrap().current_location());
+        }
         let current = self.uncovered_full_screen_windows();
         if current[0].is_none() {
             self.bar_reveal.armed_at = None;
@@ -805,9 +826,20 @@ impl State {
                 .filter(|layer| !edits_lock || layer.namespace() == LOCK_EDITOR)
                 .find(|layer| {
                     layer.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive
+                        && !gave_keys(layer)
                 })
                 .map(|layer| layer.wl_surface().clone())
         })
+    }
+
+    pub fn take_keys_from_dock(&self) {
+        let exclusive = self.exclusive_surface();
+        if let Some(dock) = exclusive.and_then(|surface| self.shell_layer(&surface)) {
+            dock.user_data()
+                .get_or_insert(|| GaveKeys(Cell::new(false)))
+                .0
+                .set(is_dock(&dock));
+        }
     }
 
     pub fn is_search(&self, surface: &WlSurface) -> bool {
@@ -880,6 +912,11 @@ impl State {
             layers.unmap_layer(&layer);
             layer.layer_surface().send_close();
             return;
+        }
+        if layer.cached_state().keyboard_interactivity != KeyboardInteractivity::Exclusive
+            && let Some(gave_keys) = layer.user_data().get::<GaveKeys>()
+        {
+            gave_keys.0.set(false);
         }
         let placement = placement(&layer.cached_state());
         let arranged = layer.user_data().get_or_insert(|| Cell::new(None));

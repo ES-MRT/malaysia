@@ -35,8 +35,23 @@ Expansion.
 | Super+Q | Quit the front app, through its own Quit item when it has one. |
 | Shift+Super+? | Search the menus: opens the Help menu, and shows a hidden menu bar. |
 | Alt+Super+Escape | Force Quit. |
-| Ctrl+F3 | Give the keyboard to the Dock. |
 | Alt+Super+D | Turn the Dock's hiding on or off. |
+
+### Keyboard focus
+
+| Input | What happens |
+|---|---|
+| Ctrl+F2, Ctrl+F8 | Give the keyboard to the [menu bar](menu-bar.md#use-it-from-the-keyboard), or to its status items. |
+| Ctrl+F3 | Give the keyboard to the [Dock](dock.md#use-it-from-the-keyboard). |
+| Ctrl+F4 | Return to the active window, or go to the next window of any app that shows. |
+| Ctrl+F5 | Move the focus to the window's toolbar. Only in Malaysia's own apps. |
+| Ctrl+F6, Ctrl+Shift+F6 | The first or next floating window, such as the color panel or Fushi's view options, or the previous one. |
+| Ctrl+F7 | Turn [Keyboard navigation](settings/keyboard.md#the-pane) on or off. |
+| Ctrl+Return | Open the contextual menu of the focused element. Only in Malaysia's own apps. |
+| Ctrl+F1 | Turn Ctrl+F2 to F6 and Ctrl+F8 off, so that apps get those keys, or on again. |
+
+A key with nothing to act on goes to the app: Ctrl+F5 and Ctrl+Return in a GTK
+or Qt app, Ctrl+F6 with no floating window.
 
 ### Windows
 

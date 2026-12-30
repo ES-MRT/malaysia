@@ -1,12 +1,12 @@
 use bk::extension::Runtime;
-use freya_core::prelude::WritableUtils;
+use freya_core::prelude::{AccessibilityRole, WritableUtils};
 use limitless::client::focus::limitless_focus_v1::limitless_focus_surface_v1::{
-    Event, LimitlessFocusSurfaceV1,
+    Event, LimitlessFocusSurfaceV1, Part,
 };
-use wayland_client::{Connection, Dispatch, QueueHandle};
+use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
 
 use crate::apps::FUSHI;
-use crate::layer::{Followed, Shell, bar_over};
+use crate::layer::{Followed, Shell, bar_over, followed_surface};
 
 const FUSHI_MENU: &str = "/MenuBar/app";
 
@@ -52,6 +52,17 @@ impl Dispatch<LimitlessFocusSurfaceV1, Shell> for Runtime {
                 full_screen.set_if_modified(revealed == 1);
                 windows.set_if_modified(revealed == 2);
                 rt.ping.ping();
+            }
+            return;
+        }
+        if let Event::MoveFocus { part } = event {
+            let menus = match part {
+                WEnum::Value(Part::MenuBar) => AccessibilityRole::MenuBar,
+                WEnum::Value(Part::StatusMenus) => AccessibilityRole::Group,
+                _ => return,
+            };
+            if let Some(surface) = followed_surface(rt, focus) {
+                rt.focus_into(&surface, menus);
             }
             return;
         }

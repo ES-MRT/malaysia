@@ -406,12 +406,13 @@ impl XdgShellHandler for State {
 
     fn popup_destroyed(&mut self, surface: PopupSurface) {
         let popup = PopupKind::Xdg(surface.clone());
+        let popup_root = find_popup_root_surface(&popup).ok();
         if !REDUCED_MOTION.load(Ordering::Relaxed)
-            && let Ok(root) = find_popup_root_surface(&popup)
+            && let Some(root) = &popup_root
         {
             let scale = self.output.current_scale().fractional_scale();
             let (renderer, effects) = self.backend.renderer_and_effects();
-            if effects.keep_destroyed_popup(renderer, &root, &popup, scale) {
+            if effects.keep_destroyed_popup(renderer, root, &popup, scale) {
                 self.popups_fading_until = self.start_time.elapsed() + DESTROYED_POPUP_FADE;
             }
         }
@@ -437,9 +438,9 @@ impl XdgShellHandler for State {
         if pointer.with_grab(|_, grab| grab.is::<PopupPointerGrab<State>>()) == Some(true) {
             self.move_pointer(pointer.current_location(), InputTime::now());
         }
-        self.track_bar(pointer.current_location());
         let menu_closed_on_bar = keyboard
             .current_focus()
+            .filter(|focus| popup_root.as_ref().is_none_or(|root| root == focus))
             .and_then(|focus| self.shell_layer(&focus))
             .is_some_and(|layer| {
                 layer.layer() != Layer::Bottom
@@ -462,6 +463,7 @@ impl XdgShellHandler for State {
                 self.clear_focus(serial);
             }
         }
+        self.track_bar(pointer.current_location());
         let covered = keyboard
             .current_focus()
             .and_then(|focus| self.window_for_surface(&focus).cloned())

@@ -214,6 +214,7 @@ or `malaysia-prefsd read keyboard`). The compositor reads it again on each chang
 | `standard-function-keys` | `true`: an Apple keyboard's F1 to F12 are function keys and fn gives their printed features | `false` | The compositor. |
 | `key-labels` | `automatic`, `mac`, `generic`: show shortcuts as ⌃ ⌥ ⇧ ⌘ or as Ctrl, Alt, Shift, Super | `automatic` | The menus. |
 | `keyboard-navigation` | `true`, `false` | `true` | BarrierKit's apps, at each Tab. The compositor turns it over on Control+F7. |
+| `keyboard-access` | `true`, `false` | `true` | The compositor: `false` leaves Control+F2 to F6 and F8 to the apps. Control+F1 turns it over; no switch shows it. |
 | `adjust-backlight-in-low-light`, `turn-backlight-off-after` | `true`, `false`; seconds, `0` never | `true`, `0` | The compositor, see [The keyboard light](#the-keyboard-light). |
 | `touch-bar-shows`, `show-control-strip`, `touch-bar-press-globe-key` | `app-controls`, `expanded-control-strip`, `function-keys`, `quick-actions`, `spaces`; `true`, `false`; those five or the four of `press-globe-key` | `app-controls`, `true`, `expanded-control-strip` | Stored. |
 | `text-substitutions` | a table from the typed text to its replacement | empty | BarrierKit's text fields, when one appears. |
@@ -274,10 +275,10 @@ nothing acts on them yet, for these reasons:
   system applies replacements
   ([NSSpellChecker](https://developer.apple.com/documentation/appkit/nsspellchecker/userreplacementsdictionary)),
   not the input method, and GNOME and KDE have nothing system-wide that does.
-- **The Keyboard category's focus keys** other than Control+F7 (Control+F1,
-  F2, F4 to F6, F8 and Control+Return): Malaysia has no way yet to move the
-  keyboard focus to the menu bar, a toolbar, a floating window or the status
-  menus.
+- **Control+F5 and Control+Return in GTK and Qt apps.** The compositor asks a
+  BarrierKit window to move its own focus (`move_focus` of
+  `limitless_focus_v1`); nothing asks that of another toolkit, so the app gets
+  the key. GTK and Qt open the contextual menu with the Menu key or Shift+F10.
 - **The typing options** (corrections, capitals, predictive text, suggested
   replies, the double-space period, the spelling language, smart quotes). They
   start on, so following them would change what every BarrierKit app types,

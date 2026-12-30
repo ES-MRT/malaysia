@@ -83,7 +83,7 @@ flowchart LR
 | Protocol | Notes |
 |---|---|
 | `limitless_window_style_v1` (9) | What a surface is, so that it gets the right corner, shadow and glass: the kind of title bar, a panel, a popover with an arrow, a Dock icon, a widget card or a glass knob. |
-| `limitless_focus_manager_v1` (10) | What a window learns about its place: the bar that slides over it in full screen, the wallpaper's color behind it, its Desktop and the focused window's menu. |
+| `limitless_focus_manager_v1` (11) | What a window learns about its place: the bar that slides over it in full screen, the wallpaper's color behind it, its Desktop, the focused window's menu, and when to move its keyboard focus to its toolbar or menu bar. |
 | `limitless_effects_v1` (9) | The [glass and materials](windows.md#materials-and-glass) an app asks for and the compositor draws. |
 | `limitless_arrange_v1` (1) | Only from `malaysia-shell`. |
 | `limitless_backdrop_manager_v1` (2) | The frames of the windows and the Dock, and where the pointer is, only to `malaysia-wallpaper` and only while it draws a shader; back from it, the snow that lies on each one, which the compositor draws. |

@@ -36,7 +36,7 @@ pub fn switcher_call(
     }
 }
 
-fn wrapped_step(from: usize, count: usize, backwards: bool) -> usize {
+pub fn wrapped_step(from: usize, count: usize, backwards: bool) -> usize {
     match backwards {
         true => (from + count - 1) % count,
         false => (from + 1) % count,
@@ -64,7 +64,7 @@ impl State {
         let _ = self.shell_calls.send((call, None));
     }
 
-    fn close_menus(&self) {
+    pub fn close_menus(&self) {
         self.dismiss_popups();
         for output in self.outputs() {
             for layer in layer_map_for_output(output).layers() {
@@ -116,21 +116,34 @@ impl State {
             .entry_holding(&front)
             .unwrap_or_else(|| self.pointed_current());
         let desktop = &self.desktops[entry];
-        let windows: Vec<&Window> = self
-            .xdg_shell_state
+        let next = self.window_beside(&front, backwards, |window| {
+            desktop.element_location(window).is_some() && app_id_of(window) == app_id
+        });
+        if let Some(next) = next {
+            self.close_menus();
+            self.focus_window(&next, SERIAL_COUNTER.next_serial());
+        }
+    }
+
+    pub fn toplevel_windows(&self) -> impl Iterator<Item = &Window> {
+        self.xdg_shell_state
             .toplevel_surfaces()
             .iter()
             .filter_map(|toplevel| self.window_for_surface(toplevel.wl_surface()))
-            .filter(|window| desktop.element_location(window).is_some())
-            .filter(|window| window.panel().is_none() && !attached(window))
-            .filter(|window| app_id_of(window) == app_id)
+    }
+
+    pub fn window_beside(
+        &self,
+        front: &Window,
+        backwards: bool,
+        among: impl Fn(&Window) -> bool,
+    ) -> Option<Window> {
+        let windows: Vec<&Window> = self
+            .toplevel_windows()
+            .filter(|window| window.panel().is_none() && !attached(window) && among(window))
             .collect();
-        let Some(at) = windows.iter().position(|window| **window == front) else {
-            return;
-        };
-        let next = windows[wrapped_step(at, windows.len(), backwards)].clone();
-        self.close_menus();
-        self.focus_window(&next, SERIAL_COUNTER.next_serial());
+        let at = windows.iter().position(|window| *window == front)?;
+        Some(windows[wrapped_step(at, windows.len(), backwards)].clone())
     }
 }
 

@@ -11,6 +11,7 @@ use freya_core::prelude::*;
 use torin::prelude::{Area, Position, Size};
 
 use super::ITEM_PADDING;
+use super::keys::{opened_by_keys, use_lit};
 use super::status::{Dismissed, Opened, Opener, close, show};
 use super::system_menu::SYSTEM_SYMBOL;
 use crate::localize::tr;
@@ -29,6 +30,7 @@ pub(super) struct Pointer {
 
 #[derive(PartialEq)]
 pub(super) struct Title {
+    pub(super) focus: AccessibilityId,
     pub(super) heading: Heading,
     pub(super) index: usize,
     pub(super) count: usize,
@@ -59,22 +61,8 @@ impl Component for Title {
             ),
             Heading::Text(label, face) => (text(label.clone(), *face, ink).into(), label),
         };
-        let menu = resolved().menu;
-        let pill = is_open.then(|| {
-            let top = (MENUBAR_HEIGHT as f32 - menu.bar_title_open_height) / 2.0;
-            rect()
-                .position(
-                    Position::new_absolute()
-                        .left(-MENUBAR_TITLE_OPEN_OUTSET_X)
-                        .top(top),
-                )
-                .width(Size::px(
-                    area.read().width() + 2.0 * MENUBAR_TITLE_OPEN_OUTSET_X,
-                ))
-                .height(Size::px(menu.bar_title_open_height))
-                .corner_radius(menu.bar_title_open_radius)
-                .background(color(self.pill))
-        });
+        let lit = use_lit(self.focus) || is_open;
+        let pill = lit.then(|| lit_pill(area.read().width(), self.pill));
         let (index, mut summoned) = (self.index, self.summoned);
         use_side_effect({
             let (id, open) = (id.clone(), open.clone());
@@ -95,6 +83,10 @@ impl Component for Title {
                 }
             }
         };
+        let open_by_keys = {
+            let (id, open) = (id.clone(), open.clone());
+            move || show(opened, id.clone(), *area.peek(), &open)
+        };
         let mut pointer = self.pointer;
         let enter = move |event: Event<PointerEventData>| {
             if pointer.peek().resting == Some(event.global_location().to_tuple()) {
@@ -111,9 +103,12 @@ impl Component for Title {
         rect()
             .a11y_role(AccessibilityRole::MenuItem)
             .a11y_alt(alt)
+            .a11y_id(self.focus)
+            .a11y_focusable(true)
             .height(Size::fill())
             .on_sized(move |event: Event<SizedEventData>| area.set_if_modified(event.area))
             .on_press(press)
+            .on_key_down(opened_by_keys(open_by_keys))
             .on_pointer_enter(enter)
             .on_pointer_move(move |event: Event<PointerEventData>| {
                 let at = Some(event.global_location().to_tuple());
@@ -132,6 +127,21 @@ impl Component for Title {
                     .child(heading),
             )
     }
+}
+
+pub(super) fn lit_pill(width: f32, fill: Rgba) -> Rect {
+    let menu = resolved().menu;
+    let top = (MENUBAR_HEIGHT as f32 - menu.bar_title_open_height) / 2.0;
+    rect()
+        .position(
+            Position::new_absolute()
+                .left(-MENUBAR_TITLE_OPEN_OUTSET_X)
+                .top(top),
+        )
+        .width(Size::px(width + 2.0 * MENUBAR_TITLE_OPEN_OUTSET_X))
+        .height(Size::px(menu.bar_title_open_height))
+        .corner_radius(menu.bar_title_open_radius)
+        .background(color(fill))
 }
 
 fn opener(title: &Title) -> Opener {

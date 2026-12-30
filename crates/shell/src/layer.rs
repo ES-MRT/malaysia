@@ -25,6 +25,7 @@ use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1
 use limitless::client::focus::limitless_focus_v1::limitless_focus_manager_v1::LimitlessFocusManagerV1;
 use limitless::client::focus::limitless_focus_v1::limitless_focus_surface_v1::LimitlessFocusSurfaceV1;
 use torin::prelude::Area;
+use wayland_client::backend::ObjectId;
 use wayland_client::globals::GlobalList;
 use wayland_client::protocol::wl_buffer::{self, WlBuffer};
 use wayland_client::protocol::wl_compositor::{self, WlCompositor};
@@ -412,6 +413,13 @@ impl StripHandle {
         self.surface.commit();
     }
 
+    pub fn give_back_keys(&self) {
+        self.take_keys(false);
+        self.layer
+            .set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
+        self.surface.commit();
+    }
+
     pub fn show(&self, shown: bool) {
         self.surface
             .set_input_region((!shown).then_some(&self.no_input));
@@ -567,7 +575,7 @@ impl Opener {
         layer.set_exclusive_zone(strip.exclusive_zone);
         layer.set_keyboard_interactivity(strip.keyboard);
         let focus = globals
-            .bind::<LimitlessFocusManagerV1, _, _>(qh, 7..=7, ())
+            .bind::<LimitlessFocusManagerV1, _, _>(qh, 11..=11, ())
             .ok()
             .map(|focus| focus.get_focus_surface(&surface, qh, Shell));
         let over = (State::create_global(false), State::create_global(false));
@@ -775,14 +783,22 @@ impl std::fmt::Debug for LayerRole {
     }
 }
 
+fn followed_role<'r>(rt: &'r Runtime, focus: &LimitlessFocusSurfaceV1) -> Option<&'r LayerRole> {
+    rt.surfaces.iter().find_map(|window| {
+        let role = window.role.as_extension_role::<LayerRole>()?;
+        (role.focus.as_ref() == Some(focus)).then_some(role)
+    })
+}
+
 pub fn bar_over(
     rt: &Runtime,
     focus: &LimitlessFocusSurfaceV1,
 ) -> Option<(State<bool>, State<bool>)> {
-    rt.surfaces.iter().find_map(|window| {
-        let role = window.role.as_extension_role::<LayerRole>()?;
-        (role.focus.as_ref() == Some(focus)).then_some(role.over)
-    })
+    followed_role(rt, focus).map(|role| role.over)
+}
+
+pub fn followed_surface(rt: &Runtime, focus: &LimitlessFocusSurfaceV1) -> Option<ObjectId> {
+    followed_role(rt, focus).map(|role| role.surface.id())
 }
 
 impl Drop for LayerRole {

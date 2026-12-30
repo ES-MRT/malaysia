@@ -22,6 +22,7 @@ pub struct Keyboard {
     pub keyboard_modifier_keys: BTreeMap<String, BTreeMap<String, ModifierKey>>,
     pub press_globe_key: GlobeKeyAction,
     pub keyboard_navigation: bool,
+    pub keyboard_access: bool,
     pub adjust_backlight_in_low_light: bool,
     pub turn_backlight_off_after: u32,
     pub touch_bar_shows: String,
@@ -251,6 +252,11 @@ impl Keyboard {
             "Tab moves the focus to the next control and Shift-Tab to the previous one, not only between text fields and lists.",
         ),
         Setting::new(
+            "keyboard-access",
+            ValueKind::Switch,
+            "The shortcuts that move the keyboard focus to the menu bar, the Dock, the next window, the toolbar, a floating window and the status menus work.",
+        ),
+        Setting::new(
             "adjust-backlight-in-low-light",
             ValueKind::Switch,
             "The keyboard light follows the light around the computer.",
@@ -411,6 +417,7 @@ impl Default for Keyboard {
             keyboard_modifier_keys: BTreeMap::new(),
             press_globe_key: GlobeKeyAction::default(),
             keyboard_navigation: true,
+            keyboard_access: true,
             adjust_backlight_in_low_light: true,
             turn_backlight_off_after: 0,
             touch_bar_shows: TOUCH_BAR_SHOWS[0].to_owned(),
@@ -467,6 +474,10 @@ impl Keyboard {
 
     pub fn store_keyboard_navigation(on: bool) -> io::Result<()> {
         crate::store(DOMAIN, "keyboard-navigation", on)
+    }
+
+    pub fn store_keyboard_access(on: bool) -> io::Result<()> {
+        crate::store(DOMAIN, "keyboard-access", on)
     }
 
     pub fn store_modifier_key(

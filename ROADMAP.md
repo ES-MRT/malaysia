@@ -1584,9 +1584,18 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Settings nested in the box: off, Tab skips the pane's controls for the search
   field, on (with Control+F7) it reaches the sliders, and «omw» and a space
   became the stored text in a text field. Not tried with a screen reader.
+  Control+F1 to F8 and Control+Return move the keyboard focus. Seen nested in
+  the box, light and dark: the menu bar with menus of BarrierKit, GTK and Qt
+  apps, in full screen and with two displays, the status items and the clock,
+  the next window among the three toolkits, Settings' toolbar, Fushi's view
+  options as the floating window, a text field's contextual menu, and
+  Control+F1 off and on; while locked and while a shortcut is recorded they do
+  nothing. The lit title is the focused element on AT-SPI. Not tried: an actual
+  screen reader, a game that keeps the keyboard, two floating windows at once.
   Stored, not applied, each with its reason in
   [Keyboard](docs/settings/keyboard.md#stored-not-applied-yet): both in GTK
-  and Qt apps (no freedesktop setting reaches them), the other focus keys, the
+  and Qt apps (no freedesktop setting reaches them), Control+F5 and
+  Control+Return in those apps (nothing asks them to move their focus), the
   typing options (they start on and would change what every BarrierKit app
   types), the keyboard type (Linux's keyboard model does not change the
   keymap), the Touch Bar (its mode is root-only), Dictation (no engine), fn for

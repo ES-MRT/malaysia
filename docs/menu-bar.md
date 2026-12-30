@@ -21,6 +21,16 @@ computer's state and the clock on the right. Each display has its own.
 - **Window** ends with the app's windows, the focused one checked. It also
   [tiles them](windows.md#tile-windows).
 
+### Use it from the keyboard
+
+1. Ctrl+F2 lights the system menu, and Ctrl+F8 the first status item, on the
+   display you are using. In full screen the bar comes down and stays while it
+   has the keyboard.
+2. Left and Right, or Tab, move along the whole bar, clock included. A letter
+   goes to the next title that starts with it.
+3. Down, Return or Space opens the lit one. Escape leaves, and the window you
+   were in gets the keyboard back.
+
 ### Find a menu item
 
 1. Press ⇧⌘? or open Help. Its search field has the keyboard.
