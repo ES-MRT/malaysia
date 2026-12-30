@@ -919,11 +919,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   thirty frames a second and has no texture inputs (`iChannel`) or `iMouse`;
   it was seen moving only on llvmpipe in the box, and its cost on a real GPU is
   not measured. The repo ships no system wallpapers yet, Tide included.
-  Fluid Ink leaves out the demos' pointer strokes, Drop Ink and Clear, and
-  follows the system's light or dark, not Appearance. Its first frame waits
+  Fluid Ink's first frame waits
   for 260 warm-up steps (about 6 s on llvmpipe), with the last wallpaper or
-  black on screen meanwhile. Every display shows the same flow, sized to the
-  first one drawn and cut to fill the others. Its tile, the Appearance cards,
+  black on screen meanwhile. Its tile, the Appearance cards,
   the menu bar's ink and the window tint come from a small still made once
   for each palette, not from the live flow, so in dark a bright part of the
   ink can pass under the menu bar's white text.
@@ -931,10 +929,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   alone, and its paper or glow follows the brightness of that background,
   not the system's light or dark. Every change a color well sends writes
   `wallpaper.domain`; its still is made 0.4 s after the last one and took
-  about 1.9 s on llvmpipe, with the desktop's flow held meanwhile. The color
-  panel opened over the palette sheet's preview in the box. The pane reads
-  the mark of made thumbnails every half second, as BarrierKit watches only
-  the settings and data folders, not the cache folder that holds it.
+  about 1.9 s on llvmpipe. The color
+  panel opened over the palette sheet's preview in the box.
   Custom colors live in `custom-colors`; the single `custom-color` written
   before is no longer read.
   Collections: the box has no `xdg-desktop-portal` frontend, so Add Folder…
@@ -1349,7 +1345,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   the fingers', and a hidden Dock that restarts in Expansion stays hidden until
   the next opening. The gap, the dark plate over the icon that takes a drop and
   Haibara closing as an app is dragged out are not compared with a Mac.
-  Login items have no page in Settings. After Ctrl+F3 a press on the window
+  After Ctrl+F3 a press on the window
   that is already active leaves the keyboard in the Dock until Escape: the
   Dock is not told of that press. A press on the desktop does the same. While
   the Dock or a banner's reply field holds the keyboard a window that is
@@ -1456,7 +1452,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   asks for one device by name plays around it, and an app that records what
   plays gets the sound from before the effects. The preset curves come from
   the design's sketch, not tuned by ear. Brightness needs a kernel
-  backlight: no automatic brightness and no DDC/CI for external displays.
+  backlight or a monitor with DDC/CI, and it is never automatic.
 - Keyboard, Mouse, Trackpad and Printers: no
   input-source item in the menu bar, no double-click speed and no scanners;
   layout names are not translated.
@@ -1639,7 +1635,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   activation, boot included, writes again the full name, the login shell and
   the home folder of a user declared in `users.users`; with
   `users.mutableUsers` off it also resets the password and removes the users
-  that are not declared. The picture stays, and Settings does not say this yet.
+  that are not declared, and there Settings says that the accounts are fixed and
+  has no Add User…. The picture stays. Settings does not say that the name, the
+  shell and the home folder go back.
 - The picture picker has no Memoji, which are Apple's: its characters are flat
   pictures, so their heads tilt but do not turn, a character cannot be made to
   look like a person, and there are no stickers and no poses with hands. The
@@ -2547,7 +2545,7 @@ scale, on a rotated output, or in the NixOS machine check.
   Three, the first palette, Nanami and Black Flash were seen there too, moving, on
   their warm paper and in their nights, with their stills in Settings. Not checked: its
   30 frames a second directly on DRM, at 120 Hz or with variable refresh, its power use in
-  watts, how long a still takes on a real GPU, more than one display, a
+  watts, how long a still takes on a real GPU, more than one real display, a
   Desktop with its own wallpaper, its pause under a full-screen window, its
   one frame a second under a zoomed window on DRM (seen only nested), a display much wider or taller than 16:10, a
   drag in the color panel, and Custom's texts in Spanish on screen.
