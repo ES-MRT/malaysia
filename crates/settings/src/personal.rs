@@ -23,6 +23,7 @@ use crate::picker::Picker;
 use crate::users::kind;
 
 const USERS: &str = "users";
+const EDITABLE_VALUE_WIDTH: f32 = 230.0;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Field {
@@ -251,7 +252,11 @@ fn editable(title: &'static str, value: String, press: impl FnMut() + 'static) -
         false => (value, tr!("change")),
     };
     Row::new(title).control(trailing(vec![
-        secondary(value).into_element(),
+        secondary(value)
+            .line_limit(1)
+            .text_overflow(TextOverflow::Ellipsis)
+            .max_width(Size::px(EDITABLE_VALUE_WIDTH))
+            .into_element(),
         Button::new(action)
             .on_press(move |_| press())
             .into_element(),

@@ -39,6 +39,8 @@ the top of the sidebar.
 
 ![Choose the language](../images/settings-personal-information-language.webp)
 
+A value too long for its row ends in an ellipsis; Change… shows it whole.
+
 ### Your card
 
 | Option | What it does |
