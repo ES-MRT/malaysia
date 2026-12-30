@@ -296,7 +296,7 @@ impl Component for ControllerPage {
             .filter(|controller| !controller.kind.is_rig())
             .find(|controller| opened.controller.is_empty() || controller.key == opened.controller);
         let Some(controller) = chosen else {
-            return BackToList.into_element();
+            return BackToList(DOMAIN).into_element();
         };
         let scope = Scope::of(&settings, &controller.key, &opened.app);
         Page {
@@ -312,14 +312,14 @@ impl Component for ControllerPage {
 }
 
 #[derive(PartialEq)]
-pub struct BackToList;
+pub struct BackToList(pub &'static str);
 
 impl Component for BackToList {
     fn render(&self) -> impl IntoElement {
-        let link = PageLink::current();
+        let (link, list) = (PageLink::current(), self.0);
         use_side_effect(move || {
             if let Some(link) = link {
-                link.replace(DOMAIN);
+                link.replace(list);
             }
         });
         rect()

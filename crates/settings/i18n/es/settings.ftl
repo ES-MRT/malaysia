@@ -3102,7 +3102,6 @@ mouse-open = Abrir
 mouse-add-app = Agregar una app
 mouse-add-app-ellipsis = Agregar una app…
 mouse-pair = Enlazar un mouse Bluetooth…
-mouse-none = No hay ningún mouse conectado.
 mouse-connected = Conectado
 mouse-battery = Batería: { $percent } %
 mouse-buttons-found = { $count } botones encontrados

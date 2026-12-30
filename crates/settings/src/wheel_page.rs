@@ -22,7 +22,7 @@ use crate::controller_tabs::{
     ButtonAction, button_action, choice, curve_rows, part_glyph, restore, slider, switch, tile,
 };
 use crate::controls::{secondary, use_synced};
-use crate::game_controllers::{Opened, connection, key_of, rig_parts, use_settings};
+use crate::game_controllers::{DOMAIN, Opened, connection, key_of, rig_parts, use_settings};
 use crate::localize::tr;
 
 const WHEEL_SIZE: f32 = 190.0;
@@ -53,7 +53,7 @@ impl Component for WheelPage {
             .or(parts.first())
             .cloned()
         else {
-            return BackToList.into_element();
+            return BackToList(DOMAIN).into_element();
         };
         Rig {
             scope: Scope::of(&settings, &main.key, &app),

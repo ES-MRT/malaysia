@@ -11,8 +11,8 @@ use config::{
 use services::pointers::{Heard, Hearing, mouse_battery, use_hearing};
 
 use crate::apps::{app_row, installed_except, named};
-use crate::controller_page::tabs;
-use crate::controls::{GRAY, saved, secondary, unavailable, use_synced};
+use crate::controller_page::{BackToList, tabs};
+use crate::controls::{GRAY, saved, secondary, use_synced};
 use crate::localize::tr;
 use crate::mouse_drawings::{
     GESTURE, MouseDrawing, PRECISION, SPEED_DOWN, SPEED_UP, THUMB_WHEEL, TILT, TOP_BUTTON,
@@ -288,7 +288,6 @@ pub fn open(mut opened: State<Opened>, mouse: &FoundMouse, app: &str) {
 pub fn opened_title(mice: &[FoundMouse], opened: &Opened) -> String {
     mice.iter()
         .find(|mouse| mouse.event == opened.event)
-        .or(mice.first())
         .map_or_else(|| tr!("mouse").to_owned(), |mouse| mouse.name.clone())
 }
 
@@ -425,10 +424,9 @@ impl Component for MousePage {
         let Some(mouse) = self
             .mice
             .iter()
-            .find(|mouse| mouse.event == opened.event)
-            .or(self.mice.first())
+            .find(|mouse| opened.event.is_empty() || mouse.event == opened.event)
         else {
-            return unavailable(tr!("mouse-none")).into_element();
+            return BackToList(DOMAIN).into_element();
         };
         Page {
             mouse: mouse.clone(),
@@ -458,6 +456,12 @@ impl Component for Page {
 
     fn render(&self) -> impl IntoElement {
         let mouse = &self.mouse;
+        let (mut opened, event) = (self.opened, mouse.event.clone());
+        use_side_effect(move || {
+            if opened.peek().event.is_empty() {
+                opened.write().event = event.clone();
+            }
+        });
         let hearing = use_hearing();
         let tab = use_state(|| 0usize);
         let identifying = use_state(|| false);

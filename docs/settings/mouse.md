@@ -105,6 +105,8 @@ asks neither, shows the plain buttons and sends no settings.
 Below the tabs, Forget This Mouse… asks first, then puts everything changed for
 that model back as it comes. An app chosen with Open an App… is picked from a
 list beside the row, which goes away once an app or another action is chosen.
+If the mouse disconnects while its page is open, Settings goes back to the list,
+and what was changed stays.
 
 ![Forget This Mouse… asks first](../images/settings-mouse-forget.webp)
 
