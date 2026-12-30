@@ -86,8 +86,10 @@ pub use game_mode::{
 pub use haibara::{AppsLayout, Haibara};
 pub use internet_accounts::InternetAccounts;
 pub use keyboard::{
-    INPUT_SOURCES, KeyLabels, Keyboard, ModifierKey, SwitchInputSource, apple_keyboard,
-    input_devices, input_source_parts, kernel_sends_function_keys_first,
+    BACKLIGHT_OFF_AFTER, DICTATION_SHORTCUTS, DOUBLE_QUOTES, GlobeKeyAction, INPUT_SOURCES,
+    KeyLabels, Keyboard, KeyboardType, MODIFIER_KEYS, ModifierKey, SINGLE_QUOTES,
+    TOUCH_BAR_PRESS_GLOBE_KEY, TOUCH_BAR_SHOWS, apple_keyboard, connected_keyboards, input_devices,
+    input_source_parts, kernel_sends_function_keys_first, keyboard_id,
 };
 pub use lock_custom::{
     BesideDate, ClockSide, LOCK_CLOCK_SIZES, LOCK_CLOCK_STRETCH, LOCK_ROW_SLOTS, LOCK_USER_SIZES,

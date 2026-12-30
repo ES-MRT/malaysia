@@ -203,14 +203,7 @@ The compositor publishes what each display offers in
 
 ### `keyboard`
 
-| Key | Values | Default |
-|---|---|---|
-| `repeat-delay`, `repeat-rate` | milliseconds; keys per second, `0` off | `200`, `25` |
-| `caps-lock-key`, `control-key`, `option-key`, `command-key` | what each key acts as: `caps-lock`, `control`, `option`, `command`, `escape`, `none` | itself |
-| `input-sources`, `switch-input-source` | up to four XKB layouts, such as `us` or `us(intl)`; `control-space`, `option-shift`, `caps-lock` | the system's, `control-space` |
-| `shortcuts`, `shortcuts-off` | a table from a shortcut's name to its keys, such as `minimize = "Super+m"`, holding only the changed ones; the names turned off | the defaults in [Keys and gestures](keys-and-gestures.md), none |
-| `standard-function-keys` | `true`: an Apple keyboard's F1 to F12 are function keys and fn gives their printed features | `false` |
-| `key-labels` | `automatic`, `mac`, `generic`: show shortcuts as ⌃ ⌥ ⇧ ⌘ or as Ctrl, Alt, Shift, Super | `automatic` |
+Its keys, values and defaults are in [Change Keyboard settings](settings/keyboard.md#how-it-is-built).
 
 ### `lock-screen`
 

@@ -20,6 +20,7 @@ Expansion.
 | Super+F11, Alt+Mission Control key, a click on the wallpaper | Show Desktop: every window moves off the display, or comes back. Meanwhile a dim, rounded frame goes around the wallpaper. |
 | Escape | Close Mission Control or App Exposé, or cancel a drag. |
 | Ctrl+digit, Alt+click a thumbnail | In Mission Control, go to that Desktop and stay. |
+| Ctrl+1, Ctrl+2, Ctrl+3 | Go to that Desktop. Off until you turn them on in Keyboard Shortcuts. |
 | Space | In Mission Control, enlarge the window under the pointer, or return it. |
 
 ### Apps
@@ -68,13 +69,14 @@ Ctrl+Super+drag does nothing in full screen, in Split View and on a sheet.
 | Sleep key | On an Apple keyboard, where it is F6, Do Not Disturb on or off. On any other, suspend. |
 | Ctrl+Alt+Backspace | Quit the compositor, and the session with it. Every app is asked to end first (`SIGTERM`) and has half a second. |
 | Ctrl+Alt+F1 to F12 | Go to another text console (VT). Only directly on a display. |
+| Ctrl+Space, Ctrl+Alt+Space | The previous or the next input source; also while locked. With fn set to Change Input Source, fn pressed and released alone goes to the next one. |
 
 ### Volume and brightness
 
 | Input | What happens |
 |---|---|
 | Volume keys, mute | A sixteenth louder or quieter, which also ends a mute; mute and back. |
-| Brightness keys, keyboard light keys | A sixteenth brighter or dimmer; the main display, or the built-in one when the main one cannot. |
+| Brightness keys, F14 and F15, keyboard light keys | A sixteenth brighter or dimmer; the main display, or the built-in one when the main one cannot. |
 | Previous, play or pause, next | Control the player that Now Playing follows. |
 
 A glass capsule at the top right shows the key's symbol and one segment for each
@@ -96,7 +98,8 @@ off.
 ### While the screen is locked
 
 These still work: volume, brightness, keyboard light, mute, track and sleep
-keys, the zoom shortcuts and wheel, and Ctrl+Alt+F1 to F12. Every other shortcut
+keys, the zoom shortcuts and wheel, the input source shortcuts, and Ctrl+Alt+F1
+to F12. Every other shortcut
 does nothing, Ctrl+Alt+Backspace included.
 
 ### Change a shortcut

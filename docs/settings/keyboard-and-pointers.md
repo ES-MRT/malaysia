@@ -9,21 +9,8 @@ the sidebar. Mouse and Trackpad show while one is connected.
 
 ## Keyboard
 
-| Option | What it does |
-|---|---|
-| Key repeat rate | How fast a held key repeats. Off stops it. |
-| Delay until repeat | How long you hold it before it starts. |
-| Use F1, F2, etc. keys as standard function keys | On an Apple keyboard: F1 to F12 act as such, and Fn gives the features printed on them. |
-| Show shortcuts for | Whether menus write ⌘ ⌥ ⌃ ⇧ or Super, Alt, Ctrl and Shift. It follows the keyboard in use. |
-| Keyboard Shortcuts… | [Change what the keys do](../keys-and-gestures.md#change-a-shortcut). |
-| Modifier Keys… | Swap Caps Lock, Control, Alt and Super, or turn one off. |
-| Input Sources | Up to four languages or layouts. |
-
-### Write in another language
-
-1. In Input Sources, click Edit….
-2. Click Add Input Source… and look for the language.
-3. Choose the keys that go to the next one in Select the next input source.
+Its options, shortcuts, input sources and dictation are in [Change Keyboard
+settings](keyboard.md).
 
 ## Mouse
 

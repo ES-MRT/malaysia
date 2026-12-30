@@ -38,6 +38,7 @@ tools.workspace = true
 torin = "=0.5.4"
 tracing.workspace = true
 tracing-subscriber.workspace = true
+xkbcommon = { version = "0.8", default-features = false }
 zbus.workspace = true
 zeroize = "1"
 

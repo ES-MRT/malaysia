@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::{fmt, io};
 
 use crate::Keyboard;
-
-const DOMAIN: &str = "keyboard";
+use crate::keyboard::DOMAIN;
+const APP_SHORTCUTS: &str = "app-shortcuts";
 const ZOOM_KEYS: [(&str, &str); 3] = [
     ("toggle-zoom", "Alt+Super+8"),
     ("zoom-out", "Alt+Super+-"),
@@ -13,44 +13,49 @@ const ZOOM_KEYS: [(&str, &str); 3] = [
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShortcutGroup {
     Dock,
+    Display,
     MissionControl,
     Windows,
     Keyboard,
+    InputSources,
     Screenshots,
+    PresenterOverlay,
+    Services,
     Haibara,
     Accessibility,
     Apps,
 }
 
 impl ShortcutGroup {
-    pub const ALL: [ShortcutGroup; 8] = [
+    pub const ALL: [ShortcutGroup; 12] = [
         Self::Dock,
+        Self::Display,
         Self::MissionControl,
         Self::Windows,
         Self::Keyboard,
+        Self::InputSources,
         Self::Screenshots,
+        Self::PresenterOverlay,
+        Self::Services,
         Self::Haibara,
         Self::Accessibility,
         Self::Apps,
     ];
-
-    pub fn restore_defaults(self) -> io::Result<()> {
-        let kept = |id: &str| Shortcut::named(id).is_some_and(|shortcut| shortcut.group != self);
-        store_changed(|changed, off| {
-            changed.retain(|id, _| kept(id));
-            off.retain(|id| kept(id));
-        })
-    }
 }
 
 fn store_changed(
-    change: impl FnOnce(&mut BTreeMap<String, String>, &mut Vec<String>),
+    change: impl FnOnce(&mut BTreeMap<String, String>, &mut Vec<String>, &mut Vec<String>),
 ) -> io::Result<()> {
     let mut keyboard = Keyboard::load();
-    change(&mut keyboard.shortcuts, &mut keyboard.shortcuts_off);
+    change(
+        &mut keyboard.shortcuts,
+        &mut keyboard.shortcuts_off,
+        &mut keyboard.shortcuts_on,
+    );
     crate::edit(DOMAIN, |table| {
         table.insert("shortcuts".to_owned(), keyboard.shortcuts.into());
         table.insert("shortcuts-off".to_owned(), keyboard.shortcuts_off.into());
+        table.insert("shortcuts-on".to_owned(), keyboard.shortcuts_on.into());
     })
 }
 
@@ -110,6 +115,10 @@ pub enum Action {
     LockScreen,
     LogOut,
     LogOutNow,
+    PreviousInputSource,
+    NextInputSource,
+    Desktop(usize),
+    StoredOnly,
     BrightnessDown,
     BrightnessUp,
     KeyboardBrightnessDown,
@@ -133,6 +142,8 @@ impl Action {
             self,
             Action::BrightnessDown
                 | Action::BrightnessUp
+                | Action::PreviousInputSource
+                | Action::NextInputSource
                 | Action::KeyboardBrightnessDown
                 | Action::KeyboardBrightnessUp
                 | Action::PreviousTrack
@@ -171,25 +182,36 @@ const fn shortcut(
     }
 }
 
-pub const SHORTCUTS: [Shortcut; 52] = {
+pub const SHORTCUTS: [Shortcut; 112] = {
     use Action::*;
-    use ShortcutGroup::{Accessibility, Apps, Dock, Haibara, Keyboard, Screenshots, Windows};
+    use ShortcutGroup::{
+        Accessibility, Apps, Display, Dock, Haibara, InputSources, Keyboard, PresenterOverlay,
+        Screenshots, Services, Windows,
+    };
     const SPACES: ShortcutGroup = ShortcutGroup::MissionControl;
     [
         shortcut(ToggleDockHiding, "toggle-dock-hiding", Dock, "Alt+Super+d"),
-        shortcut(ShowApps, "show-apps", Dock, ""),
+        shortcut(BrightnessDown, "brightness-down", Display, "F14"),
+        shortcut(BrightnessUp, "brightness-up", Display, "F15"),
         shortcut(MissionControl, "mission-control", SPACES, "Control+Up"),
-        shortcut(AppWindows, "app-windows", SPACES, "Control+Down"),
-        shortcut(ShowDesktop, "show-desktop", SPACES, "Super+F11"),
-        shortcut(PreviousSpace, "previous-space", SPACES, "Control+Left"),
-        shortcut(NextSpace, "next-space", SPACES, "Control+Right"),
         shortcut(NotificationCenter, "notification-center", SPACES, ""),
         shortcut(DoNotDisturb, "do-not-disturb", SPACES, ""),
+        shortcut(AppWindows, "app-windows", SPACES, "Control+Down"),
+        shortcut(ShowDesktop, "show-desktop", SPACES, "Super+F11"),
+        shortcut(StoredOnly, "stage-manager", SPACES, ""),
+        shortcut(PreviousSpace, "previous-space", SPACES, "Control+Left"),
+        shortcut(NextSpace, "next-space", SPACES, "Control+Right"),
+        shortcut(Desktop(1), "desktop-1", SPACES, "Control+1"),
+        shortcut(Desktop(2), "desktop-2", SPACES, "Control+2"),
+        shortcut(Desktop(3), "desktop-3", SPACES, "Control+3"),
+        shortcut(StoredOnly, "quick-note", SPACES, ""),
+        shortcut(StoredOnly, "game-overlay", SPACES, "Super+Escape"),
         shortcut(Minimize, "minimize", Windows, "Super+m"),
         shortcut(Zoom, "zoom", Windows, ""),
         shortcut(Fill, "fill", Windows, "Control+Super+f"),
         shortcut(Center, "center", Windows, "Control+Super+c"),
         shortcut(RestoreSize, "restore-size", Windows, "Control+Super+r"),
+        shortcut(FullScreen, "full-screen", Windows, "Control+Alt+f"),
         shortcut(TileLeft, "tile-left", Windows, "Control+Super+Left"),
         shortcut(TileRight, "tile-right", Windows, "Control+Super+Right"),
         shortcut(TileTop, "tile-top", Windows, "Control+Super+Up"),
@@ -223,12 +245,31 @@ pub const SHORTCUTS: [Shortcut; 52] = {
             "Control+Shift+Super+Down",
         ),
         shortcut(TileQuarters, "tile-quarters", Windows, ""),
-        shortcut(FullScreen, "full-screen", Windows, "Control+Alt+f"),
         shortcut(SplitLeft, "split-left", Windows, "Control+Alt+Left"),
         shortcut(SplitRight, "split-right", Windows, "Control+Alt+Right"),
+        shortcut(StoredOnly, "change-tab-focus", Keyboard, "Control+F7"),
+        shortcut(StoredOnly, "keyboard-access", Keyboard, "Control+F1"),
+        shortcut(StoredOnly, "focus-menu-bar", Keyboard, "Control+F2"),
         shortcut(FocusDock, "focus-dock", Keyboard, "Control+F3"),
+        shortcut(StoredOnly, "focus-window", Keyboard, "Control+F4"),
+        shortcut(StoredOnly, "focus-toolbar", Keyboard, "Control+F5"),
+        shortcut(StoredOnly, "focus-floating-window", Keyboard, "Control+F6"),
         shortcut(NextWindow, "next-window", Keyboard, "Super+`"),
+        shortcut(StoredOnly, "focus-status-menus", Keyboard, "Control+F8"),
+        shortcut(StoredOnly, "contextual-menu", Keyboard, "Control+Return"),
         shortcut(SwitchApps, "switch-apps", Keyboard, "Super+Tab"),
+        shortcut(
+            PreviousInputSource,
+            "previous-input-source",
+            InputSources,
+            "Control+space",
+        ),
+        shortcut(
+            NextInputSource,
+            "next-input-source",
+            InputSources,
+            "Control+Alt+space",
+        ),
         shortcut(SaveScreen, "save-screen", Screenshots, "Shift+Super+3"),
         shortcut(
             CopyScreen,
@@ -250,16 +291,79 @@ pub const SHORTCUTS: [Shortcut; 52] = {
         ),
         shortcut(CaptureTool, "capture-tool", Screenshots, "Shift+Super+5"),
         shortcut(SaveReplay, "save-replay", Screenshots, "Shift+Super+6"),
+        shortcut(StoredOnly, "presenter-overlay-small", PresenterOverlay, ""),
+        shortcut(StoredOnly, "presenter-overlay-large", PresenterOverlay, ""),
+        shortcut(StoredOnly, "new-terminal-tab-at-folder", Services, ""),
+        shortcut(StoredOnly, "new-terminal-at-folder", Services, ""),
+        shortcut(StoredOnly, "open-in-text-editor", Services, ""),
+        shortcut(StoredOnly, "encode-audio", Services, ""),
+        shortcut(StoredOnly, "encode-video", Services, ""),
+        shortcut(StoredOnly, "folder-actions", Services, ""),
+        shortcut(StoredOnly, "send-to-bluetooth", Services, "Shift+Super+b"),
+        shortcut(StoredOnly, "search-the-web", Services, "Shift+Super+l"),
+        shortcut(StoredOnly, "look-up-in-dictionary", Services, ""),
+        shortcut(StoredOnly, "search-with-haibara", Services, "Shift+Super+f"),
+        shortcut(StoredOnly, "set-desktop-picture", Services, ""),
+        shortcut(StoredOnly, "add-to-reading-list", Services, ""),
+        shortcut(StoredOnly, "open-url", Services, ""),
+        shortcut(StoredOnly, "message-to-address", Services, ""),
+        shortcut(StoredOnly, "message-from-selection", Services, ""),
+        shortcut(StoredOnly, "open-text", Services, ""),
+        shortcut(StoredOnly, "show-in-fushi", Services, ""),
+        shortcut(StoredOnly, "show-info-in-fushi", Services, ""),
+        shortcut(StoredOnly, "open-man-page", Services, "Shift+Super+m"),
+        shortcut(StoredOnly, "search-man-pages", Services, "Shift+Super+a"),
         shortcut(Search, "search", Haibara, "Super+space"),
+        shortcut(
+            StoredOnly,
+            "fushi-search-window",
+            Haibara,
+            "Alt+Super+space",
+        ),
+        shortcut(ShowApps, "show-apps", Haibara, ""),
+        shortcut(
+            StoredOnly,
+            "increase-contrast",
+            Accessibility,
+            "Control+Alt+Super+period",
+        ),
+        shortcut(
+            StoredOnly,
+            "decrease-contrast",
+            Accessibility,
+            "Control+Alt+Super+comma",
+        ),
+        shortcut(
+            StoredOnly,
+            "invert-colors",
+            Accessibility,
+            "Control+Alt+Super+8",
+        ),
+        shortcut(StoredOnly, "live-captions", Accessibility, ""),
+        shortcut(StoredOnly, "type-to-speak", Accessibility, ""),
+        shortcut(StoredOnly, "keep-captions-on-screen", Accessibility, ""),
+        shortcut(StoredOnly, "captions-source", Accessibility, ""),
+        shortcut(StoredOnly, "pause-captions", Accessibility, ""),
+        shortcut(StoredOnly, "live-speech", Accessibility, ""),
+        shortcut(StoredOnly, "live-speech-visibility", Accessibility, ""),
+        shortcut(StoredOnly, "pause-speech", Accessibility, ""),
+        shortcut(StoredOnly, "cancel-speech", Accessibility, ""),
+        shortcut(StoredOnly, "speech-phrases", Accessibility, ""),
         shortcut(
             AccessibilityShortcuts,
             "accessibility-shortcuts",
             Accessibility,
             "Alt+Super+F5",
         ),
+        shortcut(StoredOnly, "speak-under-pointer", Accessibility, ""),
+        shortcut(StoredOnly, "speak-selection", Accessibility, ""),
+        shortcut(StoredOnly, "speak-typing", Accessibility, ""),
+        shortcut(StoredOnly, "voiceover", Accessibility, "Super+F5"),
         shortcut(ToggleScreenZoom, "toggle-zoom", Accessibility, ""),
+        shortcut(StoredOnly, "smooth-images", Accessibility, ""),
         shortcut(ScreenZoomOut, "zoom-out", Accessibility, ""),
         shortcut(ScreenZoomIn, "zoom-in", Accessibility, ""),
+        shortcut(StoredOnly, "zoom-focus-following", Accessibility, ""),
         shortcut(Help, "help", Apps, "Shift+Super+?"),
         shortcut(HideApp, "hide-app", Apps, "Super+h"),
         shortcut(HideOthers, "hide-others", Apps, "Alt+Super+h"),
@@ -270,6 +374,18 @@ pub const SHORTCUTS: [Shortcut; 52] = {
         shortcut(LogOutNow, "log-out-now", Apps, "Alt+Shift+Super+q"),
     ]
 };
+
+const OFF_BY_DEFAULT: [&str; 9] = [
+    "desktop-1",
+    "desktop-2",
+    "desktop-3",
+    "open-in-text-editor",
+    "send-to-bluetooth",
+    "search-with-haibara",
+    "increase-contrast",
+    "decrease-contrast",
+    "invert-colors",
+];
 
 pub const SPECIAL_KEYS: [(&str, Action); 22] = {
     use Action::*;
@@ -447,7 +563,16 @@ impl Shortcut {
     }
 
     pub fn on(&self, keyboard: &Keyboard) -> bool {
-        !keyboard.shortcuts_off.iter().any(|id| id == self.id) && self.has_chord(keyboard)
+        let listed = |ids: &[String]| ids.iter().any(|id| id == self.id);
+        let on = match self.off_by_default() {
+            true => listed(&keyboard.shortcuts_on),
+            false => !listed(&keyboard.shortcuts_off),
+        };
+        on && self.has_chord(keyboard)
+    }
+
+    fn off_by_default(&self) -> bool {
+        OFF_BY_DEFAULT.contains(&self.id)
     }
 
     fn has_chord(&self, keyboard: &Keyboard) -> bool {
@@ -455,7 +580,7 @@ impl Shortcut {
     }
 
     pub fn store_keys(&self, keys: &str) -> io::Result<()> {
-        store_changed(|changed, _| {
+        store_changed(|changed, _, _| {
             if keys == self.keys {
                 changed.remove(self.id);
             } else {
@@ -471,10 +596,13 @@ impl Shortcut {
                 "it has no keys yet",
             ));
         }
-        store_changed(|_, off| {
+        store_changed(|_, off, turned_on| {
             off.retain(|id| id != self.id);
-            if !on {
-                off.push(self.id.to_owned());
+            turned_on.retain(|id| id != self.id);
+            match (self.off_by_default(), on) {
+                (true, true) => turned_on.push(self.id.to_owned()),
+                (false, false) => off.push(self.id.to_owned()),
+                _ => {}
             }
         })
     }
@@ -494,7 +622,7 @@ impl Keyboard {
     }
 
     pub fn store_zoom_shortcuts(on: bool) -> io::Result<()> {
-        store_changed(|changed, off| {
+        store_changed(|changed, off, _| {
             for (id, keys) in ZOOM_KEYS {
                 off.retain(|other| other != id);
                 if on {
@@ -504,6 +632,26 @@ impl Keyboard {
                 }
             }
         })
+    }
+
+    pub fn restore_shortcuts() -> io::Result<()> {
+        store_changed(|changed, off, turned_on| {
+            changed.clear();
+            off.clear();
+            turned_on.clear();
+        })
+    }
+
+    pub fn store_app_shortcut(app: &str, menu: &str, keys: Option<&str>) -> io::Result<()> {
+        let mut apps = Keyboard::load().app_shortcuts;
+        let menus = apps.entry(app.to_owned()).or_default();
+        match keys {
+            Some(keys) => menus.insert(menu.to_owned(), keys.to_owned()),
+            None => menus.remove(menu),
+        };
+        apps.retain(|_, menus| !menus.is_empty());
+        let apps = toml::Value::try_from(apps).map_err(io::Error::other)?;
+        crate::store(DOMAIN, APP_SHORTCUTS, apps)
     }
 
     pub fn keys_of(&self, action: Action) -> Option<&str> {
@@ -516,7 +664,7 @@ impl Keyboard {
     pub fn bound(&self) -> impl Iterator<Item = (Chord<'_>, Action)> {
         let chosen = SHORTCUTS
             .iter()
-            .filter(|shortcut| shortcut.on(self))
+            .filter(|shortcut| shortcut.action != Action::StoredOnly && shortcut.on(self))
             .filter_map(|shortcut| Some((Chord::parse(shortcut.keys(self))?, shortcut.action)));
         let special = SPECIAL_KEYS
             .iter()

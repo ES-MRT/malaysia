@@ -78,7 +78,7 @@ Each page says what every option does and ends with where to go next.
 
 | Settings | What you do there |
 |---|---|
-| [Keyboard](settings/keyboard-and-pointers.md) | Repeat, modifiers, shortcuts and languages. |
+| [Keyboard](settings/keyboard.md) | Repeat, modifiers, shortcuts, languages and dictation. |
 | [Mouse, Trackpad, Game Controllers](settings/keyboard-and-pointers.md#mouse) | They show while one is connected. |
 | [Printers & Scanners](settings/printers-and-scanners.md) | Printers, ink and what is printing. |
 

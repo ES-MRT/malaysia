@@ -1533,6 +1533,23 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Settings waits for the kernel to say that `/proc/bus/input/devices` changed
   to show or hide the Mouse and Trackpad panes; not seen with a device plugged
   in.
+- Keyboard: the pane and its sheets copy macOS 27.3's (shortcuts in 14
+  groups, modifier keys per keyboard, input sources with each layout's
+  drawing, text replacements, dictation, the setup assistant). Seen in the
+  box with the compositor directly on vkms and `mouse-lab`'s simulated
+  keyboard: Control+Space changes between two sources, a modifier set for one
+  keyboard by `vendor:product` changes only that keyboard, and a source added
+  in Settings reaches the keymap. Not seen on hardware: the keyboard
+  backlight card, the Touch Bar button, fn alone changing the source on an
+  Apple keyboard, two real keyboards. Stored, not applied: keyboard
+  navigation, the backlight's auto-adjust and turn-off time, fn for emoji or
+  dictation, the Touch Bar settings, text replacements and every text option,
+  all of Dictation (Malaysia has no engine), the keyboard type (only the
+  drawing reads it), App Shortcuts and the macOS shortcuts Malaysia cannot run
+  (Services, Presenter Overlay, Live Captions and Live Speech, VoiceOver,
+  contrast and the keyboard focus keys). Layout names come from
+  xkeyboard-config in English, and the own language is put first only where
+  the system's locale service answers.
 - Lock Screen, Password and Users: a fingerprint is enrolled but does not unlock,
   automatic login needs GDM or LightDM, and Never does not stop the lock before
   sleep.

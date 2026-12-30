@@ -2,10 +2,11 @@ use std::any::{Any, TypeId};
 use std::sync::mpsc::{Sender, channel};
 
 use config::{
-    Action, Chord, Held, INPUT_SOURCES, Keyboard, ModifierKey, apple_keyboard, input_devices,
-    input_source_parts, kernel_sends_function_keys_first,
+    Action, Chord, GlobeKeyAction, Held, INPUT_SOURCES, Keyboard, ModifierKey, apple_keyboard,
+    input_devices, input_source_parts, kernel_sends_function_keys_first, keyboard_id,
 };
 use smithay::backend::input::InputBackend;
+use smithay::backend::input::KeyState;
 use smithay::backend::libinput::LibinputInputBackend;
 use smithay::input::keyboard::{
     Keycode, Keysym, KeysymHandle, ModifiersState, XkbConfig, keysyms, xkb,
@@ -20,11 +21,13 @@ use smithay::wayland::keyboard_shortcuts_inhibit::{
 use crate::security::unsandboxed;
 use crate::state::State;
 
-const KEYS: [(ModifierKey, [u32; 2]); 5] = [
+const GLOBE: u32 = 472;
+const KEYS: [(ModifierKey, [u32; 2]); 6] = [
     (ModifierKey::CapsLock, [66, 66]),
     (ModifierKey::Control, [37, 105]),
     (ModifierKey::Option, [64, 108]),
     (ModifierKey::Command, [133, 134]),
+    (ModifierKey::Globe, [GLOBE, GLOBE]),
     (ModifierKey::Escape, [9, 9]),
 ];
 const POSITIONAL_KEYCODES: [u32; 11] = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 49];
@@ -61,6 +64,8 @@ pub struct Binding {
 pub struct Keys {
     bindings: Vec<Binding>,
     last_device: Option<InputDevice>,
+    modifiers: [ModifierKey; 5],
+    globe_alone: bool,
     pub apple_keyboard: bool,
     swaps_function_row: bool,
     printed_features: [u32; 12],
@@ -82,6 +87,8 @@ impl Keys {
         let mut keys = Keys {
             bindings: bindings(keyboard),
             last_device: None,
+            modifiers: keyboard.modifiers_of(None),
+            globe_alone: false,
             apple_keyboard: apple_keyboard(&input_devices(), None).unwrap_or_default(),
             swaps_function_row: false,
             printed_features: FUNCTION_ROW.map(|(_, printed)| printed[0]),
@@ -98,6 +105,11 @@ impl Keys {
     }
 
     fn follow(&mut self, keyboard: &Keyboard) {
+        let device = self
+            .last_device
+            .as_ref()
+            .map(|device| keyboard_id(device.id_vendor(), device.id_product()));
+        self.modifiers = keyboard.modifiers_of(device.as_deref());
         self.swaps_function_row = self.apple_keyboard
             && kernel_sends_function_keys_first()
                 .is_some_and(|first| first != keyboard.standard_function_keys);
@@ -192,7 +204,7 @@ fn swapped_in_function_row(pressed: u32, printed_features: &mut [u32; 12]) -> u3
     pressed
 }
 
-fn acts_as(pressed: u32, modifiers: [ModifierKey; 4]) -> Option<u32> {
+fn acts_as(pressed: u32, modifiers: [ModifierKey; 5]) -> Option<u32> {
     let modifier = KEYS.iter().zip(modifiers).find_map(|((_, codes), wanted)| {
         let side = codes.iter().position(|code| *code == pressed)?;
         Some((side, wanted))
@@ -224,7 +236,7 @@ impl State {
             true => swapped_in_function_row(pressed.raw(), &mut self.keys.printed_features),
             false => pressed.raw(),
         };
-        acts_as(pressed, self.keyboard.modifiers()).map(Keycode::new)
+        acts_as(pressed, self.keys.modifiers).map(Keycode::new)
     }
 
     pub fn note_keyboard(&mut self, device: &dyn Any) {
@@ -236,11 +248,40 @@ impl State {
         }
         self.keys.last_device = Some(device.clone());
         let apple = apple_keyboard(&input_devices(), Some(device.sysname()));
-        if let Some(apple) = apple.filter(|apple| *apple != self.keys.apple_keyboard) {
+        let changed = apple.filter(|apple| *apple != self.keys.apple_keyboard);
+        if let Some(apple) = changed {
             self.keys.apple_keyboard = apple;
-            self.keys.follow(&self.keyboard);
+        }
+        let modifiers = self.keys.modifiers;
+        self.keys.follow(&self.keyboard);
+        if changed.is_some() || modifiers != self.keys.modifiers {
             self.release_keys();
         }
+    }
+
+    pub fn forget_globe(&mut self) {
+        self.keys.globe_alone = false;
+    }
+
+    pub fn note_globe(&mut self, keycode: Keycode, state: KeyState) {
+        let globe = keycode.raw() == GLOBE;
+        match state {
+            KeyState::Pressed => self.keys.globe_alone = globe,
+            KeyState::Released if globe && std::mem::take(&mut self.keys.globe_alone) => {
+                if self.keyboard.press_globe_key == GlobeKeyAction::ChangeInputSource {
+                    self.next_input_source(false);
+                }
+            }
+            KeyState::Released => {}
+        }
+    }
+
+    pub fn next_input_source(&mut self, back: bool) {
+        let keyboard = self.seat.get_keyboard().unwrap();
+        keyboard.with_xkb_state(self, |mut context| match back {
+            true => context.cycle_prev_layout(),
+            false => context.cycle_next_layout(),
+        });
     }
 
     pub fn bound_action(
@@ -272,19 +313,15 @@ impl State {
             self.keyboard.repeat_rate.into(),
             self.keyboard.repeat_delay.into(),
         );
-        if before.modifiers() != self.keyboard.modifiers() {
-            self.release_keys();
-        }
         if before != self.keyboard {
+            let modifiers = self.keys.modifiers;
             self.keys.bindings = bindings(&self.keyboard);
             self.keys.follow(&self.keyboard);
+            if modifiers != self.keys.modifiers {
+                self.release_keys();
+            }
         }
-        if (&before.input_sources, before.switch_input_source)
-            != (
-                &self.keyboard.input_sources,
-                self.keyboard.switch_input_source,
-            )
-        {
+        if before.input_sources != self.keyboard.input_sources {
             self.apply_input_sources();
         }
     }
@@ -304,7 +341,6 @@ impl State {
             false => XkbConfig {
                 layout: &layout,
                 variant: &variant,
-                options: Some(self.keyboard.switch_input_source.xkb_option().to_owned()),
                 ..XkbConfig::default()
             },
         };
@@ -456,15 +492,16 @@ mod tests {
 
     #[test]
     fn a_modifier_key_acts_as_the_chosen_one_on_its_own_side_and_other_keys_stay() {
-        use ModifierKey::{CapsLock, Command, Control};
-        let usual = [CapsLock, Control, ModifierKey::Option, Command];
-        for code in [66, 37, 105, 64, 108, 133, 134, 9, 38] {
+        use ModifierKey::{CapsLock, Command, Control, Globe};
+        let usual = [CapsLock, Control, ModifierKey::Option, Command, Globe];
+        for code in [66, 37, 105, 64, 108, 133, 134, 472, 9, 38] {
             assert_eq!(acts_as(code, usual), Some(code));
         }
-        let chosen = [Control, Command, ModifierKey::None, Control];
-        assert_eq!(acts_as(66, chosen), Some(37));
+        let chosen = [Globe, Command, ModifierKey::None, Control, Control];
+        assert_eq!(acts_as(66, chosen), Some(472));
         assert_eq!(acts_as(105, chosen), Some(134));
         assert_eq!(acts_as(134, chosen), Some(105));
+        assert_eq!(acts_as(472, chosen), Some(37));
         assert_eq!(acts_as(64, chosen), None);
         assert_eq!(acts_as(9, chosen), Some(9));
     }

@@ -175,6 +175,8 @@ fn works_over_expansion(action: Action) -> bool {
                 | Action::PreviousSpace
                 | Action::NextSpace
                 | Action::Search
+                | Action::PreviousInputSource
+                | Action::NextInputSource
         )
 }
 
@@ -246,6 +248,10 @@ impl State {
         };
         let over_search = self.expansion.open && self.exclusive_surface().is_some();
         let switches = matches!(shortcut, Action::SwitchApps | Action::NextWindow);
+        let changes_source = matches!(
+            shortcut,
+            Action::PreviousInputSource | Action::NextInputSource
+        );
         (!self.shortcuts_inhibited() || survives_inhibit(shortcut))
             && (!over_search
                 || shortcut == Action::Search
@@ -253,6 +259,7 @@ impl State {
                 || changes_hardware(shortcut))
             && (!self.lock.locked() || shortcut.works_while_locked())
             && (!switches || self.may_switch_apps())
+            && (!changes_source || self.keyboard.input_sources.len() > 1)
             && (!is_in_app_menu(shortcut) || self.exclusive_surface().is_none())
             && (!self.edits_lock() || works_over_lock_editor(shortcut))
             && (!self.edit_space.editing
@@ -325,6 +332,9 @@ impl State {
                     logind.suspend();
                 }
             }
+            Action::PreviousInputSource => self.next_input_source(true),
+            Action::NextInputSource => self.next_input_source(false),
+            Action::Desktop(number) => self.go_to_nth_desktop(number, time),
             Action::ToggleScreenZoom => self.toggle_zoom(),
             Action::ScreenZoomOut => self.zoom_by(-1.0),
             Action::ScreenZoomIn => self.zoom_by(1.0),
@@ -332,7 +342,16 @@ impl State {
         }
     }
 
+    fn go_to_nth_desktop(&mut self, number: usize, time: InputTime) {
+        if let Some(index) =
+            nth_desktop(number, self.desktops.len(), |index| self.is_desktop(index))
+        {
+            self.go_to_desktop(index, time);
+        }
+    }
+
     pub fn press_key(&mut self, keycode: Keycode, key_state: KeyState, time: InputTime) {
+        self.note_globe(keycode, key_state);
         self.keep_lock_focus();
         let serial = SERIAL_COUNTER.next_serial();
         let pressed = key_state == KeyState::Pressed;
@@ -413,13 +432,7 @@ impl State {
                 }
             }
             Some(KeyAction::GoToDesktop(_)) if self.expansion.app.is_some() => {}
-            Some(KeyAction::GoToDesktop(number)) => {
-                if let Some(index) =
-                    nth_desktop(number, self.desktops.len(), |index| self.is_desktop(index))
-                {
-                    self.go_to_desktop(index, time);
-                }
-            }
+            Some(KeyAction::GoToDesktop(number)) => self.go_to_nth_desktop(number, time),
             Some(KeyAction::CloseExpansion) => self.close_expansion(None, time),
             Some(KeyAction::Preview) => self.toggle_preview(),
             Some(KeyAction::CancelDrag) => {
@@ -608,6 +621,7 @@ impl State {
                 self.move_pointer(location, event.time());
             }
             InputEvent::PointerButton { event, .. } => {
+                self.forget_globe();
                 self.press_button(
                     event.button(),
                     event.button_code(),
@@ -616,6 +630,7 @@ impl State {
                 );
             }
             InputEvent::PointerAxis { event, .. } => {
+                self.forget_globe();
                 if let Some(steps) = self.zoom_steps(&event) {
                     return self.zoom_by(steps);
                 }

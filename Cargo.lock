@@ -3918,6 +3918,7 @@ dependencies = [
  "torin",
  "tracing",
  "tracing-subscriber",
+ "xkbcommon 0.8.0",
  "zbus",
  "zeroize",
 ]

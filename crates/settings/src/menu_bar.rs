@@ -7,7 +7,7 @@ use ctdesign::Rgba;
 
 use crate::controls::{
     BLUE, GRAY, GREEN, INDIGO, ORANGE, PINK, RED, StoredSwitch, TEAL, WHITE, embedded, keep,
-    use_synced,
+    sheet_button, use_synced,
 };
 use crate::localize::tr;
 
@@ -313,47 +313,44 @@ struct ClockOptions {
 
 impl Component for ClockOptions {
     fn render(&self) -> impl IntoElement {
-        let mut open = use_state(|| false);
         let clock = self.bar.clone();
-        rect()
-            .child(Button::new(tr!("clock-options-button")).on_press(move |_| open.set(true)))
-            .sheet(open, move || {
-                let switch = |key: &'static str, label: &'static str, on: bool| {
-                    Row::new(label).control(StoredSwitch {
-                        domain: DOMAIN,
-                        key,
-                        label,
-                        on,
-                    })
-                };
-                let options = Section::new()
-                    .row(switch(
-                        "clock-day-of-week",
-                        tr!("show-day-of-week"),
-                        clock.clock_day_of_week,
-                    ))
-                    .row(switch("clock-date", tr!("show-date"), clock.clock_date))
-                    .row(switch(
-                        "clock-24-hour",
-                        tr!("use-24-hour-clock"),
-                        clock.clock_24_hour,
-                    ))
-                    .row(switch("clock-am-pm", tr!("show-am-pm"), clock.clock_am_pm));
-                VStack::new()
-                    .spacing(SPACE_3)
-                    .child(Text::new(tr!("clock-options")).font(HEADLINE))
-                    .child(embedded(Form::new().section(options)))
-                    .child(
-                        HStack::new()
-                            .width(Size::fill())
-                            .child(Spacer::new())
-                            .child(
-                                Button::new(tr!("ok"))
-                                    .style(ButtonStyle::bordered_prominent)
-                                    .on_press(move |_| open.set(false)),
-                            ),
-                    )
-                    .into_element()
-            })
+        sheet_button(tr!("clock-options-button"), move |mut open| {
+            let switch = |key: &'static str, label: &'static str, on: bool| {
+                Row::new(label).control(StoredSwitch {
+                    domain: DOMAIN,
+                    key,
+                    label,
+                    on,
+                })
+            };
+            let options = Section::new()
+                .row(switch(
+                    "clock-day-of-week",
+                    tr!("show-day-of-week"),
+                    clock.clock_day_of_week,
+                ))
+                .row(switch("clock-date", tr!("show-date"), clock.clock_date))
+                .row(switch(
+                    "clock-24-hour",
+                    tr!("use-24-hour-clock"),
+                    clock.clock_24_hour,
+                ))
+                .row(switch("clock-am-pm", tr!("show-am-pm"), clock.clock_am_pm));
+            VStack::new()
+                .spacing(SPACE_3)
+                .child(Text::new(tr!("clock-options")).font(HEADLINE))
+                .child(embedded(Form::new().section(options)))
+                .child(
+                    HStack::new()
+                        .width(Size::fill())
+                        .child(Spacer::new())
+                        .child(
+                            Button::new(tr!("ok"))
+                                .style(ButtonStyle::bordered_prominent)
+                                .on_press(move |_| open.set(false)),
+                        ),
+                )
+                .into_element()
+        })
     }
 }

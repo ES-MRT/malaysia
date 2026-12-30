@@ -382,6 +382,13 @@ pub fn done(mut open: State<bool>) -> HStack {
         .child(Button::new(tr!("done")).on_press(move |_| open.set(false)))
 }
 
+pub fn sheet_button(label: &'static str, sheet: impl Fn(State<bool>) -> Element + 'static) -> Rect {
+    let mut open = use_state(|| false);
+    rect()
+        .child(Button::new(label).on_press(move |_| open.set(true)))
+        .sheet(open, move || sheet(open))
+}
+
 pub fn done_sheet(form: Form, open: State<bool>) -> Element {
     embedded(form.section(Section::new().header(done(open)))).into_element()
 }
@@ -417,6 +424,12 @@ pub fn use_wallpaper_miniature() -> Option<Vec<u8>> {
         || wallpaper_miniature_path().and_then(|path| std::fs::read(path).ok()),
     );
     miniature.read().clone()
+}
+
+pub fn use_loaded<T: Default + Send + 'static>(job: fn() -> T) -> State<T> {
+    let mut loaded = use_state(T::default);
+    use_hook(move || services::bus::run_while_shown(job, move |read| loaded.set(read)));
+    loaded
 }
 
 pub fn use_synced<T: PartialEq + Clone + 'static>(

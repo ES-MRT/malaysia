@@ -1,0 +1,128 @@
+# Change Keyboard settings
+
+Decide how fast keys repeat, what the fn key and each modifier do, which
+shortcuts run what, which languages you type in, and how text is corrected and
+dictated. The pane follows macOS 27.3's Keyboard settings.
+
+To open it, choose System Settings… in the system menu, then click Keyboard in
+the sidebar.
+
+## The pane
+
+| Option | What it does |
+|---|---|
+| Key repeat rate | How fast a held key repeats. Off stops it. |
+| Delay until repeat | How long you hold a key before it repeats. |
+| Adjust keyboard brightness in low light | Only with a keyboard light. |
+| Keyboard brightness | Only with a keyboard light; it changes the light at once. |
+| Turn keyboard backlight off after inactivity | Never, or after 5, 10 or 30 seconds, 1 or 5 minutes. |
+| Press fn key to | Change the input source, show emoji and symbols, start dictation, or do nothing. |
+| Keyboard navigation | Tab moves the focus to every control, Shift-Tab back. |
+| Touch Bar Settings… | Only on a Mac with a Touch Bar: what it shows, the Control Strip and what fn does. |
+| Keyboard Shortcuts… | [The shortcuts](#keyboard-shortcuts), the function keys and the modifier keys. |
+| Input Sources | The languages you type in. Edit… opens [Input Sources](#input-sources). |
+| Text Replacements… | A table of text and what replaces it as you type. Click a column title to sort. |
+| Dictation | [Dictation](#dictation). |
+| Change Keyboard Type… | The [Keyboard Setup Assistant](#keyboard-type). |
+| Set Up Keyboard… | Opens Bluetooth to pair a keyboard. |
+
+## Keyboard Shortcuts
+
+A sheet with fourteen categories at the left: Dock, Display, Mission Control,
+Windows, Keyboard, Input Sources, Screenshots, Presenter Overlay, Services,
+Haibara, Accessibility, App Shortcuts, Function Keys and Modifier Keys.
+
+- Each shortcut has a checkbox that turns it on and its keys. Click the keys and
+  press new ones; Escape leaves them. A warning marks keys that another action
+  uses too.
+- Groups such as Windows › Halves fold with their arrow, and their checkbox
+  turns every shortcut in them on or off.
+- Restore Defaults asks first, then puts every shortcut back as it came.
+- App Shortcuts: + adds keys for a menu command of one app, or of all apps, by
+  its exact title. Done stays off until the title and the keys are there.
+- Function Keys: on an Apple keyboard, F1 to F12 act as function keys and fn
+  gives the printed features.
+- Modifier Keys: choose a connected keyboard in Select Keyboard, then what Caps
+  Lock, Control, Option, Command and Globe (fn) do on it. Show shortcuts for
+  chooses how menus write the modifiers.
+
+## Input Sources
+
+At the left, All Input Sources and each source you added (at most four), with
++ and −. The first one is in use after you log in.
+
+- All Input Sources shows the Input menu switch, the typing corrections, the
+  spelling language and the smart quotes.
+- A source shows a small drawing of its keys, as the chosen keyboard type
+  prints them.
+- + opens a list of languages with their sources, a drawing of the chosen one
+  and a search field. Add puts it in the list.
+
+## Dictation
+
+Its switch, the languages it listens for (Edit… opens a list of regions to
+tick), the microphone (Automatic, or any input PipeWire or PulseAudio lists),
+the keys that start it and, while it is on, Auto-punctuation. About Dictation &
+Privacy… opens this page.
+
+## Keyboard type
+
+The Keyboard Setup Assistant asks you to press the key at the right of the left
+Shift. A key there that ANSI keyboards lack means ISO; Z means ANSI. Then it
+offers ANSI, ISO and JIS to confirm, and Done keeps it. The drawings of the
+input sources follow it.
+
+## How it is built
+
+The settings live in the `keyboard` domain (`~/.config/malaysia/keyboard.domain`,
+or `malaysia-prefsd read keyboard`). The compositor reads it again on each change.
+
+| Key | Values | Default | Read by |
+|---|---|---|---|
+| `repeat-delay`, `repeat-rate` | milliseconds; keys per second, `0` off | `200`, `25` | The compositor's key repeat. |
+| `caps-lock-key`, `control-key`, `option-key`, `command-key`, `globe-key` | what each key acts as: `caps-lock`, `control`, `option`, `command`, `globe`, `escape`, `none` | itself | The compositor turns the key into the other one, or into none. |
+| `keyboard-modifier-keys` | the same five keys for one keyboard, by its `vendor:product` such as `05ac:024f` | empty | The compositor, while that keyboard types; the five above serve the rest. |
+| `press-globe-key` | `change-input-source`, `show-emoji`, `start-dictation`, `do-nothing` | `show-emoji` | The compositor: `change-input-source` moves to the next source when fn is pressed and released alone. |
+| `keyboard-type` | `ansi`, `iso`, `jis` | `iso` | Settings' drawing of each input source. It is not applied to the keymap yet. |
+| `input-sources` | up to four XKB layouts, such as `us` or `us(intl)` | the system's | The compositor's keymap. The Input Sources shortcuts, Ctrl+Space and Ctrl+Alt+Space, change between them. |
+| `shortcuts`, `shortcuts-off`, `shortcuts-on` | a table from a shortcut's name to its keys, such as `minimize = "Super+m"`, holding only the changed ones; the names turned off; the names that start off and were turned on | the defaults in [Keys and gestures](../keys-and-gestures.md), none, none | The compositor. |
+| `app-shortcuts` | keys by app id (`all` for every app) and by exact menu title | empty | Stored. |
+| `standard-function-keys` | `true`: an Apple keyboard's F1 to F12 are function keys and fn gives their printed features | `false` | The compositor. |
+| `key-labels` | `automatic`, `mac`, `generic`: show shortcuts as ⌃ ⌥ ⇧ ⌘ or as Ctrl, Alt, Shift, Super | `automatic` | The menus. |
+| `keyboard-navigation` | `true`, `false` | `true` | Stored. |
+| `adjust-backlight-in-low-light`, `turn-backlight-off-after` | `true`, `false`; seconds, `0` never | `true`, `0` | Stored. |
+| `touch-bar-shows`, `show-control-strip`, `touch-bar-press-globe-key` | `app-controls`, `expanded-control-strip`, `function-keys`, `quick-actions`, `spaces`; `true`, `false`; those five or the four of `press-globe-key` | `app-controls`, `true`, `expanded-control-strip` | Stored. |
+| `text-substitutions` | a table from the typed text to its replacement | empty | Stored. |
+| `show-keyboard-menu`, `correct-spelling`, `capitalize-words`, `predictive-text`, `suggested-replies`, `double-space-period` | `true`, `false` | `false`, then `true` | Stored. |
+| `spelling`, `smart-quotes`, `double-quotes`, `single-quotes` | a language code such as `es` or `en_GB`, empty for automatic; `true`, `false`; the quotes around `abc` | empty, `true`, “abc”, ‘abc’ | Stored. |
+| `dictation`, `dictation-languages`, `dictation-microphone`, `dictation-shortcut`, `dictation-punctuation` | `true`, `false`; locales such as `es_MX`; a PipeWire or PulseAudio source, empty for automatic; `off`, `control-twice`, `globe-twice`, `right-command-twice`, `left-command-twice`, `command-twice`; `true`, `false` | `false`, the system's language, empty, `off`, `true` | Stored. |
+
+The keyboard light appears when `/sys/class/leds` has a `kbd_backlight`, and
+the Touch Bar button when the `hid-appletb-kbd` or `appletbdrm` driver holds a
+device. Select Keyboard lists the keyboards in `/proc/bus/input/devices`. The
+drawing of a source is compiled with libxkbcommon from its layout and variant,
+as the compositor compiles the keymap, and shows the first level of each key.
+
+### Stored, not applied yet
+
+Malaysia keeps these choices so that they survive and apps can read them, but
+nothing acts on them yet:
+
+- Keyboard navigation, the keyboard light in low light and its turn-off time.
+- The keyboard type, beyond the drawings.
+- fn to show emoji and symbols (Malaysia has no character viewer) or to start
+  dictation.
+- The Touch Bar settings.
+- Text replacements, autocorrection, capitals, predictive text, suggested
+  replies, the double-space period, the spelling language and smart quotes.
+- Dictation: Malaysia has no dictation engine.
+- The shortcuts of Stage Manager, Quick Note, Game Overlay, the Keyboard
+  category's focus keys, Presenter Overlay, Services, the Fushi search window,
+  contrast, invert colors, Live Captions, Live Speech, the speak options,
+  VoiceOver, image smoothing and zoom focus following, and App Shortcuts.
+
+## See also
+
+- [Keys and gestures](../keys-and-gestures.md)
+- [Mouse, Trackpad and Game Controllers](keyboard-and-pointers.md)
+- On a Mac: [Keyboard settings](https://support.apple.com/guide/mac-help/kbdm162/mac)
