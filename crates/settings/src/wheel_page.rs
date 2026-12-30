@@ -1018,7 +1018,6 @@ impl Component for PedalsLive {
                     .cross_align(Alignment::Start)
                     .spacing(SPACE_3)
                     .child(secondary(note).font(CAPTION))
-                    .child(Spacer::new())
                     .child(action),
             )
     }
