@@ -65,6 +65,16 @@ const SWITCH_PRO_DESCRIPTOR: [u8; 41] = [
     0x09, 0x30, 0x95, 0x3f, 0x81, 0x02, 0x85, 0x21, 0x09, 0x21, 0x81, 0x02, 0x85, 0x01, 0x09, 0x01,
     0x95, 0x30, 0x91, 0x02, 0x85, 0x10, 0x09, 0x10, 0xc0,
 ];
+const XBOX_DESCRIPTOR: [u8; 73] = [
+    0x05, 0x01, 0x09, 0x05, 0xa1, 0x01, 0x85, 0x01, 0x09, 0x30, 0x09, 0x31, 0x09, 0x32, 0x09, 0x35,
+    0x15, 0x00, 0x27, 0xff, 0xff, 0x00, 0x00, 0x75, 0x10, 0x95, 0x04, 0x81, 0x02, 0x05, 0x02, 0x09,
+    0xc5, 0x09, 0xc4, 0x26, 0xff, 0x03, 0x95, 0x02, 0x81, 0x02, 0x05, 0x09, 0x19, 0x01, 0x29, 0x10,
+    0x25, 0x01, 0x75, 0x01, 0x95, 0x10, 0x81, 0x02, 0x85, 0x03, 0x06, 0x00, 0xff, 0x09, 0x01, 0x26,
+    0xff, 0x00, 0x75, 0x08, 0x95, 0x08, 0x91, 0x02, 0xc0,
+];
+const XBOX_LEFT_TRIGGER_HALFWAY: [u8; 15] = [
+    0x01, 0x00, 0x80, 0x00, 0x80, 0x00, 0x80, 0x00, 0x80, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00,
+];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Hid {
@@ -72,14 +82,16 @@ pub enum Hid {
     DualSenseBluetooth,
     DualShock4,
     SwitchPro,
+    XboxBluetooth,
 }
 
 impl Hid {
-    pub const ALL: [(Hid, &'static str); 4] = [
+    pub const ALL: [(Hid, &'static str); 5] = [
         (Hid::DualSense, "ps5-usb"),
         (Hid::DualSenseBluetooth, "ps5-bt"),
         (Hid::DualShock4, "ps4-usb"),
         (Hid::SwitchPro, "swpro-bt"),
+        (Hid::XboxBluetooth, "xone-bt"),
     ];
 
     pub fn named(name: &str) -> Option<Hid> {
@@ -100,13 +112,14 @@ impl Hid {
             Hid::DualSense | Hid::DualSenseBluetooth => gamepads::Kind::DualSense,
             Hid::DualShock4 => gamepads::Kind::DualShock4,
             Hid::SwitchPro => gamepads::Kind::SwitchPro,
+            Hid::XboxBluetooth => gamepads::Kind::XboxOne,
         }
     }
 
     fn bus(self) -> u16 {
         match self {
             Hid::DualSense | Hid::DualShock4 => BUS_USB,
-            Hid::DualSenseBluetooth | Hid::SwitchPro => BUS_BLUETOOTH,
+            Hid::DualSenseBluetooth | Hid::SwitchPro | Hid::XboxBluetooth => BUS_BLUETOOTH,
         }
     }
 
@@ -115,6 +128,7 @@ impl Hid {
             Hid::DualSense | Hid::DualSenseBluetooth => (0x054c, 0x0ce6),
             Hid::DualShock4 => (0x054c, 0x05c4),
             Hid::SwitchPro => (0x057e, 0x2009),
+            Hid::XboxBluetooth => (0x045e, 0x0b13),
         }
     }
 
@@ -123,6 +137,7 @@ impl Hid {
             Hid::DualSense | Hid::DualSenseBluetooth => "DualSense Wireless Controller",
             Hid::DualShock4 => "Wireless Controller",
             Hid::SwitchPro => "Pro Controller",
+            Hid::XboxBluetooth => "Xbox Wireless Controller",
         }
     }
 
@@ -132,6 +147,7 @@ impl Hid {
             Hid::DualSenseBluetooth => include_bytes!("uhid/dualsense-bluetooth.bin"),
             Hid::DualShock4 => include_bytes!("uhid/dualshock4-usb.bin"),
             Hid::SwitchPro => &SWITCH_PRO_DESCRIPTOR,
+            Hid::XboxBluetooth => &XBOX_DESCRIPTOR,
         }
     }
 
@@ -141,6 +157,7 @@ impl Hid {
             Hid::DualSenseBluetooth => vec![0x31, 0x00, 0x80, 0x80, 0x80, 0x80],
             Hid::DualShock4 => vec![0x01, 0x80, 0x80, 0x80, 0x80, 0x08],
             Hid::SwitchPro => vec![NINTENDO_FULL, 0, nintendo_battery(charge)],
+            Hid::XboxBluetooth => XBOX_LEFT_TRIGGER_HALFWAY.to_vec(),
         };
         match self {
             Hid::DualSense | Hid::DualSenseBluetooth => {
@@ -159,6 +176,7 @@ impl Hid {
                 report.extend(NINTENDO_STICK.repeat(3));
                 report.resize(NINTENDO_SIZE, 0);
             }
+            Hid::XboxBluetooth => {}
         }
         report
     }
@@ -198,7 +216,11 @@ impl Emulated {
             format!("gamepad-lab-{}-uhid-{number}/input0", std::process::id()).as_bytes(),
             64,
         ));
-        payload.extend(fixed(&[], 64));
+        let address = match hid {
+            Hid::XboxBluetooth => written(mac),
+            _ => String::new(),
+        };
+        payload.extend(fixed(address.as_bytes(), 64));
         payload.extend((descriptor.len() as u16).to_le_bytes());
         payload.extend(hid.bus().to_le_bytes());
         payload.extend(u32::from(vendor).to_le_bytes());
@@ -227,7 +249,7 @@ impl Emulated {
     }
 
     pub fn controller(&self) -> io::Result<Controller> {
-        let mac = self.mac.map(|byte| format!("{byte:02x}")).join(":");
+        let mac = written(self.mac);
         let started = Instant::now();
         loop {
             let found = controllers(&std::fs::read_to_string(DEVICES)?)
@@ -406,6 +428,10 @@ impl Server {
         reply.resize(NINTENDO_SIZE, 0);
         reply
     }
+}
+
+fn written(mac: [u8; 6]) -> String {
+    mac.map(|byte| format!("{byte:02x}")).join(":")
 }
 
 fn fixed(text: &[u8], size: usize) -> Vec<u8> {

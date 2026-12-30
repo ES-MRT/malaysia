@@ -1,3 +1,6 @@
+use std::path::{Path, PathBuf};
+use std::{fs, io};
+
 use crate::codes::{ABS_MT_POSITION_X, BTN_SOUTH, INPUT_PROP_ACCELEROMETER, INPUT_PROP_BUTTONPAD};
 use crate::evdev::Id;
 use crate::kind::{Kind, recognise};
@@ -32,6 +35,14 @@ pub struct Controller {
 impl Found {
     pub fn path(&self) -> String {
         format!("/dev/input/{}", self.event)
+    }
+
+    pub fn hidraw(&self) -> io::Result<PathBuf> {
+        let node = fs::read_dir(format!("/sys{}/device/hidraw", self.sysfs))?
+            .flatten()
+            .next()
+            .ok_or(io::ErrorKind::NotFound)?;
+        Ok(Path::new("/dev").join(node.file_name()))
     }
 
     pub fn set_rotation(&self, degrees: u16) -> std::io::Result<()> {

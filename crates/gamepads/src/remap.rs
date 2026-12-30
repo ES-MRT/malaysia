@@ -10,6 +10,7 @@ use crate::codes::*;
 use crate::evdev::{AbsInfo, EV_ABS, EV_FF, EV_KEY, EV_SYN, Event};
 use crate::live::{Axes, axes_of, numbered};
 use crate::shape::{steering, stick, trigger};
+use crate::triggers::{clicks_at_the_bottom, reach};
 use crate::{Family, Kind, Part};
 pub use pedals::{BRAKE, CLUTCH, THROTTLE};
 
@@ -153,14 +154,22 @@ impl Remap {
         match profile.device.motion {
             Motion::Always => true,
             Motion::Off => false,
-            Motion::TouchingRightPad => self
-                .axes
-                .right_pad
-                .is_some_and(|[x, y]| self.raw(x) != 0 || self.raw(y) != 0),
+            Motion::TouchingRightPad => self.touched()[1],
             Motion::TouchingRightStick => self.axes.right.is_some_and(|[x, y]| {
                 self.offset(x).hypot(self.offset(y)) > profile.right_stick.dead_zone
             }),
         }
+    }
+
+    pub fn touched(&self) -> [bool; 2] {
+        [self.axes.left_pad, self.axes.right_pad]
+            .map(|pad| pad.is_some_and(|[x, y]| self.raw(x) != 0 || self.raw(y) != 0))
+    }
+
+    pub fn pulled(&self) -> [f32; 2] {
+        self.axes
+            .triggers
+            .map_or([0.0; 2], |pair| pair.map(|code| self.level(code)))
     }
 
     fn raw(&self, code: u16) -> i32 {
@@ -296,6 +305,12 @@ impl Remap {
         now: Duration,
         sent: &mut Vec<Sent>,
     ) {
+        if event.value != 0
+            && !profile.triggers.two_stage
+            && clicks_at_the_bottom(self.kind, event.code)
+        {
+            return;
+        }
         let part = self.part(event.code);
         let action = part
             .and_then(|part| profile.buttons.get(&part.key()).copied())
@@ -415,7 +430,8 @@ impl Remap {
             }
         }
         if self.axes.triggers.is_some_and(|pair| pair.contains(&code)) {
-            return self.send_level(code, trigger(self.level(code), &profile.triggers), sent);
+            let level = self.level(code) / reach(self.kind, profile.triggers.travel);
+            return self.send_level(code, trigger(level, &profile.triggers), sent);
         }
         if self.axes.steering == Some(code) {
             let wheel = &profile.wheel;
@@ -523,6 +539,7 @@ mod tests {
     use super::*;
     use crate::devices::Found;
     use crate::evdev::Id;
+    use config::Travel;
 
     fn pad(kind: Kind, keys: &[u16], axes: &[u16]) -> Remap {
         let found = Found {
@@ -696,6 +713,44 @@ mod tests {
                 Sent::Pad(key(BTN_JOYSTICK, 1))
             ]
         );
+    }
+
+    #[test]
+    fn a_shorter_travel_reaches_the_end_sooner_only_on_the_controller_that_offers_it() {
+        let mut profile = Profile::default();
+        profile.triggers.travel = Travel::Short;
+        let halfway = [Event::new(EV_ABS, ABS_Z, 512)];
+        let axes = [ABS_RX, ABS_RY, ABS_Z, ABS_RZ];
+        let mut elite = pad(Kind::Elite, &[], &axes);
+        assert_eq!(
+            run(&mut elite, &profile, &halfway),
+            [Sent::Pad(Event::new(EV_ABS, ABS_Z, 1023))]
+        );
+        let mut other = pad(Kind::XboxOne, &[], &axes);
+        let full = Profile::default();
+        assert_eq!(
+            run(&mut other, &profile, &halfway),
+            run(&mut elite, &full, &halfway)
+        );
+    }
+
+    #[test]
+    fn without_two_stages_the_click_at_the_bottom_of_a_steam_trigger_does_nothing() {
+        let mut remap = pad(Kind::Steam2015, &[BTN_TL2], &[]);
+        let mut profile = Profile::default();
+        profile
+            .buttons
+            .insert(Part::LeftTrigger.key(), PadAction::Key(30));
+        let click = [key(BTN_TL2, 1)];
+        assert_eq!(run(&mut remap, &profile, &click), [Sent::Key(30, 1)]);
+        profile.triggers.two_stage = false;
+        assert_eq!(run(&mut remap, &profile, &click), []);
+        assert_eq!(
+            run(&mut remap, &profile, &[key(BTN_TL2, 0)]),
+            [Sent::Key(30, 0)]
+        );
+        let mut other = pad(Kind::DualSense, &[BTN_TL2], &[]);
+        assert_eq!(run(&mut other, &profile, &click), [Sent::Key(30, 1)]);
     }
 
     #[test]

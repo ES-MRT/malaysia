@@ -95,8 +95,6 @@ pub enum Motor {
     Strong,
     Weak,
     Triggers,
-    LeftPadPulse,
-    RightPadPulse,
 }
 
 pub type Parts = &'static [(Part, &'static [u16])];
@@ -323,14 +321,7 @@ impl Kind {
         match self {
             Kind::XboxOne | Kind::Elite => &[Motor::Strong, Motor::Weak, Motor::Triggers],
             Kind::DualSense => &[Motor::Strong, Motor::Weak, Motor::Triggers],
-            Kind::Steam2026 => &[
-                Motor::Strong,
-                Motor::Weak,
-                Motor::LeftPadPulse,
-                Motor::RightPadPulse,
-            ],
-            Kind::Steam2015 => &[Motor::LeftPadPulse, Motor::RightPadPulse],
-            Kind::Generic => &[Motor::Strong, Motor::Weak],
+            Kind::Steam2015 => &[],
             kind if kind.is_rig() => &[],
             _ => &[Motor::Strong, Motor::Weak],
         }

@@ -274,8 +274,14 @@ impl Session {
                 let before: HashSet<u32> = store.peek().all_ids().into_iter().chain([id]).collect();
                 let post = store.write().post(*notification);
                 self.tell_dropped(before);
+                let shown = store.peek().banners.contains(&id);
+                if shown && !updated {
+                    let _ = self.replies.unbounded_send(Reply::BannerShown {
+                        over_lock: settings.lock_screen,
+                    });
+                }
                 if let Some(millis) = millis
-                    && store.peek().banners.contains(&id)
+                    && shown
                 {
                     self.expire(id, post, millis);
                 }

@@ -136,6 +136,9 @@ settings are in [`notifications.domain`](configuration.md#notifications).
 - On a locked screen, the [lock screen](lock-and-login.md#read-notifications-while-locked)
   draws its own cards from the `Alerted` signal, which carries only what may be
   seen there.
+- The `BannerShown` signal, with nothing in it, says that a new banner can be
+  seen. The [game controller service](settings/game-controllers.md) hears it to
+  vibrate.
 
 ### Try it
 

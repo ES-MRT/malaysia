@@ -22,7 +22,10 @@ const KEY_A: u16 = 30;
 const KEY_3: u16 = 4;
 const KEY_6: u16 = 7;
 const REL_X: u16 = 0;
-const CHANGED: &str = "device = { touchpad-mouse = true, motion = \"off\" }\n";
+const CHANGED: &str = "device = { touchpad-mouse = true, motion = \"off\" }\ntriggers = { travel = \"short\", two-stage = false }\npads = { haptic-steps = true }\nrumble = { with-notices = true }\n";
+const NOTIFICATIONS: &str = "org.malaysia.Notifications";
+const NOTIFICATIONS_PATH: &str = "/org/malaysia/Notifications";
+const FELT: Duration = Duration::from_millis(2500);
 const PROFILE: &str = r#"[profiles.default]
 buttons = { south = { do = "key", with = 30 }, button-1 = { do = "key", with = 30 }, east = { do = "button", with = 308 } }
 left-stick = { dead-zone = 0.2 }
@@ -50,13 +53,15 @@ pub fn through_layer(model: Model, number: usize, layer: &Path) -> io::Result<Re
             .env_remove("WAYLAND_DISPLAY")
             .spawn()?,
     );
-    let copy = appeared(&format!("{OWN_PHYS}/{}", controller.key))?;
+    let copy = appeared(&copy_of(&controller))?;
     let keys = appeared(OWN_PHYS)?;
     let mut report = Report::default();
+    connecting(model, number, &rig, &mut report)?;
+    notified(&rig, false, &mut report)?;
     let listed = std::fs::read_to_string(DEVICES)?;
     let shown = found(&listed)
         .into_iter()
-        .find(|device| device.phys == format!("{OWN_PHYS}/{}", controller.key));
+        .find(|device| device.phys == copy_of(&controller));
     report.check(
         shown
             .as_ref()
@@ -129,6 +134,9 @@ pub fn through_layer(model: Model, number: usize, layer: &Path) -> io::Result<Re
     )?;
     sleep(RELOADED);
     watched.check(&rig, true, &mut report)?;
+    notified(&rig, true, &mut report)?;
+    triggers(&rig, &controller, &copy, &mut report)?;
+    touching(&rig, &controller, &mut report)?;
     drop(copy);
     navigation(&rig, &controller, &shown, &keys, &mut report)?;
     if controller.main.vibrates && rig.blueprints[0].effects.contains(&FF_RUMBLE) {
@@ -161,6 +169,127 @@ pub fn through_layer(model: Model, number: usize, layer: &Path) -> io::Result<Re
     }
     std::fs::remove_dir_all(&folder)?;
     Ok(report)
+}
+
+fn pulses(rig: &Rig, during: impl FnOnce() -> io::Result<()>) -> io::Result<Vec<(f32, f32)>> {
+    std::thread::scope(|scope| {
+        let answering = scope.spawn(|| {
+            let started = Instant::now();
+            let mut felt = Vec::new();
+            while started.elapsed() < FELT {
+                for request in rig.effects().unwrap_or_default() {
+                    if let Request::Upload(effect) = request {
+                        felt.push(effect.strength());
+                    }
+                }
+                sleep(Duration::from_millis(5));
+            }
+            felt
+        });
+        during()?;
+        Ok(answering.join().unwrap_or_default())
+    })
+}
+
+fn vibrates(rig: &Rig, controller: &Controller) -> bool {
+    controller.main.vibrates && rig.blueprints[0].effects.contains(&FF_RUMBLE)
+}
+
+fn connecting(model: Model, number: usize, rig: &Rig, report: &mut Report) -> io::Result<()> {
+    let felt = pulses(rig, || Ok(()))?;
+    report.check(
+        felt.is_empty(),
+        "a controller already there when the service starts does not vibrate".to_owned(),
+    );
+    let later = Rig::create(model, number + 500)?;
+    let controller = later.controller()?;
+    let felt = pulses(&later, || Ok(()))?;
+    let wanted = usize::from(vibrates(&later, &controller) && !controller.kind.is_rig());
+    report.check(
+        felt.len() == wanted,
+        format!("one that connects later vibrates once if it can ({felt:?})"),
+    );
+    Ok(())
+}
+
+fn notified(rig: &Rig, chosen: bool, report: &mut Report) -> io::Result<()> {
+    let bus = zbus::blocking::connection::Builder::session()
+        .and_then(|bus| bus.name(NOTIFICATIONS))
+        .and_then(|bus| bus.build());
+    let bus = match bus {
+        Ok(bus) => bus,
+        Err(error) => {
+            println!("  skipped notifications: run it under dbus-run-session ({error})");
+            return Ok(());
+        }
+    };
+    let controller = rig.controller()?;
+    let felt = pulses(rig, || {
+        bus.emit_signal(
+            None::<&str>,
+            NOTIFICATIONS_PATH,
+            NOTIFICATIONS,
+            "BannerShown",
+            &(),
+        )
+        .map_err(io::Error::other)
+    })?;
+    let wanted = usize::from(chosen && vibrates(rig, &controller) && !controller.kind.is_rig());
+    report.check(
+        felt.len() == wanted,
+        match chosen {
+            true => format!("chosen, a banner vibrates it once if it can ({felt:?})"),
+            false => "a banner does not vibrate it until it is chosen".to_owned(),
+        },
+    );
+    Ok(())
+}
+
+fn triggers(
+    rig: &Rig,
+    controller: &Controller,
+    copy: &Device,
+    report: &mut Report,
+) -> io::Result<()> {
+    if let Some([left, _]) = gamepads::live::axes(controller.kind, &controller.main.axes).triggers {
+        rig.emit(0, &[rig.level(left, 0.5)])?;
+        sleep(SETTLE);
+        let axis = copy.axis(left)?;
+        let short = controller.kind == gamepads::Kind::Elite;
+        report.check(
+            (axis.value == axis.maximum) == short,
+            format!(
+                "with a short travel, a trigger halfway is {} of {} in the game",
+                axis.value, axis.maximum
+            ),
+        );
+        rig.emit(0, &[rig.level(left, 0.0)])?;
+    }
+    if controller.kind == gamepads::Kind::Steam2015 {
+        read(copy);
+        rig.press(0, BTN_TL2, true)?;
+        sleep(SETTLE);
+        report.check(
+            !pressed(copy, BTN_TL2),
+            "without two stages, the click at the bottom of a trigger does nothing".to_owned(),
+        );
+        rig.press(0, BTN_TL2, false)?;
+    }
+    Ok(())
+}
+
+fn touching(rig: &Rig, controller: &Controller, report: &mut Report) -> io::Result<()> {
+    if controller.kind != gamepads::Kind::Steam2026 {
+        return Ok(());
+    }
+    let felt = pulses(rig, || {
+        rig.emit(0, &[rig.offset(ABS_HAT1X, 0.3), rig.offset(ABS_HAT1Y, 0.3)])
+    })?;
+    report.check(
+        matches!(felt[..], [(0.0, right)] if right > 0.0),
+        format!("a finger landing on the right pad vibrates the right grip once ({felt:?})"),
+    );
+    rig.emit(0, &[rig.offset(ABS_HAT1X, 0.0), rig.offset(ABS_HAT1Y, 0.0)])
 }
 
 struct Watched {
@@ -363,6 +492,10 @@ fn copy_path(shown: &Option<gamepads::devices::Found>) -> io::Result<String> {
         .as_ref()
         .map(|copy| copy.path())
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no copy"))
+}
+
+pub fn copy_of(controller: &Controller) -> String {
+    format!("{OWN_PHYS}/{}", controller.key)
 }
 
 pub fn appeared(phys: &str) -> io::Result<Device> {

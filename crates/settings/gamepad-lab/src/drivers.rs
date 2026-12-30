@@ -22,6 +22,9 @@ const HAPTICS: f32 = 0.5;
 const LIGHTS_WAIT: Duration = Duration::from_secs(8);
 
 pub fn through_drivers(hid: Hid, number: usize) -> io::Result<Report> {
+    if hid == Hid::XboxBluetooth {
+        return crate::xbox::through_driver(hid, number);
+    }
     let emulated = Emulated::create(hid, number, CHARGE)?;
     let controller = emulated.controller()?;
     let mut report = Report::default();
@@ -146,5 +149,6 @@ fn lights_reached(
             players == Some(shown.map_or(0, |player| (1 << (player + 1)) - 1))
                 && home == Some(home_wanted)
         }
+        Hid::XboxBluetooth => false,
     }
 }

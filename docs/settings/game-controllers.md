@@ -72,14 +72,14 @@ The Buttons tab starts with the options that only one kind has.
 | Controller | Its own options |
 |---|---|
 | Xbox 360 | Ring light: automatic, a player from 1 to 4, or off. Vibration. How it is connected. |
-| Xbox One and Series | Trigger vibration, what the Share button does, and the Home button light: on, dim or off. |
-| Xbox Elite | Profile saved on the controller, how many back paddles have an action, trigger travel (full, short or shortest) and trigger vibration. |
+| Xbox One and Series | Trigger vibration over Bluetooth, what the Share button does, and the Home button light: on, dim or off. |
+| Xbox Elite | Which of its own profiles is in use, where the driver says it; how many back paddles have an action; trigger travel (full, short or shortest); and trigger vibration over Bluetooth. |
 | DualShock 4 | Light bar: blue, red, green, pink, white or off. Touchpad as mouse, motion sensor, and the volume of the controller speaker. |
 | DualSense | Adaptive triggers, haptic feedback, light bar and player lights, touchpad as mouse, controller microphone and motion sensor. |
 | Switch Pro | Use the Nintendo layout, motion sensor and Home button light. ZL and ZR are buttons, without travel. |
 | Switch 2 Pro | Use the Nintendo layout, what the C button does, how many of the GL and GR back buttons have an action, and motion sensor. |
-| Steam, 2015 model | What each touchpad does (mouse, D-pad, stick, scroll wheel or nothing), a tap when touching them, when the motion sensor works, the back grips, and two-stage triggers. |
-| Steam, 2026 model | The same for its touchpads, with their sensitivity, the motion sensor and four back grips. |
+| Steam, 2015 model | What each touchpad does (mouse, D-pad, stick, scroll wheel or nothing), when the motion sensor works, the back grips, and two-stage triggers. |
+| Steam, 2026 model | The same for its touchpads, with their sensitivity and a tap when touching them, the motion sensor and four back grips. |
 | Generic | Identify Buttons… asks for each button and remembers it for the model, Read as (a standard controller, or as sent), and a test of the vibration. |
 
 ![Xbox 360 Controller](../images/settings-game-controllers-xbox-360.webp)
@@ -228,6 +228,30 @@ game that uses its own may replace the ones chosen here.
   Controller it can wait for a finger on the right pad, or for the right stick
   to leave its centre, because Linux does not report a finger on the stick.
 
+- **Vibrate on connect.** A controller that connects while the session is open
+  vibrates for a moment. One that was already connected when the session
+  started stays still. It starts on.
+- **Vibrate with system notifications.** The controller vibrates for a moment
+  when a notification banner appears. A notification that a Focus silences, one
+  set not to show on the desktop, one that arrives with Notification Center
+  open, or an update of one already there does not vibrate. While the screen is
+  locked, only apps allowed on the lock screen do. It starts off.
+- **Trigger travel.** On an Xbox Elite, Short makes a trigger reach its end
+  halfway and Shortest at a quarter of the way, for games. Set the stop on the
+  back of the controller to match.
+- **Two-stage triggers.** On the 2015 Steam Controller, the click at the bottom
+  of a trigger is a button of its own, with the action chosen for LT and RT in
+  Buttons. Off, that click does nothing and only the travel counts.
+- **Trigger vibration.** On an Xbox One, Series or Elite controller linked by
+  Bluetooth, each trigger vibrates with the game, more the further you press
+  it, because games on Linux cannot ask for the triggers alone. It starts off.
+- **Tap when touching the touchpads.** On the 2026 Steam Controller, the grip on
+  that side vibrates for an instant when a finger lands on a touchpad. It
+  starts off.
+
+Vibration off, for all controllers or for this one, stops every one of these
+that vibrates, and the intensity sets how strong they are.
+
 The service knows that a game has the controller open by watching its copy with
 inotify, as KWin's game controller plugin does. It turns a controller off with
 BlueZ's `Device1.Disconnect`, which any user may call, finding it by the
@@ -319,15 +343,27 @@ the app in front from the compositor's list of windows.
 Games that read the controller directly, through SDL's HIDAPI drivers or Steam
 Input, skip the copy, and Steam Input may then see the controller twice.
 
-## Stored, not applied yet
+## What Linux does not offer
 
-Settings keeps these, but `malaysia-gamepads` does not read them yet, so games
-notice no change:
+Where the connected controller cannot obey an option, its row says Not
+available and why.
 
-| Where | Options |
-|---|---|
-| Buttons | Trigger vibration, profile saved on the controller, trigger travel, two-stage triggers and the tap when touching the touchpads. |
-| Vibration | Vibrate on connect and Vibrate with system notifications. |
+| Option | Where it works | Where it does not |
+|---|---|---|
+| Trigger vibration | Xbox One S, Series and Elite Series 2 over Bluetooth, with the kernel's `hid-microsoft`. | Over USB, `xpad` always sends 0 to the trigger motors. The drivers `xone` and `xpadneo` have their own setting for it, `trigger_rumble` and `trigger_rumble_mode`, which only an administrator can change. |
+| Profile saved on the controller | Seen, not chosen: `xpadneo` reports it. The button on the controller changes it. | `xpad` and `hid-microsoft` do not report it for an Elite. Neither these drivers nor SDL can choose it. |
+| Tap when touching the touchpads | 2026 Steam Controller, from the kernel version whose `hid-steam` knows it. It moves the grips, because the driver does not offer the pads' own taps. | 2015 Steam Controller: `hid-steam` offers it no vibration, and withdraws the controller while a program opens its `/dev/hidraw` node to send one. |
+
+For the triggers, the service writes the controller's output report 0x03 to its
+`/dev/hidraw` node, with the bytes SDL sends and only the two trigger motors
+marked, at most every 50 ms and only when the strength changes. `hid-microsoft`
+marks only the other two motors, so neither undoes the other. The shell tells
+the service that a banner appeared with the `BannerShown` signal of
+`org.malaysia.Notifications`, which carries nothing about the notification.
+
+Not seen on a real controller: any of these options. How far Short and Shortest
+reach, and how strong the pulses are, still have to be adjusted with one in the
+hand.
 
 ## Lights and adaptive triggers
 
@@ -364,14 +400,14 @@ never sends trigger effects that could undo the service's.
 Seen only with controllers emulated through `/dev/uhid` and bound by the
 kernel's own `hid-playstation` and `hid-nintendo` (`gamepad-lab drivers all`).
 Not seen on a real controller, nor the Xbox 360 controller's ring, which
-`xpad` drives over USB and uhid cannot emulate, nor the touchpad's haptic
-steps.
+`xpad` drives over USB and uhid cannot emulate.
 
 ## Permissions
 
 `70-malaysia-gamepads.rules` gives the person at the seat `/dev/uinput` and the
-DualSense's `hidraw` node with `uaccess`, as Steam's `60-steam-input.rules`
-does. logind's access lists reach device nodes but not files in `/sys`, so the
+`hidraw` nodes of the DualSense and of the Xbox controllers that
+`hid-microsoft` links by Bluetooth with `uaccess`, as Steam's
+`60-steam-input.rules` does. logind's access lists reach device nodes but not files in `/sys`, so the
 rule makes the `brightness` and `multi_intensity` files of the lights of
 `hid-playstation`, `hid-nintendo` and `xpad` writable by every user of the
 computer: anyone logged in can change a controller's lights, and nothing else.

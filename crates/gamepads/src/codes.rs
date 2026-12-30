@@ -56,6 +56,7 @@ pub const ABS_HAT1X: u16 = 0x12;
 pub const ABS_HAT1Y: u16 = 0x13;
 pub const ABS_HAT2X: u16 = 0x14;
 pub const ABS_HAT2Y: u16 = 0x15;
+pub const ABS_PROFILE: u16 = 0x21;
 pub const ABS_MT_POSITION_X: u16 = 0x35;
 pub const ABS_MT_POSITION_Y: u16 = 0x36;
 

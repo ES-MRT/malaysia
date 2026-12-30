@@ -19,6 +19,7 @@ use crate::apps::{App, themed_icon};
 use crate::localize::tr;
 use crate::menubar::control_center::notify;
 use crate::menubar::tray::{MAX_PICTURE_BYTES, file_within};
+use crate::widgets::usage::locked;
 
 pub const FDO_NAME: &str = "org.freedesktop.Notifications";
 pub const FDO_PATH: &str = "/org/freedesktop/Notifications";
@@ -61,6 +62,7 @@ pub enum Reply {
     Invoked(u32, String),
     Replied(u32, String),
     Alerted(Box<Notification>),
+    BannerShown { over_lock: bool },
 }
 
 struct Freedesktop {
@@ -199,6 +201,9 @@ impl Center {
         summary: &str,
         body: &str,
     ) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn banner_shown(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
 }
 
 fn tell_finished_update() {
@@ -268,6 +273,10 @@ pub async fn serve(
                 )
                 .await
             }
+            Reply::BannerShown { over_lock } => match over_lock || !locked().await {
+                true => Center::banner_shown(&center).await,
+                false => Ok(()),
+            },
         };
         if let Err(error) = told {
             eprintln!("An app was not told about its notification: {error}");

@@ -5,6 +5,7 @@ mod measure;
 mod models;
 mod rig;
 mod uhid;
+mod xbox;
 
 use std::process::ExitCode;
 use std::thread::sleep;
@@ -17,7 +18,7 @@ use crate::models::Model;
 use crate::rig::Rig;
 use crate::uhid::{Emulated, Hid};
 
-const USAGE: &str = "usage: gamepad-lab measure <model|all> | hold <model,...> [seconds] [still|wave|rest] | layer <model,...> <malaysia-gamepads> | joined <malaysia-gamepads> | drivers <hid,...|all> | hold-hid <hid,...> [seconds] [charge 0-10]\nmodels: x360 xone elite ps4 ps5 swpro sw2pro steam steam15 generic wheel pedals shifter handbrake\nhid (through the kernel's own drivers): ps5-usb ps5-bt ps4-usb swpro-bt";
+const USAGE: &str = "usage: gamepad-lab measure <model|all> | hold <model,...> [seconds] [still|wave|rest] | layer <model,...> <malaysia-gamepads> | joined <malaysia-gamepads> | drivers <hid,...|all> | hold-hid <hid,...> [seconds] [charge 0-10] | xbox <malaysia-gamepads>\nmodels: x360 xone elite ps4 ps5 swpro sw2pro steam steam15 generic wheel pedals shifter handbrake\nhid (through the kernel's own drivers): ps5-usb ps5-bt ps4-usb swpro-bt xone-bt";
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -43,6 +44,14 @@ fn main() -> ExitCode {
         ),
         ["drivers", "all"] => print_hid(&Hid::ALL.map(|(hid, _)| hid)),
         ["drivers", names] => hids(names).map_or_else(usage, |hids| print_hid(&hids)),
+        ["xbox", binary] => print_reports(
+            &["triggers", "elite"],
+            |name| name,
+            |name, _| match name {
+                "triggers" => xbox::through_layer(std::path::Path::new(binary)),
+                _ => xbox::elite_profile(),
+            },
+        ),
         ["hold-hid", names, rest @ ..] => {
             hids(names).map_or_else(usage, |hids| hold_hid(&hids, rest))
         }

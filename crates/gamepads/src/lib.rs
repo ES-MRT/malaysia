@@ -14,7 +14,9 @@ pub mod monitor;
 pub mod remap;
 pub mod rig;
 pub mod shape;
+pub mod triggers;
 pub mod uinput;
 pub mod wheels;
+pub mod xbox;
 
 pub use kind::{Family, Kind, Motor, Part, recognise};

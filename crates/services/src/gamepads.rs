@@ -9,6 +9,7 @@ use gamepads::devices::{DEVICES, controllers};
 use gamepads::evdev::{Device, Effect, FF_DAMPER, FF_FRICTION, FF_SPRING};
 use gamepads::live::{Live, Reader};
 use gamepads::monitor::{Monitor, Timing};
+use gamepads::xbox;
 
 pub use gamepads::battery::{Battery, battery};
 pub use gamepads::devices::Controller;
@@ -43,6 +44,15 @@ pub fn use_battery(controller: &Controller) -> State<Option<Battery>> {
     use_polled(LOOK_AGAIN, || None, move || battery(&controller))
 }
 
+pub fn use_profile_in_use(controller: &Controller) -> State<Option<u8>> {
+    let controller = controller.clone();
+    use_polled(
+        READ_TIMING,
+        || None,
+        move || xbox::profile_in_use(&controller),
+    )
+}
+
 pub fn use_live(controller: &Controller) -> State<Option<Live>> {
     let controller = controller.clone();
     let mut reader = None;
@@ -73,6 +83,13 @@ pub fn play(controller: &Controller, force: Force, length: Duration, gain: f32) 
     let path = controller.main.path();
     thread::spawn(move || {
         let _ = played(&path, force, length, gain);
+    });
+}
+
+pub fn play_triggers(controller: &Controller, strength: f32, length: Duration) {
+    let controller = controller.clone();
+    thread::spawn(move || {
+        let _ = xbox::vibrate_triggers(&controller, strength, length);
     });
 }
 

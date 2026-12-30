@@ -208,7 +208,6 @@ pub struct Device {
     pub motion: Motion,
     pub speaker: f32,
     pub microphone: bool,
-    pub onboard_profile: u8,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -432,7 +431,7 @@ impl Default for Pads {
             right: PadMode::Mouse,
             sensitivity: 0.6,
             dead_zone: 0.06,
-            haptic_steps: true,
+            haptic_steps: false,
         }
     }
 }
@@ -444,7 +443,7 @@ impl Default for Rumble {
             intensity: 0.8,
             on_connect: true,
             with_notices: false,
-            trigger_motors: true,
+            trigger_motors: false,
             haptics: 0.7,
         }
     }
@@ -460,7 +459,6 @@ impl Default for Device {
             motion: Motion::Always,
             speaker: 0.5,
             microphone: true,
-            onboard_profile: 1,
         }
     }
 }

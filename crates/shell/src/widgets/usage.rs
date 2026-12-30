@@ -32,8 +32,8 @@ pub(super) fn warn_of_time_limit() {
     }
 }
 
-fn locked() -> bool {
-    async_io::block_on(async {
+pub async fn locked() -> bool {
+    async {
         let bus = zbus::Connection::system().await?;
         let locked: OwnedValue = bus
             .call_method(
@@ -47,7 +47,8 @@ fn locked() -> bool {
             .body()
             .deserialize()?;
         zbus::Result::Ok(bool::try_from(locked).unwrap_or(false))
-    })
+    }
+    .await
     .unwrap_or(false)
 }
 
@@ -55,7 +56,7 @@ fn add(app: String, seconds: u64) {
     static WRITING: Mutex<()> = Mutex::new(());
     let _writing = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
     let settings = ScreenTime::load();
-    if !settings.app_activity || locked() {
+    if !settings.app_activity || async_io::block_on(locked()) {
         return;
     }
     let used = match config::record_usage(&app, seconds) {

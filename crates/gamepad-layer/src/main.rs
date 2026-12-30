@@ -1,5 +1,7 @@
+mod felt;
 mod focused;
 mod forces;
+mod notices;
 mod rig;
 
 use std::collections::HashMap;
@@ -19,9 +21,12 @@ use gamepads::evdev::{
 use gamepads::remap::{Remap, Sent};
 use gamepads::uinput::{Blueprint, Request, Virtual};
 
+use felt::Felt;
+
 const RESCAN: Duration = Duration::from_secs(1);
 const WAIT_MS: i32 = 250;
 const MOVING_WAIT_MS: i32 = 10;
+const FELT_WAIT_MS: i32 = 25;
 const KEY_VOLUMEDOWN: u16 = 114;
 const KEY_VOLUMEUP: u16 = 115;
 const MODIFIERS: [u16; 4] = [29, 56, 42, 125];
@@ -56,6 +61,7 @@ struct Pad {
     watched: Option<i32>,
     openers: u32,
     off_asked: Option<Duration>,
+    felt: Felt,
 }
 
 extern "C" fn end(_: libc::c_int) {
@@ -67,6 +73,7 @@ fn main() -> io::Result<()> {
         unsafe { libc::signal(signal, end as *const () as libc::sighandler_t) };
     }
     let focused = focused::follow();
+    let notices = notices::follow();
     let started = Instant::now();
     let opened = unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) };
     let keys = Virtual::create(&keys_blueprint())?;
@@ -75,12 +82,21 @@ fn main() -> io::Result<()> {
     let mut generation = 0u64;
     let mut stored = modified();
     let mut scanned = Instant::now() - RESCAN;
+    let mut greets = false;
     let mut sent = Vec::new();
     let mut events = [Event::default(); 64];
     while !ENDED.load(Ordering::Relaxed) {
         if scanned.elapsed() >= RESCAN {
             scanned = Instant::now();
-            rescan(&mut pads, &settings, &keys, started.elapsed(), &mut sent);
+            rescan(
+                &mut pads,
+                &settings,
+                &keys,
+                started.elapsed(),
+                greets,
+                &mut sent,
+            );
+            greets = true;
             for pad in &mut pads {
                 watch(opened, pad);
             }
@@ -91,6 +107,7 @@ fn main() -> io::Result<()> {
             }
         }
         let app = focused.lock().map(|app| app.clone()).unwrap_or_default();
+        let noticed = notices.swap(false, Ordering::Relaxed);
         let mut connected = 0;
         for pad in &mut pads {
             let mut relit = pad.number.replace(connected) != Some(connected);
@@ -127,9 +144,25 @@ fn main() -> io::Result<()> {
             if relit {
                 light(pad, connected);
             }
+            let gain = gain(&settings, pad);
+            pad.felt.announce(
+                &pad.real,
+                &pad.profile.rumble,
+                noticed,
+                gain,
+                started.elapsed(),
+            );
             connected += usize::from(!pad.controller.kind.is_rig());
         }
-        wait(&pads, opened);
+        let now = started.elapsed();
+        let timeout = if pads.iter().any(moving) {
+            MOVING_WAIT_MS
+        } else if pads.iter().any(|pad| pad.felt.busy(now)) {
+            FELT_WAIT_MS
+        } else {
+            WAIT_MS
+        };
+        wait(&pads, opened, timeout);
         count_openers(opened, &mut pads);
         let now = started.elapsed();
         pads.retain_mut(|pad| {
@@ -164,6 +197,7 @@ fn main() -> io::Result<()> {
                 rig,
                 profile,
                 remap,
+                felt,
                 ..
             } = pad;
             if let Some(rig) = rig {
@@ -172,17 +206,22 @@ fn main() -> io::Result<()> {
                     forward(real, effects, factor, request);
                 }
             }
-            copy.requests(|request| {
-                let request = match rig {
-                    Some(rig) => rig.forces.game_asks(request, &profile.force),
-                    None => request,
-                };
-                forward(real, effects, factor, request)
-            })
-            .is_ok()
+            let kept = copy
+                .requests(|request| {
+                    felt.heard(&request, now);
+                    let request = match rig {
+                        Some(rig) => rig.forces.game_asks(request, &profile.force),
+                        None => request,
+                    };
+                    forward(real, effects, factor, request)
+                })
+                .is_ok();
+            felt.follow(real, profile, remap, factor, now);
+            kept
         });
     }
     for pad in &mut pads {
+        pad.felt.end();
         if let Some(rig) = &mut pad.rig {
             rig.end(&pad.real, &pad.profile);
         }
@@ -196,7 +235,11 @@ fn modified() -> Option<SystemTime> {
         .ok()
 }
 
-fn wait(pads: &[Pad], opened: i32) {
+fn moving(pad: &Pad) -> bool {
+    pad.rig.as_ref().is_some_and(|rig| rig.moving(&pad.profile))
+}
+
+fn wait(pads: &[Pad], opened: i32, timeout: i32) {
     let mut fds: Vec<libc::pollfd> = pads
         .iter()
         .flat_map(|pad| {
@@ -214,11 +257,7 @@ fn wait(pads: &[Pad], opened: i32) {
             revents: 0,
         })
         .collect();
-    let moving = pads
-        .iter()
-        .any(|pad| pad.rig.as_ref().is_some_and(|rig| rig.moving(&pad.profile)));
-    let wait = if moving { MOVING_WAIT_MS } else { WAIT_MS };
-    unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, wait) };
+    unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, timeout) };
 }
 
 fn watch(opened: i32, pad: &mut Pad) {
@@ -350,6 +389,7 @@ fn rescan(
     settings: &GameControllers,
     keys: &Virtual,
     now: Duration,
+    fresh: bool,
     sent: &mut Vec<Sent>,
 ) {
     let present = controllers(&std::fs::read_to_string(DEVICES).unwrap_or_default());
@@ -371,7 +411,7 @@ fn rescan(
         if pads.iter().any(|pad| pad.controller.key == controller.key) {
             return;
         }
-        match layered(controller, now) {
+        match layered(controller, now, fresh) {
             Ok(pad) => pads.push(pad),
             Err(error) => eprintln!("a controller is left as it is: {error}"),
         }
@@ -464,7 +504,7 @@ fn copy_again(pad: &mut Pad) -> io::Result<()> {
     Ok(())
 }
 
-fn layered(controller: Controller, now: Duration) -> io::Result<Pad> {
+fn layered(controller: Controller, now: Duration, fresh: bool) -> io::Result<Pad> {
     let real = Device::open(controller.main.path(), true)?;
     let infos = ranges(&real, &controller.main.axes)?;
     let mut keys = controller.main.keys.clone();
@@ -496,6 +536,7 @@ fn layered(controller: Controller, now: Duration) -> io::Result<Pad> {
     Ok(Pad {
         touchpad: opened(&controller.touchpad),
         motion: opened(&controller.motion),
+        felt: Felt::new(&controller, fresh),
         controller,
         real,
         copy,

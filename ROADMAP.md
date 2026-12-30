@@ -1529,7 +1529,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   a throwaway box container with the VM's `/dev` and `/sys` and test udev lines
   that open the LED files and hidraw nodes. Not seen: any of it on a real
   controller, the Xbox 360 controller's ring light (`xpad` cannot be emulated
-  through uhid), the haptic steps of the touchpad, and the layer applying it
+  through uhid), and the layer applying it
   live as the app in front changes. Not seen with a
   real controller, a real game or Proton. Not seen: turning off when idle (the
   box has no Bluetooth and a simulated controller has no address), a recording
@@ -1557,11 +1557,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   simulated wheel cannot show because it has no `range` file. udev leaves
   writing that file to root; without it the service scales the steering to the
   rotation chosen. Games on SDL's HIDAPI drivers or Steam Input read the controller directly and skip the layer.
-  Stored by Settings but not read by `malaysia-gamepads` yet, so they change
-  nothing in games: trigger vibration, the profile saved on the controller,
-  trigger travel, two-stage triggers and the touchpads' tap; Vibrate on connect
-  and with system notifications. The guide lists them in
-  [Stored, not applied yet](docs/settings/game-controllers.md#stored-not-applied-yet).
+  Vibrate on connect and with system notifications, the Elite's trigger travel,
+  the 2015 Steam Controller's two-stage triggers, the 2026 one's tap and the
+  Xbox trigger motors over Bluetooth act through the service; where the driver
+  offers no way, the row says Not available and why. Checked only with tests of
+  the logic: `gamepad-lab layer`, `gamepad-lab drivers xone-bt` and `gamepad-lab
+  xbox` hold the checks to run where there is uinput and uhid, and how far the
+  shorter travels reach waits for a real controller.
   Settings waits for the kernel to say that `/proc/bus/input/devices` changed
   to show or hide the Mouse and Trackpad panes; not seen with a device plugged
   in.

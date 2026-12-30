@@ -28,15 +28,11 @@ pub fn set(controller: &Controller, profile: &Profile) -> io::Result<()> {
     if controller.kind != Kind::DualSense {
         return Ok(());
     }
-    let node = fs::read_dir(format!("/sys{}/device/hidraw", controller.main.sysfs))?
-        .flatten()
-        .next()
-        .ok_or(io::ErrorKind::NotFound)?;
     let bluetooth = controller.main.id.bus == BUS_BLUETOOTH;
     let report = report(profile.triggers.adaptive, profile.rumble.haptics, bluetooth);
     fs::OpenOptions::new()
         .write(true)
-        .open(format!("/dev/{}", node.file_name().to_string_lossy()))?
+        .open(controller.main.hidraw()?)?
         .write_all(&report)
 }
 

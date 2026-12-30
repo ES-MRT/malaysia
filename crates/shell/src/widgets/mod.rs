@@ -21,7 +21,7 @@ mod record;
 mod stocks;
 mod tiles;
 mod tips;
-mod usage;
+pub(crate) mod usage;
 mod weather;
 
 pub(crate) use accessory::faded;

@@ -9,10 +9,12 @@ use config::{
     Adaptive, Curve, HomeLight, LightBar, Motion, PadAction, PadLayout, PadMode, PlayerLight,
     Profile, Stick, Travel,
 };
-use gamepads::codes::{BTN_LEFT, BTN_MIDDLE, BTN_RIGHT};
+use gamepads::codes::{ABS_PROFILE, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT};
 use gamepads::live::Live;
+use gamepads::triggers::reach;
+use gamepads::xbox::TriggerMotors;
 use gamepads::{Family, Kind, Motor, Part};
-use services::gamepads::{Controller, Force, play, use_timing};
+use services::gamepads::{Controller, Force, play, play_triggers, use_profile_in_use, use_timing};
 
 use crate::controller_drawings::charts::{bar_svg, curve_chart_svg, stick_graph_svg, traces_svg};
 use crate::controller_drawings::labels::face_letter;
@@ -145,13 +147,19 @@ fn own_rows(kind: Kind, profile: &Profile, scope: &Scope, controller: &Controlle
             on: device.motion != Motion::Off,
         })
     };
-    let trigger_rumble = || {
-        Row::new(tr!("pad-trigger-rumble")).control(switch(
-            scope,
-            &["rumble", "trigger-motors"],
+    let trigger_rumble = || match TriggerMotors::reachable(&controller.main) {
+        true => Row::new(tr!("pad-trigger-rumble"))
+            .detail(tr!("pad-trigger-rumble-detail"))
+            .control(switch(
+                scope,
+                &["rumble", "trigger-motors"],
+                tr!("pad-trigger-rumble"),
+                rumble.trigger_motors,
+            )),
+        false => not_available(
             tr!("pad-trigger-rumble"),
-            rumble.trigger_motors,
-        ))
+            tr!("pad-trigger-rumble-unavailable"),
+        ),
     };
     let touch_mouse = || {
         Row::new(tr!("pad-touchpad-mouse")).control(switch(
@@ -198,16 +206,6 @@ fn own_rows(kind: Kind, profile: &Profile, scope: &Scope, controller: &Controlle
             mode,
         ))
     };
-    let haptic = || {
-        Row::new(tr!("pad-haptic-steps"))
-            .detail(tr!("pad-haptic-steps-detail"))
-            .control(switch(
-                scope,
-                &["pads", "haptic-steps"],
-                tr!("pad-haptic-steps"),
-                profile.pads.haptic_steps,
-            ))
-    };
     let steam_motion = || {
         Row::new(tr!("pad-motion")).control(choice(
             scope,
@@ -248,7 +246,7 @@ fn own_rows(kind: Kind, profile: &Profile, scope: &Scope, controller: &Controlle
             .detail(tr!("pad-connection-detail")),
         ],
         Kind::XboxOne => vec![
-            trigger_rumble().detail(tr!("pad-trigger-rumble-detail")),
+            trigger_rumble(),
             Row::new(tr!("pad-share-button-xbox"))
                 .detail(tr!("pad-share-series"))
                 .control(ButtonAction {
@@ -262,12 +260,15 @@ fn own_rows(kind: Kind, profile: &Profile, scope: &Scope, controller: &Controlle
             home_light(),
         ],
         Kind::Elite => vec![
-            Row::new(tr!("pad-onboard-profile"))
-                .detail(tr!("pad-onboard-profile-detail"))
-                .control(OnboardProfile {
-                    scope: scope.clone(),
-                    current: device.onboard_profile,
-                }),
+            match controller.main.axes.contains(&ABS_PROFILE) {
+                true => Row::new(tr!("pad-onboard-profile"))
+                    .detail(tr!("pad-onboard-profile-detail"))
+                    .control(OnboardProfile(controller.clone())),
+                false => not_available(
+                    tr!("pad-onboard-profile"),
+                    tr!("pad-onboard-profile-unavailable"),
+                ),
+            },
             Row::value(
                 tr!("pad-paddles"),
                 set(&[
@@ -351,7 +352,7 @@ fn own_rows(kind: Kind, profile: &Profile, scope: &Scope, controller: &Controlle
             pad_mode("left", tr!("pad-left-pad"), profile.pads.left)
                 .detail(tr!("pad-left-pad-detail")),
             pad_mode("right", tr!("pad-right-pad"), profile.pads.right),
-            haptic(),
+            haptic(scope, profile, controller),
             steam_motion(),
             Row::value(tr!("pad-grips"), set(&[Part::Grip(1), Part::Grip(2)]))
                 .detail(tr!("pad-grips-two")),
@@ -367,7 +368,7 @@ fn own_rows(kind: Kind, profile: &Profile, scope: &Scope, controller: &Controlle
                 profile.pads.sensitivity,
                 Unit::Percent,
             )),
-            haptic(),
+            haptic(scope, profile, controller),
             steam_motion(),
             Row::value(
                 tr!("pad-grips"),
@@ -392,6 +393,27 @@ fn own_rows(kind: Kind, profile: &Profile, scope: &Scope, controller: &Controlle
                     move |_| play(&controller, Force::Rumble(1.0, 1.0), TEST, 1.0)
                 })),
         ],
+    }
+}
+
+fn not_available(title: &'static str, reason: &'static str) -> Row {
+    Row::value(title, tr!("graphics-unavailable")).detail(reason)
+}
+
+fn haptic(scope: &Scope, profile: &Profile, controller: &Controller) -> Row {
+    match controller.main.vibrates {
+        true => Row::new(tr!("pad-haptic-steps"))
+            .detail(tr!("pad-haptic-steps-detail"))
+            .control(switch(
+                scope,
+                &["pads", "haptic-steps"],
+                tr!("pad-haptic-steps"),
+                profile.pads.haptic_steps,
+            )),
+        false => not_available(
+            tr!("pad-haptic-steps"),
+            tr!("pad-steam-vibration-unavailable"),
+        ),
     }
 }
 
@@ -520,24 +542,16 @@ impl Component for NintendoLayout {
 }
 
 #[derive(PartialEq)]
-struct OnboardProfile {
-    scope: Scope,
-    current: u8,
-}
+struct OnboardProfile(Controller);
 
 impl Component for OnboardProfile {
     fn render(&self) -> impl IntoElement {
-        let scope = self.scope.clone();
-        crate::controls::choice_popup(
-            tr!("pad-onboard-profile"),
-            [
-                (1u8, tr!("pad-profile-1")),
-                (2, tr!("pad-profile-2")),
-                (3, tr!("pad-profile-3")),
-            ],
-            self.current,
-            move |number| scope.store(&["device", "onboard-profile"], i64::from(number)),
-        )
+        let in_use = use_profile_in_use(&self.0);
+        secondary(match *in_use.read() {
+            Some(0) => tr!("pad-profile-default").to_owned(),
+            Some(number) => tr!("pad-profile-numbered", number = number),
+            None => String::new(),
+        })
     }
 }
 
@@ -1173,7 +1187,7 @@ pub fn sticks_tab(
             )),
     };
     let form = match kind.touchpads() == 2 {
-        true => form.section(pads_card(scope, profile, live)),
+        true => form.section(pads_card(scope, profile, controller, live)),
         false => form,
     };
     let (left, right) = trigger_names(kind);
@@ -1186,7 +1200,8 @@ pub fn sticks_tab(
         );
     }
     let triggers = &profile.triggers;
-    let marks = [Some(triggers.start), Some(triggers.end)];
+    let reach = reach(kind, triggers.travel);
+    let marks = [Some(triggers.start * reach), Some(triggers.end * reach)];
     let percent = |level: f32| tr!("percent", value = format!("{:.0}", level * 100.0));
     let value = |name: String, shown: String| {
         HStack::new()
@@ -1290,7 +1305,7 @@ pub fn meter(level: f32, marks: [Option<f32>; 2], color: Rgba, shown: String) ->
         .child(Text::new(shown).font(CAPTION))
 }
 
-fn pads_card(scope: &Scope, profile: &Profile, live: &Live) -> Section {
+fn pads_card(scope: &Scope, profile: &Profile, controller: &Controller, live: &Live) -> Section {
     let accent = accent();
     let pad = |name: String, reading: Option<(f32, f32)>| {
         let (x, y) = reading.unwrap_or_default();
@@ -1336,16 +1351,7 @@ fn pads_card(scope: &Scope, profile: &Profile, live: &Live) -> Section {
                 Unit::Percent,
             )
         }))
-        .row(
-            Row::new(tr!("pad-haptic-steps"))
-                .detail(tr!("pad-haptic-steps-detail"))
-                .control(switch(
-                    scope,
-                    &["pads", "haptic-steps"],
-                    tr!("pad-haptic-steps"),
-                    profile.pads.haptic_steps,
-                )),
-        )
+        .row(haptic(scope, profile, controller))
 }
 
 pub fn motor_name(kind: Kind, motor: Motor) -> &'static str {
@@ -1360,15 +1366,13 @@ pub fn motor_name(kind: Kind, motor: Motor) -> &'static str {
         (_, Motor::Strong) => tr!("pad-motor-strong"),
         (_, Motor::Weak) => tr!("pad-motor-weak"),
         (_, Motor::Triggers) => tr!("pad-motor-triggers"),
-        (_, Motor::LeftPadPulse) => tr!("pad-motor-left-pad"),
-        (_, Motor::RightPadPulse) => tr!("pad-motor-right-pad"),
     }
 }
 
 fn motor_force(motor: Motor, strength: f32) -> Force {
     match motor {
-        Motor::Strong | Motor::LeftPadPulse => Force::Rumble(strength, 0.0),
-        Motor::Weak | Motor::RightPadPulse => Force::Rumble(0.0, strength),
+        Motor::Strong => Force::Rumble(strength, 0.0),
+        Motor::Weak => Force::Rumble(0.0, strength),
         Motor::Triggers => Force::Rumble(strength, strength),
     }
 }
@@ -1381,6 +1385,12 @@ fn wave(samples: usize, shape: impl Fn(f32) -> f32) -> Vec<f32> {
 
 pub fn rumble_tab(form: Form, controller: &Controller, profile: &Profile, scope: &Scope) -> Form {
     let kind = controller.kind;
+    if kind.family() == Family::Steam && !controller.main.vibrates {
+        return form.section(Section::new().row(not_available(
+            tr!("pad-vibration"),
+            tr!("pad-steam-vibration-unavailable"),
+        )));
+    }
     let rumble = &profile.rumble;
     let motors = kind.motors();
     let strength = rumble.intensity;
@@ -1439,14 +1449,20 @@ pub fn rumble_tab(form: Form, controller: &Controller, profile: &Profile, scope:
         }))
         .child(graph);
     for motor in motors {
+        let name = motor_name(kind, *motor);
+        let own_triggers = *motor == Motor::Triggers && kind.family() == Family::Xbox;
+        if own_triggers && !TriggerMotors::reachable(&controller.main) {
+            section = section.row(not_available(name, tr!("pad-trigger-rumble-unavailable")));
+            continue;
+        }
         let controller = controller.clone();
         let motor = *motor;
-        section = section.row(
-            Row::new(motor_name(kind, motor)).control(
-                Button::new(tr!("pad-try"))
-                    .on_press(move |_| play(&controller, motor_force(motor, strength), TEST, 1.0)),
-            ),
-        );
+        section = section.row(Row::new(name).control(Button::new(tr!("pad-try")).on_press(
+            move |_| match own_triggers {
+                true => play_triggers(&controller, strength, TEST),
+                false => play(&controller, motor_force(motor, strength), TEST, 1.0),
+            },
+        )));
     }
     let everything = controller.clone();
     section = section.row(
