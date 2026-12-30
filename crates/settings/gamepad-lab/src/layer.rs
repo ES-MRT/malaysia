@@ -4,10 +4,11 @@ use std::process::{Child, Command};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use gamepads::Part;
 use gamepads::codes::*;
-use gamepads::devices::{DEVICES, OWN_PHYS, found};
-use gamepads::evdev::{Device, EV_ABS, EV_KEY, Effect, Event, FF_RUMBLE};
+use gamepads::devices::{Controller, DEVICES, OWN_PHYS, found};
+use gamepads::evdev::{Device, EV_ABS, EV_KEY, EV_REL, Effect, Event, FF_RUMBLE};
+use gamepads::uinput::Request;
+use gamepads::{Family, Part};
 
 use crate::measure::Report;
 use crate::models::Model;
@@ -15,7 +16,13 @@ use crate::rig::Rig;
 
 const SETTLE: Duration = Duration::from_millis(300);
 const APPEAR: Duration = Duration::from_secs(5);
+const RELOADED: Duration = Duration::from_millis(1500);
+const SHARE_DECIDED: Duration = Duration::from_millis(900);
 const KEY_A: u16 = 30;
+const KEY_3: u16 = 4;
+const KEY_6: u16 = 7;
+const REL_X: u16 = 0;
+const CHANGED: &str = "device = { touchpad-mouse = true, motion = \"off\" }\n";
 const PROFILE: &str = r#"[profiles.default]
 buttons = { south = { do = "key", with = 30 }, button-1 = { do = "key", with = 30 }, east = { do = "button", with = 308 } }
 left-stick = { dead-zone = 0.2 }
@@ -32,6 +39,7 @@ impl Drop for Running {
 
 pub fn through_layer(model: Model, number: usize, layer: &Path) -> io::Result<Report> {
     let folder = std::env::temp_dir().join(format!("gamepad-lab-layer-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder)?;
     std::fs::write(folder.join("game-controllers.domain"), PROFILE)?;
     let rig = Rig::create(model, number)?;
@@ -111,20 +119,35 @@ pub fn through_layer(model: Model, number: usize, layer: &Path) -> io::Result<Re
             "a stick pushed to the side reaches the end in the game".to_owned(),
         );
     }
+    system_buttons(&rig, &controller, &copy, &keys, &folder, &mut report)?;
+    let watched = Watched::open(&controller)?;
+    watched.check(&rig, false, &mut report)?;
+    pad_mouse(&rig, &controller, &keys, &mut report)?;
+    std::fs::write(
+        folder.join("game-controllers.domain"),
+        format!("{PROFILE}{CHANGED}"),
+    )?;
+    sleep(RELOADED);
+    watched.check(&rig, true, &mut report)?;
+    drop(copy);
+    navigation(&rig, &controller, &shown, &keys, &mut report)?;
     if controller.main.vibrates && rig.blueprints[0].effects.contains(&FF_RUMBLE) {
-        let game = Device::open(copy_path(&shown)?, true)?;
+        rig.effects()?;
         let seen = std::thread::scope(|scope| {
             let answering = scope.spawn(|| {
                 let started = Instant::now();
                 let mut seen = Vec::new();
-                while started.elapsed() < Duration::from_secs(2) && seen.len() < 2 {
+                while started.elapsed() < Duration::from_secs(2) {
                     seen.extend(rig.effects().unwrap_or_default());
                     sleep(Duration::from_millis(5));
                 }
+                seen.retain(|request| matches!(request, Request::Upload(_) | Request::Play(..)));
                 seen
             });
+            let game = Device::open(copy_path(&shown)?, true)?;
             let mut effect = Effect::rumble(1.0, 0.5, Duration::from_millis(300));
             let played = game.upload(&mut effect).and_then(|id| game.play(id, true));
+            drop(game);
             let seen = answering.join().unwrap_or_default();
             played.map(|_| seen)
         })?;
@@ -138,6 +161,201 @@ pub fn through_layer(model: Model, number: usize, layer: &Path) -> io::Result<Re
     }
     std::fs::remove_dir_all(&folder)?;
     Ok(report)
+}
+
+struct Watched {
+    touchpad: Option<Device>,
+    motion: Option<Device>,
+}
+
+impl Watched {
+    fn open(controller: &Controller) -> io::Result<Watched> {
+        let opened = |found: &Option<gamepads::devices::Found>| {
+            found
+                .as_ref()
+                .map(|found| Device::open(found.path(), false))
+                .transpose()
+        };
+        Ok(Watched {
+            touchpad: opened(&controller.touchpad)?,
+            motion: opened(&controller.motion)?,
+        })
+    }
+
+    fn check(&self, rig: &Rig, changed: bool, report: &mut Report) -> io::Result<()> {
+        let elsewhere = if changed { 0.3 } else { 0.0 };
+        if let Some(touchpad) = &self.touchpad {
+            read(touchpad);
+            rig.touch(0.3 + elsewhere, 0.4, false)?;
+            sleep(SETTLE);
+            report.check(
+                read(touchpad).is_empty() != changed,
+                match changed {
+                    false => "the touchpad stays off the pointer until it is set as a mouse",
+                    true => {
+                        "set as a mouse, the touchpad reaches the desktop, which moves the pointer"
+                    }
+                }
+                .to_owned(),
+            );
+        }
+        if let Some(motion) = &self.motion {
+            read(motion);
+            rig.tilt([0.2 + elsewhere, -0.1, 0.05])?;
+            sleep(SETTLE);
+            report.check(
+                read(motion).is_empty() == changed,
+                match changed {
+                    false => "games read the motion sensor while motion is on",
+                    true => "with motion off, games read nothing from the motion sensor",
+                }
+                .to_owned(),
+            );
+        }
+        Ok(())
+    }
+}
+
+fn pressed(device: &Device, code: u16) -> bool {
+    read(device)
+        .iter()
+        .any(|event| (event.kind, event.code, event.value) == (EV_KEY, code, 1))
+}
+
+fn tap(rig: &Rig, code: u16) -> io::Result<()> {
+    rig.press(0, code, true)?;
+    sleep(Duration::from_millis(60));
+    rig.press(0, code, false)?;
+    sleep(Duration::from_millis(60));
+    Ok(())
+}
+
+fn system_buttons(
+    rig: &Rig,
+    controller: &Controller,
+    copy: &Device,
+    keys: &Device,
+    folder: &Path,
+    report: &mut Report,
+) -> io::Result<()> {
+    let kind = controller.kind;
+    if let Some(home) = kind.code_of(Part::Home) {
+        read(copy);
+        tap(rig, home)?;
+        sleep(SETTLE);
+        let stored = std::fs::read_to_string(folder.join("game-mode.domain")).unwrap_or_default();
+        report.check(
+            stored.contains("\"on\"") && !pressed(copy, home),
+            "Home turns Game Mode on and the game does not see it".to_owned(),
+        );
+    }
+    let share = [Part::Share, Part::Capture]
+        .into_iter()
+        .find_map(|part| kind.code_of(part))
+        .or_else(|| (kind.family() == Family::PlayStation).then_some(BTN_SELECT));
+    if let Some(share) = share {
+        read(keys);
+        read(copy);
+        tap(rig, share)?;
+        sleep(SHARE_DECIDED);
+        report.check(
+            pressed(keys, KEY_3) && !pressed(copy, share),
+            "Share pressed once takes a screenshot through its shortcut, unseen by the game"
+                .to_owned(),
+        );
+        tap(rig, share)?;
+        tap(rig, share)?;
+        sleep(SHARE_DECIDED);
+        let typed = read(keys);
+        let typed_key = |code| {
+            typed
+                .iter()
+                .any(|event| (event.kind, event.code, event.value) == (EV_KEY, code, 1))
+        };
+        report.check(
+            typed_key(KEY_6) && !typed_key(KEY_3),
+            "Share pressed twice saves the replay and takes no screenshot".to_owned(),
+        );
+    }
+    Ok(())
+}
+
+fn pad_mouse(
+    rig: &Rig,
+    controller: &Controller,
+    keys: &Device,
+    report: &mut Report,
+) -> io::Result<()> {
+    let present: Vec<u16> = controller.main.axes.clone();
+    let Some([x, y]) = gamepads::live::axes(controller.kind, &present).right_pad else {
+        return Ok(());
+    };
+    read(keys);
+    for across in [0.2, 0.3, 0.4] {
+        rig.emit(0, &[rig.offset(x, across), rig.offset(y, 0.1)])?;
+        sleep(Duration::from_millis(30));
+    }
+    rig.emit(0, &[rig.offset(x, 0.0), rig.offset(y, 0.0)])?;
+    sleep(SETTLE);
+    let moved: i32 = read(keys)
+        .iter()
+        .filter(|event| (event.kind, event.code) == (EV_REL, REL_X))
+        .map(|event| event.value)
+        .sum();
+    report.check(
+        moved > 0,
+        format!("a finger sliding right on the right pad moves the pointer right ({moved} px)"),
+    );
+    Ok(())
+}
+
+fn navigation(
+    rig: &Rig,
+    controller: &Controller,
+    shown: &Option<gamepads::devices::Found>,
+    keys: &Device,
+    report: &mut Report,
+) -> io::Result<()> {
+    let present = &controller.main.axes;
+    let (down, up) = match controller.main.keys.contains(&BTN_DPAD_DOWN) {
+        true => (
+            [Event::new(EV_KEY, BTN_DPAD_DOWN, 1)],
+            [Event::new(EV_KEY, BTN_DPAD_DOWN, 0)],
+        ),
+        false if present.contains(&ABS_HAT0Y) && controller.kind != gamepads::Kind::Steam2015 => (
+            [Event::new(EV_ABS, ABS_HAT0Y, 1)],
+            [Event::new(EV_ABS, ABS_HAT0Y, 0)],
+        ),
+        false => return Ok(()),
+    };
+    let pushed = |game: Option<&Device>| -> io::Result<(bool, bool)> {
+        read(keys);
+        if let Some(game) = game {
+            read(game);
+        }
+        rig.emit(0, &down)?;
+        sleep(SETTLE);
+        rig.emit(0, &up)?;
+        let arrow = pressed(keys, KEY_DOWN);
+        let reached = game.is_some_and(|game| !read(game).is_empty());
+        sleep(Duration::from_millis(60));
+        Ok((arrow, reached))
+    };
+    let (arrow, _) = pushed(None)?;
+    report.check(
+        arrow,
+        "with no game holding the controller, down on the d-pad moves down in the system"
+            .to_owned(),
+    );
+    let game = Device::open(copy_path(shown)?, false)?;
+    sleep(SETTLE);
+    let (arrow, reached) = pushed(Some(&game))?;
+    report.check(
+        !arrow && reached,
+        "while a game holds the controller, the d-pad reaches the game and not the system"
+            .to_owned(),
+    );
+    Ok(())
 }
 
 fn copy_path(shown: &Option<gamepads::devices::Found>) -> io::Result<String> {
@@ -176,6 +394,6 @@ fn read(device: &Device) -> Vec<Event> {
         }
         all.extend_from_slice(&events[..read]);
     }
-    all.retain(|event| event.kind == EV_KEY || event.kind == EV_ABS);
+    all.retain(|event| matches!(event.kind, EV_KEY | EV_ABS | EV_REL));
     all
 }

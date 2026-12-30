@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 pub const DOMAIN: &str = "game-controllers";
 pub const DEFAULT_PROFILE: &str = "default";
+pub const GAMEPAD_LAYER_PHYS: &str = "malaysia-gamepads";
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
@@ -91,6 +92,7 @@ pub enum PadAction {
     Click(u16),
     Screenshot,
     Recording,
+    SaveReplay,
     GameMode,
     Haibara,
     VolumeUp,

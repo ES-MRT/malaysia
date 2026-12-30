@@ -74,10 +74,10 @@ pub use fluid_ink::{
 };
 pub use focus::{Focus, Focuses, Schedule};
 pub use game_controllers::{
-    Adaptive, AppControls, Assigned, Curve, DEFAULT_PROFILE, Device, Force, GameControllers,
-    HandbrakeKind, HomeLight, HomeOpens, LightBar, Motion, PadAction, PadLayout, PadMode, Pads,
-    Pedal, Pedals, PlayerLight, Positions, Profile, Reverse, Rumble, ShareAction, Shift, Shifter,
-    Stick, Travel, Triggers, Wheel, merged, store_controllers, unset_controllers,
+    Adaptive, AppControls, Assigned, Curve, DEFAULT_PROFILE, Device, Force, GAMEPAD_LAYER_PHYS,
+    GameControllers, HandbrakeKind, HomeLight, HomeOpens, LightBar, Motion, PadAction, PadLayout,
+    PadMode, Pads, Pedal, Pedals, PlayerLight, Positions, Profile, Reverse, Rumble, ShareAction,
+    Shift, Shifter, Stick, Travel, Triggers, Wheel, merged, store_controllers, unset_controllers,
 };
 pub use game_mode::{
     Game, GameFigures, GameMode, GameModeChoice, GameOverlay, GameScaling, Sharpness, VerticalSync,

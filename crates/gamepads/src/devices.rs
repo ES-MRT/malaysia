@@ -3,7 +3,7 @@ use crate::evdev::Id;
 use crate::kind::{Kind, recognise};
 
 pub const DEVICES: &str = "/proc/bus/input/devices";
-pub const OWN_PHYS: &str = "malaysia-gamepads";
+pub use config::GAMEPAD_LAYER_PHYS as OWN_PHYS;
 
 #[derive(Clone, Debug, Default, Hash, PartialEq)]
 pub struct Found {

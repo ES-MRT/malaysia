@@ -1508,20 +1508,28 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Game Controllers: the pane, each controller's page and the racing wheel
   follow the proposal, drawn as symmetric as the controllers are, and
   `malaysia-gamepads` applies buttons, dead zones, curves, pedals, the wheel's
-  centre and rotation, and vibration and force strength per app in front.
+  centre and rotation, and vibration and force strength per app in front, and
+  moving around the system, Home and Share, turning off when idle, touchpad and
+  Steam pads as mouse, and motion.
   Seen with thirteen simulated controllers in a second box container that has
   `/dev/uinput` and `/dev/input`: `gamepad-lab measure` passes every button,
   stick, trigger, pad, paddle, motion, rumble and 250 reports a second at about
   1 ms, and `gamepad-lab layer` passes keys, swapped buttons, dead zones and
-  rumble through the copy; each page was seen live in Settings. The kernel's own
+  rumble through the copy, and the d-pad moving around the system only while no
+  game has the controller open, Home, Share pressed once and twice, the
+  touchpad and motion held or let go, and a Steam pad moving the pointer; each
+  page was seen live in Settings. The kernel's own
   `hid-playstation` and `hid-nintendo` bind controllers that `gamepad-lab
   drivers` emulates through `/dev/uhid` (DualSense over USB and Bluetooth,
   DualShock 4, Switch Pro Controller), and their charge reaches the menu bar,
   which shows it and hides it with the switch. Not seen with a
-  real controller, a real game or Proton. Stored and shown but not applied: turning
-  off when idle, moving around the system, the
-  Home and Share buttons' system actions, lights, motion, touchpad as mouse,
-  adaptive triggers, which the kernel does not
+  real controller, a real game or Proton. Not seen: turning off when idle (the
+  box has no Bluetooth and a simulated controller has no address), a recording
+  started or stopped by holding Share, and the udev rule for the touchpad and
+  motion sensor on real hardware. Home set to another app does nothing: Settings
+  has no way to choose the app yet. Stored and shown but not applied: the Steam
+  pads' D-pad, Stick and Scroll wheel modes, lights and adaptive
+  triggers, which the kernel does not
   expose or which need a later step. The DualShock 4's speaker volume and the
   DualSense's microphone switch reach the controller's PipeWire output and
   input: seen in the box with stand-in nodes under the simulated controllers'

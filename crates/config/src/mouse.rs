@@ -6,7 +6,7 @@ use std::process::{Child, Command, Stdio};
 use ctappearance::preferences::{Setting, ValueKind};
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::Action;
+use crate::{Action, GAMEPAD_LAYER_PHYS};
 
 pub const TRACKING_SPEEDS: RangeInclusive<f32> = -1.0..=1.0;
 pub const SCROLL_SPEEDS: RangeInclusive<f32> = 0.25..=1.75;
@@ -517,6 +517,7 @@ struct Block<'a> {
     bus: u16,
     vendor: u16,
     product: u16,
+    phys: &'a str,
     group: &'a str,
     event: &'a str,
     handlers: &'a str,
@@ -547,6 +548,7 @@ fn block(device: &str) -> Option<Block<'_>> {
         bus: number("Bus=")?,
         vendor: number("Vendor=")?,
         product: number("Product=")?,
+        phys,
         group,
         event: handlers
             .split_whitespace()
@@ -575,6 +577,7 @@ impl Block<'_> {
             .any(|handler| handler.starts_with("mouse"))
             && self.properties.trim() == "0"
             && has_bit(self.relative, REL_X)
+            && !self.phys.starts_with(GAMEPAD_LAYER_PHYS)
     }
 
     fn sends_side_keys(&self) -> bool {
@@ -654,6 +657,12 @@ mod tests {
         };
         assert_eq!(mmo.kind(None), MouseKind::Gaming);
         assert_eq!(mmo.kind(Some(&pressed)), MouseKind::Mmo);
+    }
+
+    #[test]
+    fn the_pointer_of_the_game_controller_layer_is_not_a_mouse() {
+        let layer = "I: Bus=0000 Vendor=0000 Product=0000 Version=0000\nN: Name=\"Malaysia game controller keys\"\nP: Phys=malaysia-gamepads\nH: Handlers=sysrq kbd mouse3 event31 \nB: PROP=0\nB: KEY=70000 0 0 0 0\nB: REL=3\n";
+        assert_eq!(mice(&[layer, FIVE_BUTTONS].join("\n")).len(), 1);
     }
 
     #[test]

@@ -173,6 +173,7 @@ struct Open {
 
 enum Call {
     Open,
+    Record,
     Saved(PathBuf),
     Unplugged,
 }
@@ -215,6 +216,16 @@ impl Calls {
 
     async fn save_replay(&self) {
         replay::save().await;
+    }
+
+    fn toggle_recording(&self) {
+        let running = recording::list();
+        for (id, ..) in &running {
+            recording::stop(*id);
+        }
+        if running.is_empty() {
+            call(Call::Record);
+        }
     }
 
     async fn pause_recording(&self, recording: u32, paused: bool) {
@@ -491,6 +502,29 @@ impl Session {
                 seconds_left: None,
             }));
             options.set(loaded);
+        });
+    }
+
+    fn record_screen(&self) {
+        let session = self.clone();
+        spawn_in_window(async move {
+            let (display, (width, height), windows) = match listing(String::new()).await {
+                Ok(listed) => listed,
+                Err(error) => return eprintln!("the display to record is not known: {error}"),
+            };
+            let shot = Open {
+                toolbar: display.clone(),
+                display,
+                screen: (width as f32, height as f32),
+                mode: Mode::RecordScreen,
+                area: [0.0; 4],
+                drag: None,
+                keys: Keys::default(),
+                windows,
+                hovered: None,
+                seconds_left: None,
+            };
+            session.record(&shot, None, None, &Screenshot::load());
         });
     }
 
@@ -1249,6 +1283,7 @@ impl App for Toolbar {
                 while let Some(call) = called.next().await {
                     match call {
                         Call::Open => serving.show(),
+                        Call::Record => serving.record_screen(),
                         Call::Saved(path) => serving.float(path),
                         Call::Unplugged => {
                             serving.close();

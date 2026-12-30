@@ -60,6 +60,44 @@ An unknown wheel uses the first.
 | Force | Force feedback on or off, the force sent over the last ten seconds, the total, centring, damping, friction, minimum force and road effects, inversion, tests that turn the wheel, and Stop, which ends every force at once. |
 | Buttons | What each button and paddle does, as on a controller. |
 
+## What a controller does for the system
+
+- **Move around the system.** While no game has the controller open, the d-pad
+  presses the arrow keys, A presses Return and B presses Escape; on a Nintendo
+  controller A is the right button. When a game opens the controller, these
+  buttons go to the game again.
+- **Home.** Turns Game Mode on or off, or opens Haibara. Set to Nothing, Home
+  reaches the game.
+- **Share.** Share, Create on a PlayStation controller or Capture on a Nintendo
+  one: a press takes a screenshot, a hold starts or stops a recording of the
+  screen, and two quick presses save the last seconds of play, through the
+  shortcuts set in Keyboard. With all three set to Nothing, the button reaches
+  the game.
+- **Turn off when idle.** A controller linked by Bluetooth that is not used for
+  the chosen time is disconnected, which turns it off. A stick resting near its
+  centre is not use. A controller on a cable or a wireless receiver stays on.
+- **Touchpad as mouse.** The DualShock 4 and DualSense touchpad moves the
+  pointer and clicks, with the Trackpad settings, only while this is on. On a
+  Steam Controller, a pad set to Mouse moves the pointer and its click is a left
+  click; the pointer also follows the tracking speed and primary button set in
+  [Mouse](mouse.md), which does not list it as a mouse of its own. The pad's
+  other modes, D-pad, Stick and Scroll wheel, are stored but not applied yet.
+- **Motion.** Off, games read nothing from the motion sensor. On a Steam
+  Controller it can wait for a finger on the right pad, or for the right stick
+  to leave its centre, because Linux does not report a finger on the stick.
+
+The service knows that a game has the controller open by watching its copy with
+inotify, as KWin's game controller plugin does. It turns a controller off with
+BlueZ's `Device1.Disconnect`, which any user may call, finding it by the
+address the kernel gives the controller. It lets the desktop have the touchpad
+and the motion sensor, or holds them so that nobody reads them; Malaysia's udev
+rule gives the person at the seat those two devices for that.
+
+Not verified yet: turning off when idle, because the box has no Bluetooth; a
+recording started or stopped by holding Share; and the udev rule on a real
+controller. Home set to Other app does nothing, because Settings cannot choose
+the app yet.
+
 ## How the settings reach games
 
 The `malaysia-gamepads` service, started with the session, holds each controller

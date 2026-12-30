@@ -1,16 +1,33 @@
-use config::{PadAction, PadLayout, Profile};
+use std::time::Duration;
+
+use config::{
+    GameControllers, HomeOpens, Motion, PadAction, PadLayout, PadMode, Profile, ShareAction,
+};
 
 use crate::codes::*;
-use crate::evdev::{AbsInfo, EV_ABS, EV_KEY, Event};
+use crate::evdev::{AbsInfo, EV_ABS, EV_FF, EV_KEY, EV_SYN, Event};
 use crate::live::{Axes, axes, numbered};
 use crate::shape::{pedal, steering, stick, trigger};
-use crate::{Kind, Part};
+use crate::{Family, Kind, Part};
+
+const SHARE_HOLD: Duration = Duration::from_millis(600);
+const SHARE_DOUBLE: Duration = Duration::from_millis(300);
+const USED_PAST: f32 = 0.25;
+const PAD_PIXELS: f32 = 2000.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Sent {
     Pad(Event),
     Key(u16, i32),
     Action(PadAction),
+    Pointer(i32, i32),
+}
+
+#[derive(Default)]
+struct ShareButton {
+    down: Option<Duration>,
+    tapped: Option<Duration>,
+    done: bool,
 }
 
 pub struct Remap {
@@ -19,6 +36,11 @@ pub struct Remap {
     axes: Axes,
     infos: [AbsInfo; 0x40],
     values: [i32; 0x40],
+    pub navigating: bool,
+    pub used_at: Duration,
+    share: ShareButton,
+    pads_seen: [[i32; 2]; 2],
+    pointer_left: [f32; 2],
 }
 
 impl Remap {
@@ -29,6 +51,11 @@ impl Remap {
             axes: axes(kind, &found.axes),
             values: infos.map(|info| info.value),
             infos,
+            navigating: false,
+            used_at: Duration::ZERO,
+            share: ShareButton::default(),
+            pads_seen: [[0; 2]; 2],
+            pointer_left: [0.0; 2],
         }
     }
 
@@ -40,22 +67,240 @@ impl Remap {
         })
     }
 
-    pub fn event(&mut self, profile: &Profile, event: Event, sent: &mut Vec<Sent>) {
+    pub fn event(
+        &mut self,
+        general: &GameControllers,
+        profile: &Profile,
+        event: Event,
+        now: Duration,
+        sent: &mut Vec<Sent>,
+    ) {
         match event.kind {
-            EV_KEY => self.key(profile, event, sent),
+            EV_KEY => {
+                self.used_at = now;
+                self.key(general, profile, event, now, sent);
+            }
             EV_ABS if usize::from(event.code) < self.values.len() => {
-                self.values[usize::from(event.code)] = event.value;
+                let before =
+                    std::mem::replace(&mut self.values[usize::from(event.code)], event.value);
+                if self.pushed(event.code) {
+                    self.used_at = now;
+                }
+                if self.navigating && self.axes.hat && matches!(event.code, ABS_HAT0X | ABS_HAT0Y) {
+                    return self.hat(event.code, before, event.value, sent);
+                }
                 self.axis(profile, event, sent);
             }
+            EV_SYN => {
+                self.pointer(profile, sent);
+                sent.push(Sent::Pad(event));
+            }
+            EV_FF => {}
             _ => sent.push(Sent::Pad(event)),
         }
     }
 
-    fn key(&self, profile: &Profile, event: Event, sent: &mut Vec<Sent>) {
-        let action = self
-            .part(event.code)
+    pub fn tick(&mut self, general: &GameControllers, now: Duration, sent: &mut Vec<Sent>) {
+        let share = &mut self.share;
+        if share
+            .down
+            .is_some_and(|down| !share.done && now - down >= SHARE_HOLD)
+        {
+            share.done = true;
+            fire(general.share_hold, sent);
+        }
+        if share
+            .tapped
+            .is_some_and(|tapped| now - tapped >= SHARE_DOUBLE)
+        {
+            share.tapped = None;
+            fire(general.share_press, sent);
+        }
+    }
+
+    pub fn motion_wanted(&self, profile: &Profile) -> bool {
+        match profile.device.motion {
+            Motion::Always => true,
+            Motion::Off => false,
+            Motion::TouchingRightPad => self
+                .axes
+                .right_pad
+                .is_some_and(|[x, y]| self.raw(x) != 0 || self.raw(y) != 0),
+            Motion::TouchingRightStick => self.axes.right.is_some_and(|[x, y]| {
+                self.offset(x).hypot(self.offset(y)) > profile.right_stick.dead_zone
+            }),
+        }
+    }
+
+    fn raw(&self, code: u16) -> i32 {
+        self.values[usize::from(code)]
+    }
+
+    fn pushed(&self, code: u16) -> bool {
+        match self.infos[usize::from(code)].centred() {
+            true => self.offset(code).abs() > USED_PAST,
+            false => self.level(code) > USED_PAST,
+        }
+    }
+
+    fn shares(&self, part: Part) -> bool {
+        matches!(part, Part::Share | Part::Capture)
+            || part == Part::Select && self.kind.family() == Family::PlayStation
+    }
+
+    fn a_is_east(&self, profile: &Profile) -> bool {
+        match profile.layout {
+            PadLayout::SouthIsA => false,
+            PadLayout::SouthIsB => true,
+            PadLayout::Own => self.kind.family() == Family::Nintendo,
+        }
+    }
+
+    fn navigation_key(&self, profile: &Profile, part: Part) -> Option<u16> {
+        let (choose, back) = match self.a_is_east(profile) {
+            true => (Part::East, Part::South),
+            false => (Part::South, Part::East),
+        };
+        match part {
+            _ if part == choose => Some(KEY_ENTER),
+            _ if part == back => Some(KEY_ESC),
+            _ => None,
+        }
+    }
+
+    fn hat(&self, code: u16, before: i32, now: i32, sent: &mut Vec<Sent>) {
+        let [less, more] = match code {
+            ABS_HAT0X => [KEY_LEFT, KEY_RIGHT],
+            _ => [KEY_UP, KEY_DOWN],
+        };
+        let key = |value: i32| (value != 0).then_some(if value < 0 { less } else { more });
+        if before == now {
+            return;
+        }
+        if let Some(released) = key(before) {
+            sent.push(Sent::Key(released, 0));
+        }
+        if let Some(pressed) = key(now) {
+            sent.push(Sent::Key(pressed, 1));
+        }
+    }
+
+    fn share(
+        &mut self,
+        general: &GameControllers,
+        pressed: bool,
+        now: Duration,
+        sent: &mut Vec<Sent>,
+    ) {
+        self.tick(general, now, sent);
+        let share = &mut self.share;
+        if pressed {
+            share.done = share.tapped.take().is_some();
+            if share.done {
+                fire(general.share_double, sent);
+            }
+            share.down = Some(now);
+            return;
+        }
+        if share.down.take().is_none() || share.done {
+            return;
+        }
+        match general.share_double {
+            ShareAction::Nothing => fire(general.share_press, sent),
+            _ => share.tapped = Some(now),
+        }
+    }
+
+    fn mouse_pads(&self, profile: &Profile) -> [Option<[u16; 2]>; 2] {
+        [
+            self.axes
+                .left_pad
+                .filter(|_| profile.pads.left == PadMode::Mouse),
+            self.axes
+                .right_pad
+                .filter(|_| profile.pads.right == PadMode::Mouse),
+        ]
+    }
+
+    fn pointer(&mut self, profile: &Profile, sent: &mut Vec<Sent>) {
+        for (side, pad) in self.mouse_pads(profile).into_iter().enumerate() {
+            let Some([x, y]) = pad else { continue };
+            let now = [self.raw(x), self.raw(y)];
+            let before = std::mem::replace(&mut self.pads_seen[side], now);
+            if before == [0, 0] || now == [0, 0] || before == now {
+                continue;
+            }
+            let mut moved = [0; 2];
+            for (axis, code) in [x, y].into_iter().enumerate() {
+                let info = self.infos[usize::from(code)];
+                let span = (info.maximum - info.minimum).max(1) as f32;
+                let travel = (now[axis] - before[axis]) as f32 / span;
+                let pixels =
+                    travel * PAD_PIXELS * profile.pads.sensitivity + self.pointer_left[axis];
+                moved[axis] = pixels.trunc() as i32;
+                self.pointer_left[axis] = pixels.fract();
+            }
+            if moved != [0, 0] {
+                sent.push(Sent::Pointer(moved[0], moved[1]));
+            }
+        }
+    }
+
+    fn key(
+        &mut self,
+        general: &GameControllers,
+        profile: &Profile,
+        event: Event,
+        now: Duration,
+        sent: &mut Vec<Sent>,
+    ) {
+        let part = self.part(event.code);
+        let action = part
             .and_then(|part| profile.buttons.get(&part.key()).copied())
             .unwrap_or_default();
+        if action == PadAction::Default
+            && let Some(part) = part
+        {
+            if self.navigating
+                && let Some(key) = self.navigation_key(profile, part)
+            {
+                return sent.push(Sent::Key(key, event.value));
+            }
+            if self.navigating && part == Part::Dpad {
+                let arrow = match event.code {
+                    BTN_DPAD_UP => KEY_UP,
+                    BTN_DPAD_DOWN => KEY_DOWN,
+                    BTN_DPAD_LEFT => KEY_LEFT,
+                    _ => KEY_RIGHT,
+                };
+                return sent.push(Sent::Key(arrow, event.value));
+            }
+            let shared = [
+                general.share_press,
+                general.share_hold,
+                general.share_double,
+            ];
+            if self.shares(part) && shared.iter().any(|action| *action != ShareAction::Nothing) {
+                return self.share(general, event.value != 0, now, sent);
+            }
+            if part == Part::Home && general.home_opens != HomeOpens::Nothing {
+                let opened = match general.home_opens {
+                    HomeOpens::Haibara => Some(PadAction::Haibara),
+                    HomeOpens::GameMode => Some(PadAction::GameMode),
+                    HomeOpens::App | HomeOpens::Nothing => None,
+                };
+                if let Some(action) = opened.filter(|_| event.value == 1) {
+                    sent.push(Sent::Action(action));
+                }
+                return;
+            }
+            let pads = self.mouse_pads(profile);
+            if (part == Part::LeftPad && pads[0].is_some())
+                || (part == Part::RightPad && pads[1].is_some())
+            {
+                return sent.push(Sent::Key(BTN_LEFT, event.value));
+            }
+        }
         let code = match action {
             PadAction::Default if profile.layout == PadLayout::SouthIsB => swapped_face(event.code),
             PadAction::Default | PadAction::Handbrake => event.code,
@@ -151,6 +396,15 @@ impl Remap {
     }
 }
 
+fn fire(action: ShareAction, sent: &mut Vec<Sent>) {
+    sent.push(Sent::Action(match action {
+        ShareAction::Nothing => return,
+        ShareAction::Screenshot => PadAction::Screenshot,
+        ShareAction::Recording => PadAction::Recording,
+        ShareAction::SaveReplay => PadAction::SaveReplay,
+    }));
+}
+
 fn swapped_face(code: u16) -> u16 {
     match code {
         BTN_SOUTH => BTN_EAST,
@@ -182,11 +436,256 @@ mod tests {
     }
 
     fn run(remap: &mut Remap, profile: &Profile, events: &[Event]) -> Vec<Sent> {
+        timed(remap, &GameControllers::default(), profile, &[(0, events)])
+    }
+
+    fn timed(
+        remap: &mut Remap,
+        general: &GameControllers,
+        profile: &Profile,
+        steps: &[(u64, &[Event])],
+    ) -> Vec<Sent> {
         let mut sent = Vec::new();
-        for event in events {
-            remap.event(profile, *event, &mut sent);
+        for (millis, events) in steps {
+            let now = Duration::from_millis(*millis);
+            remap.tick(general, now, &mut sent);
+            for event in *events {
+                remap.event(general, profile, *event, now, &mut sent);
+            }
         }
         sent
+    }
+
+    fn key(code: u16, value: i32) -> Event {
+        Event::new(EV_KEY, code, value)
+    }
+
+    fn syn() -> Event {
+        Event::new(EV_SYN, 0, 0)
+    }
+
+    #[test]
+    fn the_strength_the_controller_echoes_back_never_returns_to_the_game() {
+        let mut remap = pad(Kind::XboxOne, &[], &[]);
+        let gain = Event::new(EV_FF, crate::evdev::FF_GAIN, 52428);
+        assert_eq!(run(&mut remap, &Profile::default(), &[gain]), []);
+    }
+
+    #[test]
+    fn a_short_share_press_takes_a_screenshot_once_the_double_press_window_passes() {
+        let mut remap = pad(Kind::XboxOne, &[KEY_RECORD], &[]);
+        let general = GameControllers::default();
+        let profile = Profile::default();
+        let pressed = [key(KEY_RECORD, 1)];
+        let released = [key(KEY_RECORD, 0)];
+        let sent = timed(
+            &mut remap,
+            &general,
+            &profile,
+            &[(0, &pressed), (100, &released), (300, &[])],
+        );
+        assert_eq!(sent, []);
+        let sent = timed(&mut remap, &general, &profile, &[(400, &[])]);
+        assert_eq!(sent, [Sent::Action(PadAction::Screenshot)]);
+    }
+
+    #[test]
+    fn holding_share_starts_or_stops_a_recording_and_letting_go_does_nothing_more() {
+        let mut remap = pad(Kind::XboxOne, &[KEY_RECORD], &[]);
+        let general = GameControllers::default();
+        let sent = timed(
+            &mut remap,
+            &general,
+            &Profile::default(),
+            &[
+                (0, &[key(KEY_RECORD, 1)]),
+                (700, &[]),
+                (900, &[key(KEY_RECORD, 0)]),
+                (2000, &[]),
+            ],
+        );
+        assert_eq!(sent, [Sent::Action(PadAction::Recording)]);
+    }
+
+    #[test]
+    fn two_quick_share_presses_save_the_replay_and_nothing_else() {
+        let mut remap = pad(Kind::DualSense, &[BTN_SELECT], &[]);
+        let general = GameControllers::default();
+        let press = [key(BTN_SELECT, 1)];
+        let release = [key(BTN_SELECT, 0)];
+        let sent = timed(
+            &mut remap,
+            &general,
+            &Profile::default(),
+            &[
+                (0, &press),
+                (80, &release),
+                (200, &press),
+                (260, &release),
+                (2000, &[]),
+            ],
+        );
+        assert_eq!(sent, [Sent::Action(PadAction::SaveReplay)]);
+    }
+
+    #[test]
+    fn a_tap_without_a_double_press_action_takes_the_screenshot_on_release() {
+        let mut remap = pad(Kind::SwitchPro, &[BTN_Z], &[]);
+        let general = GameControllers {
+            share_double: ShareAction::Nothing,
+            ..GameControllers::default()
+        };
+        let sent = timed(
+            &mut remap,
+            &general,
+            &Profile::default(),
+            &[(0, &[key(BTN_Z, 1)]), (90, &[key(BTN_Z, 0)])],
+        );
+        assert_eq!(sent, [Sent::Action(PadAction::Screenshot)]);
+    }
+
+    #[test]
+    fn share_and_home_with_nothing_to_do_reach_the_game() {
+        let mut remap = pad(Kind::XboxOne, &[KEY_RECORD, BTN_MODE], &[]);
+        let general = GameControllers {
+            share_press: ShareAction::Nothing,
+            share_hold: ShareAction::Nothing,
+            share_double: ShareAction::Nothing,
+            home_opens: HomeOpens::Nothing,
+            ..GameControllers::default()
+        };
+        let sent = timed(
+            &mut remap,
+            &general,
+            &Profile::default(),
+            &[(0, &[key(KEY_RECORD, 1), key(BTN_MODE, 1)])],
+        );
+        assert_eq!(
+            sent,
+            [Sent::Pad(key(KEY_RECORD, 1)), Sent::Pad(key(BTN_MODE, 1))]
+        );
+    }
+
+    #[test]
+    fn home_opens_its_choice_once_and_the_game_never_sees_it() {
+        let mut remap = pad(Kind::DualShock4, &[BTN_MODE], &[]);
+        let sent = run(
+            &mut remap,
+            &Profile::default(),
+            &[key(BTN_MODE, 1), key(BTN_MODE, 0)],
+        );
+        assert_eq!(sent, [Sent::Action(PadAction::GameMode)]);
+    }
+
+    #[test]
+    fn while_navigating_the_dpad_types_arrows_a_chooses_and_b_goes_back() {
+        let mut remap = pad(
+            Kind::XboxOne,
+            &[BTN_SOUTH, BTN_EAST],
+            &[ABS_HAT0X, ABS_HAT0Y],
+        );
+        remap.navigating = true;
+        let sent = run(
+            &mut remap,
+            &Profile::default(),
+            &[
+                Event::new(EV_ABS, ABS_HAT0Y, 1),
+                Event::new(EV_ABS, ABS_HAT0Y, 0),
+                Event::new(EV_ABS, ABS_HAT0X, -1),
+                key(BTN_SOUTH, 1),
+                key(BTN_EAST, 1),
+            ],
+        );
+        assert_eq!(
+            sent,
+            [
+                Sent::Key(KEY_DOWN, 1),
+                Sent::Key(KEY_DOWN, 0),
+                Sent::Key(KEY_LEFT, 1),
+                Sent::Key(KEY_ENTER, 1),
+                Sent::Key(KEY_ESC, 1),
+            ]
+        );
+    }
+
+    #[test]
+    fn on_a_nintendo_controller_a_is_the_right_button_when_navigating() {
+        let mut remap = pad(Kind::SwitchPro, &[BTN_SOUTH, BTN_EAST], &[]);
+        remap.navigating = true;
+        let sent = run(
+            &mut remap,
+            &Profile::default(),
+            &[key(BTN_EAST, 1), key(BTN_SOUTH, 1)],
+        );
+        assert_eq!(sent, [Sent::Key(KEY_ENTER, 1), Sent::Key(KEY_ESC, 1)]);
+    }
+
+    #[test]
+    fn a_stick_resting_near_its_centre_does_not_keep_the_controller_awake() {
+        let mut remap = pad(Kind::XboxOne, &[BTN_SOUTH], &[ABS_X, ABS_Y, ABS_RX, ABS_RY]);
+        let general = GameControllers::default();
+        let profile = Profile::default();
+        timed(
+            &mut remap,
+            &general,
+            &profile,
+            &[(5000, &[Event::new(EV_ABS, ABS_X, 3000)])],
+        );
+        assert_eq!(remap.used_at, Duration::ZERO);
+        timed(
+            &mut remap,
+            &general,
+            &profile,
+            &[(6000, &[Event::new(EV_ABS, ABS_X, 20000)])],
+        );
+        assert_eq!(remap.used_at, Duration::from_millis(6000));
+        timed(
+            &mut remap,
+            &general,
+            &profile,
+            &[(7000, &[key(BTN_SOUTH, 1)])],
+        );
+        assert_eq!(remap.used_at, Duration::from_millis(7000));
+    }
+
+    #[test]
+    fn a_finger_sliding_on_a_mouse_pad_moves_the_pointer_and_lifting_it_does_not_jump() {
+        let mut remap = pad(Kind::Steam2026, &[BTN_THUMB + 1], &[ABS_HAT1X, ABS_HAT1Y]);
+        let profile = Profile::default();
+        let at = |x, y| {
+            [
+                Event::new(EV_ABS, ABS_HAT1X, x),
+                Event::new(EV_ABS, ABS_HAT1Y, y),
+                syn(),
+            ]
+        };
+        let moves = |sent: Vec<Sent>| -> Vec<Sent> {
+            sent.into_iter()
+                .filter(|sent| matches!(sent, Sent::Pointer(..) | Sent::Key(..)))
+                .collect()
+        };
+        assert_eq!(moves(run(&mut remap, &profile, &at(1000, 1000))), []);
+        let sent = moves(run(&mut remap, &profile, &at(1000 + 6554, 1000)));
+        assert_eq!(sent, [Sent::Pointer(120, 0)]);
+        assert_eq!(moves(run(&mut remap, &profile, &at(0, 0))), []);
+        assert_eq!(moves(run(&mut remap, &profile, &at(-5000, 3000))), []);
+        assert_eq!(
+            moves(run(&mut remap, &profile, &[key(BTN_THUMB + 1, 1)])),
+            [Sent::Key(BTN_LEFT, 1)]
+        );
+    }
+
+    #[test]
+    fn motion_reaches_games_only_while_a_finger_is_on_the_right_pad_when_asked() {
+        let mut remap = pad(Kind::Steam2026, &[], &[ABS_HAT1X, ABS_HAT1Y]);
+        let mut profile = Profile::default();
+        assert!(remap.motion_wanted(&profile));
+        profile.device.motion = Motion::TouchingRightPad;
+        assert!(!remap.motion_wanted(&profile));
+        run(&mut remap, &profile, &[Event::new(EV_ABS, ABS_HAT1X, 400)]);
+        assert!(remap.motion_wanted(&profile));
+        profile.device.motion = Motion::Off;
+        assert!(!remap.motion_wanted(&profile));
     }
 
     #[test]

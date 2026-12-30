@@ -32,6 +32,12 @@ pub const BTN_GRIPL2: u16 = 0x226;
 pub const BTN_GRIPR2: u16 = 0x227;
 pub const BTN_TRIGGER_HAPPY1: u16 = 0x2c0;
 pub const KEY_RECORD: u16 = 0xa7;
+pub const KEY_ESC: u16 = 1;
+pub const KEY_ENTER: u16 = 28;
+pub const KEY_UP: u16 = 103;
+pub const KEY_LEFT: u16 = 105;
+pub const KEY_RIGHT: u16 = 106;
+pub const KEY_DOWN: u16 = 108;
 
 pub const ABS_X: u16 = 0x00;
 pub const ABS_Y: u16 = 0x01;
