@@ -97,6 +97,8 @@ The Buttons tab starts with the options that only one kind has.
 
 ![Steam Controller, 2026 model](../images/settings-game-controllers-steam.webp)
 
+![What a Steam Controller's touchpad can do](../images/settings-game-controllers-touchpad.webp)
+
 ![Generic controller](../images/settings-game-controllers-generic.webp)
 
 ## A racing wheel
@@ -200,6 +202,8 @@ as set to Standard controller, games get those buttons as A, B, X, Y and the
 bumpers, and the rest keep their numbers. Read as set to As sent gives games
 the numbers the controller sends.
 
+![Identify Buttons… waiting for the A button](../images/settings-game-controllers-identify.webp)
+
 For example, with a USB Gamepad of twelve buttons and two sticks:
 
 - To make Button 3 type the letter A in a game that only reads the keyboard,
@@ -213,6 +217,8 @@ For example, with a USB Gamepad of twelve buttons and two sticks:
   alone.
 - To do any of this only in one game, choose that game in Settings for before
   changing anything; the rest of the apps keep All apps.
+
+![Another controller button… on a generic controller](../images/settings-game-controllers-generic-button.webp)
 
 These choices are kept in `~/.config/malaysia/game-controllers.domain`, as for
 any [domain](../configuration.md#use-it). Each button of a generic controller
