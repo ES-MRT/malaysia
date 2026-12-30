@@ -41,7 +41,7 @@ at that pane.
 | Wi‑Fi | The switch, the known networks in range, Other Networks, which a click joins, and Wi‑Fi Settings…. |
 | Bluetooth | The switch, the paired devices (a click connects) with the battery of connected ones, and Bluetooth Settings…. |
 | Battery | An outlined battery that fills with the level: yellow in Low Power Mode, red at 20 % or less on battery, a bolt while charging, a plug while the adapter is connected and it does not charge (full or held at the limit). Its menu has the power source, the time left, Charge to Full Now while the charge limit holds, Low Power Mode and Battery Settings…. It warns when the battery is low, and again when it is about to run out. |
-| Game controllers | A controller that fills with the lowest charge among the connected controllers that report one. Its menu lists each with its charge, and Game Controllers Settings…. It shows while [Show the battery in the menu bar](settings/game-controllers.md#the-list) is on. |
+| Game controllers | A controller that fills with the lowest charge among the connected controllers that report one. Its menu lists each with its charge, and Game Controllers Settings…. It shows while [Show battery in the menu bar](settings/game-controllers.md#the-list) is on. |
 | VPN | A switch per VPN, with how long it has been connected. |
 | Display | The brightness slider, then two round toggles, Dark Mode and Night Shift, each with its name and its state below it, and Displays Settings…. |
 | Keyboard Brightness | A slider for the keyboard's light. |

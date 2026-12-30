@@ -5,8 +5,12 @@ triggers and vibration do, for every app or only for one game. A racing wheel
 with its pedals and shifter counts as one controller.
 
 To open it, choose System Settings… in the system menu, then click Game
-Controllers in the sidebar. With nothing connected it says so and lists the
-controllers it knows.
+Controllers in the sidebar. With nothing connected it says so, and Supported
+Controllers shows the ones it knows.
+
+![Settings, Game Controllers](../images/settings-game-controllers.webp)
+
+![Game Controllers with nothing connected](../images/settings-game-controllers-none.webp)
 
 ## The list
 
@@ -18,35 +22,82 @@ inside the pane; the back arrow returns.
 | Option | What it does |
 |---|---|
 | Vibration | Lets any controller vibrate. |
-| Home button opens | Nothing, Game Mode, Haibara or an app. |
-| Move around the system | Lets a controller move through menus and windows when no game is in front. |
-| Turn off when idle | After 5, 15, 30 or 60 minutes, or never. |
-| Show the battery in the menu bar | Adds a [controller to the menu bar](../menu-bar.md#read-the-status-items) that fills with the lowest charge of the controllers that report one. |
-| Share button | What a press, a hold and a double press do: a screenshot, a recording, the last seconds of play, or nothing. |
-| Settings for an app | An app with its own settings uses them while it is in front; the rest follows All apps. |
-| Profiles | Named sets of settings. A controller, or an app, uses one. |
+| Home button opens | Nothing, Game Mode, Haibara or another app. |
+| Navigate the system with the controller | Lets a controller move through menus and windows when no game is in front. |
+| Turn off the controller when idle | After 5, 15 or 30 minutes, after 1 hour, or never. |
+| Show battery in the menu bar | Adds a [controller to the menu bar](../menu-bar.md#read-the-status-items) that fills with the lowest charge of the controllers that report one. |
+| Sharing | What the Share, Capture or Create button does when pressed, when held and with two presses: a screenshot, start or stop recording, save the last 30 seconds, or nothing. |
+| Per App | An app with its own settings uses them while it is in front; the rest follows All apps. + adds an app, − removes it. |
+| Profiles | Named sets of settings. A controller, or an app, uses one. + adds one, − removes it. |
+| Supported Controllers | Every kind Settings recognises. |
+| Pair a Controller… | Opens Bluetooth. |
 
-Supported Controllers shows every kind Settings recognises. Link a Controller…
-opens Bluetooth.
+![Supported Controllers](../images/settings-game-controllers-kinds.webp)
 
 ## A controller's page
 
 The drawing follows what you press: buttons light up, the sticks move and the
 triggers fill by how far they are pressed. It takes the accent color, or the
 family's colors with Multicolor. Identify vibrates the controller and blinks its
-lights. Settings for chooses All apps or one app, and Profile which set it uses.
+lights. Settings for chooses All apps or one app, and Profile which set it uses;
+its menu also makes a new profile or duplicates this one. Forget This
+Controller… removes what was chosen for it.
+
+![Settings for](../images/settings-game-controllers-settings-for.webp)
+
+![Profile](../images/settings-game-controllers-profile.webp)
 
 | Tab | What it has |
 |---|---|
-| Buttons | What each button does: its own action, another button, a key, a click, a screenshot, a recording, Game Mode, Haibara, volume, or nothing. Pressing a button highlights its row. Read the buttons as: as printed, or the Nintendo layout swapped. |
-| Sticks and triggers | For each stick the dead zone, the outer zone, the response curve and inversion, drawn over the live reading; where the triggers start and end, their curve, and reading them as buttons; the touchpads and the motion sensor where there are. |
-| Vibration | Intensity, a test of each motor and of all of them, and whether it vibrates on connecting or with notices. |
+| Buttons | What each button does: Default, another button, a key, a mouse click, a screenshot, a recording, Game Mode, Haibara, volume, or no action. Pressing a button highlights its row. Read the buttons as: the controller's own layout, A at the bottom, or B at the bottom. Restore Buttons puts them back. |
+| Sticks and Triggers | For each stick the dead zone, the outer zone, the response curve and inversion, drawn over the live reading; where the triggers start and end, their curve, and reading them as buttons; the touchpads and the motion sensor where there are. |
+| Vibration | On or off, intensity, a test of each motor and of all of them, and whether it vibrates on connecting or with system notifications. |
 | Test | Every reading at once: the sticks with their last ten seconds, the triggers, the buttons held, the reports per second, the latency, the drift of a stick left alone; Save writes it to a text file in Documents. |
 
-Rows only one kind has appear under its own heading: the lights of the
-DualSense and DualShock 4, the paddles and trigger stops of the Elite, the C
-button and grips of the Switch 2 Pro Controller, the grips and quick access
-button of the Steam Controllers.
+![A controller, Buttons](../images/settings-game-controllers-buttons.webp)
+
+![What a button can do](../images/settings-game-controllers-actions.webp)
+
+![A controller, Sticks and Triggers](../images/settings-game-controllers-sticks.webp)
+
+![A controller, Vibration](../images/settings-game-controllers-vibration.webp)
+
+![A controller, Test](../images/settings-game-controllers-test.webp)
+
+### Only on this controller
+
+The Buttons tab starts with the options that only one kind has.
+
+| Controller | Its own options |
+|---|---|
+| Xbox 360 | Ring light: automatic, a player from 1 to 4, or off. Vibration. How it is connected. |
+| Xbox One and Series | Trigger vibration, what the Share button does, and the Home button light: on, dim or off. |
+| Xbox Elite | Profile saved on the controller, how many back paddles have an action, trigger travel (full, short or shortest) and trigger vibration. |
+| DualShock 4 | Light bar: blue, red, green, pink, white or off. Touchpad as mouse, motion sensor, and the volume of the controller speaker. |
+| DualSense | Adaptive triggers, haptic feedback, light bar and player lights, touchpad as mouse, controller microphone and motion sensor. |
+| Switch Pro | Use the Nintendo layout, motion sensor and Home button light. ZL and ZR are buttons, without travel. |
+| Switch 2 Pro | Use the Nintendo layout, what the C button does, how many of the GL and GR back buttons have an action, and motion sensor. |
+| Steam, 2015 model | What each touchpad does (mouse, D-pad, stick, scroll wheel or nothing), a tap when touching them, when the motion sensor works, the back grips, and two-stage triggers. |
+| Steam, 2026 model | The same for its touchpads, with their sensitivity, the motion sensor and four back grips. |
+| Generic | Identify Buttons… asks for each button and remembers it for the model, Read as (a standard controller, or as sent), and a test of the vibration. |
+
+![Xbox 360 Controller](../images/settings-game-controllers-xbox-360.webp)
+
+![Xbox Wireless Controller](../images/settings-game-controllers-xbox-one.webp)
+
+![Xbox Elite Controller](../images/settings-game-controllers-elite.webp)
+
+![DualShock 4 Controller](../images/settings-game-controllers-dualshock-4.webp)
+
+![Switch Pro Controller](../images/settings-game-controllers-pro.webp)
+
+![Switch 2 Pro Controller](../images/settings-game-controllers-switch-2-pro.webp)
+
+![Steam Controller, 2015 model](../images/settings-game-controllers-steam-2015.webp)
+
+![Steam Controller, 2026 model](../images/settings-game-controllers-steam.webp)
+
+![Generic controller](../images/settings-game-controllers-generic.webp)
 
 ## A racing wheel
 
@@ -57,13 +108,31 @@ An unknown wheel uses the first.
 |---|---|
 | Wheel | Which parts are connected and whether to join them into one controller; the total rotation from 180° to 1080°, or the one the game asks; the centre; the dead zone; the response; the soft stop and inversion. |
 | Pedals | The three pedals live, with where each starts and reaches the end, its curve and inversion; the force for a full brake on load-cell pedals; the clutch bite point; throttle and brake on one axis; an automatic clutch. Calibrate… records how far each pedal goes. |
-| Shifter | Paddles, sequential, H pattern or automatic with P R N D, each drawn with where the lever is now; the gears, the reverse position, a required clutch, neutral on release; Identify gears… learns which button is each gear; the handbrake. |
+| Shifter | Paddles, sequential, standard (H pattern) or automatic with P R N D, each drawn with where the lever is now. Standard has the number of gears, where reverse is, requiring the clutch, neutral when the lever is released, whether the paddles also change gear, and Identify Gears…, which learns which button is each gear. Automatic has its positions, a manual mode, requiring the brake to leave P, and creeping forward when the brake is released. All of them have the handbrake: which button it is, and whether it is on or off or brakes as much as you pull. |
 | Force | Force feedback on or off, the force sent over the last ten seconds, the total, centring, damping, friction, minimum force and road effects, inversion, tests that turn the wheel, and Stop, which ends every force at once. |
 | Buttons | What each button and paddle does, as on a controller. |
 
+![A racing wheel, Wheel](../images/settings-game-controllers-wheel.webp)
+
+![A racing wheel, Pedals](../images/settings-game-controllers-wheel-pedals.webp)
+
+![A racing wheel, the rest of Pedals](../images/settings-game-controllers-wheel-pedals-more.webp)
+
+![A racing wheel, Shifter, standard](../images/settings-game-controllers-wheel-shifter.webp)
+
+![A racing wheel, Shifter, automatic](../images/settings-game-controllers-wheel-automatic.webp)
+
+![A racing wheel, Shifter, sequential](../images/settings-game-controllers-wheel-sequential.webp)
+
+![A racing wheel, Shifter, paddles](../images/settings-game-controllers-wheel-paddles.webp)
+
+![A racing wheel, Force](../images/settings-game-controllers-wheel-force.webp)
+
+![A racing wheel, Buttons](../images/settings-game-controllers-wheel-buttons.webp)
+
 ## What a controller does for the system
 
-- **Move around the system.** While no game has the controller open, the d-pad
+- **Navigate the system.** While no game has the controller open, the d-pad
   presses the arrow keys, A presses Return and B presses Escape; on a Nintendo
   controller A is the right button. When a game opens the controller, these
   buttons go to the game again.
@@ -82,7 +151,7 @@ An unknown wheel uses the first.
   Steam Controller, a pad set to Mouse moves the pointer and its click is a left
   click; the pointer also follows the tracking speed and primary button set in
   [Mouse](mouse.md), which does not list it as a mouse of its own. The pad's
-  other modes, D-pad, Stick and Scroll wheel, are stored but not applied yet.
+  other modes are [not applied yet](#stored-not-applied-yet).
 - **Motion.** Off, games read nothing from the motion sensor. On a Steam
   Controller it can wait for a finger on the right pad, or for the right stick
   to leave its centre, because Linux does not report a finger on the stick.
@@ -110,6 +179,20 @@ the app in front from the compositor's list of windows.
 
 Games that read the controller directly, through SDL's HIDAPI drivers or Steam
 Input, skip the copy, and Steam Input may then see the controller twice.
+
+## Stored, not applied yet
+
+Settings keeps these, but `malaysia-gamepads` does not read them yet, so games
+notice no change:
+
+| Where | Options |
+|---|---|
+| Buttons | The buttons identified on a generic controller, trigger vibration, profile saved on the controller, trigger travel, two-stage triggers, the tap when touching the touchpads, and the touchpads' D-pad, Stick and Scroll wheel modes. |
+| Vibration | Vibrate on connect and Vibrate with system notifications. |
+| Wheel | Joining the parts into one controller and the soft stop. |
+| Pedals | The force to brake fully, the clutch bite point and No clutch pedal. |
+| Shifter | All of it. The drawing does follow the lever. |
+| Force | Centering, damping, friction, minimum force, road effects and Invert force. Invert force does turn the tests of the page around. |
 
 ## Lights and adaptive triggers
 
