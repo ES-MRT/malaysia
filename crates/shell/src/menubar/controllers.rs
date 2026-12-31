@@ -4,10 +4,10 @@ use config::GameControllers;
 use services::gamepads::{Battery, battery, listed};
 use services::poll::changes_in;
 
-use super::settings_pane;
-use super::status::Glyph;
-use super::status_menu::Row;
 use crate::localize::tr;
+use crate::shared::base::apps::settings_pane;
+use crate::shared::look::glyph::Glyph;
+use crate::shared::status::menu::Row;
 
 const DEVICES: &str = "/dev/input";
 const LOOK_AGAIN: Duration = Duration::from_secs(5);

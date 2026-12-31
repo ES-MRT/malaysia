@@ -3,10 +3,9 @@ use services::bus::{report, run};
 use services::nm::{self, Link, Nm};
 use services::vpn::elapsed;
 
-use super::settings_pane;
-use super::status_menu::{Row, Trailing};
-use crate::apps::App;
 use crate::localize::tr;
+use crate::shared::base::apps::{App, settings_pane};
+use crate::shared::status::menu::{Row, Trailing};
 
 pub(super) fn rows(nm: &Nm) -> Vec<Row> {
     let mut rows: Vec<Row> = nm

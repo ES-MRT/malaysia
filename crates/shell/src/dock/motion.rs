@@ -16,8 +16,8 @@ use design::{
 use freya_core::prelude::*;
 use torin::prelude::{Position, Size};
 
-use crate::apps::App as DesktopApp;
-use crate::toplevels::{Toplevel, app_windows};
+use crate::shared::base::apps::App as DesktopApp;
+use crate::shared::base::toplevels::{Toplevel, app_windows};
 
 pub const MAGNIFY: Duration = Duration::from_millis(120);
 pub const RECENTS: usize = 3;
@@ -319,58 +319,6 @@ pub fn use_recent_apps(toplevels: State<Vec<Toplevel>>, settings: State<Settings
     });
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_bounce_starts_and_ends_on_the_dock_and_peaks_halfway() {
-        assert_eq!(bounce_lift(Duration::ZERO), 0.0);
-        assert_eq!(bounce_lift(BOUNCE / 2), 1.0);
-        assert!(bounce_lift(BOUNCE.mul_f32(0.99)) < 0.05);
-    }
-
-    #[test]
-    fn an_app_that_asks_for_attention_hops_high_then_low_then_rests_until_the_next_cycle() {
-        let at = |ms| attention_lift(Duration::from_millis(ms));
-        let icon = design::DOCK_ICON;
-        assert!((at(220) * icon - 48.0).abs() < 0.1);
-        assert!((at(645) * icon - 16.0).abs() < 0.1);
-        assert_eq!([at(0), at(480), at(800), at(2000)], [0.0; 4]);
-        assert_eq!(at(2010 + 220), at(220));
-    }
-
-    #[test]
-    fn the_dock_rises_with_expansion_however_long_it_waited_and_goes_back_down() {
-        let start = Instant::now();
-        let at = |ms| start + Duration::from_millis(ms);
-        let mut rise = Rise::default();
-        assert_eq!(rise.step(false, at(0)), 0.0);
-        assert_eq!(rise.step(true, at(60_000)), 0.0);
-        assert!((0.4..0.6).contains(&rise.step(true, at(60_085))));
-        assert_eq!(rise.step(true, at(61_500)), 1.0);
-        assert!(!rise.moving());
-        assert_eq!(rise.step(false, at(90_000)), 1.0);
-        assert!(rise.moving());
-        assert_eq!(rise.step(false, at(91_500)), 0.0);
-    }
-
-    #[test]
-    fn the_latest_app_opened_leads_the_three_recent_apps_unless_the_dock_keeps_it() {
-        let recent = ["a", "b", "c"].map(str::to_owned);
-        let kept = ["k".to_owned()];
-        assert_eq!(
-            remembered(&recent, &kept, ["c"].into_iter()),
-            ["c", "a", "b"]
-        );
-        assert_eq!(
-            remembered(&recent, &kept, ["k", "d"].into_iter()),
-            ["d", "a", "b"]
-        );
-        assert_eq!(remembered(&recent, &kept, ["k"].into_iter()), recent);
-    }
-}
-
 const GROWN: f32 = 0.98;
 
 #[derive(Default)]
@@ -422,5 +370,57 @@ impl Slides {
 
     pub fn sliding(&self) -> bool {
         self.sliding
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bounce_starts_and_ends_on_the_dock_and_peaks_halfway() {
+        assert_eq!(bounce_lift(Duration::ZERO), 0.0);
+        assert_eq!(bounce_lift(BOUNCE / 2), 1.0);
+        assert!(bounce_lift(BOUNCE.mul_f32(0.99)) < 0.05);
+    }
+
+    #[test]
+    fn an_app_that_asks_for_attention_hops_high_then_low_then_rests_until_the_next_cycle() {
+        let at = |ms| attention_lift(Duration::from_millis(ms));
+        let icon = design::DOCK_ICON;
+        assert!((at(220) * icon - 48.0).abs() < 0.1);
+        assert!((at(645) * icon - 16.0).abs() < 0.1);
+        assert_eq!([at(0), at(480), at(800), at(2000)], [0.0; 4]);
+        assert_eq!(at(2010 + 220), at(220));
+    }
+
+    #[test]
+    fn the_dock_rises_with_expansion_however_long_it_waited_and_goes_back_down() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut rise = Rise::default();
+        assert_eq!(rise.step(false, at(0)), 0.0);
+        assert_eq!(rise.step(true, at(60_000)), 0.0);
+        assert!((0.4..0.6).contains(&rise.step(true, at(60_085))));
+        assert_eq!(rise.step(true, at(61_500)), 1.0);
+        assert!(!rise.moving());
+        assert_eq!(rise.step(false, at(90_000)), 1.0);
+        assert!(rise.moving());
+        assert_eq!(rise.step(false, at(91_500)), 0.0);
+    }
+
+    #[test]
+    fn the_latest_app_opened_leads_the_three_recent_apps_unless_the_dock_keeps_it() {
+        let recent = ["a", "b", "c"].map(str::to_owned);
+        let kept = ["k".to_owned()];
+        assert_eq!(
+            remembered(&recent, &kept, ["c"].into_iter()),
+            ["c", "a", "b"]
+        );
+        assert_eq!(
+            remembered(&recent, &kept, ["k", "d"].into_iter()),
+            ["d", "a", "b"]
+        );
+        assert_eq!(remembered(&recent, &kept, ["k"].into_iter()), recent);
     }
 }

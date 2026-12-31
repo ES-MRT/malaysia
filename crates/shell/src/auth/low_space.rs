@@ -7,7 +7,7 @@ use services::bus::session;
 use services::goa;
 
 use crate::localize::tr;
-use crate::menubar::control_center::notify;
+use crate::shared::orders::notify;
 
 const FIRST_LOOK: Duration = Duration::from_secs(5 * 60);
 const LOOK_AGAIN: Duration = Duration::from_secs(6 * 60 * 60);

@@ -1,6 +1,6 @@
 use std::io::Result;
 
-use crate::apps::App;
+use crate::shared::base::apps::App;
 
 pub fn run() -> Result<()> {
     let opened: Vec<_> = services::login_items::login_items()?

@@ -2,9 +2,9 @@ use bk::menu::search::fold;
 use bk::menu::{MenuItem, strip_mnemonic};
 use futures_channel::mpsc::UnboundedReceiver;
 
-use super::Requests;
 use super::items::AppMenu;
 use crate::localize::tr;
+use crate::shared::base::bus::Requests;
 
 const PATH_SEPARATOR: &str = " ▸ ";
 

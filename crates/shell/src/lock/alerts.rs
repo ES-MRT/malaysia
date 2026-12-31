@@ -19,8 +19,8 @@ use zbus::{MatchRule, MessageStream};
 
 use super::{Piece, plate, use_shape};
 use crate::localize::tr;
-use crate::notifications::view::behind;
 use crate::notifications::{NAME, PATH};
+use crate::shared::look::veil::behind;
 
 const ALERTED: &str = "Alerted";
 

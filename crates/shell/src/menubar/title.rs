@@ -11,10 +11,10 @@ use freya_core::prelude::*;
 use torin::prelude::{Area, Position, Size};
 
 use super::ITEM_PADDING;
-use super::keys::{opened_by_keys, use_lit};
-use super::status::{Dismissed, Opened, Opener, close, show};
 use super::system_menu::SYSTEM_SYMBOL;
 use crate::localize::tr;
+use crate::shared::base::keys::{opened_by_keys, use_lit};
+use crate::shared::status::item::{Dismissed, Opened, Opener, close, show};
 
 #[derive(PartialEq)]
 pub(super) enum Heading {

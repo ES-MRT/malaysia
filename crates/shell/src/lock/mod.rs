@@ -12,7 +12,6 @@ pub(crate) use field::SignIn;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::OnceLock;
 use std::time::Instant;
@@ -24,11 +23,9 @@ use bk::extension::{
 use bk::password::PasswordField;
 use bk::platform::RunError;
 use bk::prelude::*;
-use config::{LockScreen, WallpaperSpot};
+use config::LockScreen;
 use design::{LOCK_CLOCK_RADIUS, LOCK_FIELD_VEIL};
-use freya_core::elements::image::ImageHandle;
 use freya_core::integration::AppComponent;
-use freya_engine::prelude::{SkData, SkImage};
 use limitless::client::effects::limitless_effects_v1::limitless_effects_v1::LimitlessEffectsV1;
 use limitless::client::effects::limitless_effects_v1::limitless_glass_effect_v1::{
     LimitlessGlassEffectV1, Style,
@@ -52,10 +49,11 @@ use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_v1::{
 use zeroize::Zeroizing;
 
 use self::scene::Scene;
-use crate::layer::{NO_HOOKS, Shell, Under, open_glass_under};
-use crate::menubar::fast_user;
-use crate::notifications::view::veil;
-use crate::pam;
+
+use crate::shared::base::account::own;
+use crate::shared::base::layer::{NO_HOOKS, Shell, Under, open_glass_under};
+use crate::shared::base::pam;
+use crate::shared::look::veil::veil;
 
 const INK: Rgba = Rgba::rgb8(255, 255, 255);
 
@@ -100,7 +98,7 @@ pub fn run() -> Result<(), RunError> {
             ..NO_HOOKS
         },
     });
-    let account = fast_user::own();
+    let account = own();
     LOCKING.with(|locking| {
         *locking.borrow_mut() = Some(Locking {
             sign_in: signing_in(lock.clone(), conn.clone(), account.login),
@@ -361,23 +359,6 @@ fn outline(area: Area) -> [i32; 4] {
     let (left, top) = (area.min_x().floor(), area.min_y().floor());
     let (right, bottom) = (area.max_x().ceil(), area.max_y().ceil());
     [left, top, right - left, bottom - top].map(|edge| edge as i32)
-}
-
-pub(crate) fn wallpaper_picture() -> Option<ImageHandle> {
-    let wallpaper = config::Wallpaper::load_on(&WallpaperSpot::main_display());
-    let fallback = std::env::var_os("MALAYSIA_WALLPAPER").map(PathBuf::from);
-    let dark = config::appearance().scheme.is_dark();
-    let animated = wallpaper.solar().is_some()
-        || wallpaper
-            .ink()
-            .is_some_and(|ink| ink.shown || fallback.is_none());
-    let path = match animated {
-        true => wallpaper.animated_still(dark)?,
-        false => wallpaper.picture.clone().or(fallback)?,
-    };
-    let bytes = Bytes::from(std::fs::read(path).ok()?);
-    let decoded = SkImage::from_encoded(SkData::new_copy(&bytes))?;
-    Some(ImageHandle::new(decoded, bytes))
 }
 
 #[derive(Debug)]

@@ -15,7 +15,7 @@ use zbus::zvariant::OwnedObjectPath;
 use zeroize::Zeroizing;
 
 use crate::localize::tr;
-use crate::power::{self, Power};
+use crate::shared::base::power::{self, Power};
 
 const HOME: &str = config::SETUP_HOME;
 const ACCOUNT: &str = "account";

@@ -11,10 +11,11 @@ use zbus::zvariant::{DynamicType, OwnedValue, Signature};
 use zbus::{MatchRule, Message, MessageStream};
 
 use super::app_menu::relabelled;
-use super::bus::{DEBOUNCE, Token, Wake, within};
-use super::focus::GtkAddress;
+use super::bus::{DEBOUNCE, Token, Wake};
 use super::items::{AppMenu, marked, without_mnemonic};
 use crate::localize::tr;
+use crate::shared::base::bus::within;
+use crate::shared::base::toplevels::GtkAddress;
 
 const MENUS: &str = "org.gtk.Menus";
 const ACTIONS: &str = "org.gtk.Actions";

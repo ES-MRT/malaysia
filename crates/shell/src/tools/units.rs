@@ -8,7 +8,8 @@ use zbus::blocking::Connection;
 use zbus::zvariant::OwnedObjectPath;
 
 use super::told;
-use crate::menubar::bus::session;
+
+use crate::shared::base::bus::session;
 
 const SYSTEMD: &str = "org.freedesktop.systemd1";
 const SYSTEMD_PATH: &str = "/org/freedesktop/systemd1";

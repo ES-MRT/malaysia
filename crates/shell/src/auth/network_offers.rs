@@ -9,7 +9,7 @@ use services::nm::{self, Link, Network, Nm, Security, WIREGUARD};
 use zbus::zvariant::Value;
 
 use crate::localize::tr;
-use crate::menubar::settings_pane;
+use crate::shared::base::apps::settings_pane;
 
 const NOTIFICATIONS: &str = "org.freedesktop.Notifications";
 const NOTIFICATIONS_PATH: &str = "/org/freedesktop/Notifications";

@@ -24,8 +24,8 @@ use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_m
     self, ZwlrForeignToplevelManagerV1,
 };
 
-use crate::apps::{App as DesktopApp, FUSHI};
 use crate::localize::tr;
+use crate::shared::base::apps::{App as DesktopApp, FUSHI};
 
 const APP_ID: &str = "org.malaysia.ForceQuit";
 

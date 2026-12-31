@@ -27,11 +27,12 @@ use super::handles::{Piece, toward};
 use super::pages::{ClockPage, ShownPage, SongPage, WallpaperPage, WidgetsPage};
 use super::plan::{contains, is_record};
 use super::{Page, Stage};
-use crate::layer::StripHandle;
 use crate::localize::tr;
-use crate::menubar::control_center::{GREEN, badge, tint};
-use crate::notifications::view::{blur_beneath, veil_of};
-use crate::widgets::{App as WidgetsApp, gallery_row, points, size_title, tile_row, title};
+use crate::shared::base::layer::StripHandle;
+use crate::shared::cards::{points, size_title, title};
+use crate::shared::edit::{App as WidgetsApp, badge, gallery_row, tile_row};
+use crate::shared::look::colors::{GREEN, tint};
+use crate::shared::look::veil::{blur_beneath, veil_of};
 
 const OPTIONS: [(Page, Symbol); 5] = [
     (Page::Clock, Symbol::Clock),

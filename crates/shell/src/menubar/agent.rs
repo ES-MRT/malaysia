@@ -4,7 +4,7 @@ use zbus::MatchRule;
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::zvariant::OwnedValue;
 
-use super::bus::session;
+use crate::shared::base::bus::session;
 
 const NAME: &str = "org.malaysia.AgentInput";
 const PATH: &str = "/org/malaysia/AgentInput";

@@ -1,41 +1,32 @@
 use std::cell::{Cell, OnceCell};
 use std::future::Future;
-use std::pin::{Pin, pin};
+use std::pin::Pin;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use bk::extension::{DbusMenuLayout, LayoutItem, connection};
 use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
-use futures_util::future::{join_all, select};
+use futures_util::future::join_all;
 use futures_util::{FutureExt, Stream, StreamExt};
-use services::bus::{Properties, SETTLE};
 use zbus::proxy::CacheProperties;
 use zbus::zvariant::OwnedValue;
-use zbus::{MatchRule, MessageStream};
 
-use super::MenuAddress;
 use super::app_menu::active_id;
-use super::focus::GtkAddress;
 use super::gtk;
 use super::items::{AppMenu, app_menu, submenu_ids};
 use super::registrar::{self, Windows};
-use crate::apps::FUSHI;
-use crate::toplevels::Toplevel;
 
-const DBUS: &str = "org.freedesktop.DBus";
+use crate::shared::base::apps::FUSHI;
+use crate::shared::base::bus::within;
+use crate::shared::base::toplevels::{GtkAddress, MenuAddress, Toplevel};
+
 const DBUSMENU: &str = "com.canonical.dbusmenu";
-pub(super) const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
-const CALL_TIMEOUT: Duration = Duration::from_millis(500);
 const TITLES_HOLD: Duration = Duration::from_millis(400);
 pub const DEBOUNCE: Duration = Duration::from_millis(50);
 const PREPARE_ROUNDS: usize = 4;
 const RESTART_DELAY: Duration = Duration::from_secs(1);
 const RESTART_DELAY_LIMIT: Duration = Duration::from_secs(60);
-
-pub fn session() -> zbus::Result<zbus::blocking::Connection> {
-    async_io::block_on(connection()).map(zbus::blocking::Connection::from)
-}
 
 #[derive(Clone, Default, PartialEq)]
 pub struct Shown {
@@ -312,75 +303,6 @@ async fn keep_fushi_running(connection: zbus::Connection) -> zbus::Result<()> {
     }
 }
 
-pub async fn within<T>(call: impl Future<Output = zbus::Result<T>>) -> zbus::Result<T> {
-    let timeout = async {
-        async_io::Timer::after(CALL_TIMEOUT).await;
-        Err(zbus::Error::Failure("no answer in time".into()))
-    };
-    select(pin!(call), pin!(timeout)).await.factor_first().0
-}
-
-pub struct Named {
-    signals: MessageStream,
-    owners: MessageStream,
-}
-
-pub struct Heard {
-    pub at: Instant,
-    pub signals: Vec<zbus::Message>,
-}
-
-impl Named {
-    pub async fn follow(
-        bus: &zbus::Connection,
-        path: &'static str,
-        prefix: &'static str,
-    ) -> zbus::Result<Named> {
-        let signals = MatchRule::builder()
-            .msg_type(zbus::message::Type::Signal)
-            .path(path)?
-            .build();
-        let owners = MatchRule::builder()
-            .msg_type(zbus::message::Type::Signal)
-            .sender(DBUS)?
-            .member("NameOwnerChanged")?
-            .arg0ns(prefix.trim_end_matches('.'))?
-            .build();
-        Ok(Named {
-            signals: MessageStream::for_match_rule(signals, bus, None).await?,
-            owners: MessageStream::for_match_rule(owners, bus, None).await?,
-        })
-    }
-
-    pub async fn changed(&mut self) -> Option<Heard> {
-        let mut signals = Vec::new();
-        futures_util::select! {
-            signal = self.signals.next().fuse() => signals.extend(signal?.ok()),
-            change = self.owners.next().fuse() => _ = change?,
-        }
-        let at = Instant::now();
-        async_io::Timer::after(SETTLE).await;
-        while let Some(Some(signal)) = self.signals.next().now_or_never() {
-            signals.extend(signal.ok());
-        }
-        Some(Heard { at, signals })
-    }
-}
-
-pub async fn properties(
-    bus: &zbus::Connection,
-    name: &str,
-    path: &str,
-    interface: &str,
-) -> Option<Properties> {
-    within(bus.call_method(Some(name), path, Some(PROPERTIES), "GetAll", &(interface,)))
-        .await
-        .ok()?
-        .body()
-        .deserialize()
-        .ok()
-}
-
 async fn click(connection: &zbus::Connection, address: &MenuAddress, id: i32) {
     let clicked = within(connection.call_method(
         Some(address.service.as_str()),
@@ -395,7 +317,7 @@ async fn click(connection: &zbus::Connection, address: &MenuAddress, id: i32) {
     }
 }
 
-async fn follow(
+pub(crate) async fn follow(
     connection: zbus::Connection,
     address: MenuAddress,
     show: impl Fn(Vec<AppMenu>),
@@ -432,7 +354,7 @@ async fn follow(
     Ok(())
 }
 
-fn changed(signal: &zbus::Message) -> Wake {
+pub(crate) fn changed(signal: &zbus::Message) -> Wake {
     let header = signal.header();
     match header.member().map(|member| member.as_str()) {
         Some("LayoutUpdated") => Wake::Changed(

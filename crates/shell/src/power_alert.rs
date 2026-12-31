@@ -18,14 +18,15 @@ use design::{
 use torin::prelude::{Content, Direction, Gaps};
 
 use crate::localize::tr;
-use crate::power::{self, Power};
+use crate::shared::base::power::{self, Power};
+use crate::shared::look::panel::open;
 
 const APP_ID: &str = "org.malaysia.Power";
 const COUNTDOWN_SECONDS: u32 = 60;
 
 pub fn run(power: Power) -> Result<(), RunError> {
     let (question, ..) = texts(power, COUNTDOWN_SECONDS);
-    crate::auth::open_panel(APP_ID, question.to_string(), move || confirm(power))
+    open(APP_ID, question.to_string(), move || confirm(power))
 }
 
 fn tick(seconds_left: u32) -> (u32, bool) {

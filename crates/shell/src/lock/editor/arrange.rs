@@ -15,8 +15,8 @@ use super::gallery::{plate, use_backdrop};
 use super::handles::Piece;
 use super::plan::{Edge, stretched};
 use super::{Grab, Held, Stage};
-use crate::layer::StripHandle;
 use crate::localize::tr;
+use crate::shared::base::layer::StripHandle;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Part {

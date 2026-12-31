@@ -1,13 +1,11 @@
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::process::Command;
 use std::rc::Rc;
 
 use bk::menu::{MenuIcon, MenuItem};
 use bk::symbol::Symbol;
 use config::Action;
-use freya_core::current_context::CurrentContext;
 use freya_core::prelude::*;
 use services::bus::run_in_background;
 use services::sound::Volume;
@@ -15,13 +13,13 @@ use services::sound::Volume;
 use super::app_menu::{HIDE_APP, HIDE_OTHERS, QUIT_APP, choose_by_key};
 use super::recents::{self, APP, CLEAR, FILE, SERVER};
 use super::with_keys;
-use crate::about;
-use crate::accessibility_shortcuts;
-use crate::apps::{App as DesktopApp, SETTINGS};
-use crate::dictation_alert;
 use crate::localize::tr;
-use crate::power::{self, Allowed, Power};
-use crate::toplevels::Toplevel;
+use crate::shared::base::account::own;
+use crate::shared::base::apps::{App as DesktopApp, SETTINGS, open_shell};
+use crate::shared::base::power::{self, Allowed, Power};
+use crate::shared::base::toplevels::Toplevel;
+use crate::shared::status::item::request_close;
+use crate::{about, accessibility_shortcuts, dictation_alert};
 
 pub(super) const SYSTEM_SYMBOL: Symbol = Symbol::DesktopComputer;
 const ABOUT: &str = "about-this-computer";
@@ -30,7 +28,7 @@ pub(super) const ACCESSIBILITY_SHORTCUTS: &str = "accessibility-shortcuts";
 const NOW: &str = "now:";
 
 pub(super) fn system_items(allowed: Allowed) -> Vec<MenuItem> {
-    let name = super::fast_user::own().name;
+    let name = own().name;
     let ask = |power: Power, label: String, enabled: bool| {
         [
             MenuItem::action(power.arg(), label.clone()).with_enabled(enabled),
@@ -181,7 +179,7 @@ impl Shortcuts {
     }
 
     fn close_panels(&self) {
-        super::status::request_close();
+        request_close();
     }
 
     fn search_help(&self) {
@@ -189,7 +187,7 @@ impl Shortcuts {
     }
 
     fn volume_key_pressed(&self, level: f64, muted: bool, playing: bool) {
-        super::sound::volume_key_pressed(Volume {
+        crate::shared::status::sound::volume_key_pressed(Volume {
             level: level as f32,
             muted,
             playing,
@@ -231,21 +229,6 @@ pub(super) fn take_shortcuts() {
                 eprintln!("⌥⌘⎋, ⌃⌘Q and ⇧⌘Q do not reach the system menu: {error}");
             }
         })
-    });
-}
-
-pub(crate) fn open_shell(args: &[&str]) {
-    let args: Vec<String> = args.iter().map(ToString::to_string).collect();
-    let token = CurrentContext::try_with(|_| ()).map(|()| bk::portal::activation_token(""));
-    std::thread::spawn(move || {
-        let token = token
-            .and_then(async_io::block_on)
-            .map(|token| ("XDG_ACTIVATION_TOKEN", token));
-        let opened = std::env::current_exe()
-            .and_then(|shell| Command::new(shell).args(&args).envs(token).status());
-        if let Err(error) = opened {
-            eprintln!("malaysia-shell {} did not open: {error}", args.join(" "));
-        }
     });
 }
 

@@ -1,5 +1,4 @@
 mod controls;
-pub mod document;
 mod form;
 mod job;
 pub mod portal;
@@ -30,14 +29,13 @@ use services::poll::use_polled;
 use torin::prelude::{Content, Gaps};
 
 use crate::localize::tr;
+use crate::shared::base::apps::settings_pane;
+use crate::shared::base::document::{Document, use_document};
 use controls::Choice;
-use document::{Document, use_document};
 use form::{Parts, use_groups};
 use job::{Pages, Print, options, paper_like, paper_points, sheet};
 use presets::{Preset, PresetSheets};
 use preview::Preview;
-
-pub use document::{PAGE_SIZES, page_sizes};
 
 const APP_ID: &str = "org.malaysia.Print";
 const LOOK_AGAIN: Duration = Duration::from_secs(3);
@@ -255,7 +253,7 @@ impl Component for Dialog {
             chosen: at.unwrap_or(0),
             choose: Callback::new(move |index: usize| match queues.get(index) {
                 Some(queue) => picked.set(Some(queue.clone())),
-                None if index > 0 => crate::menubar::settings_pane("printers"),
+                None if index > 0 => settings_pane("printers"),
                 None => {}
             }),
         });

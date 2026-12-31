@@ -10,9 +10,8 @@ use design::{
 };
 use torin::prelude::Content;
 
-use crate::apps::App as DesktopApp;
 use crate::localize::{LOADER, tr};
-use crate::menubar::{settings_app, settings_pane};
+use crate::shared::base::apps::{App as DesktopApp, settings_app, settings_pane};
 
 const APP_ID: &str = "org.malaysia.AccessibilityShortcuts";
 const SETTINGS_PAGE: &str = "accessibility-shortcut";

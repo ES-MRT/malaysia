@@ -38,10 +38,10 @@ use design::{
     CONTROL_CENTER_SLIDER_BOTTOM, CONTROL_CENTER_SLIDER_GAP, CONTROL_CENTER_SLIDER_INSET,
     CONTROL_CENTER_SLIDER_OUTPUT_GAP, CONTROL_CENTER_SLIDER_RADIUS, CONTROL_CENTER_SLIDER_TOP,
     CONTROL_CENTER_SUBTITLE_DARK, CONTROL_CENTER_TINT_DARK, CONTROL_CENTER_TINT_LIGHT,
-    CONTROL_CENTER_TOP_GAP, CONTROL_CENTER_WELL_DARK, CONTROL_CENTER_WELL_LIGHT,
-    CONTROLS_GALLERY_CORNER, CONTROLS_GALLERY_HEIGHT, CONTROLS_GALLERY_WIDTH, DOCK_EDGE_GAP,
-    DOCK_HEIGHT, MENUBAR_MENU_GAP, MENUBAR_STATUS_MENU_INSET, MENUBAR_STATUS_MENU_ROW,
-    MENUBAR_STATUS_MENU_SLIDER, MENUBAR_STATUS_MENU_SLIDER_GAP, MENUBAR_STATUS_MENU_SLIDER_ROW,
+    CONTROL_CENTER_TOP_GAP, CONTROLS_GALLERY_CORNER, CONTROLS_GALLERY_HEIGHT,
+    CONTROLS_GALLERY_WIDTH, DOCK_EDGE_GAP, DOCK_HEIGHT, MENUBAR_MENU_GAP,
+    MENUBAR_STATUS_MENU_INSET, MENUBAR_STATUS_MENU_ROW, MENUBAR_STATUS_MENU_SLIDER,
+    MENUBAR_STATUS_MENU_SLIDER_GAP, MENUBAR_STATUS_MENU_SLIDER_ROW,
     MENUBAR_STATUS_MENU_SLIDER_SYMBOL, MENUBAR_TITLE_OPEN_OUTSET_X,
 };
 use freya_core::prelude::*;
@@ -58,14 +58,17 @@ use services::sound::{self, Output, Volume};
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size, Size2D};
 use wayland_client::Proxy;
 
-use super::Requests;
-use super::capture::Capturing;
-use super::focuses::FocusOn;
-use super::mpris::Playing;
-use super::settings_pane;
-use super::status::{Glyph, closes_on_escape, use_fitted};
-use super::status_menu::{MenuRow, Row, use_mirror};
 use crate::localize::tr;
+use crate::shared::base::apps::settings_pane;
+use crate::shared::base::bus::{Requests, domain_changes};
+use crate::shared::feeds::mpris::Playing;
+use crate::shared::look::colors::scheme;
+use crate::shared::look::glass::{glass_shown, use_glass_effect, use_mirror};
+use crate::shared::look::glyph::Glyph;
+use crate::shared::status::capture::Capturing;
+use crate::shared::status::focuses::FocusOn;
+use crate::shared::status::item::{closes_on_escape, use_fitted};
+use crate::shared::status::menu::{MenuRow, Row, dark_glass, well};
 use catalog::Control;
 use grid::{COLUMNS, Cell};
 use tiles::{RECORD, WAVEFORM};
@@ -144,10 +147,6 @@ pub(super) fn anchored(item: Area, bar_width: f32) -> Area {
     area
 }
 
-fn scheme(light: Rgba, dark: Rgba) -> Rgba {
-    resolved().scheme.pick([light, dark, dark])
-}
-
 const PILL: u64 = u64::MAX;
 const PRIVACY: u64 = u64::MAX - 1;
 const GALLERY: u64 = u64::MAX - 2;
@@ -156,21 +155,8 @@ const COLUMN: u64 = u64::MAX - 4;
 const GALLERY_VIEW: u64 = u64::MAX - 5;
 const PREVIEW: u64 = 1 << 32;
 
-pub(super) fn glass_shown() -> bool {
-    !resolved().reduce_transparency
-}
-
 #[derive(Clone, Copy)]
 pub(super) struct OnGlass;
-
-pub(super) fn well() -> Option<Rgba> {
-    (glass_shown() && try_consume_context::<Glasses>().is_some())
-        .then(|| scheme(CONTROL_CENTER_WELL_LIGHT, CONTROL_CENTER_WELL_DARK))
-}
-
-pub(super) fn dark_glass(ink: Rgba) -> bool {
-    well().is_some() && (resolved().scheme.is_dark() || ink.luma() >= 0.5)
-}
 
 pub(super) fn off_fill(ink: Rgba) -> Rgba {
     match well() {
@@ -203,7 +189,7 @@ fn pill_fill() -> Rgba {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-pub(super) struct Glasses(State<Vec<(u64, Area)>>);
+pub(crate) struct Glasses(State<Vec<(u64, Area)>>);
 
 impl Glasses {
     pub(super) fn measure(self, key: u64) -> impl FnMut(Event<SizedEventData>) {
@@ -302,14 +288,6 @@ fn gallery_kept(screen: Size2D, moved: (f32, f32)) -> (f32, f32) {
     (left - centred.0, top - centred.1)
 }
 
-pub(super) fn use_glass_effect(shapes: Vec<GlassShape>) {
-    let sent = use_hook(|| Rc::new(RefCell::new(Vec::new())));
-    if *sent.borrow() != shapes {
-        PopupHandle::get().glass_effect(shapes.clone());
-        *sent.borrow_mut() = shapes;
-    }
-}
-
 struct Placed {
     modules: Vec<(Control, ModuleSize)>,
     cells: Vec<Cell>,
@@ -349,7 +327,7 @@ pub(super) fn use_layout() -> State<ControlCenterLayout> {
 }
 
 async fn follow_layout(mut layout: State<ControlCenterLayout>) {
-    let mut changes = crate::domain_changes("control-center");
+    let mut changes = domain_changes("control-center");
     while changes.next().await.is_some() {
         layout.set_if_modified(ControlCenterLayout::load());
     }
@@ -358,11 +336,6 @@ async fn follow_layout(mut layout: State<ControlCenterLayout>) {
 pub(super) static EXPANSION: OnceLock<Option<LimitlessExpansionV1>> = OnceLock::new();
 
 static EDIT_REQUESTS: Requests<bool> = Requests::new();
-
-pub(crate) use controls::notify;
-pub(super) use controls::{clock_text, start_timer, stop_timer, timer_changes, timer_left};
-pub(crate) use edit::{badge, inked_badge};
-pub(crate) use gallery::{BLUE, GREEN, ORANGE, PINK, PURPLE, row_style, tint};
 
 pub(super) fn edit_requests() -> UnboundedReceiver<bool> {
     EDIT_REQUESTS.receiver()

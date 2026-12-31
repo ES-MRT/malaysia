@@ -32,9 +32,10 @@ use self::gallery::Gallery;
 use self::handles::{Handles, Piece};
 use super::Glass;
 use super::scene::{Edited, Scene};
-use crate::layer::{self, Strip, StripHandle};
-use crate::menubar::fast_user;
-use crate::widgets::App as WidgetsApp;
+
+use crate::shared::base::account;
+use crate::shared::base::layer::{self, Strip, StripHandle};
+use crate::shared::edit::App as WidgetsApp;
 
 pub(crate) fn run() -> Result<(), RunError> {
     let strip = Strip {
@@ -53,7 +54,7 @@ pub(crate) fn run() -> Result<(), RunError> {
     if only_one.try_lock().is_err() {
         return Ok(());
     }
-    let account = fast_user::own().name;
+    let account = account::own().name;
     let shared = OnceCell::new();
     layer::run_on_every_output(strip, move |_, strip| {
         AppComponent::new(Screen {

@@ -6,11 +6,11 @@ use bk::prelude::*;
 use services::bus::on_a_thread;
 use zeroize::Zeroizing;
 
-use crate::apps::App as DesktopApp;
-use crate::auth::{Panel, panel};
 use crate::localize::tr;
-use crate::menubar::fast_user::own;
-use crate::pam;
+use crate::shared::base::account::own;
+use crate::shared::base::apps::App as DesktopApp;
+use crate::shared::base::pam;
+use crate::shared::look::panel::{Panel, panel};
 
 const APP_ID: &str = "org.malaysia.AgentAlert";
 
@@ -23,7 +23,7 @@ pub struct Request {
 }
 
 pub fn run(request: Request) -> Result<(), RunError> {
-    crate::auth::run_panel(APP_ID, tr!("agent-alert-window").to_string(), move || {
+    crate::shared::look::panel::run(APP_ID, tr!("agent-alert-window").to_string(), move || {
         ask(&request)
     })
 }

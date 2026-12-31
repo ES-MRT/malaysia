@@ -28,8 +28,8 @@ use super::bound::hundredths;
 use super::plan::{self, Edge};
 use super::{Held, Lifted, Page, Stage};
 use crate::localize::tr;
-use crate::menubar::control_center::badge;
-use crate::widgets::{size_title, title};
+use crate::shared::cards::{size_title, title};
+use crate::shared::edit::badge;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Piece {

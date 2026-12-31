@@ -6,7 +6,8 @@ use config::{Dock as Settings, KeptFolder};
 use super::geometry::{Placed, slot_at};
 use super::stack::launcher;
 use super::{Drag, Item, folder_path};
-use crate::apps::FUSHI;
+
+use crate::shared::base::apps::FUSHI;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Landing {

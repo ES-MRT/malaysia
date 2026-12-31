@@ -3,39 +3,33 @@ use bk::gesture::{DragGesture, DragValue};
 use bk::modifiers::ViewModifiers;
 use bk::prelude::{Button, ControlSize, ScrollView, SearchField, SidebarItem};
 use bk::style::text;
-use bk::styles::{ButtonStyle, SearchFieldStyle, ShapeStyle, SidebarItemStyle, StateValue};
+use bk::styles::{ButtonStyle, SearchFieldStyle, ShapeStyle, StateValue};
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
-use ctdesign::{
-    BODY, CAPTION, HAIRLINE, HEADLINE, MenuPalette, Rgba, SETTINGS, SYSTEM_COLORS,
-    SYSTEM_COLORS_DARK,
-};
+use ctdesign::{BODY, CAPTION, HAIRLINE, HEADLINE, MenuPalette, Rgba, SETTINGS};
 use design::{
     CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_TINT_DARK,
     CONTROL_CENTER_TINT_LIGHT, CONTROLS_GALLERY_CORNER, CONTROLS_GALLERY_GAP,
-    CONTROLS_GALLERY_HEADING_DARK, CONTROLS_GALLERY_ICON, CONTROLS_GALLERY_INSET,
-    CONTROLS_GALLERY_ROW, CONTROLS_GALLERY_SEARCH, CONTROLS_GALLERY_SEARCH_FILL_DARK,
-    CONTROLS_GALLERY_SEARCH_RIM_DARK, CONTROLS_GALLERY_SELECTION_DARK,
-    CONTROLS_GALLERY_SELECTION_LIGHT, CONTROLS_GALLERY_SIDEBAR, CONTROLS_GALLERY_WIDTH,
+    CONTROLS_GALLERY_HEADING_DARK, CONTROLS_GALLERY_INSET, CONTROLS_GALLERY_SEARCH,
+    CONTROLS_GALLERY_SEARCH_FILL_DARK, CONTROLS_GALLERY_SEARCH_RIM_DARK, CONTROLS_GALLERY_SIDEBAR,
+    CONTROLS_GALLERY_WIDTH,
 };
 use freya_core::prelude::*;
 use services::backlight::Backlight;
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size};
 
 use super::catalog::{CATALOG, Category, Control};
-use super::edit::{Edit, Held, badge};
+use super::edit::{Edit, Held};
 use super::tiles::Tile;
-use super::{Feeds, GALLERY, GALLERY_VIEW, Glasses, OnGlass, PREVIEW, glass_shown, scheme, span};
+use super::{Feeds, GALLERY, GALLERY_VIEW, Glasses, OnGlass, PREVIEW, span};
 use crate::localize::tr;
+use crate::shared::edit::{badge, row_style};
+use crate::shared::look::colors::{BLUE, GREEN, ORANGE, PINK, scheme, tint};
+use crate::shared::look::glass::glass_shown;
 
 const RED: usize = 0;
-pub(crate) const ORANGE: usize = 1;
 const YELLOW: usize = 2;
-pub(crate) const GREEN: usize = 3;
-pub(crate) const BLUE: usize = 7;
 const INDIGO: usize = 8;
-pub(crate) const PURPLE: usize = 9;
-pub(crate) const PINK: usize = 10;
 const GRAY: usize = 12;
 
 const BADGES: [(Symbol, usize); 17] = [
@@ -57,23 +51,6 @@ const BADGES: [(Symbol, usize); 17] = [
     (Symbol::WrenchAndScrewdriver, GRAY),
     (Symbol::Accessibility, BLUE),
 ];
-
-pub(crate) fn tint(index: usize) -> ctdesign::Rgba {
-    scheme(SYSTEM_COLORS[index], SYSTEM_COLORS_DARK[index])
-}
-
-pub(crate) fn row_style(style: SidebarItemStyle) -> SidebarItemStyle {
-    SidebarItemStyle {
-        height: CONTROLS_GALLERY_ROW,
-        tile_size: CONTROLS_GALLERY_ICON,
-        selected_background: StateValue::new(ShapeStyle::Color(scheme(
-            CONTROLS_GALLERY_SELECTION_LIGHT,
-            CONTROLS_GALLERY_SELECTION_DARK,
-        ))),
-        selected_label: style.label.clone(),
-        ..style
-    }
-}
 
 #[derive(PartialEq)]
 pub(super) struct Gallery {

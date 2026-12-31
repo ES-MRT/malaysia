@@ -17,48 +17,46 @@ use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_util::StreamExt;
 use futures_util::future::{Either, select};
-use services::backlight;
 use services::bluez::{self, Bluetooth};
 use services::bus::{Feed, report, run, use_live};
-use services::ddc;
 use services::ferricast::{self, Mirroring};
 use services::nm::{self, Nm};
 use services::poll::changes_in;
 use services::power::{Profiles, Supply};
 use services::sound::{self, Volume};
+use services::{backlight, ddc};
 use torin::prelude::{Alignment, Area, Direction, Size};
 
 use super::activity::{self, Activity, Agent};
 use super::agent::{self, AgentControl};
 use super::animated::{self, Animated};
-use super::battery;
-use super::capsule;
-use super::capture::{self, Capturing};
 use super::control_center::{
     self, ControlCenter, Feeds, Module, ModulePanel, SoundPanel, module_panel_size,
     sound_panel_size,
 };
 use super::controllers::{self, Charged};
-use super::focuses::{self, FocusOn};
 use super::game_mode::{self, GameState};
 use super::graphics::{self, Graphics};
-use super::mpris::{self, Playing};
-use super::now_playing::{self, NowPlaying};
-use super::power_source;
 use super::printing::{self, Printing, Printouts};
 use super::recording::{self, Recording, Recordings};
-use super::sound::{speaker_glyph, volume_keys};
-use super::status::{
-    Dismissed, Glyph, Opened, Opener, StatusItem, capsule_item_width, item_width, label_width,
-    panel,
-};
-use super::status_menu::{Row, StatusMenu, menu_size};
 use super::timer::{self, TimerPanel};
 use super::tray::{self, TrayItem, Twin};
-use super::waveform::{WAVEFORM_WIDTH, Waveform};
-use super::{fast_user, sound_enhancements, vpn, wifi};
+use super::{power_source, vpn};
 use crate::haibara;
 use crate::localize::tr;
+use crate::shared::feeds::mpris::{self, Playing};
+use crate::shared::feeds::timer::{start_timer, timer_changes};
+use crate::shared::look::glyph::Glyph;
+use crate::shared::player::now_playing::{self, NowPlaying};
+use crate::shared::player::waveform::{WAVEFORM_WIDTH, Waveform};
+use crate::shared::status::capture::Capturing;
+use crate::shared::status::focuses::FocusOn;
+use crate::shared::status::item::{
+    Dismissed, Opened, Opener, StatusItem, capsule_item_width, item_width, label_width, panel,
+};
+use crate::shared::status::menu::{Row, StatusMenu, menu_size};
+use crate::shared::status::sound::{speaker_glyph, volume_keys};
+use crate::shared::status::{battery, capsule, capture, focuses, sound_enhancements, users, wifi};
 
 const ACTIVITY: &[u8] = include_bytes!("symbols/bar-activity.svg");
 const GAME_MODE: &[u8] = include_bytes!("symbols/bar-game-mode.svg");
@@ -139,7 +137,7 @@ impl Component for Extras {
         let summoned_to_edit = use_state(|| true);
         let edited = use_state(|| None::<usize>);
         let layout = control_center::use_layout();
-        let timer_left = use_state(control_center::timer_left);
+        let timer_left = use_state(crate::shared::feeds::timer::timer_left);
         use_hook(move || {
             spawn(async move {
                 let mut requests = control_center::edit_requests();
@@ -152,10 +150,10 @@ impl Component for Extras {
         });
         use_hook(move || {
             spawn(async move {
-                let mut changes = control_center::timer_changes();
+                let mut changes = timer_changes();
                 let mut timer_left = timer_left;
                 loop {
-                    let left = control_center::timer_left();
+                    let left = crate::shared::feeds::timer::timer_left();
                     let tick = match left {
                         Some(1..) => async_io::Timer::after(TICK),
                         _ => async_io::Timer::never(),
@@ -236,8 +234,7 @@ impl Component for Extras {
         } = *self;
         let backlit = ready(&backlit.feed.read());
         let animated_part = use_state(|| None);
-        let user_shown =
-            use_memo(move || fast_user::shown(menu_bar.read().fast_user_switching_shows));
+        let user_shown = use_memo(move || users::shown(menu_bar.read().fast_user_switching_shows));
         let other_captures = use_memo(move || {
             let capturing = ready(&capturing.feed.read()).0;
             recording::others(&capturing, ready(&filmed.feed.read()).len())
@@ -582,7 +579,7 @@ impl Component for Extras {
                 None,
                 tr!("bluetooth"),
                 menu(move || match &*bluetooth.feed.read() {
-                    Feed::Ready(shown) => super::bluetooth::rows(shown),
+                    Feed::Ready(shown) => crate::shared::status::bluetooth::rows(shown),
                     _ => Vec::new(),
                 }),
             ));
@@ -650,7 +647,7 @@ impl Component for Extras {
                 None,
                 tr!("cc-timer"),
                 Callback::new(|_| {
-                    control_center::start_timer();
+                    start_timer();
                     None
                 }),
             ));
@@ -667,7 +664,7 @@ impl Component for Extras {
                 glyph,
                 label,
                 tr!("fast-user-switching"),
-                menu(fast_user::rows),
+                menu(users::rows),
             ));
         }
         if shows.haibara {

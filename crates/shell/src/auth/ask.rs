@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 use services::bus::on_a_thread;
 use zeroize::Zeroizing;
 
-use super::panel::{self, Frame};
 use crate::localize::tr;
+use crate::shared::look::panel::{self, Frame};
 
 const APP_ID: &str = "org.malaysia.Ask";
 

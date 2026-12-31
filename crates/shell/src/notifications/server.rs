@@ -15,14 +15,12 @@ use design::NOTIFICATION_ICON;
 use services::software_update::finished;
 
 use super::store::{Alert, Notification, Picture, Raw, plain_text};
-use crate::apps::{App, themed_icon};
 use crate::localize::tr;
-use crate::menubar::control_center::notify;
-use crate::menubar::tray::{MAX_PICTURE_BYTES, file_within};
-use crate::widgets::usage::locked;
+use crate::shared::base::apps::{App, themed_icon};
+use crate::shared::base::thumbnails::{MAX_PICTURE_BYTES, file_within};
+use crate::shared::cards::usage::locked;
+use crate::shared::orders::{FDO_NAME, FDO_PATH, notify};
 
-pub const FDO_NAME: &str = "org.freedesktop.Notifications";
-pub const FDO_PATH: &str = "/org/freedesktop/Notifications";
 pub const NAME: &str = "org.malaysia.Notifications";
 pub const PATH: &str = "/org/malaysia/Notifications";
 pub const EXPIRED: u32 = 1;

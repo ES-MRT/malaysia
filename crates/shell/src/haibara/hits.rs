@@ -1,6 +1,5 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::LazyLock;
 use std::time::SystemTime;
 
 use bk::drag::{DragPayload, use_drag_source};
@@ -16,15 +15,14 @@ use design::{
     HAIBARA_TITLE_INSET as TITLE_INSET, HAIBARA_TOP_HIT_DARK, HAIBARA_TOP_HIT_LIGHT,
 };
 use freya_core::prelude::*;
-use simple::mime::{self, Database};
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 
 use super::actions::{self, Action};
 use super::calc;
 use super::rank::{self, Fit, History};
 use super::scope::FileKind;
-use crate::apps::{App as DesktopApp, FUSHI, colored_folder, themed_icon};
 use crate::localize::tr;
+use crate::shared::base::apps::{App as DesktopApp, FUSHI, colored_folder, file_icon, themed_icon};
 
 const SHOWN: usize = 40;
 
@@ -219,19 +217,6 @@ pub fn breadcrumb(path: &Path) -> String {
         .join(" ▸ ")
 }
 
-pub fn file_icon(path: &Path, folder: bool) -> Option<PathBuf> {
-    static TYPES: LazyLock<Database> = LazyLock::new(|| Database::load(&mime::dirs()));
-    if folder {
-        return themed_icon("folder");
-    }
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let kind = TYPES.by_name(&name).first().copied();
-    kind.into_iter()
-        .flat_map(|kind| TYPES.icon_names(kind))
-        .find_map(|icon| themed_icon(&icon))
-        .or_else(|| themed_icon("text-x-generic"))
-}
-
 pub fn icon_path(target: &Target) -> Option<PathBuf> {
     match target {
         Target::App(app) => app.picture(),
@@ -240,7 +225,7 @@ pub fn icon_path(target: &Target) -> Option<PathBuf> {
         Target::Fushi(_) => DesktopApp::find(FUSHI).and_then(|app| app.icon()),
         Target::Action(Action::Desktop(app, _)) => app.icon(),
         Target::Action(Action::Pane(_)) => {
-            DesktopApp::find(crate::apps::SETTINGS).and_then(|app| app.icon())
+            DesktopApp::find(crate::shared::base::apps::SETTINGS).and_then(|app| app.icon())
         }
         Target::Action(_) => None,
     }

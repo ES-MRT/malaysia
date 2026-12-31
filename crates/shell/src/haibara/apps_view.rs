@@ -15,8 +15,8 @@ use torin::prelude::{Alignment, Direction, Gaps, Size};
 
 use super::rank::History;
 use super::views::chip;
-use crate::apps::{App as DesktopApp, FUSHI, SETTINGS, generic_icon};
 use crate::localize::tr;
+use crate::shared::base::apps::{App as DesktopApp, FUSHI, SETTINGS, generic_icon};
 
 type Label = fn() -> &'static str;
 

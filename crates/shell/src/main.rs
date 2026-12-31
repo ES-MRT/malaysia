@@ -1,15 +1,37 @@
 mod about;
 mod accessibility_shortcuts;
 mod agent_alert;
-mod apps;
 mod auth;
 mod dictation_alert;
 mod dock;
 mod force_quit;
 mod greetings;
 mod haibara;
-mod layer;
 mod lock;
+mod login_items;
+mod media_keys;
+mod menubar;
+mod notifications;
+mod power_alert;
+mod print;
+mod print_center;
+mod print_previews;
+mod restore;
+mod screenshot;
+mod shared;
+mod switcher;
+mod tools;
+mod tray_item;
+mod widgets;
+
+use std::error::Error;
+
+use config::state_home;
+use simple::thumbnailing::sandbox::{RENDER, RENDER_PDF, render, render_pdf};
+
+use crate::shared::base::document::{PAGE_SIZES, page_sizes};
+use crate::shared::base::power;
+
 mod localize {
     bk::localize!();
 
@@ -20,42 +42,6 @@ mod localize {
             &[language.to_owned()],
         )
     }
-}
-mod login_items;
-mod media_keys;
-mod menubar;
-mod notifications;
-mod pam;
-mod power;
-mod power_alert;
-mod print;
-mod print_center;
-mod print_previews;
-mod printers;
-mod restore;
-mod screenshot;
-mod switcher;
-mod thumbnails;
-mod tools;
-mod toplevels;
-mod tray_item;
-mod widgets;
-
-use std::error::Error;
-
-use config::{Change, state_home};
-use futures_channel::mpsc::{UnboundedReceiver, unbounded};
-use simple::thumbnailing::sandbox::{RENDER, RENDER_PDF, render, render_pdf};
-
-fn domain_changes(domain: &'static str) -> UnboundedReceiver<()> {
-    let (changed, changes) = unbounded();
-    config::subscribe(move |change| {
-        if matches!(change, Change::Keys { domain: changed_domain, .. } if changed_domain == domain)
-        {
-            let _ = changed.unbounded_send(());
-        }
-    });
-    changes
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -108,8 +94,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some(RENDER_PDF) => {
             std::process::exit(render_pdf(&std::env::args().skip(2).collect::<Vec<_>>()))
         }
-        Some(print::PAGE_SIZES) => {
-            std::process::exit(print::page_sizes(&std::env::args().skip(2).collect::<Vec<_>>()))
+        Some(PAGE_SIZES) => {
+            std::process::exit(page_sizes(&std::env::args().skip(2).collect::<Vec<_>>()))
         }
         Some("print") => match std::env::args().skip(2).collect::<Vec<_>>().as_slice() {
             [file, title] => Ok(print::run(file, title)?),

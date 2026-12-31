@@ -9,12 +9,12 @@ use futures_channel::mpsc::UnboundedReceiver;
 use i18n_embed::LanguageLoader;
 use i18n_embed::fluent::FluentLanguageLoader;
 
-use super::Requests;
 use super::items::AppMenu;
 use super::with_keys;
-use crate::apps::App as DesktopApp;
 use crate::localize::{LOADER, tr};
-use crate::toplevels::Toplevel;
+use crate::shared::base::apps::App as DesktopApp;
+use crate::shared::base::bus::Requests;
+use crate::shared::base::toplevels::Toplevel;
 
 static ENGLISH: LazyLock<FluentLanguageLoader> =
     LazyLock::new(|| LOADER.select_languages(&[LOADER.fallback_language()]));

@@ -21,10 +21,9 @@ use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use torin::prelude::{Alignment, Direction, Gaps, Position, Size};
 
-use crate::apps::{App as DesktopApp, colored_folder};
-use crate::haibara::hits::file_icon;
 use crate::localize::tr;
-use crate::thumbnails::{fitted, thumbnail, use_made};
+use crate::shared::base::apps::{App as DesktopApp, colored_folder, file_icon};
+use crate::shared::base::thumbnails::{fitted, thumbnail, use_made};
 
 const STACK_ITEMS: usize = 30;
 const PILE_TILTS: [f32; 3] = [0.0, -7.0, 6.0];

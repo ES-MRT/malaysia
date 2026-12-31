@@ -16,7 +16,7 @@ use zeroize::Zeroizing;
 
 use super::list_style;
 use crate::localize::tr;
-use crate::menubar::wifi::BARS;
+use crate::shared::status::wifi::BARS;
 
 const SIMULATED_NETWORKS: [(&str, u8, bool); 5] = [
     ("Malaysia Lab", 4, true),
@@ -434,9 +434,8 @@ impl Component for JoinSheet {
 
 #[cfg(test)]
 mod tests {
-    use services::nm::{Details, Service};
-
     use super::*;
+    use services::nm::{Details, Service};
 
     #[test]
     fn wifi_is_asked_only_of_a_wifi_device_without_a_connection_unless_previewing() {

@@ -7,9 +7,8 @@ use config::{MenuBar, RECENT_ITEMS};
 use serde::Deserialize;
 use simple::recents::iso8601;
 
-use crate::apps::{App as DesktopApp, FUSHI};
-use crate::haibara::{hits::file_icon, views::recent_files};
 use crate::localize::tr;
+use crate::shared::base::apps::{App as DesktopApp, FUSHI, file_icon, recent_files};
 
 const KEPT: usize = RECENT_ITEMS[RECENT_ITEMS.len() - 1] as usize;
 pub const APP: &str = "app:";

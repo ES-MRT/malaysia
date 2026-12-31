@@ -18,10 +18,12 @@ use services::lock_layout::{PlacedPlayer, put};
 use torin::prelude::Area;
 
 use super::INK;
-use crate::menubar::mpris::Playing;
-use crate::menubar::music::{Form, Music, filling, placed, squared, tint};
-use crate::menubar::now_playing::picture;
-use crate::menubar::waveform::{WideWaveform, use_from_artwork};
+
+use crate::shared::feeds::mpris::Playing;
+use crate::shared::player::music::{Form, Music, filling, placed};
+use crate::shared::player::now_playing::picture;
+use crate::shared::player::turntable::{squared, tint};
+use crate::shared::player::waveform::{WideWaveform, use_from_artwork};
 
 const ART: Form = Form {
     art: Some([0.0, 0.0, LOCK_PLAYER_ART, LOCK_PLAYER_ART_RADIUS]),

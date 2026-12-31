@@ -32,18 +32,24 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
 };
 
-use crate::apps::App as DesktopApp;
-use crate::layer::{self, FOLDED, GLASS_OUTLINE_ROOM, Strip, StripHandle, covered_screen};
 use crate::localize::tr;
 use crate::menubar::system_menu::{SYSTEM_MENU, SYSTEM_MENU_PATH};
+use crate::shared::base::apps::App as DesktopApp;
+use crate::shared::base::bus::domain_changes;
+use crate::shared::base::layer::{
+    self, FOLDED, GLASS_OUTLINE_ROOM, Strip, StripHandle, covered_screen,
+};
+use crate::shared::cards::menu::{Choice, widget_menu};
+use crate::shared::cards::place::flowed;
+use crate::shared::cards::{WidgetView, glass_under, points};
+use crate::shared::look::veil::pill;
 use crate::tools::call as call_shell;
-use crate::widgets::menu::{Choice, widget_menu};
-use crate::widgets::{self, Editing, WidgetView, flowed, glass_under, points};
+use crate::widgets::Editing;
 use config::{
     AppNotifications, Focuses, Grouping, Notifications, Previews, Widget, Widgets, store_app,
 };
 use server::{DISMISSED, EXPIRED, Incoming, Reply, UNDEFINED, closed_by_call};
-pub use server::{FDO_NAME, FDO_PATH, Listed, NAME, PATH};
+pub use server::{Listed, NAME, PATH};
 use store::{Alert, DEFAULT_ACTION, Notification, Store, alert};
 use view::{Card, Shown, StackHeader, over_wallpaper};
 
@@ -431,7 +437,7 @@ impl App for Center {
         let mut widgets = session.widgets;
         use_hook(|| {
             spawn(async move {
-                let mut changes = crate::domain_changes("widgets");
+                let mut changes = domain_changes("widgets");
                 while changes.next().await.is_some() {
                     widgets.set_if_modified(Widgets::load().notification_center);
                 }
@@ -742,7 +748,7 @@ fn widget_column(session: &Session, widgets: &[Widget], notified: Vec<u32>) -> E
                 .direction(Direction::Horizontal)
                 .spacing(NOTIFICATION_GAP)
                 .child(
-                    view::pill(
+                    pill(
                         tr!("widgets-edit-button"),
                         view::face(),
                         Callback::new(edit),
@@ -770,7 +776,7 @@ fn edit_widgets(session: &Session) {
 
 fn ask_widgets(editing: Editing) {
     std::thread::spawn(move || {
-        if let Err(error) = widgets::ask(editing) {
+        if let Err(error) = crate::widgets::ask(editing) {
             eprintln!("the widgets do not answer: {error}");
         }
     });

@@ -1,3 +1,7 @@
+mod devices;
+mod system;
+mod units;
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -11,16 +15,13 @@ use services::{backlight, bluez, nm, power, sound};
 use tools::{COMPOSITOR, Effect, INTERFACE, Provider, Tool, answer, number, switch, text};
 use zbus::zvariant;
 
-use crate::apps::App;
 use crate::localize::tr;
-use crate::menubar::battery;
-use crate::menubar::bus::session;
 use crate::menubar::system_menu::{SYSTEM_MENU, SYSTEM_MENU_PATH};
-use crate::notifications::{FDO_NAME, FDO_PATH, Listed, NAME as CENTER, PATH as CENTER_PATH};
-
-mod devices;
-mod system;
-mod units;
+use crate::notifications::{Listed, NAME as CENTER, PATH as CENTER_PATH};
+use crate::shared::base::apps::App;
+use crate::shared::base::bus::session;
+use crate::shared::orders::{FDO_NAME, FDO_PATH};
+use crate::shared::status::battery;
 
 const NAME: &str = "org.malaysia.Shell.Tools";
 const APPEARANCE: &str = "appearance";

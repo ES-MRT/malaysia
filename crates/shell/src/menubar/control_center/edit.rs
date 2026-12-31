@@ -8,10 +8,9 @@ use bk::styles::{Animation, ShadowStyle};
 use bk::symbol::Symbol;
 use bk::theme::{color, resolved};
 use config::{ControlCenter as ControlCenterLayout, MenuBar, Module, ModuleSize, Shown};
-use ctdesign::{CAPTION, Rgba, SHADOW, SHADOW_DARK};
+use ctdesign::{SHADOW, SHADOW_DARK};
 use design::{
-    CONTROL_CENTER_BADGE, CONTROL_CENTER_BADGE_FILL, CONTROL_CENTER_BADGE_INK,
-    CONTROL_CENTER_BADGE_OFFSET, CONTROL_CENTER_LIFT_SCALE, CONTROL_CENTER_MODULE,
+    CONTROL_CENTER_BADGE_FILL, CONTROL_CENTER_LIFT_SCALE, CONTROL_CENTER_MODULE,
     CONTROL_CENTER_MODULE_DARK, CONTROL_CENTER_MODULE_LIGHT, CONTROL_CENTER_PADDING,
     CONTROL_CENTER_REFLOW_MS, CONTROL_CENTER_SLIDER_RADIUS,
 };
@@ -19,13 +18,15 @@ use freya_core::prelude::*;
 use services::backlight::Backlight;
 use torin::prelude::{Area, Point2D, Position, Size, Size2D};
 
-use super::super::status::Glyph;
 use super::catalog::Control;
 use super::expanded::Expanded;
 use super::grid::{self, COLUMNS, Cell, FARTHEST_ROW, SPARE_ROWS};
 use super::tiles::Tile;
-use super::{Feeds, Glasses, OnGlass, Placed, grid_height, pitch, scheme, span, well};
+use super::{Feeds, Glasses, OnGlass, Placed, grid_height, pitch, span};
 use crate::localize::tr;
+use crate::shared::edit::badge;
+use crate::shared::look::colors::scheme;
+use crate::shared::status::menu::well;
 
 type Item = (Control, ModuleSize, Option<Cell>);
 
@@ -348,27 +349,6 @@ fn context_menu(edit: Edit, control: Control, at: (f32, f32)) {
             }
         }
     });
-}
-
-pub(crate) fn badge(fill: Rgba, symbol: Symbol) -> Rect {
-    inked_badge(fill, CONTROL_CENTER_BADGE_INK, symbol)
-}
-
-pub(crate) fn inked_badge(fill: Rgba, ink: Rgba, symbol: Symbol) -> Rect {
-    let [x, y] = CONTROL_CENTER_BADGE_OFFSET;
-    rect()
-        .position(
-            Position::new_absolute()
-                .left(x - CONTROL_CENTER_BADGE / 2.0)
-                .top(y - CONTROL_CENTER_BADGE / 2.0),
-        )
-        .width(Size::px(CONTROL_CENTER_BADGE))
-        .height(Size::px(CONTROL_CENTER_BADGE))
-        .corner_radius(CONTROL_CENTER_BADGE / 2.0)
-        .background(color(fill))
-        .center()
-        .a11y_role(AccessibilityRole::Button)
-        .child(Glyph::Symbol(symbol).image(ink, CAPTION))
 }
 
 fn lift() -> Vec<ShadowStyle> {

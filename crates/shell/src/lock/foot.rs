@@ -12,7 +12,7 @@ use torin::prelude::{Direction, Gaps};
 
 use super::{INK, LOCKED};
 use crate::localize::tr;
-use crate::power::{Power, allowed_without_asking, run_in_background};
+use crate::shared::base::power::{Power, allowed_without_asking, run_in_background};
 
 const POWER: &[u8] = include_bytes!("power.svg");
 

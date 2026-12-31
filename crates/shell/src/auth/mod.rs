@@ -5,7 +5,6 @@ mod low_space;
 mod network;
 mod network_offers;
 mod pairing;
-mod panel;
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -17,8 +16,6 @@ use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 
 pub use ask::run as ask;
 pub use dialog::run as authenticate;
-pub use dialog::shake_offset;
-pub use panel::{Panel, open as open_panel, panel, run as run_panel};
 
 const POLKIT: &str = "org.freedesktop.PolicyKit1";
 const AUTHORITY_PATH: &str = "/org/freedesktop/PolicyKit1/Authority";

@@ -31,20 +31,23 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 };
 
 use super::gallery::{Gallery, gallery_area};
-use super::menu::{Choice, widget_menu};
-use super::place::{flowed, index_in_flow, laid_out, nudged, settled};
-use super::{WidgetView, fits_notification_center, glass_under, points, size_title, title};
-use crate::haibara::place::dock_edges;
-use crate::layer::{self, GLASS_OUTLINE_ROOM, Strip, StripHandle};
 use crate::localize::tr;
-use crate::menubar::clock::use_clock;
-use crate::menubar::control_center::inked_badge;
-use crate::notifications::view::{pill, veil};
-use crate::toplevels::Toplevel;
+use crate::shared::base::bus::domain_changes;
+use crate::shared::base::layer::{self, GLASS_OUTLINE_ROOM, Strip, StripHandle, dock_edges};
+use crate::shared::base::toplevels::Toplevel;
+use crate::shared::cards::menu::{Choice, widget_menu};
+use crate::shared::cards::place::{flowed, index_in_flow, laid_out, nudged, settled};
+use crate::shared::cards::usage::{self, warn_of_time_limit};
+use crate::shared::cards::{
+    WidgetView, fits_notification_center, glass_under, points, size_title, title,
+};
+use crate::shared::edit::inked_badge;
+use crate::shared::feeds::clock::use_clock;
+use crate::shared::look::veil::{pill, veil};
 
 const DOMAIN: &str = "widgets";
-pub(super) const BADGE_LAYER: i16 = 8;
-pub(super) const GALLERY_LAYER: i16 = 2 * BADGE_LAYER;
+pub(crate) const BADGE_LAYER: i16 = 8;
+pub(crate) const GALLERY_LAYER: i16 = 2 * BADGE_LAYER;
 const NAME: &str = "org.malaysia.Widgets";
 const PATH: &str = "/org/malaysia/Widgets";
 
@@ -151,7 +154,7 @@ pub fn run() -> Result<(), RunError> {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-pub(super) enum Spot {
+pub(crate) enum Spot {
     Desktop(usize),
     Column(usize),
 }
@@ -164,7 +167,7 @@ struct Drag {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-pub(super) struct Edit {
+pub(crate) struct Edit {
     widgets: State<Widgets>,
     editing: State<Editing>,
     display: State<String>,
@@ -326,7 +329,7 @@ impl Edit {
         }
     }
 
-    pub(super) fn add(mut self, widget: Widget) {
+    pub(crate) fn add(mut self, widget: Widget) {
         if *self.editing.peek() == Editing::NotificationCenter {
             let mut column = self.column();
             column.push(widget);
@@ -367,7 +370,7 @@ impl Edit {
         }
     }
 
-    pub(super) fn hold(mut self, from: Option<Spot>, widget: Widget, by: Point) {
+    pub(crate) fn hold(mut self, from: Option<Spot>, widget: Widget, by: Point) {
         let start = self.drag.peek().map_or(widget.at, |drag| drag.start);
         self.drag.set(Some(Drag {
             from,
@@ -379,7 +382,7 @@ impl Edit {
         }));
     }
 
-    pub(super) fn drop(mut self) {
+    pub(crate) fn drop(mut self) {
         let drag = *self.drag.peek();
         let landing = drag.and_then(|drag| Some((drag.from, self.landing(&drag)?)));
         self.drag.set(None);
@@ -412,7 +415,7 @@ impl Edit {
             .set_if_modified((scrolled - by).clamp(0.0, hidden.max(0.0)));
     }
 
-    pub(super) fn leave(mut self) {
+    pub(crate) fn leave(mut self) {
         if self.drag.peek().is_none() {
             self.editing.set(Editing::Off);
         }
@@ -486,13 +489,13 @@ impl App for Desktop {
         let mut app_activity = use_state(|| ScreenTime::load().app_activity);
         use_hook(|| {
             spawn(async move {
-                let mut changes = crate::domain_changes("screen-time");
+                let mut changes = domain_changes("screen-time");
                 while changes.next().await.is_some() {
                     app_activity.set_if_modified(ScreenTime::load().app_activity);
                 }
             });
             spawn(async move {
-                let mut changes = crate::domain_changes(DOMAIN);
+                let mut changes = domain_changes(DOMAIN);
                 while changes.next().await.is_some() {
                     widgets.set_if_modified(Widgets::load());
                 }
@@ -509,11 +512,11 @@ impl App for Desktop {
         let clock = use_clock();
         use_side_effect(move || {
             clock.read();
-            super::usage::warn_of_time_limit();
+            warn_of_time_limit();
             let watched = *app_activity.read() && !*idle.read();
             let toplevels = toplevels.read();
             let front = toplevels.iter().find(|window| window.active && watched);
-            super::usage::front(front.map(|window| window.app_id.clone()));
+            usage::front(front.map(|window| window.app_id.clone()));
         });
         let mode = *editing.read();
         let editing = mode != Editing::Off;

@@ -5,7 +5,7 @@ use quick_xml::escape::resolve_predefined_entity;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::{Reader, XmlVersion};
 
-use crate::apps::{App, themed_icon};
+use crate::shared::base::apps::{App, themed_icon};
 
 #[derive(Clone)]
 pub struct AppInfo {

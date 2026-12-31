@@ -13,11 +13,11 @@ use freya_core::prelude::*;
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 
 use super::activity::round_button;
-use super::capsule;
-use super::control_center::{clock_text, start_timer, stop_timer};
 use super::printing::tinted;
-use super::status::label_width;
 use crate::localize::tr;
+use crate::shared::feeds::timer::{clock_text, start_timer, stop_timer};
+use crate::shared::status::capsule;
+use crate::shared::status::item::label_width;
 
 const TIMER: &[u8] = include_bytes!("symbols/cc-timer.svg");
 const ORANGE: ShapeStyle = ShapeStyle::System(SystemColor::Orange);

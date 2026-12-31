@@ -28,9 +28,9 @@ use services::printer_pictures::picture;
 use torin::prelude::{Content, Gaps};
 
 use crate::localize::tr;
-use crate::menubar::settings_pane;
 use crate::print_previews::use_previews;
-use crate::printers::{info, job_state, printer_state};
+use crate::shared::base::apps::settings_pane;
+use crate::shared::base::printers::{info, job_state, printer_state};
 
 const APP_ID: &str = "org.malaysia.PrintCenter";
 pub const COMMAND: &str = "print-center";

@@ -10,8 +10,10 @@ use tools::{number, switch, text};
 use zbus::blocking::Connection;
 
 use super::{hundredths, level, told};
-use crate::menubar::bus::session;
-use crate::menubar::mpris::{self, PATH as PLAYER_PATH, PLAYER, PREFIX as PLAYERS};
+
+use crate::shared::base::bus::session;
+use crate::shared::feeds::mpris;
+use crate::shared::feeds::mpris::{PATH as PLAYER_PATH, PLAYER, PREFIX as PLAYERS};
 
 const BATTERY_STATES: [&str; 7] = [
     "unknown",

@@ -54,11 +54,10 @@ use zbus::object_server::SignalEmitter;
 use zbus::zvariant::DynamicType;
 use zbus::{MatchRule, MessageStream};
 
-use crate::haibara::{edge, outline};
-use crate::layer::{self, FOLDED, Strip, StripHandle, covered_screen};
 use crate::localize::tr;
-use crate::menubar::control_center::notify;
-use crate::notifications::view::veil_of;
+use crate::shared::base::layer::{self, FOLDED, Strip, StripHandle, covered_screen};
+use crate::shared::look::veil::{edge, outline, veil_of};
+use crate::shared::orders::notify;
 use selection::{Area, Drag, Keys, Point, contains, dragged, grabbed, handles, rounded};
 
 pub const NAME: &str = "org.malaysia.Screenshot";

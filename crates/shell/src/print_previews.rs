@@ -13,7 +13,7 @@ use futures_channel::mpsc::unbounded;
 use futures_util::StreamExt;
 use services::cups::{self, Job};
 
-use crate::print::document::first_page;
+use crate::shared::base::document::first_page;
 
 const PREVIEW_PIXELS: u32 = 128;
 

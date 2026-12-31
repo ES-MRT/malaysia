@@ -17,13 +17,12 @@ use zbus::MatchRule;
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 
-use super::bus::session;
-use super::settings_pane;
-use super::status_menu::Row;
-use crate::apps::{App as DesktopApp, themed_icon};
 use crate::localize::tr;
 use crate::screenshot::{CAPTURE, CAPTURE_INTERFACE, CAPTURE_PATH};
-use crate::toplevels::Toplevel;
+use crate::shared::base::apps::{App as DesktopApp, settings_pane, themed_icon};
+use crate::shared::base::bus::session;
+use crate::shared::base::toplevels::Toplevel;
+use crate::shared::status::menu::Row;
 
 const DOMAIN: &str = "game-mode";
 const GAMEMODED: &str = "com.feralinteractive.GameMode";

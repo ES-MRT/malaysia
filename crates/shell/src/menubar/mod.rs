@@ -2,59 +2,37 @@ mod activity;
 mod agent;
 mod animated;
 mod app_menu;
-pub(crate) mod battery;
-mod bluetooth;
 pub(crate) mod bus;
-mod capsule;
-mod capture;
-pub(crate) mod clock;
 pub(crate) mod control_center;
 mod controllers;
 mod extras;
-pub(crate) mod fast_user;
 mod focus;
-pub(crate) mod focuses;
 mod game_mode;
 mod graphics;
-pub(crate) mod greeting;
 mod gtk;
 mod help;
-pub(crate) mod ink;
 mod items;
-mod keys;
-mod mirroring;
-pub(crate) mod mpris;
-pub(crate) mod music;
-pub(crate) mod now_playing;
 mod power_source;
 pub(crate) mod printing;
 mod recents;
 mod recording;
 mod registrar;
-pub(crate) mod sound;
-mod sound_enhancements;
-mod status;
-pub(crate) mod status_menu;
 pub(crate) mod system_menu;
 mod timer;
 mod title;
 pub(crate) mod tray;
 mod vpn;
-pub(crate) mod waveform;
-pub(crate) mod wifi;
 mod window;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::{Mutex, PoisonError};
 
 use bk::menu::{MenuItem, measure_text_weight};
 use bk::platform::RunError;
 use bk::style::text;
 use bk::theme::{color, resolved};
-use config::{Action, Change, Keyboard, MenuBar};
-use ctappearance::desktop_entry::DesktopEntry;
+use config::{Action, Keyboard, MenuBar};
 use ctdesign::{BODY, Font, HEADLINE, MENUBAR_HEIGHT, Rgba};
 use design::{
     DESKTOP_SHADE, MENUBAR_CLOCK_LIFT, MENUBAR_CLOCK_TRACKING, MENUBAR_INSET_X,
@@ -68,64 +46,33 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
 };
 
-use crate::apps::{App as DesktopApp, SETTINGS};
-use crate::layer::{self, Followed, Strip, StripHandle};
-use crate::toplevels::{Toplevel, app_windows, hide_app, hide_others};
 use app_menu::{
     ABOUT_APP, HIDE_APP, HIDE_OTHERS, QUIT_APP, SHOW_ALL, active_id, app_named, keyed_items,
     standard_items, titled,
 };
 use bus::{Request, use_app_menus};
-use clock::use_clock;
 use extras::Extras;
-pub use focus::{GtkAddress, MenuAddress};
-use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures_util::StreamExt;
-use greeting::{Greeting, Minimal};
 use gtk::GTK_ACTION;
-use ink::ink_over_wallpaper;
 use limitless::client::arrange::limitless_arrange_v1::limitless_arrange_v1::LimitlessArrangeV1;
 use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1::LimitlessExpansionV1;
 use services::bus::{Feed, use_live};
-use system_menu::{
-    choose_system, open_shell, system_items, take_shortcuts, use_allowed, use_recent_apps,
-};
+use system_menu::{choose_system, system_items, take_shortcuts, use_allowed, use_recent_apps};
 use title::{Heading, Title, kept_titles, lit_pill};
 use wayland_client::protocol::wl_seat::WlSeat;
 use window::{BRING_ALL_TO_FRONT, CLOSE_WINDOW, WINDOW};
 
+use crate::shared::base::apps::{App as DesktopApp, open_shell};
+use crate::shared::base::bus::domain_changes;
+use crate::shared::base::layer::{Followed, Strip, StripHandle};
+use crate::shared::base::toplevels::{Toplevel, app_windows, hide_app, hide_others};
+use crate::shared::base::{keys, layer};
+use crate::shared::feeds::clock::{self, use_clock};
+use crate::shared::look::ink::{ink_over_wallpaper, use_bar_luma};
+use crate::shared::status::greeting::{Greeting, Minimal};
+use crate::shared::status::{greeting, item};
+
 const ITEM_PADDING: Gaps = Gaps::new_symmetric(0.0, MENUBAR_ITEM_PADDING_X);
-
-struct Requests<T>(Mutex<Vec<UnboundedSender<T>>>);
-
-impl<T> Requests<T> {
-    const fn new() -> Self {
-        Self(Mutex::new(Vec::new()))
-    }
-
-    fn receiver(&self) -> UnboundedReceiver<T> {
-        let (sender, receiver) = unbounded();
-        let mut senders = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        senders.push(sender);
-        receiver
-    }
-
-    fn send(&self, request: T) {
-        let mut senders = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        senders.retain(|sender| !sender.is_closed());
-        if let Some(newest) = senders.last() {
-            let _ = newest.unbounded_send(request);
-        }
-    }
-
-    fn send_all(&self, request: T)
-    where
-        T: Clone,
-    {
-        let mut senders = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        senders.retain(|sender| sender.unbounded_send(request.clone()).is_ok());
-    }
-}
 
 pub fn run() -> Result<(), RunError> {
     crate::print::portal::start();
@@ -278,7 +225,7 @@ impl App for Bar {
         let names: Vec<String> = menus.iter().map(|menu| menu.title.clone()).collect();
         let kept = kept_titles(&names, &title_widths.read(), &room.read());
         let opened = use_state(|| None);
-        status::use_close_requests(opened);
+        item::use_close_requests(opened);
         let summoned = use_state(|| None);
         let pointer = use_state(Default::default);
         {
@@ -363,7 +310,7 @@ impl App for Bar {
             .filter(|_| resized || greets && !greeted.get());
         greeted.set(greets);
         if let Some((_, popup)) = left_open {
-            status::close(opened, popup);
+            item::close(opened, popup);
         }
         if greets {
             let (ink, pill) =
@@ -622,7 +569,7 @@ fn use_shortcuts() {
     let mut changed = use_state(|| ());
     use_hook(|| {
         spawn(async move {
-            let mut changes = crate::domain_changes("keyboard");
+            let mut changes = domain_changes("keyboard");
             while changes.next().await.is_some() {
                 KEYBOARD.set(Keyboard::load());
                 changed.set(());
@@ -643,32 +590,9 @@ fn use_menu_bar() -> State<MenuBar> {
 }
 
 async fn follow_menu_bar(mut menu_bar: State<MenuBar>) {
-    let mut changes = crate::domain_changes("menubar");
+    let mut changes = domain_changes("menubar");
     while changes.next().await.is_some() {
         menu_bar.set_if_modified(MenuBar::load());
-    }
-}
-
-pub(crate) fn use_bar_luma() -> State<Option<f32>> {
-    let bar_luma = use_state(ctappearance::load_bar_luma);
-    use_hook(|| {
-        spawn(async move {
-            follow_bar_luma(bar_luma).await;
-        })
-    });
-    bar_luma
-}
-
-async fn follow_bar_luma(mut bar_luma: State<Option<f32>>) {
-    let (changed, mut changes) = unbounded();
-    config::subscribe(move |change| {
-        if let Change::Appearance(appearance) = change {
-            let _ = changed.unbounded_send(appearance.bar_luma);
-        }
-    });
-    bar_luma.set_if_modified(ctappearance::load_bar_luma());
-    while let Some(luma) = changes.next().await {
-        bar_luma.set_if_modified(luma);
     }
 }
 
@@ -676,20 +600,4 @@ fn toggle_notification_center() {
     if let Err(error) = crate::notifications::call("Toggle") {
         eprintln!("Notification Center did not open: {error}");
     }
-}
-
-pub(crate) fn settings_pane(pane: &'static str) {
-    match settings_app(pane) {
-        Some(settings) => settings.open(&[]),
-        None => eprintln!("System Settings is not installed"),
-    }
-}
-
-pub(crate) fn settings_app(pane: &'static str) -> Option<DesktopApp> {
-    let settings = DesktopApp::find(SETTINGS)?;
-    let entry = DesktopEntry {
-        exec: format!("{} x-malaysia-settings:{pane}", settings.entry.exec),
-        ..settings.entry.clone()
-    };
-    Some(DesktopApp { entry, ..settings })
 }

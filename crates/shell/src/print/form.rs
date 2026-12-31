@@ -9,7 +9,7 @@ use services::ipp::{Attributes, Value};
 use super::controls::{Choice, Number, Radio, Radios, Toggle};
 use super::job::{Pages, per_sheet};
 use crate::localize::tr;
-use crate::printers::{info, trouble_name};
+use crate::shared::base::printers::{info, trouble_name};
 
 const MOST_COPIES: usize = 999;
 const NO_FINISHING: i32 = 3;

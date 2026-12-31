@@ -15,8 +15,8 @@ use torin::prelude::{Content, Direction, Gaps, Position};
 use zeroize::Zeroizing;
 
 use super::{INK, Piece, use_shape};
-use crate::auth::shake_offset;
 use crate::localize::tr;
+use crate::shared::look::panel::shake_offset;
 
 const VISIBLE_DOTS: usize = ((LOCK_FIELD_WIDTH - LOCK_FIELD_PADDING - LOCK_FIELD_HEIGHT)
     / (LOCK_DOT + LOCK_DOT_GAP)) as usize;

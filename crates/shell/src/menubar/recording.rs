@@ -18,14 +18,14 @@ use services::bus::{Feed, Live, get};
 use torin::prelude::{Area, Gaps};
 
 use super::activity::{button, panel_size, row};
-use super::bus::{Named, properties};
-use super::capsule;
-use super::now_playing::clock;
 use super::printing::tinted;
-use super::status::{label_width, use_fitted};
 use crate::localize::tr;
 use crate::screenshot::recording::Told;
 use crate::screenshot::{NAME, PATH, RECORDER, pause_recording, stop_recording};
+use crate::shared::base::bus::{Named, properties};
+use crate::shared::player::now_playing::clock;
+use crate::shared::status::capsule;
+use crate::shared::status::item::{label_width, use_fitted};
 
 const RECORD: &[u8] = include_bytes!("symbols/cc-record.svg");
 

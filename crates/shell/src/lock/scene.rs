@@ -29,12 +29,12 @@ use super::foot::{self, Extras, Foot, use_extras};
 use super::player::{Player, SongBackdrop};
 use super::song::Song;
 use super::{Glass, INK, Shapes, alerts, no_time_left, status};
-use crate::greetings::MASK;
 use crate::localize::tr;
-use crate::menubar::clock::{time, use_clock};
-use crate::menubar::mpris::{self, Playing};
-use crate::widgets::accessory::{Accessory, Beside};
-use crate::widgets::{WidgetView, glass_under, styled};
+use crate::shared::cards::accessory::{Accessory, Beside};
+use crate::shared::cards::{WidgetView, glass_under, styled};
+use crate::shared::feeds::clock::{time, use_clock};
+use crate::shared::feeds::mpris::{self, Playing};
+use crate::shared::look::glyph::MASK;
 
 const BEHIND_ALL: i16 = -100;
 const OVER_WIDGETS: i16 = 16;
@@ -622,9 +622,8 @@ fn user_block(
 
 #[cfg(test)]
 mod tests {
-    use config::WidgetSize;
-
     use super::*;
+    use config::WidgetSize;
 
     #[test]
     fn a_lit_display_always_has_the_password_field() {

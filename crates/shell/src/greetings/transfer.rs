@@ -26,9 +26,9 @@ use simple::disks::{self, Disk};
 
 use super::list_style;
 use super::old_disk::{self, FOLDERS, Person, System};
-use crate::apps::{App, FUSHI};
 use crate::localize::tr;
 use crate::restore;
+use crate::shared::base::apps::{App, FUSHI};
 
 const LOOK_AGAIN: Duration = Duration::from_secs(2);
 const AS_NEW: usize = 3;

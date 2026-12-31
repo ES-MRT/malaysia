@@ -1,5 +1,4 @@
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use bk::prelude::{Palette, ScrollPosition, ScrollView};
 use bk::symbol::Image;
@@ -13,16 +12,15 @@ use design::{
     HAIBARA_ROW_RADIUS as RADIUS, HAIBARA_WIDTH,
 };
 use freya_core::prelude::*;
-use simple::recents::{self, Bookmark};
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 
 use super::hits::{self, Hit, name};
 use super::rank::History;
 use super::scope::FileKind;
 use crate::localize::tr;
-use crate::thumbnails::{fitted, thumbnail};
+use crate::shared::base::apps::file_icon;
+use crate::shared::base::thumbnails::{fitted, thumbnail};
 
-const RECENTS_KEPT: usize = 20;
 const THUMBNAIL: f32 = (HAIBARA_WIDTH - 2.0 * INSET) / COLUMNS as f32 - INSET / 2.0;
 
 type Label = fn() -> &'static str;
@@ -33,37 +31,6 @@ pub const FILTERS: [(FileKind, Label); 4] = [
     (FileKind::Image, || tr!("kind-images")),
     (FileKind::Folder, || tr!("kind-folders")),
 ];
-
-pub fn recent_files(opened_by: Option<&str>, after: &str) -> Vec<PathBuf> {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |now| now.as_secs() as i64);
-    let after = recents::seconds(after);
-    recents::listed(&recents::read(), now, "")
-        .into_iter()
-        .filter(|item| opened_by.is_none_or(|program| opened_with(item, program)))
-        .filter(|item| after.is_none() || item.last_use() > after)
-        .filter_map(|item| ctappearance::file_path(&item.href))
-        .filter(|path| match opened_by {
-            None => path.is_file(),
-            Some("fushi") => path.is_dir(),
-            Some(_) => path.exists(),
-        })
-        .take(RECENTS_KEPT)
-        .collect()
-}
-
-fn opened_with(item: &Bookmark, program: &str) -> bool {
-    item.applications.iter().any(|application| {
-        application
-            .exec
-            .trim_start_matches('\'')
-            .split_whitespace()
-            .next()
-            .and_then(|command| Path::new(command).file_name())
-            .is_some_and(|name| name == program)
-    })
-}
 
 pub fn suggested_files(history: &History) -> Vec<PathBuf> {
     history
@@ -253,7 +220,7 @@ pub fn picture(path: &Path, size: f32) -> Element {
                 path: path.to_path_buf(),
                 folder: path.is_dir(),
             },
-            hits::file_icon(path, path.is_dir()).as_ref(),
+            file_icon(path, path.is_dir()).as_ref(),
             size * 0.8,
         ),
     }
@@ -403,29 +370,4 @@ pub fn quick_look(
                 ),
         )
         .content(Content::flex())
-}
-
-#[cfg(test)]
-mod tests {
-    use simple::recents::Application;
-
-    use super::*;
-
-    #[test]
-    fn an_item_is_opened_with_the_program_its_application_execs_whatever_its_path_or_quotes() {
-        let application = |exec: &str| Application {
-            exec: exec.to_owned(),
-            ..Application::default()
-        };
-        let item = Bookmark {
-            applications: vec![
-                application("'/usr/bin/gnome-text-editor %u'"),
-                application("foot"),
-            ],
-            ..Bookmark::default()
-        };
-        assert!(opened_with(&item, "gnome-text-editor"));
-        assert!(opened_with(&item, "foot"));
-        assert!(!opened_with(&item, "gedit"));
-    }
 }

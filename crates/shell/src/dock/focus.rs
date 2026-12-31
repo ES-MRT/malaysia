@@ -9,6 +9,8 @@ use futures_util::StreamExt;
 
 use super::motion::Bounces;
 
+use crate::shared::base::apps::App;
+
 const NAME: &str = "org.malaysia.Dock";
 const PATH: &str = "/org/malaysia/Dock";
 
@@ -39,7 +41,7 @@ impl Dock {
     }
 
     fn open_app(&self, app_id: String) {
-        match crate::apps::App::find(&app_id) {
+        match App::find(&app_id) {
             Some(app) => app.open(&[]),
             None => eprintln!("{app_id} is not installed"),
         }

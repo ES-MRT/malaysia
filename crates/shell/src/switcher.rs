@@ -25,11 +25,10 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
 };
 
-use crate::apps::{App as DesktopApp, FUSHI, generic_icon};
-use crate::haibara::edge;
-use crate::layer::{self, FOLDED, Strip, StripHandle, covered_screen};
-use crate::notifications::view::veil;
-use crate::toplevels::{Toplevel, app_windows, hide_app};
+use crate::shared::base::apps::{App as DesktopApp, FUSHI, generic_icon};
+use crate::shared::base::layer::{self, FOLDED, Strip, StripHandle, covered_screen};
+use crate::shared::base::toplevels::{Toplevel, app_windows, hide_app};
+use crate::shared::look::veil::{edge, veil};
 
 const NAME: &str = "org.malaysia.Switcher";
 const PATH: &str = "/org/malaysia/Switcher";

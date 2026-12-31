@@ -1,8 +1,7 @@
 use std::path::PathBuf;
 
-use config::{Dock, Orientation};
 use ctdesign::MENUBAR_HEIGHT;
-use design::{DOCK_EDGE_GAP, DOCK_HEIGHT, DOCK_ICON, HAIBARA_APPS_HEIGHT};
+use design::HAIBARA_APPS_HEIGHT;
 
 fn file() -> Option<PathBuf> {
     Some(ctappearance::config_dir().join("haibara-position"))
@@ -39,19 +38,6 @@ pub fn default_spot(screen: (f32, f32), width: f32) -> (f32, f32) {
         ((screen.0 - width) / 2.0).round(),
         ((screen.1 - HAIBARA_APPS_HEIGHT) / 2.0).round(),
     )
-}
-
-pub fn dock_edges() -> [f32; 3] {
-    let dock = Dock::load();
-    let reach = match dock.autohide {
-        true => 0.0,
-        false => DOCK_EDGE_GAP + DOCK_HEIGHT * dock.tilesize / DOCK_ICON,
-    };
-    match dock.orientation {
-        Orientation::Left => [reach, 0.0, 0.0],
-        Orientation::Right => [0.0, reach, 0.0],
-        Orientation::Bottom => [0.0, 0.0, reach],
-    }
 }
 
 pub fn clamp(

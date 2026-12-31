@@ -17,13 +17,12 @@ use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size};
 use zbus::fdo::DBusProxy;
 
 use super::agent;
-use super::bus::{Named, properties};
-use super::capsule::{self, palette};
-use super::settings_pane;
-use super::status::use_fitted;
-use crate::apps::{App as DesktopApp, generic_icon};
 use crate::localize::tr;
 use crate::screenshot::RECORDER;
+use crate::shared::base::apps::{App as DesktopApp, generic_icon, settings_pane};
+use crate::shared::base::bus::{Named, properties};
+use crate::shared::status::capsule::{self, palette};
+use crate::shared::status::item::use_fitted;
 
 const DICTATION: &str = "malaysia-dictation";
 const PREFIX: &str = "org.malaysia.Mcp.";

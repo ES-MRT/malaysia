@@ -1,6 +1,8 @@
 use bk::prelude::*;
 
-use super::{Glassed, MASK};
+use super::Glassed;
+
+use crate::shared::look::glyph::MASK;
 
 type Point = (f32, f32);
 

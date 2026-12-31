@@ -7,10 +7,10 @@ use config::{
 };
 use freya_core::prelude::*;
 
-use super::settings_pane;
-use super::status::Glyph;
-use super::status_menu::{Row, Trailing};
 use crate::localize::tr;
+use crate::shared::base::apps::settings_pane;
+use crate::shared::look::glyph::Glyph;
+use crate::shared::status::menu::{Row, Trailing};
 
 const ICON: &[u8] = include_bytes!("symbols/bar-animated-wallpaper.svg");
 

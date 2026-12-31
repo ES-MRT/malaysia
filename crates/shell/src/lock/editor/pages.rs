@@ -21,7 +21,8 @@ use services::marked_slider::{MarkedSlider, NO_CAPTION};
 use super::Desk;
 use super::bound::{glass_form, hundredths, popup, segments, use_bound, use_choice};
 use crate::localize::tr;
-use crate::menubar::{control_center::row_style, settings_app};
+use crate::shared::base::apps::settings_app;
+use crate::shared::edit::row_style;
 
 const HUES: RangeInclusive<f32> = 0.0..=0.99;
 const SWATCHES: [&str; 9] = [

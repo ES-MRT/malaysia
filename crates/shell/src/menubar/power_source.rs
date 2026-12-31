@@ -6,10 +6,9 @@ use services::power::{
     self, Battery, FULLY_CHARGED, Profiles, Supply, WARNING_CRITICAL, WARNING_LOW,
 };
 
-use super::control_center::notify;
 use crate::localize::tr;
-
-pub(super) const CHARGED: f64 = 95.0;
+use crate::shared::orders::notify;
+use crate::shared::status::battery::CHARGED;
 
 pub(super) fn start(supply: Live<Supply>, profiles: Live<Profiles>) {
     supply.start(power::watch_supply);

@@ -15,8 +15,8 @@ use torin::prelude::{Gaps, Position};
 
 use crate::about::app_info::AppInfo;
 use crate::about::closes;
-use crate::apps::App;
 use crate::localize::tr;
+use crate::shared::base::apps::App;
 
 const APP_ID_PREFIX: &str = "org.malaysia.About.";
 

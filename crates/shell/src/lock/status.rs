@@ -17,13 +17,12 @@ use wayland_client::{Connection, Dispatch, QueueHandle};
 
 use super::{INK, Piece, Shapes};
 use crate::localize::tr;
-use crate::menubar::greeting::Minimal;
-use crate::menubar::ink::ink_over_wallpaper;
-use crate::menubar::mpris::Playing;
-use crate::menubar::now_playing::{Playback, artwork, panel_size};
-use crate::menubar::use_bar_luma;
-use crate::menubar::waveform::Waveform;
-use crate::notifications::view::{blur_beneath, veil};
+use crate::shared::feeds::mpris::Playing;
+use crate::shared::look::ink::{ink_over_wallpaper, use_bar_luma};
+use crate::shared::look::veil::{blur_beneath, veil};
+use crate::shared::player::now_playing::{Playback, artwork, panel_size};
+use crate::shared::player::waveform::Waveform;
+use crate::shared::status::greeting::Minimal;
 
 thread_local! {
     static INPUT_SOURCE: State<usize> = State::create_global(0);

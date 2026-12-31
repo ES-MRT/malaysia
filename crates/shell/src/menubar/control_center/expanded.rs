@@ -12,17 +12,10 @@ use design::{
 use freya_core::prelude::*;
 use services::backlight::Backlight;
 use services::bus::{Feed, report, run};
-use services::nm;
-use services::power;
 use services::sound::{self, DeviceType, Output};
+use services::{nm, power};
 use torin::prelude::{Alignment, Direction, Gaps, Position, Size};
 
-use super::super::now_playing::{self, Playback};
-use super::super::status::{Glyph, closes_on_escape};
-use super::super::status_menu::{MenuRow, Row, Trailing};
-use super::super::{
-    battery, bluetooth, fast_user, focuses, mirroring, settings_pane, sound_enhancements, wifi,
-};
 use super::catalog::Control;
 use super::edit::reflow;
 use super::tiles::{WAVEFORM, idle_playing};
@@ -31,6 +24,14 @@ use super::{
     panel_width, pitch, span,
 };
 use crate::localize::tr;
+use crate::shared::base::apps::settings_pane;
+use crate::shared::look::glyph::Glyph;
+use crate::shared::player::now_playing::{self, Playback};
+use crate::shared::status::item::closes_on_escape;
+use crate::shared::status::menu::{MenuRow, Row, Trailing};
+use crate::shared::status::{
+    battery, bluetooth, focuses, mirroring, sound_enhancements, users, wifi,
+};
 
 #[derive(Clone, Copy, PartialEq)]
 enum SoundPage {
@@ -439,7 +440,7 @@ impl Expanded {
                     _ => Vec::new(),
                 },
             ),
-            Control::FastUserSwitching => (None, fast_user::rows()),
+            Control::FastUserSwitching => (None, users::rows()),
             Control::NowPlaying => {
                 let top = match &*feeds.playing.feed.read() {
                     Feed::Ready(_) => (

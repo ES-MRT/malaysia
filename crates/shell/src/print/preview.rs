@@ -12,9 +12,9 @@ use design::{
 };
 use torin::prelude::{Gaps, Position};
 
-use super::document::{Document, Pictures};
 use super::job::{Pages, Place, Sheet, per_sheet, sheet};
 use crate::localize::tr;
+use crate::shared::base::document::{Document, Pictures};
 
 const CAPSULE_LAYER: i16 = 32;
 const GRAY: [f32; 20] = [

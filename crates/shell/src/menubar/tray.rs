@@ -1,4 +1,3 @@
-use std::fs::metadata;
 use std::path::{Component, Path};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock, PoisonError};
@@ -16,10 +15,12 @@ use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 use zbus::{Connection, MatchRule, MessageStream};
 
-use super::bus::{properties, within};
 use super::items::app_menu;
-use super::status::Glyph;
-use crate::apps::themed_icon;
+
+use crate::shared::base::apps::themed_icon;
+use crate::shared::base::bus::{properties, within};
+use crate::shared::base::thumbnails::file_within;
+use crate::shared::look::glyph::Glyph;
 
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 const WATCHER_PATH: &str = "/StatusNotifierWatcher";
@@ -28,7 +29,6 @@ const ITEM_PATH: &str = "/StatusNotifierItem";
 const DBUSMENU: &str = "com.canonical.dbusmenu";
 const TEMPLATE_SUFFIXES: [&str; 2] = ["-symbolic", "-panel"];
 const MAX_ICON_BYTES: u64 = 1 << 20;
-pub(crate) const MAX_PICTURE_BYTES: u64 = 32 << 20;
 const MAX_PIXMAP_PIXELS: u64 = 256 * 256;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -357,10 +357,6 @@ pub(super) fn twin(id: &str, category: &str) -> Option<Twin> {
     }
 }
 
-pub(crate) fn file_within(path: &Path, largest: u64) -> bool {
-    metadata(path).is_ok_and(|file| file.is_file() && (1..=largest).contains(&file.len()))
-}
-
 fn glyph(properties: &Properties) -> Option<Glyph> {
     let name: String = get(properties, "IconName").unwrap_or_default();
     let theme_path: String = get(properties, "IconThemePath").unwrap_or_default();
@@ -493,23 +489,11 @@ fn call<F: Future<Output = zbus::Result<()>> + Send>(
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
-    use zbus::zvariant::{OwnedValue, Value};
-
     use super::{
-        Glyph, MAX_PICTURE_BYTES, Properties, Stale, Twin, file_within, icon_candidates,
-        is_template, pixmap, register, touch, twin,
+        Glyph, Properties, Stale, Twin, icon_candidates, is_template, pixmap, register, touch, twin,
     };
-
-    #[test]
-    fn a_file_that_reports_no_length_is_not_taken_as_a_picture() {
-        assert!(!file_within(
-            Path::new("/proc/self/status"),
-            MAX_PICTURE_BYTES
-        ));
-        assert!(file_within(&std::env::current_exe().unwrap(), u64::MAX));
-    }
+    use std::path::Path;
+    use zbus::zvariant::{OwnedValue, Value};
 
     #[test]
     fn a_pixmap_whose_bytes_do_not_match_its_size_is_passed_over() {

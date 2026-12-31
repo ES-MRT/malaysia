@@ -13,8 +13,8 @@ use torin::prelude::Area;
 
 use super::{Piece, plate, use_shape};
 use crate::localize::tr;
-use crate::menubar::mpris::Playing;
-use crate::menubar::music::{Form, Music, Press, placed};
+use crate::shared::feeds::mpris::Playing;
+use crate::shared::player::music::{Form, Music, Press, placed};
 
 const CLOSED: Form = Form {
     art: Some(LOCK_SONG_ART),

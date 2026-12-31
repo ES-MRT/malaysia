@@ -17,12 +17,12 @@ use services::cups::{self, Job, JobState, Jobs, Printer, PrinterState};
 use torin::prelude::{Area, Gaps, Position};
 
 use super::activity::{button, panel_size, row};
-use super::capsule::{self, palette};
-use super::status::use_fitted;
-use super::system_menu::open_shell;
 use crate::localize::tr;
 use crate::print_center::COMMAND;
-use crate::printers::{job_state, printer_state};
+use crate::shared::base::apps::open_shell;
+use crate::shared::base::printers::{job_state, printer_state};
+use crate::shared::status::capsule::{self, palette};
+use crate::shared::status::item::use_fitted;
 
 const WHILE_PRINTING: Duration = Duration::from_secs(2);
 const ENDED_FOR: Duration = Duration::from_secs(5);

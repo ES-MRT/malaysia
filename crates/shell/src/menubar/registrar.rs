@@ -8,8 +8,9 @@ use zbus::message::Header;
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::OwnedObjectPath;
 
-use super::MenuAddress;
 use super::bus::Request;
+
+use crate::shared::base::toplevels::MenuAddress;
 
 const REGISTRAR: &str = "com.canonical.AppMenu.Registrar";
 const REGISTRAR_PATH: &str = "/com/canonical/AppMenu/Registrar";

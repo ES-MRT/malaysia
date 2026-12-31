@@ -13,11 +13,11 @@ use services::poll::use_awaited;
 
 use super::extras::menu;
 use super::game_mode::keep;
-use super::settings_pane;
-use super::status::{Glyph, Opened, StatusItem};
-use super::status_menu::Row;
-use crate::greetings::MALAYSIA;
 use crate::localize::tr;
+use crate::shared::base::apps::settings_pane;
+use crate::shared::look::glyph::{Glyph, MALAYSIA};
+use crate::shared::status::item::{Opened, StatusItem};
+use crate::shared::status::menu::Row;
 
 const GLYPH: &[u8] = include_bytes!("symbols/bar-graphics.svg");
 const ID: &str = "graphics";

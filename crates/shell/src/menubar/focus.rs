@@ -5,38 +5,8 @@ use limitless::client::focus::limitless_focus_v1::limitless_focus_surface_v1::{
 };
 use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
 
-use crate::apps::FUSHI;
-use crate::layer::{Followed, Shell, bar_over, followed_surface};
-
-const FUSHI_MENU: &str = "/MenuBar/app";
-
-#[derive(Clone, Default, PartialEq)]
-pub struct MenuAddress {
-    pub service: String,
-    pub path: String,
-}
-
-#[derive(Clone, Default, PartialEq)]
-pub struct GtkAddress {
-    pub bus_name: String,
-    pub app_menu: String,
-    pub menubar: String,
-    pub window: String,
-    pub application: String,
-}
-
-impl MenuAddress {
-    pub fn or_fushi(&self) -> MenuAddress {
-        if self.service.is_empty() {
-            MenuAddress {
-                service: FUSHI.to_owned(),
-                path: FUSHI_MENU.to_owned(),
-            }
-        } else {
-            self.clone()
-        }
-    }
-}
+use crate::shared::base::layer::{Followed, Shell, bar_over, followed_surface};
+use crate::shared::base::toplevels::{GtkAddress, MenuAddress};
 
 impl Dispatch<LimitlessFocusSurfaceV1, Shell> for Runtime {
     fn event(

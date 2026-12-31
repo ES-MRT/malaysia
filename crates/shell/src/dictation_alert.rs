@@ -15,7 +15,8 @@ use services::dictation::blocked;
 use torin::prelude::{Gaps, Position};
 
 use crate::localize::tr;
-use crate::menubar::settings_app;
+use crate::shared::base::apps::settings_app;
+use crate::shared::look::panel;
 
 pub const COMMAND: &str = "dictation-alert";
 pub const OFFER: &str = "offer";
@@ -73,7 +74,7 @@ fn open<E: IntoElement>(
     if let Ok(bk::app::Launch::Forwarded) = bk::app::launch(APP_ID) {
         return Ok(());
     }
-    crate::auth::open_panel(APP_ID, title.to_owned(), content)
+    panel::open(APP_ID, title.to_owned(), content)
 }
 
 fn store(key: &str, value: bool) {

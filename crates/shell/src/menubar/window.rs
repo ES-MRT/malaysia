@@ -10,9 +10,9 @@ use wayland_client::{Connection, Dispatch, QueueHandle};
 
 use super::items::AppMenu;
 use super::with_keys;
-use crate::layer::Shell;
 use crate::localize::tr;
-use crate::toplevels::{Toplevel, app_windows};
+use crate::shared::base::layer::Shell;
+use crate::shared::base::toplevels::{Toplevel, app_windows};
 
 const ARRANGE: &str = "arrange-";
 pub const WINDOW: &str = "window:";

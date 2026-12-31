@@ -5,9 +5,10 @@ use design::{
 };
 
 use super::Desk;
-use crate::menubar::status_menu::use_mirror;
-use crate::notifications::view::veil_of;
-use crate::widgets::faded;
+
+use crate::shared::cards::accessory::faded;
+use crate::shared::look::glass::use_mirror;
+use crate::shared::look::veil::veil_of;
 
 pub(super) fn use_bound<T: Clone + PartialEq + 'static>(
     desk: Desk,

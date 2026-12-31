@@ -20,16 +20,17 @@ use services::nm::{self, Link};
 use services::power::POWER_SAVER;
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 
-use super::super::now_playing::{artwork, transport};
 use super::super::system_menu::{ACCESSIBILITY_SHORTCUTS, choose_system};
-use super::super::{battery, capture, fast_user, focuses};
 use super::catalog::Control;
 use super::controls::{self, Ticking};
-use super::{
-    DisplaySlider, Feeds, SUN, SoundSlider, UnavailableSlider, dark_glass, module_fill, off_fill,
-    scheme,
-};
+use super::{DisplaySlider, Feeds, SUN, SoundSlider, UnavailableSlider, module_fill, off_fill};
 use crate::localize::tr;
+use crate::shared::base::account::own;
+use crate::shared::look::colors::scheme;
+use crate::shared::look::glyph::Glyph;
+use crate::shared::player::now_playing::{artwork, transport};
+use crate::shared::status::menu::dark_glass;
+use crate::shared::status::{battery, capture, focuses};
 
 const DOCK: &[u8] = include_bytes!("../symbols/cc-dock.svg");
 const AIRDROP: &[u8] = include_bytes!("../symbols/cc-airdrop.svg");
@@ -50,8 +51,6 @@ pub(super) struct Look {
     pub(super) press: Option<Callback<(), ()>>,
     pub(super) expand: Option<Callback<(), ()>>,
 }
-
-use super::super::status::Glyph;
 
 impl Look {
     fn off(glyph: Glyph) -> Look {
@@ -279,7 +278,7 @@ pub(super) fn look(control: Control, feeds: Feeds, backlight: &Option<Backlight>
                 false => capture::open_toolbar(),
             })
         }
-        Control::FastUserSwitching => shown(glyph(control), fast_user::own().name),
+        Control::FastUserSwitching => shown(glyph(control), own().name),
         Control::AirDrop => Look::switched_off(glyph(control)),
         _ => Look::off(glyph(control)),
     }

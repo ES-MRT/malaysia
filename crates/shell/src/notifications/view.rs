@@ -1,5 +1,5 @@
 use bk::buttons::MenuButton;
-use bk::canvas::{Canvas, CanvasContext};
+use bk::canvas::Canvas;
 use bk::menu::MenuItem;
 use bk::prelude::{Animation, Button, ControlSize, Palette, TextField, use_animated};
 use bk::style::{continuous_corner, text};
@@ -10,16 +10,16 @@ use design::{
     NOTIFICATION_BODY_LINES, NOTIFICATION_CLOSE, NOTIFICATION_CLOSE_INSET, NOTIFICATION_ICON,
     NOTIFICATION_PADDING, NOTIFICATION_PICTURE_RADIUS, NOTIFICATION_RADIUS,
     NOTIFICATION_SLIDE_IN_MS, NOTIFICATION_STACK_INSET, NOTIFICATION_STACK_LAYERS,
-    NOTIFICATION_STACK_PEEK, NOTIFICATION_TEXT_FADE, NOTIFICATION_TEXT_GAP, NOTIFICATION_VEIL_DARK,
-    NOTIFICATION_VEIL_LIGHT,
+    NOTIFICATION_STACK_PEEK, NOTIFICATION_TEXT_FADE, NOTIFICATION_TEXT_GAP,
 };
 use freya_core::prelude::*;
-use freya_engine::prelude::{BlendMode, ClipOp, Color4f, Paint, RRect, SaveLayerRec, SkRect, blur};
+use freya_engine::prelude::{BlendMode, Color4f, Paint, SkRect};
 use torin::prelude::{Alignment, Content, Direction, Gaps, Position, Size};
 
 use super::COLUMN;
 use super::store::{Age, Notification, Picture, age};
 use crate::localize::tr;
+use crate::shared::look::veil::{PILL, behind, capsule, pill, revision, veil, veil_of};
 
 const FADE_LAYER: i16 = 4;
 const ACTIONS_LAYER: i16 = 8;
@@ -43,38 +43,6 @@ pub fn face() -> Rgba {
     veil_of(Rgba::TRANSPARENT, Rgba::TRANSPARENT)
 }
 
-pub fn veil() -> Rgba {
-    veil_of(NOTIFICATION_VEIL_LIGHT, NOTIFICATION_VEIL_DARK)
-}
-
-pub fn veil_of(light: Rgba, dark: Rgba) -> Rgba {
-    match (resolved().reduce_transparency, resolved().scheme.is_dark()) {
-        (true, _) => Palette::current().content_background,
-        (false, true) => dark,
-        (false, false) => light,
-    }
-}
-
-pub fn blur_beneath(corner: f32, radius: f32) -> impl Fn(&mut CanvasContext) + 'static {
-    move |context| {
-        let bounds = SkRect::from_wh(context.width, context.height);
-        let shape = RRect::new_rect_xy(bounds, corner, corner);
-        let mut replacing = Paint::default();
-        replacing.set_blend_mode(BlendMode::Src);
-        if let Some(blurred) = blur((radius, radius), None, None, None) {
-            context.canvas.clip_rrect(shape, None, true);
-            context
-                .canvas
-                .save_layer(&SaveLayerRec::default().backdrop(&blurred).paint(&replacing));
-            context.canvas.restore();
-        }
-    }
-}
-
-fn revision(Rgba { r, a, .. }: Rgba) -> u64 {
-    u64::from(r.to_bits()) << 32 | u64::from(a.to_bits())
-}
-
 fn fade_into(face: Rgba) -> Canvas {
     Canvas::new(revision(face), move |context| {
         let Rgba { r, g, b, a } = face;
@@ -92,36 +60,6 @@ fn fade_into(face: Rgba) -> Canvas {
             context.canvas.draw_rect(strip, &restored);
         }
     })
-}
-
-pub fn behind(layer: usize, inset: f32, peek: f32, veil: Rgba) -> Element {
-    let Rgba { r, g, b, a } = veil;
-    let painted = Canvas::new(revision(veil), move |context| {
-        let card = |inset: f32, bottom: f32| {
-            let bounds = SkRect::new(
-                inset,
-                bottom - 4.0 * NOTIFICATION_RADIUS,
-                context.width - inset,
-                bottom,
-            );
-            RRect::new_rect_xy(bounds, NOTIFICATION_RADIUS, NOTIFICATION_RADIUS)
-        };
-        let mut paint = Paint::new(Color4f::new(r, g, b, a), None);
-        paint.set_anti_alias(true);
-        let front = card(-inset, NOTIFICATION_RADIUS);
-        context.canvas.clip_rrect(front, ClipOp::Difference, true);
-        context
-            .canvas
-            .draw_rrect(card(0.0, NOTIFICATION_RADIUS + peek), &paint);
-    });
-    rect()
-        .interactive(false)
-        .width(Size::fill())
-        .height(Size::px(NOTIFICATION_RADIUS + peek))
-        .margin(Gaps::new(-NOTIFICATION_RADIUS, 0.0, 0.0, 0.0))
-        .padding(Gaps::new_symmetric(0.0, inset * layer as f32))
-        .child(painted)
-        .into_element()
 }
 
 fn thumbnail(picture: &Picture) -> Element {
@@ -509,14 +447,6 @@ pub fn over_wallpaper() -> Rgba {
 }
 
 const WHITE: Rgba = Rgba::rgb8(255, 255, 255);
-const PILL: f32 = NOTIFICATION_CLOSE + NOTIFICATION_PADDING / 2.0;
-
-pub fn pill(label: &'static str, plate: Rgba, on_press: Callback<(), ()>) -> Rect {
-    capsule(label, plate)
-        .padding(Gaps::new_symmetric(0.0, NOTIFICATION_PADDING))
-        .on_press(move |_| on_press.call(()))
-        .child(text(label, CAPTION, Palette::current().label))
-}
 
 pub fn round(label: &'static str, symbol: Symbol) -> Rect {
     capsule(label, face()).width(Size::px(PILL)).child(
@@ -524,16 +454,6 @@ pub fn round(label: &'static str, symbol: Symbol) -> Rect {
             .size(NOTIFICATION_CLOSE / 2.0)
             .color(Palette::current().secondary_label),
     )
-}
-
-fn capsule(label: &'static str, plate: Rgba) -> Rect {
-    rect()
-        .a11y_role(AccessibilityRole::Button)
-        .a11y_alt(label)
-        .height(Size::px(PILL))
-        .corner_radius(NOTIFICATION_CLOSE)
-        .background(color(plate))
-        .center()
 }
 
 fn age_label(age: Age) -> String {

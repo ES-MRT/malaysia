@@ -7,26 +7,6 @@ mod motion;
 mod moved;
 mod stack;
 
-pub(super) fn popover_metrics(shape: PopoverShape) -> PopoverMetrics {
-    match shape {
-        PopoverShape::Menu => PopoverMetrics {
-            radius: DOCK_MENU_RADIUS,
-            arrow_tip_radius: DOCK_MENU_ARROW_TIP_RADIUS,
-            arrow_fillet: DOCK_MENU_ARROW_FILLET,
-            ..POPOVER
-        },
-        PopoverShape::Label => PopoverMetrics {
-            radius: DOCK_LABEL_RADIUS,
-            arrow_width: DOCK_LABEL_ARROW_WIDTH,
-            arrow_height: DOCK_LABEL_ARROW_HEIGHT,
-            arrow_tip_radius: DOCK_LABEL_ARROW_TIP_RADIUS,
-            arrow_fillet: DOCK_LABEL_ARROW_FILLET,
-            ..POPOVER
-        },
-        PopoverShape::Popover => POPOVER,
-    }
-}
-
 use std::cell::{Cell, RefCell};
 use std::io;
 use std::os::fd::AsFd;
@@ -67,15 +47,38 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
 };
 
-use crate::apps::{App as DesktopApp, FUSHI, colored_folder, generic_icon, themed_icon};
-use crate::layer::{self, Followed, Strip, StripHandle};
 use crate::localize::tr;
-use crate::thumbnails::use_made;
-use crate::toplevels::Toplevel;
+use crate::shared::base::apps::{
+    App as DesktopApp, FUSHI, colored_folder, generic_icon, themed_icon,
+};
+use crate::shared::base::bus::domain_changes;
+use crate::shared::base::layer::{self, Followed, Strip, StripHandle};
+use crate::shared::base::thumbnails::use_made;
+use crate::shared::base::toplevels::Toplevel;
 use arrange::{Landing, Load};
 use badges::Badges;
 use geometry::{Metrics, Placed, Slot, fitted_icon, layout, slot_at};
 use motion::{Bounces, Rise, Slides, Tween};
+
+pub(super) fn popover_metrics(shape: PopoverShape) -> PopoverMetrics {
+    match shape {
+        PopoverShape::Menu => PopoverMetrics {
+            radius: DOCK_MENU_RADIUS,
+            arrow_tip_radius: DOCK_MENU_ARROW_TIP_RADIUS,
+            arrow_fillet: DOCK_MENU_ARROW_FILLET,
+            ..POPOVER
+        },
+        PopoverShape::Label => PopoverMetrics {
+            radius: DOCK_LABEL_RADIUS,
+            arrow_width: DOCK_LABEL_ARROW_WIDTH,
+            arrow_height: DOCK_LABEL_ARROW_HEIGHT,
+            arrow_tip_radius: DOCK_LABEL_ARROW_TIP_RADIUS,
+            arrow_fillet: DOCK_LABEL_ARROW_FILLET,
+            ..POPOVER
+        },
+        PopoverShape::Popover => POPOVER,
+    }
+}
 
 const DARK_PLATE: ctdesign::Rgba = ctdesign::Rgba {
     r: 0.0,
@@ -372,7 +375,7 @@ impl App for Dock {
         let mut notifying = use_state(Notifications::load);
         use_hook(|| {
             spawn(async move {
-                let mut changes = crate::domain_changes("notifications");
+                let mut changes = domain_changes("notifications");
                 while changes.next().await.is_some() {
                     notifying.set_if_modified(Notifications::load());
                 }
@@ -1217,7 +1220,7 @@ impl App for DockLabel {
 }
 
 async fn follow_settings(mut settings: State<Settings>) {
-    let mut changes = crate::domain_changes("dock");
+    let mut changes = domain_changes("dock");
     while changes.next().await.is_some() {
         settings.set_if_modified(Settings::load());
     }

@@ -6,11 +6,9 @@ use services::power::has_battery;
 use services::{bluez, nm};
 
 use super::hits::{Hit, Target};
-use crate::apps::{App as DesktopApp, SETTINGS};
 use crate::localize::tr;
-use crate::menubar::settings_pane;
-use crate::menubar::system_menu::open_shell;
-use crate::power::{self, Power};
+use crate::shared::base::apps::{App as DesktopApp, SETTINGS, open_shell, settings_pane};
+use crate::shared::base::power::{self, Power};
 
 type Label = fn() -> &'static str;
 

@@ -21,7 +21,8 @@ use people::look::{
 use torin::prelude::Position;
 
 use super::{DARK_MINIATURE, LIGHT_MINIATURE, store};
-use crate::lock::wallpaper_picture;
+
+use crate::shared::base::thumbnails::wallpaper_picture;
 
 const DOMAIN: &str = "appearance";
 const WIDTH: f32 = 3.0 * GREETINGS_THUMBNAIL_WIDTH + 2.0 * GREETINGS_THUMBNAIL_GAP;

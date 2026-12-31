@@ -10,7 +10,8 @@ use tools::{Call, Effect, Provider, Tool, answer, text};
 use super::actions::{self, Action};
 use super::hits::{self, Hit, Target};
 use super::rank::History;
-use crate::apps::App as DesktopApp;
+
+use crate::shared::base::apps::App as DesktopApp;
 
 const APP_ID: &str = "org.malaysia.Haibara";
 const SEARCH: &str = "search";

@@ -8,7 +8,7 @@ mod scope;
 mod tools;
 pub mod views;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -50,10 +50,12 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
 };
 
-use crate::apps::{App as DesktopApp, FUSHI};
-use crate::layer::{self, FOLDED, Strip, StripHandle, covered_screen};
 use crate::localize::tr;
-use crate::toplevels::app_windows;
+use crate::shared::base::apps::recent_files;
+use crate::shared::base::apps::{App as DesktopApp, FUSHI, ask_fushi};
+use crate::shared::base::layer::{self, FOLDED, Strip, StripHandle, covered_screen, dock_edges};
+use crate::shared::base::toplevels::app_windows;
+use crate::shared::look::veil::edge;
 use apps_view::AppsView;
 use hits::{Highlight, Hit, Row, Target};
 use rank::History;
@@ -65,8 +67,6 @@ const DRAG_EDGE: f32 = 8.0;
 const BROWSED: [View; 4] = [View::Apps, View::Files, View::Actions, View::Clipboard];
 const ACTIONS: &[u8] = include_bytes!("symbols/actions.svg");
 const VIEW_KEYS: [&str; 4] = ["1", "2", "3", "4"];
-const FILE_MANAGER: &str = "org.freedesktop.FileManager1";
-const FILE_MANAGER_PATH: &str = "/org/freedesktop/FileManager1";
 
 fn bezier([x1, y1, x2, y2]: [f32; 4], progress: f32) -> f32 {
     ctdesign::cubic_bezier(x1, y1, x2, y2, progress)
@@ -300,41 +300,6 @@ fn copy(answer: &str) -> bool {
     bk::pasteboard::Pasteboard::general().copy(&answer.to_owned())
 }
 
-pub fn edge(view: Rect, dark: bool) -> Rect {
-    let rim = match dark {
-        true => design::HAIBARA_RIM_DARK,
-        false => design::HAIBARA_RIM_LIGHT,
-    };
-    outline(view, dark).border(hairline(BorderAlignment::Inner, rim))
-}
-
-fn hairline(alignment: BorderAlignment, ink: Rgba) -> Border {
-    Border::new()
-        .width(ctdesign::HAIRLINE)
-        .alignment(alignment)
-        .fill(color(ink))
-}
-
-pub fn outline(view: Rect, dark: bool) -> Rect {
-    let pick = |light, dark_one| if dark { dark_one } else { light };
-    view.border(hairline(
-        BorderAlignment::Outer,
-        pick(design::HAIBARA_OUTLINE_LIGHT, design::HAIBARA_OUTLINE_DARK),
-    ))
-    .shadow(
-        Shadow::new()
-            .y(design::HAIBARA_SHADOW_Y)
-            .blur(match dark {
-                true => design::HAIBARA_SHADOW_BLUR_DARK,
-                false => design::HAIBARA_SHADOW_BLUR_LIGHT,
-            })
-            .color(color(pick(
-                design::HAIBARA_SHADOW_LIGHT,
-                design::HAIBARA_SHADOW_DARK,
-            ))),
-    )
-}
-
 fn title(view: View) -> &'static str {
     match view {
         View::Search => tr!("placeholder"),
@@ -380,28 +345,6 @@ fn show_in_fushi(member: &'static str, hit: &Hit) {
     if let Some(path) = hit.path() {
         ask_fushi(member, path);
     }
-}
-
-pub fn ask_fushi(member: &'static str, path: &Path) {
-    let uris = vec![ctappearance::file_uri(path)];
-    std::thread::spawn(move || {
-        let shown = async_io::block_on(async {
-            connection()
-                .await?
-                .call_method(
-                    Some(FILE_MANAGER),
-                    FILE_MANAGER_PATH,
-                    Some(FILE_MANAGER),
-                    member,
-                    &(uris, ""),
-                )
-                .await
-                .map(drop)
-        });
-        if let Err(error) = shown {
-            eprintln!("Fushi does not show the item: {error}");
-        }
-    });
 }
 
 fn search_in_fushi(text: &str) {
@@ -524,7 +467,7 @@ impl App for Haibara {
         let (apps, present, all_actions) = (&found.0, &found.1, &found.2);
         let mut screen = use_state(|| (0.0f32, 0.0f32));
         let mut spot = use_state(place::load);
-        let dock = use_hook(place::dock_edges);
+        let dock = use_hook(dock_edges);
         let mut drag = use_state(|| None::<((f64, f64), (f32, f32))>);
         let mut hovered = use_state(|| false);
         let mut scroll = use_state(ScrollPosition::default);
@@ -590,7 +533,7 @@ impl App for Haibara {
                     let history = history.peek().clone();
                     run_in_background(
                         move || {
-                            let recents = views::recent_files(None, "");
+                            let recents = recent_files(None, "");
                             (views::suggested_files(&history), recents)
                         },
                         move |found| offered.set(found),

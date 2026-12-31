@@ -28,13 +28,12 @@ use super::geometry::Placed;
 use super::motion::Bounces;
 use super::stack::Opened;
 use super::{Item, stored_folder};
-use crate::apps::{APPS, App as DesktopApp, FUSHI};
-use crate::haibara::ask_fushi;
-use crate::haibara::views::recent_files;
-use crate::layer::StripHandle;
 use crate::localize::tr;
-use crate::menubar::settings_pane;
-use crate::toplevels::{Toplevel, app_windows, hide_app, hide_others};
+use crate::shared::base::apps::{
+    APPS, App as DesktopApp, FUSHI, ask_fushi, recent_files, settings_pane,
+};
+use crate::shared::base::layer::StripHandle;
+use crate::shared::base::toplevels::{Toplevel, app_windows, hide_app, hide_others};
 
 pub fn open_item(
     item: &Item,

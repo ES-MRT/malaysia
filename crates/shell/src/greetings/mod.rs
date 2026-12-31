@@ -1,3 +1,15 @@
+mod account;
+mod colors;
+mod handwriting;
+mod old_disk;
+mod pairing;
+mod person;
+mod region;
+mod route;
+mod setup;
+mod transfer;
+mod wifi;
+
 use std::borrow::Cow;
 use std::io;
 use std::os::unix::process::CommandExt;
@@ -11,8 +23,10 @@ use bk::patterns::language::write_language;
 use bk::platform::{RunError, Timers};
 use bk::prelude::*;
 use bk::style::text;
-use bk::styles::{Animation, CornerStyle, ShadowStyle, Shape, StateValue, TableStyle};
-use bk::styles::{ChoiceCardsStyle, SheetStyle, SliderStyle};
+use bk::styles::{
+    Animation, ChoiceCardsStyle, CornerStyle, ShadowStyle, Shape, SheetStyle, SliderStyle,
+    StateValue, TableStyle,
+};
 use bk::theme::use_appearance;
 use bk::views::feedback::Alert;
 use config::{Accessibility, Address, AgeRange, POINTER_SIZE, Person, Privacy};
@@ -69,18 +83,6 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
 };
 
-mod account;
-mod colors;
-mod handwriting;
-mod old_disk;
-mod pairing;
-mod person;
-mod region;
-mod route;
-mod setup;
-mod transfer;
-mod wifi;
-
 use account::{Fields, NewAccount, nixos_of, simulated_user, use_new_account};
 use colors::{Colors, ColorsStep, use_colors};
 use handwriting::Handwriting;
@@ -92,12 +94,13 @@ use setup::{Home, Setup, use_setup};
 use transfer::{Transfer, use_transfer};
 use wifi::{Asked, JoinSheet, Networks, Wifi, use_wifi};
 
-use crate::apps::FUSHI;
-use crate::layer::{self, Strip, StripHandle};
 use crate::localize::tr;
-use crate::lock::wallpaper_picture;
-use crate::power::{Power, run_in_background};
 use crate::restore::{self, Restore};
+use crate::shared::base::apps::FUSHI;
+use crate::shared::base::layer::{self, Strip, StripHandle};
+use crate::shared::base::power::{Power, run_in_background};
+use crate::shared::base::thumbnails::wallpaper_picture;
+use crate::shared::look::glyph::MALAYSIA;
 
 const HELLOS: [(&str, &str); 15] = [
     ("hello", "en"),
@@ -137,7 +140,6 @@ const WHITE: Rgba = Rgba::rgb8(255, 255, 255);
 const GLOBE: &[u8] = include_bytes!("globe.svg");
 const LOCATION: &[u8] = include_bytes!("location.svg");
 const GLASS_SCENE: &[u8] = include_bytes!("glass-scene.svg");
-pub(crate) const MALAYSIA: &[u8] = include_bytes!("malaysia.svg");
 
 const CATEGORY_SYMBOLS: [Option<&[u8]>; 4] = [
     None,
@@ -295,8 +297,6 @@ struct Greetings {
     first: Step,
     strip: StripHandle,
 }
-
-pub(crate) const MASK: Rgba = Rgba::rgba8(255, 255, 255, ctdesign::GLASS_MASK_ALPHA);
 
 #[derive(Clone, Copy, PartialEq)]
 struct Glassed(State<[[i32; 4]; SLOTS]>);

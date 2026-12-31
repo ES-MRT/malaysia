@@ -30,13 +30,12 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
 };
 
-use crate::haibara::edge;
-use crate::layer::{self, Strip, StripHandle};
 use crate::localize::tr;
-use crate::menubar::focuses::{self, FocusOn};
-use crate::menubar::mpris;
 use crate::menubar::system_menu::{SYSTEM_MENU, SYSTEM_MENU_PATH};
-use crate::notifications::view::veil;
+use crate::shared::base::layer::{self, Strip, StripHandle};
+use crate::shared::feeds::mpris;
+use crate::shared::look::veil::{edge, veil};
+use crate::shared::status::focuses::{self, FocusOn};
 use crate::tools::call;
 
 const NAME: &str = "org.malaysia.MediaKeys";

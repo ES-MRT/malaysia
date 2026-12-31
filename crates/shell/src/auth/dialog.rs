@@ -1,20 +1,19 @@
 use std::io::BufRead;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use bk::password::PasswordField;
 use bk::platform::RunError;
 use bk::prelude::*;
-use design::{AUTH_SHAKE_DISTANCE, AUTH_SHAKE_MS, AUTH_SHAKES};
 use nix::unistd::{Uid, User, getuid};
 use services::bus::on_a_thread;
 use zeroize::Zeroizing;
 
 use super::helper::{self, Answer};
-use super::panel::{self, Panel};
-use crate::apps::themed_icon;
 use crate::localize::tr;
-use crate::menubar::fast_user::{Account, login};
+use crate::shared::base::account::{Account, login};
+use crate::shared::base::apps::themed_icon;
+use crate::shared::look::panel::{self, Panel};
 
 const APP_ID: &str = "org.malaysia.Authenticate";
 
@@ -71,15 +70,6 @@ fn accounts(mut uids: Vec<u32>) -> Vec<Account> {
             }
         })
         .collect()
-}
-
-pub fn shake_offset(elapsed: Duration) -> f32 {
-    let fraction = elapsed.as_secs_f32() / Duration::from_millis(AUTH_SHAKE_MS).as_secs_f32();
-    if fraction >= 1.0 {
-        return 0.0;
-    }
-    let turns = fraction * AUTH_SHAKES as f32;
-    AUTH_SHAKE_DISTANCE * (1.0 - fraction) * (turns * std::f32::consts::TAU).sin()
 }
 
 fn ask(request: &Request) -> impl IntoElement + use<> {
@@ -152,16 +142,5 @@ mod tests {
         );
         assert_eq!(input, b"rest");
         assert_eq!(read_request(&mut &b"cookie\0message"[..]), None);
-    }
-
-    #[test]
-    fn the_shake_starts_and_ends_at_rest() {
-        assert_eq!(shake_offset(Duration::ZERO), 0.0);
-        assert_eq!(shake_offset(Duration::from_millis(AUTH_SHAKE_MS)), 0.0);
-        assert!(
-            shake_offset(Duration::from_millis(
-                AUTH_SHAKE_MS / (4 * AUTH_SHAKES as u64)
-            )) > 0.0
-        );
     }
 }
