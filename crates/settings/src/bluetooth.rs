@@ -4,7 +4,8 @@ use bk::views::feedback::{Alert, SheetButtons};
 use ctdesign::SETTINGS;
 use people::spinner;
 use services::bluez::{self, Bluetooth, Device};
-use services::bus::{Feed, Live, detach, report, run, run_authorized};
+use services::bus::{Feed, Live, detach, report, run, run_on};
+use zbus::blocking::Connection;
 use zbus::zvariant::OwnedObjectPath;
 
 use crate::controls::{
@@ -163,12 +164,14 @@ impl Component for Devices {
                             busy.write().push(device.clone());
                             let finished = device.clone();
                             let name = name.clone();
-                            run_authorized(
+                            run_on(
+                                Connection::system,
                                 move |bus| bluez::pair(bus, device.as_str()),
                                 move |result| {
-                                    if let Some(mut busy) = busy.try_write() {
-                                        busy.retain(|path| *path != finished);
+                                    if busy.try_peek().is_none() {
+                                        return;
                                     }
+                                    busy.write().retain(|path| *path != finished);
                                     if let Err(error) = result
                                         && !was_cancelled(&error)
                                     {
