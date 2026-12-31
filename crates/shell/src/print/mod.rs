@@ -120,7 +120,8 @@ fn save_as_pdf(file: PathBuf, title: String, mut failed: State<Option<String>>) 
 }
 
 fn hand_over(file: &Path, title: &str) -> std::io::Result<PathBuf> {
-    let folder = std::env::temp_dir().join(format!("malaysia-print-{}", std::process::id()));
+    let folder = portal::folder().ok_or(std::io::ErrorKind::NotFound)?;
+    let folder = folder.join(format!("sent-{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
     let copy = folder.join(file_name(title));
     std::fs::copy(file, &copy)?;

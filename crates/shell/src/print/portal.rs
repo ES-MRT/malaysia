@@ -83,7 +83,7 @@ fn page_setup(paper: &str) -> Details {
     ])
 }
 
-fn folder() -> Option<PathBuf> {
+pub(super) fn folder() -> Option<PathBuf> {
     Some(ctappearance::xdg::cache_home()?.join("malaysia/print"))
 }
 
