@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::iter;
+use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
@@ -24,8 +25,6 @@ use smithay::input::pointer::CursorImageStatus;
 use smithay::input::{Seat, SeatState};
 use smithay::output::Output;
 use smithay::reexports::calloop::{LoopHandle, LoopSignal};
-use smithay::reexports::rustix::net::sockopt::socket_peercred;
-use smithay::reexports::rustix::process::Pid;
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::reexports::wayland_server::backend::ClientData;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -916,13 +915,32 @@ pub struct ClientState {
 
 impl ClientState {
     pub fn new(stream: &UnixStream, sandboxed: bool) -> ClientState {
-        let peer = socket_peercred(stream).ok();
         ClientState {
             sandboxed,
-            pid: peer.map(|peer| Pid::as_raw(Some(peer.pid))),
+            pid: process_at(stream),
             ..ClientState::default()
         }
     }
+}
+
+// rustix's Pid cannot hold the 0 the kernel gives for a process outside this one's namespace.
+fn process_at(stream: &UnixStream) -> Option<i32> {
+    let mut peer = libc::ucred {
+        pid: 0,
+        uid: 0,
+        gid: 0,
+    };
+    let mut size = size_of_val(&peer) as libc::socklen_t;
+    let asked = unsafe {
+        libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            (&raw mut peer).cast(),
+            &mut size,
+        )
+    };
+    (asked == 0 && peer.pid > 0).then_some(peer.pid)
 }
 
 impl ClientData for ClientState {}
