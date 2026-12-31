@@ -446,11 +446,15 @@ impl XdgShellHandler for State {
             .and_then(|focus| self.shell_layer(&focus))
             .is_some_and(|layer| {
                 layer.layer() != Layer::Bottom
-                    && layer.cached_state().keyboard_interactivity
-                        != KeyboardInteractivity::Exclusive
-                    && PopupManager::popups_for_surface(layer.wl_surface())
-                        .next()
-                        .is_none()
+                    && match layer.cached_state().keyboard_interactivity {
+                        KeyboardInteractivity::Exclusive => false,
+                        KeyboardInteractivity::None => true,
+                        KeyboardInteractivity::OnDemand => {
+                            PopupManager::popups_for_surface(layer.wl_surface())
+                                .next()
+                                .is_none()
+                        }
+                    }
             });
         if menu_closed_on_bar {
             let serial = SERIAL_COUNTER.next_serial();
