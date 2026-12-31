@@ -241,6 +241,8 @@ impl State {
         self.by_surface
             .remove(window.toplevel().unwrap().wl_surface());
         window.set_activated(false);
+        // The pointer that pressed the button is over it, and `track_frame` skips a window that is minimized.
+        window.lights().take();
         send_changed_state(window);
         self.release_popups(window);
         let sheets = self.take_sheets(entry, window);
