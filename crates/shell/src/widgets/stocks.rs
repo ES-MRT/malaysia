@@ -336,9 +336,17 @@ impl Component for Stocks {
 
     fn render(&self) -> impl IntoElement {
         let (kind, source, tones) = (self.kind, self.source, self.tones);
+        let (shown, columns) = match self.size {
+            WidgetSize::Medium => (3, 1),
+            WidgetSize::ExtraLarge => (6, 2),
+            _ => (6, 1),
+        };
         let (quotes, _) = use_refreshed(Vec::new, move || match kind {
             WidgetKind::Symbol => vec![quote(symbol_named(source))],
-            _ => watched(source).into_iter().map(quote).collect(),
+            _ => {
+                let watched = watched(source).into_iter();
+                watched.take(shown * columns).map(quote).collect()
+            }
         });
         let quotes = quotes.read();
         if kind == WidgetKind::Symbol {
@@ -350,11 +358,6 @@ impl Component for Stocks {
             };
             return single(quotes.first().unwrap_or(&waiting), self.size, tones);
         }
-        let (shown, columns) = match self.size {
-            WidgetSize::Medium => (3, 1),
-            WidgetSize::ExtraLarge => (6, 2),
-            _ => (6, 1),
-        };
         let room = points(self.size).height - 2.0 * WIDGET_PADDING;
         let lines = (shown - 1) as f32;
         let gap = (room - shown as f32 * row_height() - lines * HAIRLINE) / (2.0 * lines);
