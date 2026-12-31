@@ -73,36 +73,36 @@ use catalog::Control;
 use grid::{COLUMNS, Cell};
 use tiles::{RECORD, WAVEFORM};
 
-const SUN: &[u8] = include_bytes!("../symbols/sun.svg");
-const AIRPLAY_AUDIO: &[u8] = include_bytes!("../symbols/cc-airplay-audio.svg");
+const SUN: &[u8] = include_bytes!("symbols/sun.svg");
+const AIRPLAY_AUDIO: &[u8] = include_bytes!("symbols/cc-airplay-audio.svg");
 
 #[derive(Clone, Copy, PartialEq)]
-pub(super) struct Feeds {
-    pub(super) nm: Live<Nm>,
-    pub(super) bluetooth: Live<Bluetooth>,
-    pub(super) playing: Live<Playing>,
-    pub(super) volume: Live<Volume>,
-    pub(super) focus: Live<FocusOn>,
-    pub(super) supply: Live<Supply>,
-    pub(super) profiles: Live<Profiles>,
-    pub(super) recording: Live<Vec<String>>,
-    pub(super) capturing: Live<Capturing>,
-    pub(super) enhancements: Live<Enhancements>,
-    pub(super) mirroring: Live<Mirroring>,
+pub(crate) struct Feeds {
+    pub(crate) nm: Live<Nm>,
+    pub(crate) bluetooth: Live<Bluetooth>,
+    pub(crate) playing: Live<Playing>,
+    pub(crate) volume: Live<Volume>,
+    pub(crate) focus: Live<FocusOn>,
+    pub(crate) supply: Live<Supply>,
+    pub(crate) profiles: Live<Profiles>,
+    pub(crate) recording: Live<Vec<String>>,
+    pub(crate) capturing: Live<Capturing>,
+    pub(crate) enhancements: Live<Enhancements>,
+    pub(crate) mirroring: Live<Mirroring>,
 }
 
-pub(super) fn recording(feeds: Feeds) -> Option<String> {
+pub(crate) fn recording(feeds: Feeds) -> Option<String> {
     match &*feeds.recording.feed.read() {
         Feed::Ready(apps) if !apps.is_empty() => Some(apps.join(", ")),
         _ => None,
     }
 }
 
-pub(super) fn capturing(feeds: Feeds) -> bool {
+pub(crate) fn capturing(feeds: Feeds) -> bool {
     matches!(&*feeds.capturing.feed.read(), Feed::Ready(Capturing(programs)) if !programs.is_empty())
 }
 
-pub(super) fn recorded(feeds: Feeds) -> bool {
+pub(crate) fn recorded(feeds: Feeds) -> bool {
     recording(feeds).is_some() || capturing(feeds)
 }
 
@@ -122,7 +122,7 @@ fn grid_height(rows: usize) -> f32 {
     span(rows.max(1) as f32)
 }
 
-pub(super) fn panel_size(page: &[Placement], recording: bool) -> (f32, f32) {
+pub(crate) fn panel_size(page: &[Placement], recording: bool) -> (f32, f32) {
     let placed = Placed::of(page);
     let privacy_band = match recording {
         true => CONTROL_CENTER_PRIVACY_BAND,
@@ -139,7 +139,7 @@ fn edit_band() -> f32 {
         - CONTROL_CENTER_PADDING
 }
 
-pub(super) fn anchored(item: Area, bar_width: f32) -> Area {
+pub(crate) fn anchored(item: Area, bar_width: f32) -> Area {
     let mut area = item;
     area.origin.x =
         bar_width - CONTROL_CENTER_SCREEN_MARGIN - panel_width() + MENUBAR_TITLE_OPEN_OUTSET_X;
@@ -156,9 +156,9 @@ const GALLERY_VIEW: u64 = u64::MAX - 5;
 const PREVIEW: u64 = 1 << 32;
 
 #[derive(Clone, Copy)]
-pub(super) struct OnGlass;
+pub(crate) struct OnGlass;
 
-pub(super) fn off_fill(ink: Rgba) -> Rgba {
+pub(crate) fn off_fill(ink: Rgba) -> Rgba {
     match well() {
         Some(_) if dark_glass(ink) => CONTROL_CENTER_OFF_GLASS,
         Some(well) => well,
@@ -166,7 +166,7 @@ pub(super) fn off_fill(ink: Rgba) -> Rgba {
     }
 }
 
-pub(super) fn module_fill() -> Rgba {
+pub(crate) fn module_fill() -> Rgba {
     match well() {
         Some(_) => Rgba::TRANSPARENT,
         None => module(),
@@ -192,11 +192,11 @@ fn pill_fill() -> Rgba {
 pub(crate) struct Glasses(State<Vec<(u64, Area)>>);
 
 impl Glasses {
-    pub(super) fn measure(self, key: u64) -> impl FnMut(Event<SizedEventData>) {
+    pub(crate) fn measure(self, key: u64) -> impl FnMut(Event<SizedEventData>) {
         move |event: Event<SizedEventData>| self.place(key, Some(event.area))
     }
 
-    pub(super) fn place(mut self, key: u64, area: Option<Area>) {
+    pub(crate) fn place(mut self, key: u64, area: Option<Area>) {
         let placed = self
             .0
             .peek()
@@ -316,7 +316,7 @@ impl Placed {
     }
 }
 
-pub(super) fn use_layout() -> State<ControlCenterLayout> {
+pub(crate) fn use_layout() -> State<ControlCenterLayout> {
     let layout = use_state(ControlCenterLayout::load);
     use_hook(|| {
         spawn(async move {
@@ -333,15 +333,15 @@ async fn follow_layout(mut layout: State<ControlCenterLayout>) {
     }
 }
 
-pub(super) static EXPANSION: OnceLock<Option<LimitlessExpansionV1>> = OnceLock::new();
+pub(crate) static EXPANSION: OnceLock<Option<LimitlessExpansionV1>> = OnceLock::new();
 
 static EDIT_REQUESTS: Requests<bool> = Requests::new();
 
-pub(super) fn edit_requests() -> UnboundedReceiver<bool> {
+pub(crate) fn edit_requests() -> UnboundedReceiver<bool> {
     EDIT_REQUESTS.receiver()
 }
 
-pub(super) fn request(editing: bool) {
+pub(crate) fn request(editing: bool) {
     EDIT_REQUESTS.send(editing);
 }
 
@@ -366,15 +366,15 @@ fn edit_space(editing: bool) {
     }
 }
 
-pub(super) struct ControlCenter {
-    pub(super) area: Area,
-    pub(super) bar_width: f32,
-    pub(super) feeds: Feeds,
-    pub(super) backlight: Option<Backlight>,
-    pub(super) editing: bool,
-    pub(super) page: usize,
-    pub(super) layout: State<ControlCenterLayout>,
-    pub(super) edited: State<Option<usize>>,
+pub(crate) struct ControlCenter {
+    pub(crate) area: Area,
+    pub(crate) bar_width: f32,
+    pub(crate) feeds: Feeds,
+    pub(crate) backlight: Option<Backlight>,
+    pub(crate) editing: bool,
+    pub(crate) page: usize,
+    pub(crate) layout: State<ControlCenterLayout>,
+    pub(crate) edited: State<Option<usize>>,
 }
 
 impl App for ControlCenter {
@@ -594,7 +594,7 @@ fn privacy_band(apps: Option<String>, capturing: bool, glasses: Glasses) -> Rect
 }
 
 #[derive(Clone, PartialEq)]
-pub(super) enum Module {
+pub(crate) enum Module {
     Display(Backlight),
     Keyboard(Backlight),
 }
@@ -606,7 +606,7 @@ fn display_rows() -> [Row; 2] {
     ]
 }
 
-pub(super) fn module_panel_size(module: &Module) -> (f32, f32) {
+pub(crate) fn module_panel_size(module: &Module) -> (f32, f32) {
     let below = match module {
         Module::Display(_) => {
             CONTROL_CENTER_DISPLAY_TOGGLES
@@ -622,10 +622,10 @@ pub(super) fn module_panel_size(module: &Module) -> (f32, f32) {
     )
 }
 
-pub(super) struct ModulePanel {
-    pub(super) area: Area,
-    pub(super) feeds: Feeds,
-    pub(super) module: Module,
+pub(crate) struct ModulePanel {
+    pub(crate) area: Area,
+    pub(crate) feeds: Feeds,
+    pub(crate) module: Module,
 }
 
 impl App for ModulePanel {
@@ -745,14 +745,14 @@ fn padded(size: (f32, f32)) -> (f32, f32) {
     )
 }
 
-pub(super) fn sound_panel_size(feeds: Feeds, outputs: &[Output]) -> (f32, f32) {
+pub(crate) fn sound_panel_size(feeds: Feeds, outputs: &[Output]) -> (f32, f32) {
     padded(expanded::sound_size(feeds, outputs))
 }
 
-pub(super) struct SoundPanel {
-    pub(super) area: Area,
-    pub(super) feeds: Feeds,
-    pub(super) outputs: Vec<Output>,
+pub(crate) struct SoundPanel {
+    pub(crate) area: Area,
+    pub(crate) feeds: Feeds,
+    pub(crate) outputs: Vec<Output>,
 }
 
 impl App for SoundPanel {

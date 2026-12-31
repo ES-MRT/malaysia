@@ -5,6 +5,7 @@ mod old_disk;
 mod pairing;
 mod person;
 mod region;
+pub mod restore;
 mod route;
 mod setup;
 mod transfer;
@@ -94,8 +95,8 @@ use setup::{Home, Setup, use_setup};
 use transfer::{Transfer, use_transfer};
 use wifi::{Asked, JoinSheet, Networks, Wifi, use_wifi};
 
+use crate::greetings::restore::Restore;
 use crate::localize::tr;
-use crate::restore::{self, Restore};
 use crate::shared::base::apps::FUSHI;
 use crate::shared::base::layer::{self, Strip, StripHandle};
 use crate::shared::base::power::{Power, run_in_background};

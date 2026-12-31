@@ -14,6 +14,8 @@ use zbus::message::Header;
 use zbus::names::WellKnownName;
 use zbus::zvariant::{OwnedFd, OwnedObjectPath, OwnedValue, Value};
 
+use crate::menubar::printing::look_again;
+
 const NAME: &str = "org.freedesktop.impl.portal.desktop.malaysia.print";
 const PATH: &str = "/org/freedesktop/portal/desktop";
 const FRONTEND: WellKnownName<'static> =
@@ -208,7 +210,7 @@ impl Portal {
             }
             Err(_) => FAILED,
         };
-        crate::menubar::printing::look_again();
+        look_again();
         Ok((answer, Details::new()))
     }
 }

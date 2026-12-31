@@ -1,3 +1,5 @@
+pub mod previews;
+
 use std::io;
 use std::rc::Rc;
 use std::time::Duration;
@@ -28,7 +30,7 @@ use services::printer_pictures::picture;
 use torin::prelude::{Content, Gaps};
 
 use crate::localize::tr;
-use crate::print_previews::use_previews;
+use crate::print_center::previews::use_previews;
 use crate::shared::base::apps::settings_pane;
 use crate::shared::base::printers::{info, job_state, printer_state};
 use crate::shared::orders::PRINT_CENTER;

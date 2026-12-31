@@ -26,7 +26,7 @@ use crate::shared::player::now_playing::clock;
 use crate::shared::status::capsule;
 use crate::shared::status::item::{label_width, use_fitted};
 
-const RECORD: &[u8] = include_bytes!("symbols/cc-record.svg");
+const RECORD: &[u8] = include_bytes!("../control_center/symbols/cc-record.svg");
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Recording {

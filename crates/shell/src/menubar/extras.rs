@@ -30,10 +30,6 @@ use torin::prelude::{Alignment, Area, Direction, Size};
 use super::activity::{self, Activity, Agent};
 use super::agent::{self, AgentControl};
 use super::animated::{self, Animated};
-use super::control_center::{
-    self, ControlCenter, Feeds, Module, ModulePanel, SoundPanel, module_panel_size,
-    sound_panel_size,
-};
 use super::controllers::{self, Charged};
 use super::game_mode::{self, GameState};
 use super::graphics::{self, Graphics};
@@ -42,6 +38,10 @@ use super::recording::{self, Recording, Recordings};
 use super::timer::{self, TimerPanel};
 use super::tray::{self, TrayItem, Twin};
 use super::{power_source, vpn};
+use crate::control_center;
+use crate::control_center::{
+    ControlCenter, Feeds, Module, ModulePanel, SoundPanel, module_panel_size, sound_panel_size,
+};
 use crate::localize::tr;
 use crate::shared::feeds::mpris::{self, Playing};
 use crate::shared::feeds::timer::{start_timer, timer_changes};

@@ -13,6 +13,7 @@ use services::sound::Volume;
 use super::app_menu::{HIDE_APP, HIDE_OTHERS, QUIT_APP, choose_by_key};
 use super::recents::{self, APP, CLEAR, FILE, SERVER};
 use super::with_keys;
+use crate::control_center::request;
 use crate::localize::tr;
 use crate::shared::base::account::own;
 use crate::shared::base::apps::{App as DesktopApp, SETTINGS, open_shell};
@@ -20,12 +21,12 @@ use crate::shared::base::power::{self, Allowed, Power};
 use crate::shared::base::toplevels::Toplevel;
 use crate::shared::orders::{self, SYSTEM_MENU};
 use crate::shared::status::item::request_close;
-use crate::{accessibility_shortcuts, dictation_alert};
+use crate::windows::{accessibility_shortcuts, dictation_alert};
 
 pub(super) const SYSTEM_SYMBOL: Symbol = Symbol::DesktopComputer;
 const ABOUT: &str = "about-this-computer";
 pub(super) const FORCE_QUIT: &str = "force-quit";
-pub(super) const ACCESSIBILITY_SHORTCUTS: &str = "accessibility-shortcuts";
+pub(crate) const ACCESSIBILITY_SHORTCUTS: &str = "accessibility-shortcuts";
 const NOW: &str = "now:";
 
 pub(super) fn system_items(allowed: Allowed) -> Vec<MenuItem> {
@@ -107,7 +108,7 @@ pub(super) fn use_allowed() -> State<Allowed> {
     allowed
 }
 
-pub(super) fn choose_system(id: &str) {
+pub(crate) fn choose_system(id: &str) {
     if id == ABOUT {
         if let Some(app) = DesktopApp::find(orders::ABOUT) {
             app.open(&[]);
@@ -169,11 +170,11 @@ impl Shortcuts {
     }
 
     fn edit_controls(&self) {
-        super::control_center::request(true);
+        request(true);
     }
 
     fn open_controls(&self) {
-        super::control_center::request(false);
+        request(false);
     }
 
     fn close_panels(&self) {

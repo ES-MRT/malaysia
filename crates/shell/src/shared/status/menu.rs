@@ -20,7 +20,7 @@ use freya_core::prelude::*;
 use people::portrait::portrait;
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
 
-use crate::menubar::control_center::Glasses;
+use crate::control_center::Glasses;
 use crate::shared::feeds::clock::use_second;
 use crate::shared::look::colors::scheme;
 use crate::shared::look::glass::{glass_shown, use_mirror};

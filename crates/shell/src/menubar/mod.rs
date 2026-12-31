@@ -3,7 +3,6 @@ mod agent;
 mod animated;
 mod app_menu;
 pub(crate) mod bus;
-pub(crate) mod control_center;
 mod controllers;
 mod extras;
 mod focus;
@@ -62,6 +61,7 @@ use title::{Heading, Title, kept_titles, lit_pill};
 use wayland_client::protocol::wl_seat::WlSeat;
 use window::{BRING_ALL_TO_FRONT, CLOSE_WINDOW, WINDOW};
 
+use crate::control_center;
 use crate::shared::base::apps::{App as DesktopApp, open_shell};
 use crate::shared::base::bus::domain_changes;
 use crate::shared::base::layer::{Followed, Strip, StripHandle};

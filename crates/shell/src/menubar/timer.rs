@@ -19,7 +19,7 @@ use crate::shared::feeds::timer::{clock_text, start_timer, stop_timer};
 use crate::shared::status::capsule;
 use crate::shared::status::item::label_width;
 
-const TIMER: &[u8] = include_bytes!("symbols/cc-timer.svg");
+const TIMER: &[u8] = include_bytes!("../control_center/symbols/cc-timer.svg");
 const ORANGE: ShapeStyle = ShapeStyle::System(SystemColor::Orange);
 pub(super) const PANEL_SIZE: (f32, f32) = (TIMER_WIDTH, TIMER_HEIGHT);
 

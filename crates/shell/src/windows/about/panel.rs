@@ -13,10 +13,10 @@ use design::{
 };
 use torin::prelude::{Gaps, Position};
 
-use crate::about::app_info::AppInfo;
-use crate::about::closes;
 use crate::localize::tr;
 use crate::shared::base::apps::App;
+use crate::windows::about::app_info::AppInfo;
+use crate::windows::about::closes;
 
 const APP_ID_PREFIX: &str = "org.malaysia.About.";
 

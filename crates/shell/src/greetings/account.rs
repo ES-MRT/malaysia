@@ -19,8 +19,8 @@ use super::Choices;
 use super::old_disk::System;
 use super::route::Route;
 use super::setup::{self, Setup};
+use crate::greetings::restore::{AccountFile, Restore};
 use crate::localize::tr;
-use crate::restore::{AccountFile, Restore};
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct NewAccount {

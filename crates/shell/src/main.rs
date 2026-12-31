@@ -1,37 +1,35 @@
-mod about;
-mod accessibility_shortcuts;
-mod agent_alert;
 mod auth;
-mod dictation_alert;
+mod control_center;
 mod dock;
-mod force_quit;
 mod greetings;
 mod haibara;
 mod lock;
-mod login_items;
 mod media_keys;
 mod menubar;
 mod notifications;
-mod power_alert;
 mod print;
 mod print_center;
-mod print_previews;
-mod restore;
 mod screenshot;
 mod shared;
 mod switcher;
 mod tools;
 mod tray_item;
 mod widgets;
+mod windows;
 
 use std::error::Error;
 
 use config::state_home;
 use simple::thumbnailing::sandbox::{RENDER, RENDER_PDF, render, render_pdf};
 
+use crate::greetings::restore;
 use crate::shared::base::document::{PAGE_SIZES, page_sizes};
 use crate::shared::base::power;
 use crate::shared::orders::{self, Editing};
+use crate::windows::{
+    about, accessibility_shortcuts, agent_alert, dictation_alert, force_quit, login_items,
+    power_alert,
+};
 
 mod localize {
     bk::localize!();

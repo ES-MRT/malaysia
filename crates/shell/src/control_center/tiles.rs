@@ -20,11 +20,11 @@ use services::nm::{self, Link};
 use services::power::POWER_SAVER;
 use torin::prelude::{Alignment, Content, Direction, Gaps, Size};
 
-use super::super::system_menu::{ACCESSIBILITY_SHORTCUTS, choose_system};
 use super::catalog::Control;
 use super::controls::{self, Ticking};
 use super::{DisplaySlider, Feeds, SUN, SoundSlider, UnavailableSlider, module_fill, off_fill};
 use crate::localize::tr;
+use crate::menubar::system_menu::{ACCESSIBILITY_SHORTCUTS, choose_system};
 use crate::shared::base::account::own;
 use crate::shared::look::colors::scheme;
 use crate::shared::look::glyph::Glyph;
@@ -33,16 +33,16 @@ use crate::shared::player::now_playing::{artwork, transport};
 use crate::shared::status::menu::dark_glass;
 use crate::shared::status::{battery, capture, focuses};
 
-const DOCK: &[u8] = include_bytes!("../symbols/cc-dock.svg");
-const AIRDROP: &[u8] = include_bytes!("../symbols/cc-airdrop.svg");
-const HEARING: &[u8] = include_bytes!("../symbols/cc-hearing.svg");
-pub(super) const RECORD: &[u8] = include_bytes!("../symbols/cc-record.svg");
-const STOPWATCH: &[u8] = include_bytes!("../symbols/cc-stopwatch.svg");
-const TIMER: &[u8] = include_bytes!("../symbols/cc-timer.svg");
-const ALARM: &[u8] = include_bytes!("../symbols/cc-alarm.svg");
-const CALCULATOR: &[u8] = include_bytes!("../symbols/cc-calculator.svg");
-const NIGHT_SHIFT: &[u8] = include_bytes!("../symbols/cc-night-shift.svg");
-pub(super) const WAVEFORM: &[u8] = include_bytes!("../symbols/cc-waveform.svg");
+const DOCK: &[u8] = include_bytes!("symbols/cc-dock.svg");
+const AIRDROP: &[u8] = include_bytes!("symbols/cc-airdrop.svg");
+const HEARING: &[u8] = include_bytes!("symbols/cc-hearing.svg");
+pub(super) const RECORD: &[u8] = include_bytes!("symbols/cc-record.svg");
+const STOPWATCH: &[u8] = include_bytes!("symbols/cc-stopwatch.svg");
+const TIMER: &[u8] = include_bytes!("symbols/cc-timer.svg");
+const ALARM: &[u8] = include_bytes!("symbols/cc-alarm.svg");
+const CALCULATOR: &[u8] = include_bytes!("symbols/cc-calculator.svg");
+const NIGHT_SHIFT: &[u8] = include_bytes!("symbols/cc-night-shift.svg");
+pub(super) const WAVEFORM: &[u8] = include_bytes!("symbols/cc-waveform.svg");
 
 pub(super) struct Look {
     pub(super) glyph: Glyph,
