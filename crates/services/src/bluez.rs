@@ -8,7 +8,7 @@ use zbus::blocking::Connection;
 use zbus::zvariant::OwnedObjectPath;
 
 use crate::apps::themed_icon;
-use crate::bus::{Feed, follow, get, managed_objects, set};
+use crate::bus::{Feed, call_authorized, follow, get, managed_objects, set};
 
 const BLUEZ: &str = "org.bluez";
 const ADAPTER: &str = "org.bluez.Adapter1";
@@ -128,7 +128,7 @@ pub fn discover(bus: &Connection, adapter: &str, on: bool) -> zbus::Result<()> {
 }
 
 pub fn pair(bus: &Connection, device: &str) -> zbus::Result<()> {
-    call(bus, device, DEVICE, "Pair")?;
+    call_authorized::<_, ()>(bus, BLUEZ, device, DEVICE, "Pair", &())?;
     set(bus, BLUEZ, device, DEVICE, "Trusted", true)?;
     call(bus, device, DEVICE, "Connect")
 }
