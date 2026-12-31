@@ -20,13 +20,27 @@ use crate::localize::tr;
 
 const APP_ID_PREFIX: &str = "org.malaysia.About.";
 
+fn bus_name(panel_id: &str) -> String {
+    let part = |part: &str| {
+        let led_by_digit = part.starts_with(|first: char| first.is_ascii_digit());
+        let safe = |letter: char| letter.is_ascii_alphanumeric() || letter == '-';
+        let part = part.replace(|letter| !safe(letter), "_");
+        if led_by_digit {
+            format!("_{part}")
+        } else {
+            part
+        }
+    };
+    panel_id.split('.').map(part).collect::<Vec<_>>().join(".")
+}
+
 pub fn run(app_id: &str) -> Result<(), RunError> {
     let desktop_id = !app_id.contains('/') && !app_id.starts_with('.');
     let Some(app) = App::find(app_id).filter(|_| desktop_id) else {
         return Ok(());
     };
     let panel_id = format!("{APP_ID_PREFIX}{app_id}");
-    let instance = match bk::app::launch(&panel_id) {
+    let instance = match bk::app::launch(&bus_name(&panel_id)) {
         Ok(Launch::Forwarded) => return Ok(()),
         Ok(Launch::Primary(instance)) => Some(instance),
         Err(_) => None,
@@ -147,4 +161,22 @@ fn panel_view(info: AppInfo, instance: Option<Instance>) -> impl IntoElement {
                 ),
         );
     WindowGlass::new(content)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_about_panel_of_any_app_has_a_name_the_bus_takes() {
+        for (app_id, name) in [
+            ("org.kde.kate", "org.malaysia.About.org.kde.kate"),
+            ("1password", "org.malaysia.About._1password"),
+            ("com.7zip.7-Zip+", "org.malaysia.About.com._7zip._7-Zip_"),
+        ] {
+            let bus_name = bus_name(&format!("{APP_ID_PREFIX}{app_id}"));
+            assert_eq!(bus_name, name);
+            assert!(zbus::names::WellKnownName::try_from(bus_name).is_ok());
+        }
+    }
 }
