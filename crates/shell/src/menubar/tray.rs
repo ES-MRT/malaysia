@@ -49,6 +49,21 @@ pub(super) struct TrayItem {
     pub(super) menu: Vec<MenuItem>,
 }
 
+#[derive(Clone, Copy, PartialEq, PartialOrd, Debug)]
+enum Stale {
+    Nothing,
+    Menu,
+    Item,
+}
+
+struct Registered {
+    service: String,
+    path: String,
+    owner: String,
+    stale: Stale,
+    item: Option<TrayItem>,
+}
+
 struct Watcher(UnboundedSender<(String, String)>);
 
 #[zbus::interface(name = "org.kde.StatusNotifierWatcher")]
@@ -146,15 +161,13 @@ async fn host() -> zbus::Result<()> {
     let dbus = DBusProxy::new(&bus).await?;
     let mut owners = dbus.receive_name_owner_changed().await?;
     let mut signals = forwarded_signals(&bus).await?;
-    let mut registered: Vec<(String, (String, String, String))> = Vec::new();
+    let mut registered: Vec<Registered> = Vec::new();
     loop {
-        let mut items = Vec::new();
-        for (key, (service, path, _)) in &registered {
-            if let Some(item) = read(&bus, key, service, path).await {
-                items.push(item);
-            }
+        for known in &mut registered {
+            refresh(&bus, known).await;
         }
-        share(Feed::Ready(items));
+        let items = registered.iter().filter_map(|known| known.item.clone());
+        share(Feed::Ready(items.collect()));
         let mut changed = false;
         while !changed {
             let next = select(registrations.next(), select(owners.next(), signals.next())).await;
@@ -165,7 +178,8 @@ async fn host() -> zbus::Result<()> {
                         Err(_) => None,
                     };
                     if let Some(owner) = owner.map(|owner| owner.to_string()) {
-                        changed = register(&mut registered, service, path, owner);
+                        register(&mut registered, service, path, owner);
+                        changed = true;
                     }
                 }
                 Either::Left((None, _)) => return Ok(()),
@@ -174,36 +188,41 @@ async fn host() -> zbus::Result<()> {
                     if args.new_owner().is_none() {
                         let gone = args.name().to_string();
                         let before = registered.len();
-                        registered
-                            .retain(|(_, (service, _, owner))| *service != gone && *owner != gone);
+                        registered.retain(|known| known.service != gone && known.owner != gone);
                         changed = registered.len() != before;
                     }
                 }
-                Either::Right((Either::Right((Some(sender), _)), _)) => {
-                    changed = registered.iter().any(|(_, (_, _, owner))| *owner == sender);
+                Either::Right((Either::Right((Some((sender, stale)), _)), _)) => {
+                    changed = touch(&mut registered, &sender, stale);
                 }
                 _ => return Ok(()),
             }
         }
         async_io::Timer::after(SETTLE).await;
-        while signals.try_recv().is_ok() {}
+        while let Ok((sender, stale)) = signals.try_recv() {
+            touch(&mut registered, &sender, stale);
+        }
     }
 }
 
-async fn forwarded_signals(bus: &Connection) -> zbus::Result<UnboundedReceiver<String>> {
+async fn forwarded_signals(bus: &Connection) -> zbus::Result<UnboundedReceiver<(String, Stale)>> {
     let mut signals = stream::select(
-        item_signals(bus, ITEM).await?,
-        item_signals(bus, DBUSMENU).await?,
+        item_signals(bus, ITEM)
+            .await?
+            .map(|signal| (signal, Stale::Item)),
+        item_signals(bus, DBUSMENU)
+            .await?
+            .map(|signal| (signal, Stale::Menu)),
     );
     let (senders, received) = unbounded();
     std::thread::spawn(move || {
         async_io::block_on(async {
-            while let Some(signal) = signals.next().await {
+            while let Some((signal, stale)) = signals.next().await {
                 let sender = signal
                     .ok()
                     .and_then(|signal| signal.header().sender().map(|sender| sender.to_string()));
                 if let Some(sender) = sender
-                    && senders.unbounded_send(sender).is_err()
+                    && senders.unbounded_send((sender, stale)).is_err()
                 {
                     return;
                 }
@@ -221,21 +240,52 @@ async fn item_signals(bus: &Connection, interface: &'static str) -> zbus::Result
     MessageStream::for_match_rule(rule, bus, None).await
 }
 
-fn register(
-    registered: &mut Vec<(String, (String, String, String))>,
-    service: String,
-    path: String,
-    owner: String,
-) -> bool {
-    let key = format!("{service}{path}");
-    match registered.iter_mut().find(|(known, _)| *known == key) {
-        Some((_, (_, _, known_owner))) => *known_owner = owner,
-        None => registered.insert(0, (key, (service, path, owner))),
+fn register(registered: &mut Vec<Registered>, service: String, path: String, owner: String) {
+    let known = registered
+        .iter_mut()
+        .find(|known| known.service == service && known.path == path);
+    match known {
+        Some(known) => (known.owner, known.stale) = (owner, Stale::Item),
+        None => registered.insert(
+            0,
+            Registered {
+                service,
+                path,
+                owner,
+                stale: Stale::Item,
+                item: None,
+            },
+        ),
     }
-    true
 }
 
-async fn read(bus: &Connection, key: &str, service: &str, path: &str) -> Option<TrayItem> {
+fn touch(registered: &mut [Registered], sender: &str, stale: Stale) -> bool {
+    let mut touched = false;
+    for known in registered {
+        if known.owner == sender {
+            touched = true;
+            if known.stale < stale {
+                known.stale = stale;
+            }
+        }
+    }
+    touched
+}
+
+async fn refresh(bus: &Connection, known: &mut Registered) {
+    match (known.stale, &mut known.item) {
+        (Stale::Item, item) => *item = read(bus, &known.service, &known.path).await,
+        (Stale::Menu, Some(item)) => {
+            if let Some(path) = &item.menu_path {
+                item.menu = menu(bus, &known.service, path).await;
+            }
+        }
+        _ => {}
+    }
+    known.stale = Stale::Nothing;
+}
+
+async fn read(bus: &Connection, service: &str, path: &str) -> Option<TrayItem> {
     let properties = properties(bus, service, path, ITEM).await?;
     if get::<String>(&properties, "Status").as_deref() == Some("Passive") {
         return None;
@@ -244,11 +294,21 @@ async fn read(bus: &Connection, key: &str, service: &str, path: &str) -> Option<
         .map(|path| path.to_string())
         .filter(|path| path != "/");
     let menu = match &menu_path {
-        Some(menu_path) => menu(bus, service, menu_path).await,
+        Some(menu_path) => {
+            let asked = bus.call_method(
+                Some(service),
+                menu_path.as_str(),
+                Some(DBUSMENU),
+                "AboutToShow",
+                &(0i32,),
+            );
+            let _ = within(asked).await;
+            menu(bus, service, menu_path).await
+        }
         None => Vec::new(),
     };
     Some(TrayItem {
-        key: key.to_owned(),
+        key: format!("{service}{path}"),
         service: service.to_owned(),
         path: path.to_owned(),
         title: get(&properties, "Title").unwrap_or_default(),
@@ -263,8 +323,6 @@ async fn read(bus: &Connection, key: &str, service: &str, path: &str) -> Option<
 }
 
 async fn menu(bus: &Connection, service: &str, path: &str) -> Vec<MenuItem> {
-    let _ =
-        within(bus.call_method(Some(service), path, Some(DBUSMENU), "AboutToShow", &(0i32,))).await;
     let layout: zbus::Result<DbusMenuLayout> = async {
         within(bus.call_method(
             Some(service),
@@ -437,8 +495,8 @@ mod tests {
     use zbus::zvariant::{OwnedValue, Value};
 
     use super::{
-        Glyph, MAX_PICTURE_BYTES, Properties, Twin, file_within, icon_candidates, is_template,
-        pixmap, register, twin,
+        Glyph, MAX_PICTURE_BYTES, Properties, Stale, Twin, file_within, icon_candidates,
+        is_template, pixmap, register, touch, twin,
     };
 
     #[test]
@@ -497,11 +555,33 @@ mod tests {
             );
             registered
                 .iter()
-                .map(|(_, (service, _, owner))| format!("{service}={owner}"))
+                .map(|known| format!("{}={}", known.service, known.owner))
                 .collect::<Vec<_>>()
         };
         add("copyq", ":1.1");
         assert_eq!(add("udiskie", ":1.2"), ["udiskie=:1.2", "copyq=:1.1"]);
         assert_eq!(add("copyq", ":1.3"), ["udiskie=:1.2", "copyq=:1.3"]);
+    }
+
+    #[test]
+    fn a_signal_makes_only_the_items_of_its_sender_read_again() {
+        let mut registered = Vec::new();
+        for (service, owner) in [("copyq", ":1.1"), ("udiskie", ":1.2")] {
+            let path = "/StatusNotifierItem".to_owned();
+            register(&mut registered, service.to_owned(), path, owner.to_owned());
+        }
+        for known in &mut registered {
+            known.stale = Stale::Nothing;
+        }
+        assert!(!touch(&mut registered, ":1.9", Stale::Item));
+        assert!(touch(&mut registered, ":1.1", Stale::Item));
+        assert!(touch(&mut registered, ":1.1", Stale::Menu));
+        assert_eq!(
+            registered
+                .iter()
+                .map(|known| known.stale)
+                .collect::<Vec<_>>(),
+            [Stale::Nothing, Stale::Item]
+        );
     }
 }
