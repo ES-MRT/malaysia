@@ -7,6 +7,7 @@ mod clamshell;
 mod compose;
 mod config;
 mod cursor;
+mod dictation;
 mod display_filter;
 mod displays;
 mod dock;
@@ -465,6 +466,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         keyboard_light: Default::default(),
         typing: Default::default(),
         composer: compose::Composer::of_the_locale(),
+        dictation: None,
         shell_calls: shell_call::spawn(),
         nap: nap::spawn(),
         window_buttons: window_buttons::spawn(),

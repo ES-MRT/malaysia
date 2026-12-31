@@ -98,7 +98,7 @@ flowchart LR
   searches does not pay for the search.
 - **System services are not replaced.** Wi-Fi, Bluetooth, power and printing
   stay with the services Linux already has; the crate
-  [`services`](libraries.md#the-thirteen-crates) talks to them.
+  [`services`](libraries.md#the-fourteen-crates) talks to them.
 
 ## Programs
 
@@ -148,7 +148,7 @@ and each runs as a process of its own.
 
 ### Where the code is
 
-`crates/` holds one folder per [crate](libraries.md#the-thirteen-crates). Inside
+`crates/` holds one folder per [crate](libraries.md#the-fourteen-crates). Inside
 `crates/compositor/src` each area has its own:
 
 | Folder | What is in it |

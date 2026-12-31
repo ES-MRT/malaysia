@@ -604,7 +604,8 @@ tests, the wallpaper behind it is passed with `MALAYSIA_WALLPAPER`.
 - Nothing in Malaysia reads the age range yet, and the password hint is kept but
   the lock screen does not show it.
 - The keyboard list is the system's or yours: what is printed on the keys cannot
-  be detected. There is no dictation, so Languages and Keyboard has no row for it.
+  be detected. Languages and Keyboard has no row for Dictation, which is turned on
+  in [Keyboard](settings/keyboard.md#dictation).
 - Transfer Your Data does not open encrypted disks or the disk of a recent Mac,
   and from an iPhone it brings only photos and videos.
 - Apps installed with dnf, apt or pacman are not listed, as their names change

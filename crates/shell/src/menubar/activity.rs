@@ -25,6 +25,7 @@ use crate::apps::{App as DesktopApp, generic_icon};
 use crate::localize::tr;
 use crate::screenshot::RECORDER;
 
+const DICTATION: &str = "malaysia-dictation";
 const PREFIX: &str = "org.malaysia.Mcp.";
 const PATH: &str = "/org/malaysia/Activity";
 const INTERFACE: &str = "org.malaysia.Activity1";
@@ -133,6 +134,7 @@ pub(super) fn uses(
         .into_iter()
         .map(|(who, access)| {
             let who = match (&access, who.as_str()) {
+                (Access::Microphone, DICTATION) => tr!("activity-dictation").to_owned(),
                 (Access::Screen, RECORDER) => tr!("screenshot-toolbar").to_owned(),
                 (Access::Screen, "") => tr!("cc-screen-recording").to_owned(),
                 (Access::Control | Access::Tools(..), "") => tr!("activity-ai-app").to_owned(),

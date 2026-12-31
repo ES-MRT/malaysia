@@ -887,6 +887,7 @@ pub struct State {
     pub keyboard_light: crate::keyboard_light::KeyboardLight,
     pub typing: crate::text_replacements::Typing,
     pub composer: Option<crate::compose::Composer>,
+    pub dictation: Option<crate::dictation::Dictation>,
     pub shell_calls: std::sync::mpsc::Sender<crate::shell_call::Call>,
     pub nap: crate::nap::Nap,
     pub window_buttons: crate::window_buttons::WindowButtons,
@@ -971,6 +972,16 @@ impl State {
             let (_, effects) = self.backend.renderer_and_effects();
             effects.push_agent_halo(
                 (at - origin).to_physical(scale),
+                scale,
+                &mut self.frame_elements,
+            );
+        }
+        if let Some((at, listened)) = self.dictation_sign(&output, now) {
+            let scale = output.current_scale().fractional_scale();
+            let (_, effects) = self.backend.renderer_and_effects();
+            self.needs_redraw |= effects.push_dictation(
+                (at - origin).to_physical(scale),
+                listened,
                 scale,
                 &mut self.frame_elements,
             );

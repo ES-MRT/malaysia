@@ -4,6 +4,7 @@ mod bar;
 mod blur;
 mod clip;
 mod corner;
+pub mod dictation;
 pub mod focus_fade;
 mod genie;
 mod label;
@@ -132,6 +133,7 @@ pub struct Effects {
     no_windows: Id,
     split_handle: Id,
     agent_halo: Id,
+    dictation: [Id; 8],
     sticky_keys: [[Id; 2]; 4],
     tile_drag: [Id; 4],
     strip: Chrome,
@@ -581,6 +583,7 @@ impl Effects {
             no_windows: Id::new(),
             split_handle: Id::new(),
             agent_halo: Id::new(),
+            dictation: std::array::from_fn(|_| Id::new()),
             sticky_keys: std::array::from_fn(|_| std::array::from_fn(|_| Id::new())),
             tile_drag: std::array::from_fn(|_| Id::new()),
             strip: Chrome::new(),

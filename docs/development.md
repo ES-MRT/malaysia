@@ -20,7 +20,7 @@ nix develop
 cargo build
 ```
 
-`cargo build -p shell` builds one [crate](libraries.md#the-thirteen-crates), named
+`cargo build -p shell` builds one [crate](libraries.md#the-fourteen-crates), named
 by its folder in `crates/`; the program is `target/debug/malaysia-shell`.
 
 `nix build` builds the package. The flake builds it with

@@ -21,12 +21,14 @@ use smithay::wayland::keyboard_shortcuts_inhibit::{
 use crate::security::unsandboxed;
 use crate::state::State;
 
-const GLOBE: u32 = 472;
+pub const GLOBE: u32 = 472;
+pub const CONTROL: [u32; 2] = [37, 105];
+pub const COMMAND: [u32; 2] = [133, 134];
 const KEYS: [(ModifierKey, [u32; 2]); 6] = [
     (ModifierKey::CapsLock, [66, 66]),
-    (ModifierKey::Control, [37, 105]),
+    (ModifierKey::Control, CONTROL),
     (ModifierKey::Option, [64, 108]),
-    (ModifierKey::Command, [133, 134]),
+    (ModifierKey::Command, COMMAND),
     (ModifierKey::Globe, [GLOBE, GLOBE]),
     (ModifierKey::Escape, [9, 9]),
 ];
@@ -259,8 +261,9 @@ impl State {
         }
     }
 
-    pub fn forget_globe(&mut self) {
+    pub fn forget_lone_keys(&mut self) {
         self.keys.globe_alone = false;
+        self.assisted_keys.forget_taps();
     }
 
     pub fn note_globe(&mut self, keycode: Keycode, state: KeyState) {

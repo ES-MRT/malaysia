@@ -129,6 +129,7 @@ impl State {
     pub fn interrupt_typing(&mut self) {
         self.typing.interrupt();
         self.give_up_composing();
+        self.discard_dictation();
     }
 
     fn give_up_composing(&mut self) {
@@ -145,7 +146,7 @@ impl State {
         active
     }
 
-    fn write_composed(&self, written: String) {
+    pub fn write_composed(&self, written: String) {
         let waiting = self.composer.as_ref().map(Composer::shown);
         let waiting = waiting.filter(|waiting| !waiting.is_empty());
         let end = waiting.as_ref().map_or(0, String::len) as i32;

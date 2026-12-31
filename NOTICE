@@ -23,6 +23,16 @@ The file `nix/gvfs-onedrive-remove-item.patch` changes
 1.62.0), quotes its lines and is under the same license.
 
 
+sherpa-onnx, ONNX Runtime and NVIDIA Nemotron 3.5
+Apache-2.0, MIT and OpenMDW-1.1
+
+`malaysia-dictation` links sherpa-onnx (https://github.com/k2-fsa/sherpa-onnx),
+which links ONNX Runtime (https://github.com/microsoft/onnxruntime). Nothing of
+them is copied here. The speech model, NVIDIA Nemotron 3.5 ASR streaming 0.6B
+as published by k2-fsa, is not distributed with Malaysia: Settings downloads it
+when the person asks, under its license (https://openmdw.ai/license/1-1/).
+
+
 GTK Shell protocol
 LGPL-2.1-or-later
 

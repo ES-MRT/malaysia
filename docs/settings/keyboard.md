@@ -179,10 +179,34 @@ At the left, All Input Sources and each source you added (at most four), with
 
 ## Dictation
 
-Its switch, the languages it listens for (Edit… opens a list of regions to
-tick), the microphone (Automatic, or any input PipeWire or PulseAudio lists),
-the keys that start it and, while it is on, Auto-punctuation. About Dictation &
-Privacy… opens this page.
+Dictation writes what you say wherever you can type. Your voice is recognized on
+this computer: nothing you say is sent or saved.
+
+1. Turn Dictation on. The first time, a sheet says what it downloads: a speech
+   model, NVIDIA Nemotron 3.5, about 475 MB. It takes 682 MB of disk space.
+2. Click where you want to write and press the shortcut: Control twice, unless
+   you choose another one.
+3. Speak. A microphone shows under the place where the text goes, and the menu
+   bar shows that the microphone is in use. You can speak at once: what you
+   say while the model loads is written too.
+4. Press the shortcut again, or Escape, to finish. The words still being
+   recognized are written, with a final period.
+
+Dictation also ends after 30 seconds without a word. A click, or moving to
+another field or window, ends it at once and leaves out the words not written
+yet.
+
+| Option | What it does |
+|---|---|
+| Languages | Automatic tells the language from your voice. Edit… opens the list of the 32 languages and regions the model knows. With one, Dictation listens for it; with several, it tells them apart. |
+| Microphone source | Automatic, or any input PipeWire or PulseAudio lists. |
+| Shortcut | Control twice, fn twice, the right, the left or either Command key twice, or Off. Press fn key to › Start Dictation also starts it, with fn twice. |
+| Auto-punctuation | Shown while Dictation is on. Off, it writes no commas, periods, or question or exclamation marks; those inside a number, as in 3:15, stay. |
+| Downloaded speech model | Shown while Dictation is off. Delete… frees the disk space. |
+
+About Dictation & Privacy… opens this page.
+
+![Turn on Dictation](../images/settings-keyboard-dictation-download.webp)
 
 ![The languages of Dictation](../images/settings-keyboard-dictation-languages.webp)
 
@@ -207,7 +231,7 @@ or `malaysia-prefsd read keyboard`). The compositor reads it again on each chang
 | `repeat-delay`, `repeat-rate` | milliseconds; keys per second, `0` off | `200`, `25` | The compositor's key repeat. |
 | `caps-lock-key`, `control-key`, `option-key`, `command-key`, `globe-key` | what each key acts as: `caps-lock`, `control`, `option`, `command`, `globe`, `escape`, `none` | itself | The compositor turns the key into the other one, or into none. |
 | `keyboard-modifier-keys` | the same five keys for one keyboard, by its `vendor:product` such as `05ac:024f` | empty | The compositor, while that keyboard types; the five above serve the rest. |
-| `press-globe-key` | `change-input-source`, `show-emoji`, `start-dictation`, `do-nothing` | `show-emoji` | The compositor: `change-input-source` moves to the next source when fn is pressed and released alone. |
+| `press-globe-key` | `change-input-source`, `show-emoji`, `start-dictation`, `do-nothing` | `show-emoji` | The compositor: `change-input-source` moves to the next source when fn is pressed and released alone, and `start-dictation` starts [Dictation](#how-dictation-works) when it is pressed twice. |
 | `keyboard-type` | `ansi`, `iso`, `jis` | `iso` | Settings' drawing of each input source. It is not applied to the keymap yet. |
 | `input-sources` | up to four XKB layouts, such as `us` or `us(intl)` | the system's | The compositor's keymap. The Input Sources shortcuts, Ctrl+Space and Ctrl+Alt+Space, change between them. |
 | `shortcuts`, `shortcuts-off`, `shortcuts-on` | a table from a shortcut's name to its keys, such as `minimize = "Super+m"`, holding only the changed ones; the names turned off; the names that start off and were turned on | the defaults in [Keys and gestures](../keys-and-gestures.md), none, none | The compositor. |
@@ -221,13 +245,45 @@ or `malaysia-prefsd read keyboard`). The compositor reads it again on each chang
 | `text-substitutions` | a table from the typed text to its replacement | empty | BarrierKit's text fields, when one appears, and the compositor for other apps. |
 | `show-keyboard-menu`, `correct-spelling`, `capitalize-words`, `predictive-text`, `suggested-replies`, `double-space-period` | `true`, `false` | `false`, then `true` | Stored. |
 | `spelling`, `smart-quotes`, `double-quotes`, `single-quotes` | a language code such as `es` or `en_GB`, empty for automatic; `true`, `false`; the quotes around `abc` | empty, `true`, “abc”, ‘abc’ | Stored. |
-| `dictation`, `dictation-languages`, `dictation-microphone`, `dictation-shortcut`, `dictation-punctuation` | `true`, `false`; locales such as `es_MX`; a PipeWire or PulseAudio source, empty for automatic; `off`, `control-twice`, `globe-twice`, `right-command-twice`, `left-command-twice`, `command-twice`; `true`, `false` | `false`, the system's language, empty, `off`, `true` | Stored. |
+| `dictation`, `dictation-languages`, `dictation-microphone`, `dictation-shortcut`, `dictation-punctuation` | `true`, `false`; locales such as `es_MX`; a PipeWire or PulseAudio source, empty for automatic; `off`, `control-twice`, `globe-twice`, `right-command-twice`, `left-command-twice`, `command-twice`; `true`, `false` | `false`, empty (automatic), empty, `control-twice`, `true` | The compositor and `malaysia-dictation`, see [How Dictation works](#how-dictation-works). |
 
 The keyboard light appears when `/sys/class/leds` has a `kbd_backlight`, and
 the Touch Bar button when the `hid-appletb-kbd` driver holds a device with a
 `mode` file. Select Keyboard lists the keyboards in `/proc/bus/input/devices`. The
 drawing of a source is compiled with libxkbcommon from its layout and variant,
 as the compositor compiles the keymap, and shows the first level of each key.
+
+### How Dictation works
+
+`malaysia-dictation` listens and recognizes; it is the only program that links
+the [speech library](../libraries.md#pictures-video-and-sound). The compositor
+starts it, reads each piece of text from its output and writes it in the focused
+field, the way it writes a text replacement. The program ends with each
+dictation, so the 1.5 GB of memory it needs are used only while you dictate, and
+an error in it does not reach the desktop. It has no network code and keeps no
+sound.
+
+The model is the
+[560 ms streaming release](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models)
+of k2-fsa, under the [OpenMDW 1.1 license](https://openmdw.ai/license/1-1/).
+Settings downloads it with `curl`, checks its SHA-256 and only then unpacks its
+four files into `~/.local/share/malaysia/dictation`. A download that is
+cancelled or fails leaves nothing there.
+
+Dictation does not start:
+
+- in a password field, or in any field an app marks as hidden or sensitive;
+- on the lock screen, or where no text field has the focus;
+- in X11 apps, which run through XWayland, in Electron apps that do not use
+  Wayland's `text-input-v3`, and in terminals and games that ask for no text
+  field;
+- while an input method such as fcitx5 or IBus is connected, since the fields
+  answer to it;
+- while Sticky Keys is on, where two presses lock the key, or from the keys an AI
+  app or a remote desktop types.
+
+Settings does not offer it when `malaysia-dictation` is not installed or the
+computer has less than 6 GB of memory.
 
 ### The keyboard light
 
@@ -339,9 +395,6 @@ nothing acts on them yet, for these reasons:
   same. The ISO swap of an Apple keyboard is the kernel's `hid_apple`
   `iso_layout`, which only root may write and which the kernel detects by
   itself. Japanese keys come from a `jp` input source.
-- **Dictation**, and fn or the dictation keys starting it. GNOME, KDE and
-  freedesktop have no speech-to-text service or portal, and Malaysia ships no
-  engine or language model.
 - **fn to show emoji and symbols**: Malaysia has no character viewer.
 - **The shortcuts of what Malaysia lacks**: Stage Manager, Quick Note, Game
   Overlay, Presenter Overlay, Services, the Fushi search window, contrast,

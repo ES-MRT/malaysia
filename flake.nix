@@ -165,6 +165,13 @@
           appmenu-gtk-module = appmenuGtkModule pkgs;
           qt6-platformtheme = qtPlatformTheme pkgs.qt6;
           qt5-platformtheme = qtPlatformTheme pkgs.libsForQt5;
+          dictation = craneLib.buildPackage {
+            inherit (commonArgs) version src strictDeps doCheck;
+            pname = "malaysia-dictation";
+            cargoExtraArgs = "--locked --package dictation --features engine";
+            nativeBuildInputs = [ pkgs.rustPlatform.bindgenHook ];
+            buildInputs = [ pkgs.sherpa-onnx ];
+          };
           default = craneLib.buildPackage (commonArgs // {
             cargoArtifacts = craneLib.buildDepsOnly (commonArgs // {
               buildPhaseCargoCommand = "cargoWithProfile build --locked";
@@ -236,6 +243,7 @@
             enable = lib.mkEnableOption "the Malaysia desktop session";
             fushi.package = optionalPackage fushi.packages.${pkgs.stdenv.hostPlatform.system}.default;
             iconTheme.package = optionalPackage (iconTheme pkgs);
+            dictation.package = optionalPackage self.packages.${pkgs.stdenv.hostPlatform.system}.dictation;
             firstAccount.enable = lib.mkEnableOption "creating the first account when the computer starts with none" // {
               default = config.users.mutableUsers;
               defaultText = lib.literalExpression "config.users.mutableUsers";
@@ -257,7 +265,8 @@
               (qtPlatformTheme pkgs.libsForQt5)
             ]
             ++ fushiPackages
-            ++ lib.optional (cfg.iconTheme.package != null) cfg.iconTheme.package;
+            ++ lib.optional (cfg.iconTheme.package != null) cfg.iconTheme.package
+            ++ lib.optional (cfg.dictation.package != null) cfg.dictation.package;
             services.dbus.packages = [ malaysia ] ++ fushiPackages;
             systemd.packages = [ malaysia ] ++ fushiPackages;
             services.udev.packages = [ malaysia ];
@@ -1087,7 +1096,10 @@
         in
         {
           default = pkgs.mkShell {
-            inputsFrom = [ self.packages.${system}.default ];
+            inputsFrom = [
+              self.packages.${system}.default
+              self.packages.${system}.dictation
+            ];
             packages = with pkgs; [
               clippy
               dbus

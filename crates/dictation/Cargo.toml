@@ -1,0 +1,19 @@
+[package]
+name = "dictation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "malaysia-dictation"
+path = "src/main.rs"
+required-features = ["engine"]
+
+[features]
+engine = ["dep:bindgen"]
+
+[dependencies]
+config.workspace = true
+
+[build-dependencies]
+bindgen = { version = "0.73", default-features = false, features = ["runtime"], optional = true }

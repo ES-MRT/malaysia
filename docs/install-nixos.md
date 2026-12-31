@@ -160,6 +160,7 @@ If you are back at the login screen, or the screen stays black:
 |---|---|---|
 | `programs.malaysia.enable` | Installs the session and what it needs. | `false` |
 | `programs.malaysia.fushi.package` | The [Fushi](fushi.md) file manager to install, or `null` for none. | Fushi |
+| `programs.malaysia.dictation.package` | The program that recognizes speech for [Dictation](settings/keyboard.md#dictation), about 300 MB with its libraries, or `null` for none. The speech model is not in it: Settings downloads it when Dictation is turned on. | Dictation |
 | `programs.malaysia.iconTheme.package` | The [icon theme](https://github.com/ES-MRT/malaysia-icon-theme) to install, or `null` for none. | Malaysia |
 
 Until a wallpaper is chosen in Settings,

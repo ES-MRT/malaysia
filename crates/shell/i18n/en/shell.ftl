@@ -95,6 +95,7 @@ tile-right-of-screen = Tile Window to Right of Screen
 haibara = Haibara
 activity = App Activity
 activity-microphone = Using the microphone
+activity-dictation = Dictation
 activity-screen = Capturing the screen
 activity-control = Using the pointer and keyboard
 activity-accessed = Accessed { $app }

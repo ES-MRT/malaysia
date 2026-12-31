@@ -27,9 +27,9 @@ flowchart LR
   have no OpenGL path. One path is one thing to test; the kit's own frame loop
   needs control over when a frame is shown.
 
-## The thirteen crates
+## The fourteen crates
 
-A crate is Rust's unit of code. Malaysia has thirteen in `crates/`. An arrow means
+A crate is Rust's unit of code. Malaysia has fourteen in `crates/`. An arrow means
 «uses».
 
 ```mermaid
@@ -51,6 +51,7 @@ flowchart LR
   services --> config["config"]
   tools --> config
   haibara["haibara"] --> config
+  dictation["dictation"] --> config
   record["record"]
   darling["darling"]
 ```
@@ -70,6 +71,7 @@ implies: `compositor`, `shell`, `settings`, `wallpaper` and `shaders` also use
 | `haibara` | The index of your files and the sandboxed reader of documents. | `haibarad`, `haibara-extract` |
 | `record` | Frames in, MP4 out. | `malaysia-record` |
 | `darling` | The bridge to macOS apps. | `malaysia-darling` |
+| `dictation` | Speech in, text out, for [Dictation](settings/keyboard.md#how-dictation-works). | `malaysia-dictation` |
 | `services` | What the system's services say: Wi-Fi, Bluetooth, power, users, sound, printers. | |
 | `people` | A person's account as both Greetings and Settings show it: the picture picker, the characters, and the password and name of a new account; and the rows that choose a look: color, window controls, tint and icon style. | |
 | `tools` | What every tool provider for AI apps is built on: the `org.malaysia.Tools1` D-Bus object, its tool tables and the MCP results. | `malaysia-mcp`, `malaysia-accessibility` |
@@ -84,9 +86,14 @@ implies: `compositor`, `shell`, `settings`, `wallpaper` and `shaders` also use
   simulation and the check of a custom shader build with no graphics library.
   `malaysia-wallpaper` draws with it, and so do the previews of the rain and
   the black hole in Settings; the preview of the snow uses the simulation alone.
+- **`dictation` has a switch.** Its `engine` feature adds the program, which links
+  sherpa-onnx; without it, only the text rules and their tests build, so
+  `cargo build` needs no speech library. The flake builds the program as a package
+  of its own (`nix build .#dictation`), and `nix develop` brings the library:
+  `cargo build -p dictation --features engine`.
 - **`record` is a program of its own** so that the video encoders are not loaded
   into every panel of the shell.
-- **Thirteen, not seventeen.** The helpers that serve one crate's data are built by
+- **Fourteen, not eighteen.** The helpers that serve one crate's data are built by
   that crate: `malaysia-prefsd` by `settings`, `malaysia-mcp` by `tools`.
 
 ## BarrierKit
@@ -172,6 +179,7 @@ flowchart LR
 | `ferricast` | Plays and encodes video in Rust, with VA-API: the GPU's own video unit. On an AMD Renoir, a 1080p loop went from 85 % of a CPU core to 13 % with it. Malaysia uses [a fork](patches.md#video-on-the-gpu-ferricast). | Sound of the wallpaper, which has none. |
 | OpenH264 | Encodes a recording on the CPU when the GPU cannot. | |
 | `opus-rs`, `shiguredo_mp4` | The microphone's sound in a recording, and the MP4 file around it. | |
+| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), on ONNX Runtime | Recognizes speech for Dictation, on the CPU. nixpkgs builds both, so nothing is downloaded while building; `bindgen` reads its C header. | The compositor and Settings, which do not link it. |
 | `pactl` and PipeWire (programs) | Volume and devices go through `pactl`. [Sound Enhancements](settings/sound.md#sound-enhancements) are a chain of filters PipeWire runs. | |
 
 The wallpaper is not written with `bk`: it needs a bare surface with no controls,

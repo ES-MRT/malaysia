@@ -119,6 +119,7 @@ pub enum KeyAction {
     Preview,
     CancelDrag,
     CancelPick,
+    FinishDictation,
     SwitchApp(&'static ShellCall),
     Shortcut(Action, bool),
     CancelSelection,
@@ -418,6 +419,8 @@ impl State {
                     let escape = keysym.raw() == keysyms::KEY_Escape;
                     let action = if escape && state.pick.is_some() {
                         Some(KeyAction::CancelPick)
+                    } else if escape && state.is_listening() {
+                        Some(KeyAction::FinishDictation)
                     } else if escape && state.selection.is_some() {
                         Some(KeyAction::CancelSelection)
                     } else if keysym.raw() == keysyms::KEY_space && state.selection.is_some() {
@@ -472,6 +475,7 @@ impl State {
                 let pointer = self.seat.get_pointer().unwrap();
                 pointer.unset_grab(self, serial, time);
             }
+            Some(KeyAction::FinishDictation) => self.finish_dictation(),
             Some(KeyAction::CancelPick) => self.finish_pick(false),
             Some(KeyAction::SwitchApp(call)) => self.call_switcher(call),
             Some(KeyAction::Shortcut(shortcut, back)) => self.run_shortcut(shortcut, back, time),
@@ -671,7 +675,7 @@ impl State {
                 self.move_pointer(location, event.time());
             }
             InputEvent::PointerButton { event, .. } => {
-                self.forget_globe();
+                self.forget_lone_keys();
                 let model = model_of(&event.device());
                 let pressed = event.button_code();
                 if let Some(code) = self.mouse_button(model, pressed, event.state(), event.time()) {
@@ -679,7 +683,7 @@ impl State {
                 }
             }
             InputEvent::PointerAxis { event, .. } => {
-                self.forget_globe();
+                self.forget_lone_keys();
                 if let Some(steps) = self.zoom_steps(&event) {
                     return self.zoom_by(steps);
                 }

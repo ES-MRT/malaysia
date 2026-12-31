@@ -4,6 +4,7 @@ mod arrangement;
 mod black_hole;
 mod color_profile;
 mod control_center;
+mod dictation;
 mod displays;
 mod dock;
 mod energy;
@@ -61,6 +62,9 @@ pub use color_profile::{
 pub use control_center::{ControlCenter, Module, ModuleSize};
 pub use ctappearance::preferences::{Change, subscribe};
 pub use ctappearance::{AppearanceConfig, load_appearance};
+pub use dictation::{
+    DICTATION_MODEL_FILES, dictation_language, dictation_model, has_dictation_model, heard_language,
+};
 pub use displays::{
     ColorRange, Displays, Hdr, ImageFit, Layout, Offer, RefreshRate, SATURATION, SDR_BRIGHTNESS,
     TEMPERATURE, current_desktop, current_desktop_path, display_identity, local_date, local_minute,

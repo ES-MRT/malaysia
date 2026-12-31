@@ -11,6 +11,7 @@ pub mod computer;
 pub mod contact_card;
 pub mod cups;
 pub mod ddc;
+pub mod dictation;
 pub mod disk_sleep;
 pub mod equalizer;
 pub mod ferricast;

@@ -5,7 +5,7 @@ or one Smithay feature and one visible result. A step is done when it passes
 the checks in [Development](docs/development.md#check), is shown working and is pushed to
 `the-culling-branch`.
 
-Last update: 2026-12-29.
+Last update: 2026-12-30.
 
 ## Status
 
@@ -803,7 +803,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   surface's materials were seen only with a test BarrierKit desktop, not with
   Fushi's.
 - Settings' Edit menu ends at Select All: macOS adds Writing Tools, AutoFill,
-  Start Dictation… and Emoji & Symbols, which Malaysia does not have.
+  Start Dictation… and Emoji & Symbols, which are not in it.
 - Settings › Wallpaper's Screen Saver… opens Energy, since Malaysia has no
   screen saver, and Clock Appearance… shows no picture of the lock screen, where
   macOS does; its glass is darker than macOS's in dark mode, as in every popover.
@@ -1490,8 +1490,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   logind, the backlights and the track keys with a real player wait for a
   real machine, and the copy of Ctrl+Shift+Print was not read back. Not
   built: finer volume steps (Shift+Option), the microphone and dictation
-  keys, an action for the fn or globe key, the indicator over the lock
-  screen, shortcuts the user adds for an app's menu items, and what else
+  keys of an Apple keyboard, an action for the fn or globe key, the indicator
+  over the lock screen, shortcuts the user adds for an app's menu items, and what else
   macOS's sheet lists: Switch to Desktop 1 to 16, the focus on the menu bar,
   the status menus and a window's toolbar, the display's brightness on keys of
   one's choice, the input sources (their keys are chosen in Input Sources),
@@ -1620,10 +1620,28 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Control+F5 and Control+Return in those apps (nothing asks them to move their
   focus), the typing options (they start on and would change what every
   BarrierKit app types), the keyboard type (Linux's keyboard model does not
-  change the keymap), Dictation (no engine), fn for emoji (no character
-  viewer), App Shortcuts and the macOS shortcuts of features Malaysia lacks.
+  change the keymap), fn for emoji (no character viewer), App Shortcuts and
+  the macOS shortcuts of features Malaysia lacks.
   Layout names come from xkeyboard-config in English, and the own language is
   put first only where the system's locale service answers.
+- Dictation: `malaysia-dictation` recognizes speech on the computer with
+  sherpa-onnx and NVIDIA Nemotron 3.5, and the compositor writes the text
+  through text-input-v3, see [Keyboard](docs/settings/keyboard.md#dictation).
+  Seen nested in the box with recorded voices, made by a computer, played into
+  a simulated microphone: Spanish and English with their accents in GTK 3
+  (Mousepad), GTK 4 (gtk4-demo), Qt 6 (qt6ct) and Settings' search field;
+  nothing written in a password field, on the lock screen or without a field;
+  Control twice, fn twice and Command twice start and stop it, and Control+C
+  does not; Escape, a click and another window end it; the program killed half
+  way leaves the desktop working. The download was tried against a local
+  server: complete, cancelled, cut short, with one byte changed, without
+  network and without disk space. The model loads in about 1 second, or in 6.5
+  seconds when it is not yet in the disk cache. Not tried: a real voice or
+  microphone, noise, an Intel or AMD processor, a session directly on a
+  display, a browser or Electron app, fcitx5 or IBus, a computer with less than
+  6 GB of memory. In a Qt 6 field narrower than its text, the microphone sign
+  was drawn to the right of the caret. The model sometimes mistakes a word («y»
+  for «en»).
 - Mouse: Malaysia's own proposal. The pane lists each mouse; its page has
   a drawing whose numbers match the rows (tilt and thumb wheel, and their rows, only on mice that have them),
   Buttons, Wheel, Test and, for mice that can change them, Speed and Lights, and Forget This Mouse… asks before it clears them; each button

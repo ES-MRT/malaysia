@@ -356,7 +356,7 @@ impl Keyboard {
         Setting::new(
             "dictation-languages",
             ValueKind::List,
-            "The languages dictation listens for, as locales such as es_MX; empty follows the language of the system.",
+            "The languages dictation listens for, as locales such as es_MX; empty, or several, tell the language from the voice.",
         ),
         Setting::new(
             "dictation-microphone",
@@ -415,7 +415,7 @@ impl Default for Keyboard {
             dictation: false,
             dictation_languages: Vec::new(),
             dictation_microphone: String::new(),
-            dictation_shortcut: DICTATION_SHORTCUTS[0].to_owned(),
+            dictation_shortcut: DICTATION_SHORTCUTS[1].to_owned(),
             dictation_punctuation: true,
         }
     }

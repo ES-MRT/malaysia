@@ -13,13 +13,17 @@ use crate::state::State;
 const SHIFT: [u32; 2] = [50, 62];
 const OPTION: [u32; 2] = [64, 108];
 const MODIFIERS: [u32; 8] = [SHIFT[0], SHIFT[1], 37, 105, OPTION[0], OPTION[1], 133, 134];
-const TAPS: u32 = design::ACCESSIBILITY_TAPS_COUNT;
-const TAP_GAP: Duration = Duration::from_millis(design::ACCESSIBILITY_TAPS_GAP_MS);
+const TOGGLING: Taps = Taps::new(
+    design::ACCESSIBILITY_TAPS_COUNT,
+    design::ACCESSIBILITY_TAPS_GAP_MS,
+);
+const DICTATING: Taps = Taps::new(design::DICTATION_TAPS_COUNT, design::DICTATION_TAPS_GAP_MS);
 
 pub struct AssistedKeys {
     slow: SlowKeys,
     sticky: StickyKeys,
     taps: Taps,
+    dictation_taps: Taps,
     shift_toggles: bool,
     option_toggles: bool,
     displays: bool,
@@ -30,7 +34,8 @@ impl AssistedKeys {
         let mut keys = AssistedKeys {
             slow: SlowKeys::default(),
             sticky: StickyKeys::default(),
-            taps: Taps::default(),
+            taps: TOGGLING,
+            dictation_taps: DICTATING,
             shift_toggles: false,
             option_toggles: false,
             displays: false,
@@ -52,6 +57,10 @@ impl AssistedKeys {
     pub fn forget(&mut self) {
         self.slow.held.clear();
         self.sticky.keys = Default::default();
+    }
+
+    pub fn forget_taps(&mut self) {
+        self.dictation_taps.count = 0;
     }
 
     pub fn displayed(&self) -> Option<[Hold; 4]> {
@@ -176,23 +185,34 @@ impl StickyKeys {
     }
 }
 
-#[derive(Default)]
 struct Taps {
+    wanted: u32,
+    gap: Duration,
     code: u32,
     count: u32,
     last: Duration,
 }
 
 impl Taps {
+    const fn new(wanted: u32, gap_ms: u64) -> Taps {
+        Taps {
+            wanted,
+            gap: Duration::from_millis(gap_ms),
+            code: 0,
+            count: 0,
+            last: Duration::ZERO,
+        }
+    }
+
     fn complete(&mut self, code: u32, pressed: bool, now: Duration) -> bool {
         if pressed {
-            let again = self.code == code && now.saturating_sub(self.last) <= TAP_GAP;
+            let again = self.code == code && now.saturating_sub(self.last) <= self.gap;
             self.count = if again { self.count + 1 } else { 1 };
             self.code = code;
             self.last = now;
             return false;
         }
-        let complete = self.code == code && self.count == TAPS;
+        let complete = self.code == code && self.count == self.wanted;
         if complete {
             self.count = 0;
         }
@@ -259,6 +279,13 @@ impl State {
         let now = self.start_time.elapsed();
         if self.assisted_keys.taps.complete(code, pressed, now) && !self.lock.locked() {
             self.toggle_by_taps(code);
+        }
+        let twice = self
+            .assisted_keys
+            .dictation_taps
+            .complete(code, pressed, now);
+        if twice && !self.assisted_keys.sticky.on {
+            self.dictate_by_taps(code);
         }
     }
 
@@ -388,7 +415,7 @@ mod tests {
 
     #[test]
     fn five_quick_taps_of_one_key_complete_and_a_pause_or_another_key_starts_over() {
-        let mut taps = Taps::default();
+        let mut taps = TOGGLING;
         let mut tap = |code, at| {
             let at = Duration::from_millis(at);
             taps.complete(code, true, at) || taps.complete(code, false, at)

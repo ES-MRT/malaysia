@@ -51,6 +51,15 @@ CURSOR_SHAKE_MAX_SWING_MS u64 cursor.shake-max-swing-ms
 CURSOR_SHAKE_REVERSALS u32 cursor.shake-reversals
 ACCESSIBILITY_TAPS_COUNT u32 accessibility-taps.count
 ACCESSIBILITY_TAPS_GAP_MS u64 accessibility-taps.gap-ms
+DICTATION_TAPS_COUNT u32 dictation-taps.count
+DICTATION_TAPS_GAP_MS u64 dictation-taps.gap-ms
+DICTATION_SIGN_DIAMETER f64 dictation-sign.diameter
+DICTATION_SIGN_GAP f64 dictation-sign.gap
+DICTATION_SIGN_FIGURE [[f64;4];6] dictation-sign.figure
+DICTATION_SIGN_INK Rgba dictation-sign.ink
+DICTATION_SIGN_HALO_DIAMETER f64 dictation-sign.halo-diameter
+DICTATION_SIGN_HALO_OPACITY f32 dictation-sign.halo-opacity
+DICTATION_SIGN_PULSE_MS f64 dictation-sign.pulse-ms
 MOUSE_KEYS_FIRST_STEP f64 mouse-keys.first-step
 MOUSE_KEYS_TICK_MS u64 mouse-keys.tick-ms
 MOUSE_KEYS_SPEED_UP_MS u64 mouse-keys.speed-up-ms

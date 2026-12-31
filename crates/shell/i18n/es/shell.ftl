@@ -95,6 +95,7 @@ tile-right-of-screen = Mosaico a la derecha de la pantalla
 haibara = Haibara
 activity = Actividad de las apps
 activity-microphone = Usando el micrófono
+activity-dictation = Dictado
 activity-screen = Capturando la pantalla
 activity-control = Usando el puntero y el teclado
 activity-accessed = Accedió a { $app }

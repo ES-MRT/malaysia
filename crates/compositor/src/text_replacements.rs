@@ -11,6 +11,7 @@ use smithay::reexports::wayland_server::backend::ClientId;
 use smithay::reexports::wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
 };
+use smithay::utils::{Logical, Rectangle};
 use smithay::wayland::input_method::InputMethodSeat;
 use smithay::wayland::text_input::TextInputSeat;
 use smithay::wayland::{Dispatch2, GlobalDispatch2};
@@ -23,8 +24,11 @@ const BACKSPACE: char = '\u{8}';
 #[derive(Default)]
 pub struct Typing {
     typed: String,
-    field: Option<ZwpTextInputV3>,
-    before_cursor: String,
+    pub field: Option<ZwpTextInputV3>,
+    pub before_cursor: String,
+    pub after_cursor: String,
+    pub caret: Option<Rectangle<i32, Logical>>,
+    pub secret: bool,
     prose: bool,
 }
 
@@ -37,6 +41,9 @@ impl Typing {
         if let Request::Enable = request {
             self.field = Some(field.clone());
             self.before_cursor.clear();
+            self.after_cursor.clear();
+            self.caret = None;
+            self.secret = false;
             self.prose = true;
         }
         if self.field.as_ref() != Some(field) {
@@ -50,17 +57,33 @@ impl Typing {
                 anchor,
             } => {
                 self.before_cursor.clear();
-                let before = usize::try_from(*cursor)
+                self.after_cursor.clear();
+                let around = usize::try_from(*cursor)
                     .ok()
                     .filter(|_| cursor == anchor)
-                    .and_then(|cursor| text.get(..cursor));
-                self.before_cursor.push_str(before.unwrap_or_default());
+                    .and_then(|cursor| text.split_at_checked(cursor));
+                if let Some((before, after)) = around {
+                    self.before_cursor.push_str(before);
+                    self.after_cursor
+                        .push_str(after.split('\n').next().unwrap_or_default());
+                }
             }
             Request::SetContentType { hint, purpose } => {
                 let hint = ContentHint::from_bits_truncate(u32::from(*hint));
-                self.prose = purpose
-                    .into_result()
-                    .is_ok_and(|purpose| is_prose(hint, purpose));
+                let purpose = purpose.into_result().unwrap_or(ContentPurpose::Normal);
+                self.secret = is_secret(hint, purpose);
+                self.prose = is_prose(hint, purpose);
+            }
+            Request::SetCursorRectangle {
+                x,
+                y,
+                width,
+                height,
+            } => {
+                self.caret = Some(Rectangle::new(
+                    (*x, *y).into(),
+                    ((*width).max(0), (*height).max(0)).into(),
+                ));
             }
             _ => {}
         }
@@ -72,8 +95,13 @@ impl Typing {
     }
 }
 
+fn is_secret(hint: ContentHint, purpose: ContentPurpose) -> bool {
+    hint.intersects(ContentHint::HiddenText | ContentHint::SensitiveData)
+        || matches!(purpose, ContentPurpose::Password | ContentPurpose::Pin)
+}
+
 fn is_prose(hint: ContentHint, purpose: ContentPurpose) -> bool {
-    !hint.intersects(ContentHint::HiddenText | ContentHint::SensitiveData)
+    !is_secret(hint, purpose)
         && matches!(
             purpose,
             ContentPurpose::Normal | ContentPurpose::Alpha | ContentPurpose::Name
@@ -200,9 +228,12 @@ where
         let any: &dyn Any = &request;
         if let Some(field) = (resource as &dyn Any).downcast_ref()
             && let Some(request) = any.downcast_ref()
-            && state.replaces_text()
+            && !state.seat.input_method().has_instance()
         {
             state.typing.hear(field, request);
+            if state.typing.field.is_none() {
+                state.discard_dictation();
+            }
         }
         let new_field = matches!(
             any.downcast_ref(),
