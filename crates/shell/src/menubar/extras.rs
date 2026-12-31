@@ -701,7 +701,7 @@ impl Component for Extras {
                     summoned_to_edit.set(true);
                     let area = control_center::anchored(item, bar_width);
                     let size = control_center::panel_size(
-                        config::ControlCenter::load().page(page),
+                        layout.peek().page(page),
                         control_center::recorded(feeds),
                     );
                     let content = AppComponent::new(ControlCenter {
@@ -711,6 +711,7 @@ impl Component for Extras {
                         backlight: backlight::display(),
                         editing,
                         page,
+                        layout,
                         edited,
                     });
                     Some(panel(area, size, dismissed, content, true))

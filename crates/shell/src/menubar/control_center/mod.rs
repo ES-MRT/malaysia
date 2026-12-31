@@ -400,12 +400,13 @@ pub(super) struct ControlCenter {
     pub(super) backlight: Option<Backlight>,
     pub(super) editing: bool,
     pub(super) page: usize,
+    pub(super) layout: State<ControlCenterLayout>,
     pub(super) edited: State<Option<usize>>,
 }
 
 impl App for ControlCenter {
     fn render(&self) -> impl IntoElement {
-        let layout = use_layout();
+        let layout = self.layout;
         let expanded = expanded::use_expanded(self.feeds, &[]);
         let recording = recording(self.feeds);
         let capturing = capturing(self.feeds);
