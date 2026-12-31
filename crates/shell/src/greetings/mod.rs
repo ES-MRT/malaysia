@@ -230,7 +230,7 @@ pub fn run(arguments: &[String]) -> Result<(), RunError> {
 }
 
 fn done_mark() -> PathBuf {
-    crate::state_home().join("malaysia/greetings-done")
+    config::state_home().join("malaysia/greetings-done")
 }
 
 fn finish(choices: Choices) -> ! {
@@ -259,7 +259,7 @@ fn leave(restore: Restore, transfer: Transfer) -> io::Result<()> {
         restore.store()?;
     }
     if let Some(plan) = transfer.plan(then) {
-        let file = crate::state_home().join(PLAN);
+        let file = config::state_home().join(PLAN);
         replace_file(&file, &serde_json::to_vec(&plan)?, OWNER_ONLY)?;
         let mut fushi = transfer::fushi().ok_or(io::ErrorKind::NotFound)?;
         simple::launch::spawn(fushi.arg("--bring").arg(file), FUSHI, None)?;

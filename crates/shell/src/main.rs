@@ -3,6 +3,8 @@ mod control_center;
 mod dock;
 mod greetings;
 mod haibara;
+#[cfg(test)]
+mod layers;
 mod lock;
 mod media_keys;
 mod menubar;
@@ -19,7 +21,6 @@ mod windows;
 
 use std::error::Error;
 
-use config::state_home;
 use simple::thumbnailing::sandbox::{RENDER, RENDER_PDF, render, render_pdf};
 
 use crate::greetings::restore;

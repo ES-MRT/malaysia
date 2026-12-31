@@ -38,7 +38,7 @@ pub struct Restore {
 }
 
 fn file() -> std::path::PathBuf {
-    crate::state_home().join("malaysia/restore.json")
+    config::state_home().join("malaysia/restore.json")
 }
 
 impl Restore {
