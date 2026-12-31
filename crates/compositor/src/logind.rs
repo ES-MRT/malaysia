@@ -5,10 +5,10 @@ use std::time::Duration;
 
 use smithay::reexports::calloop::LoopHandle;
 use smithay::reexports::calloop::channel::{self, Event};
-use zbus::blocking::{Connection, MessageIterator};
+use zbus::MatchRule;
+use zbus::blocking::{Connection, MessageIterator, Proxy};
 use zbus::message::Type;
 use zbus::zvariant::{OwnedFd, OwnedObjectPath, OwnedValue};
-use zbus::{MatchRule, Message};
 
 use crate::state::State;
 
@@ -33,15 +33,8 @@ pub struct Logind {
 }
 
 fn suspend(connection: &Connection) {
-    let sent = Message::method_call(MANAGER_PATH, "Suspend")
-        .and_then(|message| message.destination(LOGIND))
-        .and_then(|message| message.interface(MANAGER))
-        .and_then(|message| {
-            message
-                .with_flags(zbus::message::Flags::NoReplyExpected)?
-                .build(&(false,))
-        })
-        .and_then(|message| connection.send(&message));
+    let sent = Proxy::new(connection, LOGIND, MANAGER_PATH, MANAGER)
+        .and_then(|manager| manager.call_noreply("Suspend", &(false,)));
     if let Err(error) = sent {
         tracing::warn!(%error, "logind did not take the sleep request");
     }
@@ -106,31 +99,23 @@ impl Logind {
         });
     }
 
+    fn session(&self) -> zbus::Result<Proxy<'_>> {
+        Proxy::new(&self.connection, LOGIND, &self.session, SESSION)
+    }
+
     pub fn set_brightness(&self, subsystem: &str, name: &str, level: u32) {
-        let sent = Message::method_call(self.session.as_ref(), "SetBrightness")
-            .and_then(|message| message.destination(LOGIND))
-            .and_then(|message| message.interface(SESSION))
-            .and_then(|message| {
-                message
-                    .with_flags(zbus::message::Flags::NoReplyExpected)?
-                    .build(&(subsystem, name, level))
-            })
-            .and_then(|message| self.connection.send(&message));
+        let sent = self
+            .session()
+            .and_then(|session| session.call_noreply("SetBrightness", &(subsystem, name, level)));
         if let Err(error) = sent {
             tracing::warn!(%error, "logind did not take the brightness");
         }
     }
 
     pub fn set_locked_hint(&self, locked: bool) {
-        let sent = Message::method_call(self.session.as_ref(), "SetLockedHint")
-            .and_then(|message| message.destination(LOGIND))
-            .and_then(|message| message.interface(SESSION))
-            .and_then(|message| {
-                message
-                    .with_flags(zbus::message::Flags::NoReplyExpected)?
-                    .build(&(locked,))
-            })
-            .and_then(|message| self.connection.send(&message));
+        let sent = self
+            .session()
+            .and_then(|session| session.call_noreply("SetLockedHint", &(locked,)));
         if let Err(error) = sent {
             tracing::warn!(%error, "logind did not take the locked hint");
         }
