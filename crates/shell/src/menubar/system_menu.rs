@@ -9,6 +9,7 @@ use bk::symbol::Symbol;
 use config::Action;
 use freya_core::current_context::CurrentContext;
 use freya_core::prelude::*;
+use services::bus::run_in_background;
 use services::sound::Volume;
 
 use super::app_menu::{HIDE_APP, HIDE_OTHERS, QUIT_APP, choose_by_key};
@@ -103,15 +104,7 @@ pub(super) fn use_recent_apps(toplevels: State<Vec<Toplevel>>) {
 
 pub(super) fn use_allowed() -> State<Allowed> {
     let mut allowed = use_state(Allowed::default);
-    use_hook(move || {
-        let (answer, answered) = futures_channel::oneshot::channel();
-        std::thread::spawn(move || answer.send(power::allowed()));
-        spawn(async move {
-            if let Ok(answered) = answered.await {
-                allowed.set(answered);
-            }
-        });
-    });
+    use_hook(move || run_in_background(power::allowed, move |answered| allowed.set(answered)));
     allowed
 }
 

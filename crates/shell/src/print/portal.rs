@@ -7,7 +7,7 @@ use std::process::{ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use futures_channel::oneshot;
+use services::bus::on_a_thread;
 use services::cups;
 use zbus::fdo;
 use zbus::message::Header;
@@ -44,12 +44,6 @@ async fn from_the_frontend(bus: &zbus::Connection, header: &Header<'_>) -> fdo::
             "only the desktop portal may ask".to_owned(),
         )),
     }
-}
-
-async fn on_a_thread<R: Send + 'static>(job: impl FnOnce() -> R + Send + 'static) -> Option<R> {
-    let (answer, answered) = oneshot::channel();
-    std::thread::spawn(move || answer.send(job()));
-    answered.await.ok()
 }
 
 fn told<'a>(
@@ -155,7 +149,7 @@ impl Portal {
         let setup = match setup.contains_key("Width") {
             true => setup,
             false => {
-                let paper = on_a_thread(usual_paper).await.flatten();
+                let paper = on_a_thread(usual_paper).await.ok().flatten();
                 page_setup(paper.as_deref().unwrap_or(FALLBACK_PAPER))
             }
         };
@@ -207,12 +201,12 @@ impl Portal {
             let _ = server.remove::<Interaction, _>(&handle).await;
         }
         let answer = match answer {
-            Some(Ok(answer)) => answer,
-            Some(Err(error)) => {
+            Ok(Ok(answer)) => answer,
+            Ok(Err(error)) => {
                 eprintln!("the print dialog did not open: {error}");
                 FAILED
             }
-            None => FAILED,
+            Err(_) => FAILED,
         };
         crate::menubar::printing::look_again();
         Ok((answer, Details::new()))

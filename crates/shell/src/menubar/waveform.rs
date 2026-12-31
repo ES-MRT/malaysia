@@ -16,7 +16,7 @@ use design::{
 };
 use freya_core::prelude::*;
 use freya_engine::prelude::{Color4f, Paint, RRect, SkRect};
-use futures_channel::oneshot;
+use services::bus::on_a_thread;
 use simple::sound::{Listener, Spectrum};
 use torin::prelude::Size;
 
@@ -121,13 +121,10 @@ pub(crate) fn use_from_artwork<T: Clone + Send + 'static>(
         asked.set(artwork.cloned());
         match artwork.cloned() {
             Some(artwork) => {
-                let (sender, receiver) = oneshot::channel();
                 let picture = artwork.clone();
-                std::thread::spawn(move || {
-                    let _ = sender.send(read(&picture));
-                });
+                let answer = on_a_thread(move || read(&picture));
                 spawn(async move {
-                    if let Ok(shown) = receiver.await
+                    if let Ok(shown) = answer.await
                         && asked.peek().as_ref() == Some(&artwork)
                     {
                         found.set(shown);

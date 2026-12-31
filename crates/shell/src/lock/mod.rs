@@ -29,11 +29,11 @@ use design::{LOCK_CLOCK_RADIUS, LOCK_FIELD_VEIL};
 use freya_core::elements::image::ImageHandle;
 use freya_core::integration::AppComponent;
 use freya_engine::prelude::{SkData, SkImage};
-use futures_channel::oneshot;
 use limitless::client::effects::limitless_effects_v1::limitless_effects_v1::LimitlessEffectsV1;
 use limitless::client::effects::limitless_effects_v1::limitless_glass_effect_v1::{
     LimitlessGlassEffectV1, Style,
 };
+use services::bus::on_a_thread;
 use torin::prelude::{Area, Point2D, Size2D};
 use wayland_client::globals::GlobalList;
 use wayland_client::protocol::wl_compositor::WlCompositor;
@@ -195,9 +195,8 @@ fn signing_in(lock: ExtSessionLockV1, connection: Connection, login: String) -> 
     let mut field = State::create_global(PasswordField::default());
     let mut shaken = State::create_global(None);
     let submit = move |password: Zeroizing<String>| {
-        let (answer, answered) = oneshot::channel();
         let login = login.clone();
-        std::thread::spawn(move || answer.send(pam::authenticate(&login, password)));
+        let answered = on_a_thread(move || pam::authenticate(&login, password));
         let (lock, connection) = (lock.clone(), connection.clone());
         spawn_global(async move {
             if answered.await.unwrap_or(false) && !no_time_left() {

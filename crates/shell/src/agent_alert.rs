@@ -3,7 +3,7 @@ use std::time::Instant;
 use bk::password::PasswordField;
 use bk::platform::RunError;
 use bk::prelude::*;
-use futures_channel::oneshot;
+use services::bus::on_a_thread;
 use zeroize::Zeroizing;
 
 use crate::apps::App as DesktopApp;
@@ -54,11 +54,10 @@ fn ask(request: &Request) -> impl IntoElement + use<> {
         app = app_name
     );
     let submit = move |password: Zeroizing<String>| {
-        let (answer, answered) = oneshot::channel();
         let login = person.login.clone();
         let typed = name.read().trim().to_owned();
         let own_account = typed == person.name || typed == login;
-        std::thread::spawn(move || answer.send(own_account && pam::authenticate(&login, password)));
+        let answered = on_a_thread(move || own_account && pam::authenticate(&login, password));
         spawn(async move {
             if answered.await.unwrap_or(false) {
                 std::process::exit(0);

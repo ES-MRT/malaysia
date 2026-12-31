@@ -6,8 +6,8 @@ use bk::password::PasswordField;
 use bk::platform::RunError;
 use bk::prelude::*;
 use design::{AUTH_SHAKE_DISTANCE, AUTH_SHAKE_MS, AUTH_SHAKES};
-use futures_channel::oneshot;
 use nix::unistd::{Uid, User, getuid};
+use services::bus::on_a_thread;
 use zeroize::Zeroizing;
 
 use super::helper::{self, Answer};
@@ -96,9 +96,8 @@ fn ask(request: &Request) -> impl IntoElement + use<> {
         let Some(login) = chosen_login.clone() else {
             return;
         };
-        let (answer, answered) = oneshot::channel();
         let cookie = cookie.clone();
-        std::thread::spawn(move || answer.send(helper::authenticate(&login, &cookie, password)));
+        let answered = on_a_thread(move || helper::authenticate(&login, &cookie, password));
         spawn(async move {
             let (mut field, mut refused, mut told) = (field, refused, told);
             match answered.await.unwrap_or(Answer::Failed(None)) {
