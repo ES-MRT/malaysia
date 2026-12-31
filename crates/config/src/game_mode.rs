@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::io;
+use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
 use ctappearance::preferences::{Setting, ValueKind};
@@ -9,6 +10,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::Hdr;
 
 const DOMAIN: &str = "game-mode";
+const REPLAY_SECONDS: RangeInclusive<i64> = 5..=120;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
@@ -28,6 +30,7 @@ pub struct GameMode {
     pub background_frame_limit: u32,
     pub scaling: GameScaling,
     pub instant_replay: bool,
+    #[serde(deserialize_with = "replay_seconds")]
     pub replay_seconds: u32,
     pub graphics_card: String,
     pub fast_response: bool,
@@ -305,7 +308,7 @@ impl GameMode {
         ),
         Setting::new(
             "replay-seconds",
-            ValueKind::Integer(5, 120),
+            ValueKind::Integer(*REPLAY_SECONDS.start(), *REPLAY_SECONDS.end()),
             "How many of the last seconds of the game instant-replay keeps; more seconds take more memory.",
         ),
         Setting::new(
@@ -425,9 +428,22 @@ pub fn store_game(app_id: &str, key: &str, value: impl Into<toml::Value>) -> io:
     crate::store_at(DOMAIN, &["games", app_id, key], value.into())
 }
 
+fn replay_seconds<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+    let seconds = i64::deserialize(deserializer)?;
+    Ok(seconds.clamp(*REPLAY_SECONDS.start(), *REPLAY_SECONDS.end()) as u32)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_replay_keeps_no_more_seconds_than_its_setting_allows() {
+        for (written, kept) in [("1", 5), ("60", 60), ("100000", 120)] {
+            let settings = format!("replay-seconds = {written}").parse().unwrap();
+            assert_eq!(crate::tolerant::<GameMode>(settings).replay_seconds, kept);
+        }
+    }
 
     #[test]
     fn a_game_turned_off_stays_off_in_every_mode_and_without_a_game_only_on_runs() {
