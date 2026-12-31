@@ -4,6 +4,7 @@ use bk::prelude::{Button, ScrollView, SearchField};
 use bk::style::continuous_corner;
 use bk::styles::ButtonStyle;
 use bk::theme::color;
+use bk::views::search::fold;
 use design::{
     CONTROLS_GALLERY_GAP, CONTROLS_GALLERY_INSET, CONTROLS_GALLERY_SIDEBAR, WIDGET_GALLERY_BLUR,
     WIDGET_GALLERY_CORNER, WIDGET_GALLERY_VEIL_DARK, WIDGET_GALLERY_VEIL_LIGHT,
@@ -13,6 +14,17 @@ use torin::prelude::{Alignment, Content, Direction, Position, Size, Size2D};
 
 use crate::localize::tr;
 use crate::shared::look::veil::{blur_beneath, veil_of};
+
+pub(crate) fn matches(query: &str, names: &[&str]) -> bool {
+    let wanted = fold(query.trim());
+    names.iter().any(|name| fold(name).contains(&wanted))
+}
+
+pub(crate) fn clear_search(mut query: State<String>) -> bool {
+    let is_searching = !query.peek().is_empty();
+    query.set_if_modified(String::new());
+    is_searching
+}
 
 pub(crate) fn sidebar(search: SearchField, rows: impl IntoIterator<Item = Element>) -> Rect {
     rect()
@@ -78,4 +90,18 @@ pub(crate) fn plate(size: Size2D, content: Rect) -> Rect {
                 .overflow(Overflow::Clip)
                 .background(color(veil)),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::matches;
+
+    #[test]
+    fn a_search_finds_a_piece_by_any_of_its_names_with_or_without_accents() {
+        let names = ["Música", "Vinilo"];
+        for query in ["", "musica", " MÚS ", "vinilo"] {
+            assert!(matches(query, &names), "{query:?}");
+        }
+        assert!(!matches("reloj", &names));
+    }
 }

@@ -16,7 +16,6 @@ use super::plan::{Edge, stretched};
 use super::{Held, Stage};
 use crate::localize::tr;
 use crate::shared::base::layer::StripHandle;
-use crate::shared::edit::Grab;
 use crate::shared::edit::gallery::{done, plate};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -76,9 +75,9 @@ impl Stage {
     }
 
     fn settled_player(self) -> Option<PlacedPlayer> {
-        match &*self.grab.read() {
-            Grab::Held(held) => held.player.clone(),
-            _ => self.player.read().clone(),
+        match self.hand.held() {
+            Some(held) => held.player.clone(),
+            None => self.player.read().clone(),
         }
     }
 

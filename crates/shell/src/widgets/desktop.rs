@@ -41,13 +41,14 @@ use crate::shared::cards::usage::{self, warn_of_time_limit};
 use crate::shared::cards::{
     WidgetView, fits_notification_center, glass_under, points, size_title, title,
 };
-use crate::shared::edit::{Grab, cancel_drag, inked_badge};
+use crate::shared::edit::gallery::clear_search;
+use crate::shared::edit::hand::{Hand, use_hand};
+use crate::shared::edit::{BADGE_LAYER, inked_badge};
 use crate::shared::feeds::clock::use_clock;
 use crate::shared::look::veil::{pill, veil};
 use crate::shared::orders::{Editing, WIDGETS, close_panels};
 
 const DOMAIN: &str = "widgets";
-pub(crate) const BADGE_LAYER: i16 = 8;
 pub(crate) const GALLERY_LAYER: i16 = 2 * BADGE_LAYER;
 
 static EDITORS: Mutex<Vec<UnboundedSender<Editing>>> = Mutex::new(Vec::new());
@@ -146,7 +147,8 @@ pub(crate) struct Edit {
     display: State<String>,
     screen: State<Size2D>,
     scrolled: State<f32>,
-    drag: State<Grab<Drag>>,
+    pub(crate) query: State<String>,
+    hand: Hand<Drag>,
 }
 
 fn area_of(widget: &Widget) -> Area {
@@ -328,6 +330,7 @@ impl Edit {
     }
 
     fn remove(self, spot: Spot) {
+        self.hand.cancel();
         let (Spot::Desktop(index) | Spot::Column(index)) = spot;
         let mut list = match spot {
             Spot::Desktop(_) => self.list(),
@@ -343,26 +346,24 @@ impl Edit {
         }
     }
 
-    pub(crate) fn hold(mut self, from: Option<Spot>, widget: Widget, by: Point) {
-        let start = match *self.drag.peek() {
-            Grab::Cancelled => return,
-            Grab::Held(drag) => drag.start,
-            Grab::Free => widget.at,
-        };
-        self.drag.set(Grab::Held(Drag {
-            from,
-            start,
-            widget: Widget {
-                at: (start.0 + by.0, start.1 + by.1),
-                ..widget
-            },
-        }));
+    pub(crate) fn hold(self, from: Option<Spot>, widget: Widget, value: DragValue) {
+        let (x, y) = value.translation;
+        self.hand.hold(value.start_location, |drag| {
+            let start = drag.map_or(widget.at, |drag| drag.start);
+            Some(Drag {
+                from,
+                start,
+                widget: Widget {
+                    at: (start.0 + x, start.1 + y),
+                    ..widget
+                },
+            })
+        });
     }
 
     pub(crate) fn drop(mut self) {
-        let drag = self.drag.peek().held();
+        let drag = self.hand.empty();
         let landing = drag.and_then(|drag| Some((drag.from, self.landing(&drag)?)));
-        self.drag.set(Grab::Free);
         let Some((from, (spot, widget))) = landing else {
             return;
         };
@@ -393,15 +394,13 @@ impl Edit {
     }
 
     fn escape(self) {
-        if !cancel_drag(self.drag) {
+        if self.hand.cancel().is_none() && !clear_search(self.query) {
             self.leave();
         }
     }
 
     pub(crate) fn leave(mut self) {
-        if *self.drag.peek() == Grab::Free {
-            self.editing.set(Editing::Off);
-        }
+        self.editing.set(Editing::Off);
     }
 }
 
@@ -466,7 +465,8 @@ impl App for Desktop {
             display: use_state(|| display_identity(&self.strip.display)),
             screen: use_state(Size2D::default),
             scrolled: use_state(|| 0.0),
-            drag: use_state(|| Grab::Free),
+            query: use_state(String::new),
+            hand: use_hand(),
         };
         let (mut widgets, mut editing) = (self.widgets, self.editing);
         let mut app_activity = use_state(|| ScreenTime::load().app_activity);
@@ -501,15 +501,19 @@ impl App for Desktop {
             let front = toplevels.iter().find(|window| window.active && watched);
             usage::front(front.map(|window| window.app_id.clone()));
         });
-        use_side_effect(move || {
-            if *editing.read() != Editing::Off {
+        use_side_effect(move || match *editing.read() {
+            Editing::Off => {
+                edit.hand.cancel();
+            }
+            _ => {
+                clear_search(edit.query);
                 close_panels();
             }
         });
         let mode = *editing.read();
         let editing = mode != Editing::Off;
         edit.scrolled.read();
-        let drag = edit.drag.read().held();
+        let drag = edit.hand.held();
         let screen = *edit.screen.read();
         let mut measured = use_state(Size2D::default);
         let surface = *measured.read();
@@ -802,7 +806,7 @@ impl Component for Slot {
             _ => {}
         };
         let drag = DragGesture::new()
-            .on_changed(move |value: DragValue| edit.hold(Some(spot), widget, value.translation))
+            .on_changed(move |value: DragValue| edit.hold(Some(spot), widget, value))
             .on_ended(move |_| edit.drop());
         let slot = slot.child(
             rect()

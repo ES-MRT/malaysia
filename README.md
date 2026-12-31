@@ -125,7 +125,7 @@ crates/shell/src/
 ├── tools/               what AI apps may ask the shell
 │
 └── shared/
-    ├── edit/            edit mode: gallery, badges, what the pointer holds
+    ├── edit/            edit mode: gallery, search, badges, what the pointer holds
     ├── cards/           the widget cards
     ├── player/          the song: cover, title, waveform, buttons
     ├── status/          battery, Wi-Fi, sound, Focus and their menus

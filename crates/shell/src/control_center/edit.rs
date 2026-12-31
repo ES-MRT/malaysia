@@ -1,5 +1,5 @@
 use bk::animation::{use_animated, use_animated_opacity};
-use bk::gesture::{DragGesture, DragValue};
+use bk::gesture::{DragGesture, DragValue, Point};
 use bk::interaction::use_interaction;
 use bk::menu::{CheckState, MenuItem, pop_up};
 use bk::modifiers::ViewModifiers;
@@ -24,7 +24,9 @@ use super::grid::{self, COLUMNS, Cell, FARTHEST_ROW, SPARE_ROWS};
 use super::tiles::Tile;
 use super::{Feeds, Glasses, OnGlass, Placed, grid_height, pitch, span};
 use crate::localize::tr;
-use crate::shared::edit::{Grab, badge, cancel_drag};
+use crate::shared::edit::gallery::clear_search;
+use crate::shared::edit::hand::{Hand, use_hand};
+use crate::shared::edit::{BADGE_LAYER, badge};
 use crate::shared::look::colors::scheme;
 use crate::shared::status::menu::well;
 
@@ -48,10 +50,10 @@ pub(super) struct Edit {
     pub(super) layout: State<ControlCenterLayout>,
     pub(super) editing: State<bool>,
     page: usize,
-    drag: State<Grab<Drag>>,
+    pub(super) query: State<String>,
+    hand: Hand<Drag>,
     grid: State<Area>,
     pointer: State<(f32, f32)>,
-    pressed: State<(f32, f32)>,
 }
 
 pub(super) fn use_edit(
@@ -63,10 +65,10 @@ pub(super) fn use_edit(
         layout,
         editing,
         page,
-        drag: use_state(|| Grab::Free),
+        query: use_state(String::new),
+        hand: use_hand(),
         grid: use_state(Area::default),
         pointer: use_state(|| (0.0, 0.0)),
-        pressed: use_state(|| (0.0, 0.0)),
     }
 }
 
@@ -78,6 +80,13 @@ pub(super) fn reflow() -> Animation {
     Animation::Spring {
         duration_ms: CONTROL_CENTER_REFLOW_MS,
         bounce: 0.0,
+    }
+}
+
+pub(super) fn module_radius(size: ModuleSize) -> f32 {
+    match size {
+        ModuleSize::Wide => CONTROL_CENTER_SLIDER_RADIUS,
+        _ => CONTROL_CENTER_MODULE / 2.0,
     }
 }
 
@@ -122,7 +131,14 @@ impl Edit {
         }
     }
 
+    pub(super) fn has(self, control: Control) -> bool {
+        placed_items(self.layout.read().page(self.page))
+            .iter()
+            .any(|(placed, ..)| *placed == control)
+    }
+
     fn remove(self, control: Control) {
+        self.hand.cancel();
         let mut items = self.items();
         items.retain(|(placed, ..)| *placed != control);
         self.store(items);
@@ -137,29 +153,16 @@ impl Edit {
         self.store(items);
     }
 
-    pub(super) fn hold(mut self, held: Held, grab: (f32, f32)) {
+    pub(super) fn hold(self, start: Point, take: impl FnOnce() -> Option<(Held, Point)>) {
         let at = *self.pointer.peek();
-        let drag = match *self.drag.peek() {
-            Grab::Cancelled => return,
-            Grab::Held(drag) if drag.held == held => Drag { at, ..drag },
-            _ => Drag { held, at, grab },
-        };
-        self.drag.set(Grab::Held(drag));
+        self.hand.hold(start, |drag| {
+            let (held, grab) = drag.map(|drag| (drag.held, drag.grab)).or_else(take)?;
+            Some(Drag { held, at, grab })
+        });
     }
 
-    pub(super) fn grab_from(self, frame: Area) -> (f32, f32) {
-        let (x, y) = *self.pressed.peek();
-        (x - frame.min_x(), y - frame.min_y())
-    }
-
-    pub(super) fn press(mut self, event: Event<PointerEventData>) {
-        let at = event.global_location();
-        self.pressed.set((at.x as f32, at.y as f32));
-    }
-
-    pub(super) fn drop(mut self) {
-        let drag = self.drag.peek().held();
-        self.drag.set(Grab::Free);
+    pub(super) fn drop(self) {
+        let drag = self.hand.empty();
         if let Some((items, _)) =
             drag.and_then(|drag| preview(&self.items(), drag, *self.grid.peek()))
         {
@@ -168,15 +171,14 @@ impl Edit {
     }
 
     pub(super) fn escape(self) {
-        if !cancel_drag(self.drag) {
+        if self.hand.cancel().is_none() && !clear_search(self.query) {
             self.leave();
         }
     }
 
     pub(super) fn leave(mut self) {
-        if *self.drag.peek() != Grab::Free {
-            return;
-        }
+        self.hand.cancel();
+        clear_search(self.query);
         self.editing.set(false);
         if self.page > 0 && self.items().is_empty() {
             PopupHandle::get().close();
@@ -381,7 +383,7 @@ impl Component for Grid {
         let edit = self.edit;
         let editing = *edit.editing.read();
         let items = placed_items(edit.layout.read().page(edit.page));
-        let drag = edit.drag.read().held();
+        let drag = edit.hand.held();
         let area = *edit.grid.read();
         let floating = match drag {
             Some(Drag {
@@ -453,17 +455,12 @@ impl Component for Grid {
             false => rows,
         };
         let drag = DragGesture::new()
-            .on_changed(move |_: DragValue| {
-                let held = match *edit.drag.peek() {
-                    Grab::Held(drag) => Some((drag.held, drag.grab)),
-                    Grab::Free if *edit.editing.peek() => {
-                        grabbed(&edit.items(), edit.grab_from(*edit.grid.peek()))
-                    }
-                    _ => None,
-                };
-                if let Some((held, grab)) = held {
-                    edit.hold(held, grab);
-                }
+            .on_changed(move |value: DragValue| {
+                let start = value.start_location;
+                edit.hold(start, || {
+                    let editing = *edit.editing.peek();
+                    editing.then(|| grabbed(&edit.items(), start)).flatten()
+                });
             })
             .on_ended(move |_| edit.drop());
         rect()
@@ -472,7 +469,6 @@ impl Component for Grid {
                 let at = event.global_location();
                 pointer.set((at.x as f32, at.y as f32));
             })
-            .on_pointer_down(move |event| edit.press(event))
             .child(
                 rect()
                     .width(Size::fill())
@@ -543,15 +539,12 @@ impl Component for Slot {
             Key::Character(typed) if typed == " " => context_menu(edit, control, menu_at()),
             _ => {}
         };
-        let radius = match self.tile.size {
-            ModuleSize::Wide => CONTROL_CENTER_SLIDER_RADIUS,
-            _ => CONTROL_CENTER_MODULE / 2.0,
-        };
+        let radius = module_radius(self.tile.size);
         let overlay = rect()
             .position(Position::new_absolute().left(0.0).top(0.0))
             .width(Size::px(width))
             .height(Size::px(height))
-            .layer(8)
+            .layer(BADGE_LAYER)
             .child(
                 badge(CONTROL_CENTER_BADGE_FILL, Symbol::Minus)
                     .opacity(badges)

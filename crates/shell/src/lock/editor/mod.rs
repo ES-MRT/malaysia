@@ -35,7 +35,9 @@ use super::scene::{Edited, Scene};
 
 use crate::shared::base::account;
 use crate::shared::base::layer::{self, Strip, StripHandle};
-use crate::shared::edit::{App as WidgetsApp, Grab};
+use crate::shared::edit::App as WidgetsApp;
+use crate::shared::edit::gallery::clear_search;
+use crate::shared::edit::hand::Hand;
 
 pub(crate) fn run() -> Result<(), RunError> {
     let strip = Strip {
@@ -96,7 +98,7 @@ struct Desk {
     same_wallpaper: State<bool>,
     draft: State<LockScreen>,
     failed: State<bool>,
-    grab: State<Grab<Rc<Held>>>,
+    hand: Hand<Rc<Held>>,
     held: State<Option<usize>>,
     chosen: State<Option<Piece>>,
     page: State<Page>,
@@ -120,7 +122,7 @@ impl Desk {
             same_wallpaper: State::create_global(!Wallpaper::has_own_on_lock()),
             draft: State::create_global(draft),
             failed: State::create_global(false),
-            grab: State::create_global(Grab::Free),
+            hand: Hand::global(),
             held: State::create_global(None),
             chosen: State::create_global(None),
             page: State::create_global(Page::All),
@@ -142,7 +144,7 @@ impl Desk {
     }
 
     fn is_held(self) -> bool {
-        matches!(*self.grab.read(), Grab::Held(_))
+        self.hand.held().is_some()
     }
 
     fn save(mut self) -> bool {
@@ -170,16 +172,11 @@ impl Desk {
     }
 
     fn escape(mut self) {
-        let grab = self.grab.peek().clone();
-        let searching = !self.query.peek().is_empty();
-        match grab {
-            Grab::Held(held) => {
-                self.customize(|custom| *custom = held.custom.clone());
-                self.held.set(None);
-                self.grab.set(Grab::Cancelled);
-            }
-            _ if searching => self.query.set(String::new()),
-            _ => self.cancel(),
+        if let Some(held) = self.hand.cancel() {
+            self.customize(|custom| *custom = held.custom.clone());
+            self.held.set(None);
+        } else if !clear_search(self.query) {
+            self.cancel();
         }
     }
 }
@@ -215,26 +212,10 @@ impl Stage {
         }
     }
 
-    fn grabbed(mut self) -> Option<Rc<Held>> {
-        let grab = self.grab.peek().clone();
-        match grab {
-            Grab::Held(held) => Some(held),
-            Grab::Cancelled => None,
-            Grab::Free => {
-                let held = Rc::new(self.snapshot());
-                self.desk.grab.set(Grab::Held(held.clone()));
-                Some(held)
-            }
-        }
-    }
-
-    fn let_go(mut self) -> Option<Rc<Held>> {
-        let grab = self.grab.peek().clone();
-        self.desk.grab.set(Grab::Free);
+    fn put_down(mut self) {
         self.desk.held.set_if_modified(None);
         self.lifted.set_if_modified(None);
         self.guides.set_if_modified([None; 2]);
-        grab.held()
     }
 
     fn drag(
@@ -243,7 +224,8 @@ impl Stage {
         dropped: impl Fn(&Held) + 'static,
     ) -> DragGesture {
         let follow = Rc::new(move |value: DragValue| {
-            if let Some(held) = self.grabbed() {
+            let take = |held: Option<_>| held.or_else(|| Some(Rc::new(self.snapshot())));
+            if let Some(held) = self.hand.hold(value.start_location, take) {
                 moved(&held, value.translation);
             }
         });
@@ -252,7 +234,8 @@ impl Stage {
             .on_changed(move |value| follow(value))
             .on_ended(move |value| {
                 last(value);
-                if let Some(held) = self.let_go() {
+                self.put_down();
+                if let Some(held) = self.hand.empty() {
                     dropped(&held);
                 }
             })
@@ -307,7 +290,7 @@ impl App for Screen {
         let display = self.display.clone();
         use_drop(move || {
             desk.unplugged.write().insert(display);
-            desk.grab.set(Grab::Free);
+            desk.hand.empty();
             desk.held.set(None);
         });
         let is_editable = !matches!(shown, LockDisplay::Clock | LockDisplay::Wallpaper);

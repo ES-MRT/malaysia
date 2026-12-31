@@ -255,6 +255,8 @@ impl Stage {
 
     fn remove(self, piece: Piece) {
         if let Piece::Widget(widget) = piece {
+            self.hand.cancel();
+            self.put_down();
             self.customize(|custom| *custom = plan::removed(custom, &widget));
         }
     }

@@ -52,15 +52,17 @@ AirDrop and Stage Manager.
 1. Press Edit Controls. Your windows fade out and the gallery opens between the
    menu bar and the Dock: a search field, the categories and each control at its
    size.
-2. Drag a control from the gallery into place, or a module to another place. The
-   others make room.
+2. Click a control in the gallery to add it, or drag it into place. One that is
+   already there is dimmed. Drag a module to move it: the others make room.
 3. Press − on a module to remove it.
 4. Right-click a module to choose its size, or to add it to the menu bar or remove
    it from there.
-5. Press Done, or Escape.
+5. Press Done, or Escape. Escape first puts back what the pointer holds and clears
+   the search.
 
-Without a pointer, Tab reaches each module (its focus ring shows), the arrow keys
-move it one cell, Space or the Menu key opens that menu and Delete removes it.
+Without a pointer, Tab reaches each control of the gallery, which Return adds, and
+each module (its focus ring shows): the arrow keys move it one cell, Space or the
+Menu key opens that menu and Delete removes it.
 
 ### Add a page
 
@@ -129,7 +131,7 @@ The compositor does it because it alone can fade out every app window. It also
 ignores Expansion, Desktop switches, Haibara and the global gestures, so that no
 drag ends in another place. Control Center and the widgets' editor are never
 open together: opening one closes the other. The compositor remembers whose edit
-space it is. Escape puts back what the pointer holds; pressed again, it leaves.
+space it is.
 
 Modules get a − badge and free cells show as placeholders. Assistive technology
 reads a module's name, size, row and column and opens the menu with its press

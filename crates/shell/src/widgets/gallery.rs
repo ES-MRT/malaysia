@@ -1,8 +1,6 @@
-use bk::gesture::{Attachable, DragGesture, DragValue, TapGesture};
-use bk::interaction::use_interaction;
-use bk::modifiers::ViewModifiers;
+use bk::gesture::{DragGesture, DragValue};
 use bk::prelude::{ControlSize, Palette, SearchField, SidebarItem};
-use bk::style::{continuous_corner, text};
+use bk::style::text;
 use bk::symbol::{Image, Symbol};
 use bk::theme::color;
 use config::{Widget, WidgetKind, WidgetSize};
@@ -16,15 +14,15 @@ use design::{
 use freya_core::prelude::*;
 use torin::prelude::{Area, Content, Direction, Gaps, Point2D, Position, Size, Size2D};
 
-use super::desktop::{BADGE_LAYER, Edit, GALLERY_LAYER};
+use super::desktop::{Edit, GALLERY_LAYER};
 use crate::localize::tr;
 use crate::shared::cards::place::flowed;
 use crate::shared::cards::{
     WidgetView, description, fits_notification_center, points, size_title, title,
 };
-use crate::shared::edit::gallery::{content, done, plate, scrolled, sidebar};
-use crate::shared::edit::{App, badge, gallery_row, tile_row};
-use crate::shared::look::colors::{GREEN, tint};
+use crate::shared::edit::gallery::{content, done, matches, plate, scrolled, sidebar};
+use crate::shared::edit::offer::use_offer;
+use crate::shared::edit::{App, gallery_row, tile_row};
 use crate::shared::orders::Editing;
 
 pub(crate) fn gallery_area(screen: Size2D, right: f32, shown: f32) -> Area {
@@ -52,19 +50,16 @@ impl Component for Gallery {
     fn render(&self) -> impl IntoElement {
         let palette = Palette::system();
         let edit = self.edit;
-        let query = use_state(String::new);
+        let query = edit.query;
         let app = use_state(|| None::<App>);
         let chosen = *app.read();
-        let wanted = query.read().to_lowercase();
         let area = gallery_area(self.screen, self.right, self.shown);
         let Size2D { width, height, .. } = area.size;
         let kinds = || {
             WidgetKind::ALL.into_iter().filter(|&kind| {
                 let app = App::of(kind);
                 chosen.is_none_or(|chosen| chosen == app)
-                    && [app.title(), title(kind)]
-                        .iter()
-                        .any(|title| title.to_lowercase().contains(&wanted))
+                    && matches(&query.read(), &[app.title(), title(kind)])
             })
         };
         let offers: Vec<(WidgetKind, WidgetSize)> = kinds()
@@ -194,8 +189,6 @@ impl Component for Preview {
         let edit = self.edit;
         let widget = Widget::new(self.kind, self.size);
         let palette = Palette::system();
-        let interaction = use_interaction();
-        let mut hovered = use_state(|| false);
         let mut frame = use_state(Area::default);
         let whole = points(self.size);
         let [column, row] = WIDGET_GALLERY_PREVIEW;
@@ -216,16 +209,10 @@ impl Component for Preview {
                         at: at.to_tuple(),
                         ..widget
                     },
-                    value.translation,
+                    value,
                 );
             })
             .on_ended(move |_| edit.drop());
-        let tap = TapGesture::new().on_ended(move |_| edit.add(widget));
-        let add = (*hovered.read()).then(|| {
-            badge(tint(GREEN), Symbol::Plus)
-                .layer(BADGE_LAYER)
-                .interactive(false)
-        });
         let view = rect()
             .position(
                 Position::new_absolute()
@@ -242,26 +229,13 @@ impl Component for Preview {
                 hides_personal: false,
                 solid: false,
             });
-        let card = interaction
-            .attach(rect(), true)
-            .a11y_role(AccessibilityRole::Button)
-            .a11y_alt(name)
+        let card = rect()
             .width(Size::px(shown.width))
             .height(Size::px(shown.height))
-            .corner_radius(continuous_corner(WIDGET_RADIUS * scale))
             .on_sized(move |event: Event<SizedEventData>| frame.set_if_modified(event.area))
-            .gesture(drag.exclusively(tap))
-            .on_key_down(move |event: Event<KeyboardEventData>| {
-                if event.is_press_event() {
-                    edit.add(widget);
-                }
-            })
             .child(view);
-        let card = rect()
-            .on_pointer_over(move |_| hovered.set_if_modified(true))
-            .on_pointer_out(move |_| hovered.set_if_modified(false))
-            .child(interaction.focus_ring(card, WIDGET_RADIUS * scale))
-            .maybe_child(add);
+        let add = move || edit.add(widget);
+        let card = use_offer(card, WIDGET_RADIUS * scale, name, false, drag, add);
         if !self.described {
             return card;
         }

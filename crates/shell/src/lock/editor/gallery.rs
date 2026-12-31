@@ -4,10 +4,9 @@ use bk::gesture::{Attachable, DragGesture, DragValue, TapGesture};
 use bk::interaction::use_interaction;
 use bk::modifiers::ViewModifiers;
 use bk::prelude::*;
-use bk::style::continuous_corner;
 use bk::theme::resolved;
 use config::{Widget, WidgetKind, WidgetSize};
-use ctdesign::{HAIRLINE, SWITCH};
+use ctdesign::HAIRLINE;
 use design::{
     CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_REFLOW_MS, CONTROLS_GALLERY_GAP, LOCK_CELL,
     LOCK_EDITOR_CLEARANCE, LOCK_EDITOR_FIELD_DARK, LOCK_EDITOR_FIELD_LIGHT, LOCK_EDITOR_GRIP,
@@ -28,9 +27,9 @@ use super::{Page, Stage};
 use crate::localize::tr;
 use crate::shared::base::layer::StripHandle;
 use crate::shared::cards::{points, size_title, title};
-use crate::shared::edit::gallery::{content, done, plate, scrolled, sidebar};
-use crate::shared::edit::{App as WidgetsApp, badge, gallery_row, tile_row};
-use crate::shared::look::colors::{GREEN, tint};
+use crate::shared::edit::gallery::{content, done, matches, plate, scrolled, sidebar};
+use crate::shared::edit::offer::use_offer;
+use crate::shared::edit::{App as WidgetsApp, gallery_row, tile_row};
 use crate::shared::look::veil::{blur_beneath, veil_of};
 
 const OPTIONS: [(Page, Symbol); 5] = [
@@ -460,15 +459,11 @@ struct Offers {
 impl Component for Offers {
     fn render(&self) -> impl IntoElement {
         let (stage, page) = (self.stage, self.page);
-        let wanted = stage.query.read().to_lowercase();
         let offers: Vec<Element> = offers()
             .filter(|(kind, _)| {
                 let app = WidgetsApp::of(*kind);
-                let names = [app.title(), title(*kind)];
                 (page == Page::All || page == Page::Of(app))
-                    && names
-                        .iter()
-                        .any(|name| name.to_lowercase().contains(&wanted))
+                    && matches(&stage.query.read(), &[app.title(), title(*kind)])
             })
             .map(|(kind, size)| {
                 let widget = Widget::new(kind, size);
@@ -501,8 +496,6 @@ impl Component for Offer {
 
     fn render(&self) -> impl IntoElement {
         let (stage, widget) = (self.stage, self.widget);
-        let interaction = use_interaction();
-        let mut hovered = use_state(|| false);
         let mut frame = use_state(Area::default);
         let small = widget.size.is_accessory();
         let scale = if small { 1.0 } else { WIDGET_SUGGESTION_SCALE };
@@ -517,7 +510,6 @@ impl Component for Offer {
             },
             |_| {},
         );
-        let tap = TapGesture::new().on_ended(move |_| stage.add(widget));
         let radius = Piece::of(widget).radius() * scale;
         let [from, to] = match resolved().scheme.is_dark() {
             true => LOCK_EDITOR_SAMPLE_DARK,
@@ -536,47 +528,19 @@ impl Component for Offer {
             .interactive(false)
             .scale(inside)
             .child(face(widget, LOCK_TIME_INK, &custom, true, false));
-        let card = interaction
-            .attach(rect(), !taken)
-            .a11y_role(AccessibilityRole::Button)
-            .a11y_alt(format!(
-                "{}, {}",
-                title(widget.kind),
-                size_title(widget.size)
-            ))
+        let card = rect()
             .width(Size::px(shown.width))
             .height(Size::px(shown.height))
-            .corner_radius(continuous_corner(radius))
             .maybe(small, |card| card.background(sample))
             .on_sized(move |event: Event<SizedEventData>| frame.set_if_modified(event.area))
-            .on_key_down(move |event: Event<KeyboardEventData>| {
-                if event.is_press_event() {
-                    event.prevent_default();
-                    stage.add(widget);
-                }
-            })
-            .child(view)
-            .child(
-                rect()
-                    .width(Size::fill())
-                    .height(Size::fill())
-                    .interactive(!taken)
-                    .gesture(drag.exclusively(tap)),
-            );
-        let add = (*hovered.read() && !taken)
-            .then(|| badge(tint(GREEN), Symbol::Plus).layer(1).interactive(false));
+            .child(view);
+        let name = format!("{}, {}", title(widget.kind), size_title(widget.size));
+        let add = move || stage.add(widget);
         rect()
             .width(Size::px(shown.width.max(LOCK_CELL + 2.0 * WIDGET_GAP)))
             .cross_align(Alignment::Center)
             .spacing(CONTROL_CENTER_LABEL_GAP)
-            .maybe(taken, |offer| offer.opacity(SWITCH.disabled_opacity))
-            .child(
-                rect()
-                    .on_pointer_over(move |_| hovered.set_if_modified(true))
-                    .on_pointer_out(move |_| hovered.set_if_modified(false))
-                    .child(interaction.focus_ring(card, radius))
-                    .maybe_child(add),
-            )
+            .child(use_offer(card, radius, name, taken, drag, add))
             .child(
                 text(title(widget.kind), CAPTION, Palette::system().label)
                     .width(Size::fill())

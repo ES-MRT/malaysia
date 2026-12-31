@@ -2234,11 +2234,13 @@ scale, on a rotated output, or in the NixOS machine check.
   before and after: Control Center, its editor, the widgets' editor and the lock
   screen's, Escape with a widget, a control and the clock in hand, and every
   order of opening Control Center and the widgets' editor, which are never open
-  together. With the menu bar stopped: Force Quit, the log out alert
-  and Ctrl+Super+Q. The print portal starts on the first call and refuses a caller
-  that is not the desktop portal. Not checked: a real app that prints through it,
-  the systemd units of a NixOS session, and Log Out Immediately, which there had
-  no logind to ask.
+  together. The three galleries offer a piece the same way: a click, Return and a
+  drag add it. Delete with a piece in hand removes that one only. A touch screen
+  and a screen reader were not tried in any of the three. With the menu bar
+  stopped: Force Quit, the log out alert and Ctrl+Super+Q. The print portal starts
+  on the first call and refuses a caller that is not the desktop portal. Not
+  checked: a real app that prints through it, the systemd units of a NixOS
+  session, and Log Out Immediately, which there had no logind to ask.
 - Screen Mirroring was checked nested on the laptop, with ferricast 0.1.4 on both
   ends: sent from the pane over AirPlay and Google Cast, stopped from the Control
   Center's card, received over AirPlay after it was accepted, and the pane without

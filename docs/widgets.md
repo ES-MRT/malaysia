@@ -18,7 +18,8 @@ none.
    foot of Notification Center. The gallery opens over the Dock.
 2. Look in All Widgets, in the page of an app, or type in the search field.
 3. Click a widget to add it, or drag it to its place.
-4. Press Done or Escape, or click the desktop, to leave.
+4. Press Done or Escape, or click the desktop, to leave. Escape first puts back
+   what the pointer holds and clears the search.
 
 Opened from Notification Center, the gallery stands beside the panel's column,
 which has its own Done at the foot. There a click adds to the column. A drag
@@ -186,7 +187,7 @@ cards are in `crates/shell/src/shared/`, not in either of the two.
 |---|---|
 | `widgets/desktop.rs` | Places, drags, edit mode and the D-Bus calls. |
 | `widgets/gallery.rs` | The gallery. |
-| `shared/edit/` | What the three editors share: the frame of the gallery, its rows, the badges and what the pointer holds. |
+| `shared/edit/` | What the three editors share: the frame of the gallery, its rows, what it offers, its search, the badges and what the pointer holds. |
 | `shared/cards/` | The cards, in the files below. |
 | `mod.rs`, `lists.rs`, `tiles.rs`, `light.rs` | The card, its colors and its edge light. |
 | `menu.rs`, `place.rs` | The context menu and where a card fits. |

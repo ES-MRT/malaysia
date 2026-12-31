@@ -1,5 +1,4 @@
 use bk::gesture::{DragGesture, DragValue};
-use bk::modifiers::ViewModifiers;
 use bk::prelude::{ControlSize, SearchField, SidebarItem};
 use bk::style::text;
 use bk::styles::{SearchFieldStyle, ShapeStyle, StateValue};
@@ -14,15 +13,16 @@ use design::{
 };
 use freya_core::prelude::*;
 use services::backlight::Backlight;
-use torin::prelude::{Alignment, Area, Content, Direction, Position, Size};
+use torin::prelude::{Alignment, Content, Direction, Size};
 
 use super::catalog::{CATALOG, Category, Control};
-use super::edit::{Edit, Held};
+use super::edit::{Edit, Held, module_radius};
 use super::tiles::Tile;
 use super::{Feeds, GALLERY, GALLERY_VIEW, Glasses, OnGlass, PREVIEW, span};
 use crate::localize::tr;
-use crate::shared::edit::gallery::{content, done, scrolled, sidebar};
-use crate::shared::edit::{badge, row_style};
+use crate::shared::edit::gallery::{content, done, matches, scrolled, sidebar};
+use crate::shared::edit::offer::use_offer;
+use crate::shared::edit::row_style;
 use crate::shared::look::colors::{BLUE, GREEN, ORANGE, PINK, scheme, tint};
 use crate::shared::look::glass::glass_shown;
 
@@ -73,10 +73,9 @@ fn gallery_palette() -> MenuPalette {
 
 impl Component for Gallery {
     fn render(&self) -> impl IntoElement {
-        let query = use_state(String::new);
+        let query = self.edit.query;
         let category = use_state(|| None::<Category>);
         let menu = gallery_palette();
-        let wanted = query.read().to_lowercase();
         let chosen = *category.read();
         let rows =
             std::iter::once(
@@ -117,7 +116,7 @@ impl Component for Gallery {
                     .iter()
                     .filter(|entry| {
                         entry.category == shown
-                            && entry.control.title().to_lowercase().contains(&wanted)
+                            && matches(&query.read(), &[entry.control.title(), shown.title()])
                     })
                     .map(|entry| entry.control)
                     .collect();
@@ -204,9 +203,11 @@ struct GalleryItem {
 }
 
 impl Component for GalleryItem {
+    fn render_key(&self) -> DiffKey {
+        DiffKey::U64(self.control as u64)
+    }
+
     fn render(&self) -> impl IntoElement {
-        let mut hovered = use_state(|| false);
-        let mut frame = use_state(Area::default);
         let (edit, control) = (self.edit, self.control);
         let glasses = use_consume::<Glasses>();
         let key = PREVIEW | control as u64;
@@ -215,50 +216,38 @@ impl Component for GalleryItem {
         let size = control.entry().sizes[0];
         let (columns, rows) = size.cells();
         let menu = gallery_palette();
-        let add = (*hovered.read()).then(|| {
-            badge(tint(GREEN), Symbol::Plus)
-                .a11y_alt(control.title())
-                .on_press(move |_| edit.add(control))
-        });
+        let drag = DragGesture::new()
+            .on_changed(move |value: DragValue| {
+                let start = value.start_location;
+                edit.hold(start, || Some((Held::New(control), start)));
+            })
+            .on_ended(move |_| edit.drop());
+        let tile = rect()
+            .width(Size::px(span(columns as f32)))
+            .height(Size::px(span(rows as f32)))
+            .on_sized(move |event: Event<SizedEventData>| glasses.place(key, Some(event.area)))
+            .child(rect().expanded().interactive(false).child(Tile {
+                control,
+                size,
+                feeds: self.feeds,
+                backlight: self.backlight.clone(),
+                expand: None,
+                live: false,
+            }));
+        let name = control.title().to_owned();
+        let add = move || edit.add(control);
         rect()
             .width(Size::percent(50.0))
-            .on_pointer_down(move |event| edit.press(event))
             .cross_align(Alignment::Center)
             .spacing(CONTROL_CENTER_LABEL_GAP)
-            .child(
-                rect()
-                    .width(Size::px(span(columns as f32)))
-                    .height(Size::px(span(rows as f32)))
-                    .on_sized(move |event: Event<SizedEventData>| {
-                        frame.set_if_modified(event.area);
-                        glasses.place(key, Some(event.area));
-                    })
-                    .on_pointer_enter(move |_| hovered.set(true))
-                    .on_pointer_leave(move |_| hovered.set(false))
-                    .child(rect().expanded().interactive(false).child(Tile {
-                        control,
-                        size,
-                        feeds: self.feeds,
-                        backlight: self.backlight.clone(),
-                        expand: None,
-                        live: false,
-                    }))
-                    .child(
-                        rect()
-                            .position(Position::new_absolute().left(0.0).top(0.0))
-                            .width(Size::px(span(columns as f32)))
-                            .height(Size::px(span(rows as f32)))
-                            .layer(8)
-                            .gesture(
-                                DragGesture::new()
-                                    .on_changed(move |_: DragValue| {
-                                        edit.hold(Held::New(control), edit.grab_from(*frame.peek()))
-                                    })
-                                    .on_ended(move |_| edit.drop()),
-                            )
-                            .maybe_child(add),
-                    ),
-            )
+            .child(use_offer(
+                tile,
+                module_radius(size),
+                name,
+                edit.has(control),
+                drag,
+                add,
+            ))
             .child(text(control.title(), CAPTION, menu.fg).max_lines(2))
     }
 }
