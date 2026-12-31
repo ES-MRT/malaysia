@@ -94,6 +94,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     files::watch(move |change| {
         let _ = changes.send(change);
     })?;
+    drop(portal::published());
     let connection = zbus::blocking::connection::Builder::session()?
         .name(BUS_NAME)?
         .name(portal::NAME)?
@@ -115,7 +116,6 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         .object_server()
         .interface::<_, Preferences>(OBJECT_PATH)?;
     let emitter = served.signal_emitter();
-    let mut published = portal::settings();
     let logs = LogOutput::open();
     if let Some(logs) = &logs {
         logs.follow_setting();
@@ -135,13 +135,13 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                     tracing::warn!(%error, "GeoClue was not told about Location Services");
                 }
                 if ["dock", "sound", OtherDesktops::DOMAIN].contains(&domain.as_str()) {
-                    published = portal::publish(&connection, &published);
+                    portal::publish(&connection);
                 }
             }
             Change::Appearance(appearance) => {
                 served.get_mut().appearance = appearance;
                 zbus::block_on(served.get().appearance_changed(emitter))?;
-                published = portal::publish(&connection, &published);
+                portal::publish(&connection);
             }
         }
     }

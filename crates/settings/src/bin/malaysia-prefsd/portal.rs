@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
 use config::{Dock, DoubleClickAction, OtherDesktops, Sound};
 use ctappearance::backdrop::{TintShift, WallpaperTinting};
@@ -21,6 +22,7 @@ const LIVE: &str = "org.malaysia.appearance";
 const GNOME_INTERFACE: &str = "org.gnome.desktop.interface";
 const GNOME_SOUND: &str = "org.gnome.desktop.sound";
 const GNOME_WINDOWS: &str = "org.gnome.desktop.wm.preferences";
+const BUTTON_LAYOUT: &str = "button-layout";
 const NO_BUTTONS: &str = ":";
 const BEHIND: &str = "--malaysia-behind";
 const ONE_WINDOW_LINE: &str =
@@ -30,6 +32,7 @@ const PREFER_LIGHT: u32 = 2;
 const UNSET_ACCENT: (f64, f64, f64) = (-1.0, -1.0, -1.0);
 
 static WINDOW_BUTTONS_SHOWN: AtomicBool = AtomicBool::new(true);
+static PUBLISHED: LazyLock<Mutex<Settings>> = LazyLock::new(|| Mutex::new(settings()));
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Appearance {
@@ -114,7 +117,7 @@ impl Live {
             && [&light, &dark].iter().any(|resolved| {
                 resolved.window_tint.is_some() || resolved.wallpaper_tinting.is_some()
             });
-        firefox::sync(&light, &dark);
+        firefox::keep(&light, &dark);
         let tints = if tinted {
             css_block("light", &light, dominant) + &css_block("dark", &dark, dominant)
         } else {
@@ -177,9 +180,13 @@ pub fn css_color(color: Rgba) -> String {
     format!("rgba({r}, {g}, {b}, {})", color.a)
 }
 
-pub type Settings = [(&'static str, Vec<(&'static str, Value<'static>)>); 6];
+type Settings = [(&'static str, Vec<(&'static str, Value<'static>)>); 6];
 
-pub fn settings() -> Settings {
+pub fn published() -> MutexGuard<'static, Settings> {
+    PUBLISHED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn settings() -> Settings {
     let resolved = resolve(&load_appearance(), load_dominant(), false);
     let desktops = OtherDesktops::load();
     let theme = match (desktops.own_themes, desktops.gtk3_theme.is_empty()) {
@@ -216,10 +223,7 @@ pub fn settings() -> Settings {
         (
             GNOME_WINDOWS,
             vec![
-                (
-                    "button-layout",
-                    button_layout(resolved.button_layout).into(),
-                ),
+                (BUTTON_LAYOUT, button_layout(resolved.button_layout).into()),
                 (
                     "action-double-click-titlebar",
                     titlebar_double_click(Dock::load().action_on_double_click).into(),
@@ -241,13 +245,20 @@ pub async fn show_window_buttons(connection: &zbus::Connection, shown: bool) -> 
         return Ok(());
     }
     let layout = button_layout(resolve(&load_appearance(), load_dominant(), false).button_layout);
+    for (namespace, values) in published().iter_mut() {
+        for (key, value) in values {
+            if (*namespace, *key) == (GNOME_WINDOWS, BUTTON_LAYOUT) {
+                *value = layout.clone().into();
+            }
+        }
+    }
     connection
         .emit_signal(
             None::<BusName>,
             PATH,
             SETTINGS,
             "SettingChanged",
-            &(GNOME_WINDOWS, "button-layout", Value::from(layout)),
+            &(GNOME_WINDOWS, BUTTON_LAYOUT, Value::from(layout)),
         )
         .await
 }
@@ -285,29 +296,37 @@ impl SettingsPortal {
                         None => pattern.is_empty() || pattern == namespace,
                     })
         };
-        settings()
-            .into_iter()
+        firefox::sync();
+        published()
+            .iter()
             .filter(|(namespace, _)| wanted(namespace))
-            .map(|(namespace, values)| (namespace, values.into_iter().collect()))
+            .map(|(namespace, values)| (*namespace, values.iter().cloned().collect()))
             .collect()
     }
 
     fn read(&self, namespace: &str, key: &str) -> Result<OwnedValue, SettingsError> {
-        settings()
-            .into_iter()
-            .filter(|(name, _)| *name == namespace)
-            .flat_map(|(_, values)| values)
-            .find(|(name, _)| *name == key)
-            .map(|(_, value)| value)
-            .or_else(|| (namespace == qt::NAMESPACE).then(|| qt::behind(key))?)
+        firefox::sync();
+        let value = |values: &[(&str, Value<'static>)]| {
+            let found = values.iter().find(|(name, _)| *name == key);
+            found.map(|(_, value)| value.clone())
+        };
+        let known = match namespace {
+            qt::NAMESPACE => qt::behind(key).or_else(|| value(&qt::values())),
+            _ => published()
+                .iter()
+                .find(|(name, _)| *name == namespace)
+                .and_then(|(_, values)| value(values)),
+        };
+        known
             .and_then(|value| OwnedValue::try_from(value).ok())
             .ok_or_else(|| SettingsError::NotFound(format!("{namespace} {key}")))
     }
 }
 
-pub fn publish(connection: &zbus::blocking::Connection, published: &Settings) -> Settings {
+pub fn publish(connection: &zbus::blocking::Connection) {
     let current = settings();
-    for ((namespace, values), (_, old)) in current.iter().zip(published) {
+    let former = std::mem::replace(&mut *published(), current.clone());
+    for ((namespace, values), (_, old)) in current.iter().zip(&former) {
         for ((key, value), (_, old)) in values.iter().zip(old) {
             if value != old
                 && let Err(error) = connection.emit_signal(
@@ -322,7 +341,6 @@ pub fn publish(connection: &zbus::blocking::Connection, published: &Settings) ->
             }
         }
     }
-    current
 }
 
 #[cfg(test)]

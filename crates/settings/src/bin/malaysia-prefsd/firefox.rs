@@ -1,6 +1,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use config::OtherDesktops;
 use ctappearance::Resolved;
@@ -18,15 +19,23 @@ const MENU_PREFS: [&str; 2] = [
 ];
 const MENU_MARK: &str = " // added by Malaysia for its menu bar";
 
+static CSS: Mutex<String> = Mutex::new(String::new());
+
 #[derive(Clone, Copy)]
 enum Edge {
     First,
     Last,
 }
 
-pub fn sync(light: &Resolved, dark: &Resolved) {
-    let desktops = OtherDesktops::load();
+pub fn keep(light: &Resolved, dark: &Resolved) {
     let css = window_controls::firefox_css(&light.traffic_lights, &dark.traffic_lights);
+    *CSS.lock().unwrap_or_else(PoisonError::into_inner) = css;
+    sync();
+}
+
+pub fn sync() {
+    let css = CSS.lock().unwrap_or_else(PoisonError::into_inner);
+    let desktops = OtherDesktops::load();
     for profile in profiles() {
         let lights = match desktops.firefox_traffic_lights {
             true => install(&profile, &css),
