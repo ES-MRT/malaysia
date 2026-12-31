@@ -452,7 +452,7 @@ struct Choices {
     setup: Setup,
     returns_to_glass: State<bool>,
     location: State<bool>,
-    location_available: bool,
+    location_available: State<bool>,
     preview: bool,
     simulate: bool,
     zones: State<Vec<String>>,
@@ -475,6 +475,14 @@ fn use_choices(preview: bool, simulate: bool, route: Route) -> Choices {
         .iter()
         .position(|(code, _)| tr!("greetings-language-code") == *code)
         .unwrap_or_default();
+    let mut location_available = use_state(|| true);
+    use_hook(move || {
+        if !simulate {
+            services::bus::run_in_background(services::geoclue::available, move |available| {
+                location_available.set_if_modified(available)
+            });
+        }
+    });
     let (mut zones, mut current_zone) = (use_state(Vec::new), use_state(|| None));
     let mut zone = use_state(Vec::new);
     use_hook(move || {
@@ -522,7 +530,7 @@ fn use_choices(preview: bool, simulate: bool, route: Route) -> Choices {
         setup: use_setup(),
         returns_to_glass: use_state(|| false),
         location: use_state(|| Privacy::load().location_services),
-        location_available: use_hook(move || simulate || services::geoclue::available()),
+        location_available,
         preview,
         simulate,
         zones,
@@ -1347,7 +1355,7 @@ fn card(
                 tr!("greetings-location-enable"),
                 choices.location,
             ))
-            .maybe_child((!choices.location_available).then(|| {
+            .maybe_child((!*choices.location_available.read()).then(|| {
                 Text::new(tr!("greetings-location-unavailable"))
                     .font(ctdesign::FOOTNOTE)
                     .foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
