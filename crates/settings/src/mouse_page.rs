@@ -12,7 +12,7 @@ use services::pointers::{Heard, Hearing, mouse_battery, use_hearing};
 
 use crate::apps::{app_row, installed_except, named};
 use crate::controller_page::{BackToList, tabs};
-use crate::controls::{GRAY, saved, secondary, use_synced};
+use crate::controls::{GRAY, dotted, saved, secondary, use_synced};
 use crate::localize::tr;
 use crate::mouse_drawings::{
     GESTURE, MouseDrawing, PRECISION, SPEED_DOWN, SPEED_UP, THUMB_WHEEL, TILT, TOP_BUTTON,
@@ -526,17 +526,10 @@ impl Component for Summary {
     fn render(&self) -> impl IntoElement {
         let mut identifying = self.identifying;
         let mouse = &self.mouse;
-        let state = HStack::new()
-            .spacing(SPACE_1)
-            .cross_align(Alignment::Center)
-            .child(
-                rect()
-                    .width(Size::px(8.0))
-                    .height(Size::px(8.0))
-                    .corner_radius(4.0)
-                    .background_style(ShapeStyle::System(SystemColor::Green)),
-            )
-            .child(secondary(tr!("mouse-connected")));
+        let state = dotted(
+            ShapeStyle::System(SystemColor::Green),
+            secondary(tr!("mouse-connected")),
+        );
         let battery = mouse_battery(mouse).map(|percent| tr!("mouse-battery", percent = percent));
         let shown = shown_buttons(mouse, &self.model);
         let found = tr!("mouse-buttons-found", count = shown.len());

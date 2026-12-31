@@ -1,4 +1,4 @@
-use bk::prelude::spawn;
+use crate::controls::open_address;
 
 const GUIDE: &str = "https://github.com/ES-MRT/malaysia/blob/the-culling-branch/docs/";
 
@@ -128,8 +128,7 @@ pub fn topic(pane: &str) -> Option<&'static str> {
 }
 
 pub fn open(pane: &'static str) {
-    let uri = format!("{GUIDE}{}", topic(pane).unwrap_or("settings.md"));
-    spawn(async move { bk::portal::open_uri(&uri, false).await });
+    open_address(format!("{GUIDE}{}", topic(pane).unwrap_or("settings.md")));
 }
 
 #[cfg(test)]

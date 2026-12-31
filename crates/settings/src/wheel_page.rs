@@ -23,7 +23,7 @@ use crate::controller_scope::{Scope, ScopedSlider, Unit};
 use crate::controller_tabs::{
     ButtonAction, button_action, choice, curve_rows, part_glyph, restore, slider, switch, tile,
 };
-use crate::controls::{secondary, use_synced};
+use crate::controls::{dotted, secondary, use_synced};
 use crate::game_controllers::{DOMAIN, Opened, connection, key_of, rig_parts, use_settings};
 use crate::localize::tr;
 
@@ -245,21 +245,14 @@ fn state(connected: bool) -> HStack {
         true => ShapeStyle::System(SystemColor::Green),
         false => ShapeStyle::Role(Role::TertiaryLabel),
     };
-    HStack::new()
-        .spacing(SPACE_1)
-        .cross_align(Alignment::Center)
-        .child(
-            rect()
-                .width(Size::px(8.0))
-                .height(Size::px(8.0))
-                .corner_radius(4.0)
-                .background_style(color),
-        )
-        .child(secondary(if connected {
+    dotted(
+        color,
+        secondary(if connected {
             tr!("pad-connected")
         } else {
             tr!("pad-not-connected")
-        }))
+        }),
+    )
 }
 
 fn reading_line(title: String, value: String) -> HStack {
@@ -1245,18 +1238,7 @@ impl Component for ForceBoard {
             [(BLUE, tr!("pad-force-sent")), (RED, tr!("pad-force-limit"))]
                 .into_iter()
                 .map(|(color, name)| {
-                    HStack::new()
-                        .spacing(SPACE_1)
-                        .cross_align(Alignment::Center)
-                        .child(
-                            rect()
-                                .width(Size::px(8.0))
-                                .height(Size::px(8.0))
-                                .corner_radius(4.0)
-                                .background_style(ShapeStyle::Color(color)),
-                        )
-                        .child(secondary(name).font(CAPTION))
-                        .into_element()
+                    dotted(ShapeStyle::Color(color), secondary(name).font(CAPTION)).into_element()
                 }),
         );
         let tiles = HStack::new()

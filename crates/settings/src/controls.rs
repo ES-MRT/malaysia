@@ -31,6 +31,7 @@ use crate::localize::tr;
 
 const HOUR: u16 = 60;
 const DAY: u16 = 24 * HOUR;
+const DOT: f32 = 8.0;
 pub const ORANGE: Rgba = SETTINGS.tile_orange;
 pub const GREEN: Rgba = SETTINGS.tile_green;
 pub const BLUE: Rgba = SETTINGS.tile_blue;
@@ -163,6 +164,19 @@ pub fn done_row(mut open: State<bool>) -> HStack {
 
 pub fn secondary(text: impl Into<Cow<'static, str>>) -> Text {
     Text::new(text).foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
+}
+
+pub fn dotted(fill: ShapeStyle, label: Text) -> HStack {
+    let dot = rect()
+        .width(Size::px(DOT))
+        .height(Size::px(DOT))
+        .corner_radius(DOT / 2.0)
+        .background_style(fill);
+    HStack::new()
+        .spacing(SPACE_1)
+        .cross_align(Alignment::Center)
+        .child(dot)
+        .child(label)
 }
 
 pub fn copied_row(line: impl Into<String>) -> Row {

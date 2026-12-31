@@ -2,7 +2,7 @@ use bk::buttons::MenuButton;
 use bk::menu::MenuItem;
 use bk::patterns::settings::PageLink;
 use bk::prelude::*;
-use config::{DEFAULT_PROFILE, GameControllers, Profile, unset_controllers};
+use config::{GameControllers, Profile, unset_controllers};
 use gamepads::{Family, Kind, Part};
 use services::gamepads::{Battery, Controller, identify, use_battery, use_live};
 
@@ -10,9 +10,9 @@ use crate::apps::named;
 use crate::controller_look::{DRAWING_WIDTH, look_of, pad_drawing, use_light};
 use crate::controller_scope::Scope;
 use crate::controller_tabs::{buttons_tab, rumble_tab, sticks_tab, test_tab};
-use crate::controls::{saved, secondary, use_synced};
+use crate::controls::{dotted, saved, secondary, use_synced};
 use crate::game_controllers::{
-    DOMAIN, Opened, connection, listed, player, profile_label, store, use_settings,
+    DOMAIN, Opened, connection, listed, player, profile_keys, profile_label, store, use_settings,
 };
 use crate::localize::tr;
 
@@ -427,17 +427,10 @@ pub struct Summary {
 impl Summary {
     pub fn view(self) -> impl IntoElement {
         let controller = self.controller.clone();
-        let state = HStack::new()
-            .spacing(SPACE_1)
-            .cross_align(Alignment::Center)
-            .child(
-                rect()
-                    .width(Size::px(8.0))
-                    .height(Size::px(8.0))
-                    .corner_radius(4.0)
-                    .background_style(ShapeStyle::System(SystemColor::Green)),
-            )
-            .child(secondary(tr!("pad-connected")));
+        let state = dotted(
+            ShapeStyle::System(SystemColor::Green),
+            secondary(tr!("pad-connected")),
+        );
         let info = VStack::new()
             .width(Size::px(INFO_WIDTH))
             .spacing(SPACE_1)
@@ -502,14 +495,6 @@ pub fn scope_rows(settings: &GameControllers, scope: &Scope, opened: State<Opene
             current: settings.profiles.get(&scope.profile).cloned(),
         }),
     ]
-}
-
-fn profile_keys(settings: &GameControllers) -> Vec<String> {
-    let mut keys: Vec<String> = settings.profiles.keys().cloned().collect();
-    if !keys.iter().any(|key| key == DEFAULT_PROFILE) {
-        keys.insert(0, DEFAULT_PROFILE.to_owned());
-    }
-    keys
 }
 
 #[derive(PartialEq)]

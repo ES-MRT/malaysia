@@ -21,7 +21,7 @@ use crate::controller_drawings::labels::face_letter;
 use crate::controller_look::{GREEN, RED, accent, grid, pad_of, piece_of, svg_image};
 use crate::controller_page::{codes, part_label, parts};
 use crate::controller_scope::{Scope, ScopedChoice, ScopedSlider, ScopedSwitch, Unit, path};
-use crate::controls::{secondary, use_synced};
+use crate::controls::{dotted, secondary, use_synced};
 use crate::localize::tr;
 
 const GRAPH: f32 = 132.0;
@@ -1404,17 +1404,10 @@ pub fn rumble_tab(form: Form, controller: &Controller, profile: &Profile, scope:
     let legend = HStack::new()
         .spacing(SPACE_3)
         .children(motors.iter().take(2).zip(colors).map(|(motor, color)| {
-            HStack::new()
-                .spacing(SPACE_1)
-                .cross_align(Alignment::Center)
-                .child(
-                    rect()
-                        .width(Size::px(8.0))
-                        .height(Size::px(8.0))
-                        .corner_radius(4.0)
-                        .background_style(ShapeStyle::Color(color)),
-                )
-                .child(secondary(motor_name(kind, *motor)).font(CAPTION))
+            dotted(
+                ShapeStyle::Color(color),
+                secondary(motor_name(kind, *motor)).font(CAPTION),
+            )
         }));
     let graph = VStack::new()
         .width(Size::fill())
@@ -1718,19 +1711,7 @@ impl Component for TestBoard {
             ]
             .into_iter()
             .zip(colors)
-            .map(|(name, color)| {
-                HStack::new()
-                    .spacing(SPACE_1)
-                    .cross_align(Alignment::Center)
-                    .child(
-                        rect()
-                            .width(Size::px(8.0))
-                            .height(Size::px(8.0))
-                            .corner_radius(4.0)
-                            .background_style(ShapeStyle::Color(color)),
-                    )
-                    .child(secondary(name).font(CAPTION))
-            }),
+            .map(|(name, color)| dotted(ShapeStyle::Color(color), secondary(name).font(CAPTION))),
         );
         let chart = VStack::new()
             .width(Size::fill())

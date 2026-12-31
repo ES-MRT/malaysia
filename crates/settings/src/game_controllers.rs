@@ -149,6 +149,14 @@ pub fn key_of<T: serde::Serialize>(choice: T) -> String {
         .unwrap_or_default()
 }
 
+pub fn profile_keys(settings: &GameControllers) -> Vec<String> {
+    let mut keys: Vec<String> = settings.profiles.keys().cloned().collect();
+    if !keys.iter().any(|key| key == DEFAULT_PROFILE) {
+        keys.insert(0, DEFAULT_PROFILE.to_owned());
+    }
+    keys
+}
+
 pub fn profile_label(settings: &GameControllers, key: &str) -> String {
     let named = settings
         .profiles
@@ -471,17 +479,13 @@ fn per_app(
 }
 
 fn profiles(settings: &GameControllers, controllers: &[Controller]) -> Section {
-    let mut keys: Vec<String> = settings.profiles.keys().cloned().collect();
-    if !keys.iter().any(|key| key == DEFAULT_PROFILE) {
-        keys.insert(0, DEFAULT_PROFILE.to_owned());
-    }
     let add = IconButton::new(Symbol::Plus, tr!("pad-new-profile")).on_press(|_| {
         let _ = new_profile(None);
     });
     let section = Section::new()
         .header(section_header(tr!("pad-profiles"), add))
         .footer(tr!("pad-profiles-note"));
-    keys.iter().fold(section, |section, key| {
+    profile_keys(settings).iter().fold(section, |section, key| {
         let users = listed(controllers)
             .iter()
             .filter(|controller| settings.profile_key(&controller.key, "") == key)

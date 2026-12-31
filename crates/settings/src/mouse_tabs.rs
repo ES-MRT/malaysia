@@ -14,7 +14,7 @@ use services::poll::use_polled;
 
 use crate::apps::{installed_except, named};
 use crate::controller_tabs::tile;
-use crate::controls::{GREEN, secondary, use_synced};
+use crate::controls::{GREEN, dotted, secondary, use_synced};
 use crate::localize::tr;
 use crate::mouse_drawings::{THUMB_WHEEL, TILT, badge, label_of};
 use crate::mouse_page::{
@@ -553,28 +553,14 @@ pub fn test_tab(form: Form, mouse: &FoundMouse, model: &MouseModel, hearing: &He
         .collect();
     let rows = tested.iter().map(|code| {
         let answered = responded.contains(code);
-        let dot = rect()
-            .width(Size::px(8.0))
-            .height(Size::px(8.0))
-            .corner_radius(4.0)
-            .background_style(match answered {
-                true => ShapeStyle::Color(GREEN),
-                false => ShapeStyle::Role(Role::SystemFill),
-            });
+        let (fill, label) = match answered {
+            true => (ShapeStyle::Color(GREEN), tr!("mouse-responded")),
+            false => (ShapeStyle::Role(Role::SystemFill), tr!("mouse-not-pressed")),
+        };
         Row::new(button_name(*code, model))
             .detail(code_name(*code))
             .icon(icon_of(*code, Some(*code) == last))
-            .control(
-                HStack::new()
-                    .spacing(SPACE_1)
-                    .cross_align(Alignment::Center)
-                    .child(dot)
-                    .child(secondary(if answered {
-                        tr!("mouse-responded")
-                    } else {
-                        tr!("mouse-not-pressed")
-                    })),
-            )
+            .control(dotted(fill, secondary(label)))
     });
     let fresh: Vec<u16> = responded
         .iter()

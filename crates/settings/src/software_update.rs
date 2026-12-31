@@ -1,5 +1,4 @@
 use std::path::PathBuf;
-use std::process::Command;
 
 use bk::app::use_watched;
 use bk::date::CivilDate;
@@ -27,7 +26,8 @@ use torin::prelude::Position;
 
 use crate::apps::{app_row, named};
 use crate::controls::{
-    GREEN, StoredSwitch, copied_row, done_row, done_sheet, embedded, trailing, use_synced,
+    GREEN, StoredSwitch, ask_shell, copied_row, done_row, done_sheet, embedded, open_address,
+    trailing, use_synced,
 };
 use crate::general::STORAGE;
 use crate::localize::tr;
@@ -189,16 +189,6 @@ fn small(text: impl Into<std::borrow::Cow<'static, str>>) -> Text {
         .font(SUBHEADLINE)
         .foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
         .width(Size::fill())
-}
-
-fn restart() {
-    match Command::new("malaysia-shell")
-        .args(["power", "restart"])
-        .spawn()
-    {
-        Ok(mut asked) => _ = std::thread::spawn(move || asked.wait()),
-        Err(error) => eprintln!("the restart was not asked for: {error}"),
-    }
 }
 
 #[derive(PartialEq)]
@@ -459,7 +449,7 @@ fn main_section(status: &Status, details: State<bool>, tonight: State<bool>) -> 
         _ if status.needs_restart => {
             let mut controls = vec![
                 Button::new(tr!("update-restart"))
-                    .on_press(|_| restart())
+                    .on_press(|_| ask_shell(&["power", "restart"]))
                     .into_element(),
             ];
             if !status.changes.is_empty() {
@@ -816,10 +806,7 @@ impl Component for Details {
             };
             Button::new(title)
                 .style(ButtonStyle::link)
-                .on_press(move |_| {
-                    let uri = home.clone();
-                    spawn(async move { bk::portal::open_uri(&uri, false).await });
-                })
+                .on_press(move |_| open_address(home.clone()))
         });
         VStack::new()
             .spacing(SPACE_3)
