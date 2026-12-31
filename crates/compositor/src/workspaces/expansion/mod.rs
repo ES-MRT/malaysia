@@ -814,8 +814,7 @@ impl State {
         self.growth.clear();
         self.dismiss_popups();
         if self.exclusive_surface().is_none() {
-            let keyboard = self.seat.get_keyboard().unwrap();
-            keyboard.set_focus(self, None, serial);
+            self.focus_keys(None, serial);
         }
         self.aim_expansion(true);
         self.rearrange_expansion();

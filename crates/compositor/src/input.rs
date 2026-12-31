@@ -536,8 +536,7 @@ impl State {
                     if layer.cached_state().keyboard_interactivity
                         == KeyboardInteractivity::Exclusive =>
                 {
-                    let keyboard = self.seat.get_keyboard().unwrap();
-                    keyboard.set_focus(self, Some(layer.wl_surface().clone()), serial);
+                    self.focus_keys(Some(layer.wl_surface().clone()), serial);
                 }
                 Some(_) => {}
                 None => match self
@@ -995,10 +994,7 @@ impl State {
         if let Some((_, after_popup)) = &mut self.popup_return_focus {
             *after_popup = Some(keys.clone());
         }
-        self.seat
-            .get_keyboard()
-            .unwrap()
-            .set_focus(self, Some(keys), serial);
+        self.focus_keys(Some(keys), serial);
         self.needs_redraw = true;
     }
 
@@ -1011,10 +1007,7 @@ impl State {
         let layer = self.exclusive_surface().or_else(|| self.desktop_layer());
         self.sync_hidden_panels(layer.as_ref().and_then(Resource::client));
         let unfocused = layer.is_none();
-        self.seat
-            .get_keyboard()
-            .unwrap()
-            .set_focus(self, layer, serial);
+        self.focus_keys(layer, serial);
         if unfocused {
             let seat = self.seat.clone();
             self.focus_changed(&seat, None);

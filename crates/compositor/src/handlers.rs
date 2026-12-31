@@ -421,7 +421,7 @@ impl XdgShellHandler for State {
         if keyboard.current_focus().as_ref() == Some(surface.wl_surface())
             && let Some(parent) = surface.get_parent_surface()
         {
-            keyboard.set_focus(self, Some(parent), SERIAL_COUNTER.next_serial());
+            self.focus_keys(Some(parent), SERIAL_COUNTER.next_serial());
         }
         self.popups.cleanup();
         if let Some((root, _)) = &self.popup_return_focus
@@ -429,8 +429,7 @@ impl XdgShellHandler for State {
         {
             let (_, previous) = self.popup_return_focus.take().unwrap();
             keyboard.unset_grab(self);
-            keyboard.set_focus(
-                self,
+            self.focus_keys(
                 previous.filter(IsAlive::alive),
                 SERIAL_COUNTER.next_serial(),
             );
@@ -521,7 +520,7 @@ impl XdgShellHandler for State {
             if self.popup_return_focus.is_none() {
                 self.popup_return_focus = return_focus;
             }
-            keyboard.set_focus(self, grab.current_grab(), serial);
+            self.focus_keys(grab.current_grab(), serial);
             keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
         }
     }
@@ -877,8 +876,7 @@ impl XdgActivationHandler for State {
         } else if !self.expansion.open && self.shows(&window) {
             window.set_activated(true);
             send_changed_state(&window);
-            let keyboard = self.seat.get_keyboard().unwrap();
-            keyboard.set_focus(self, Some(surface), SERIAL_COUNTER.next_serial());
+            self.focus_keys(Some(surface), SERIAL_COUNTER.next_serial());
             self.needs_redraw = true;
         }
     }

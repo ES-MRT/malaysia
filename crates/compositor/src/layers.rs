@@ -941,7 +941,7 @@ impl State {
             && !keyboard.is_grabbed()
             && keyboard.current_focus() != Some(exclusive.clone())
         {
-            keyboard.set_focus(self, Some(exclusive), SERIAL_COUNTER.next_serial());
+            self.focus_keys(Some(exclusive), SERIAL_COUNTER.next_serial());
         } else if layer.cached_state().keyboard_interactivity == KeyboardInteractivity::None
             && keyboard.current_focus().as_ref() == Some(layer.wl_surface())
         {

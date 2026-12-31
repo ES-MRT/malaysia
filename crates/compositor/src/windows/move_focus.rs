@@ -81,9 +81,8 @@ impl State {
         if let Some((_, after_popup)) = &mut self.popup_return_focus {
             *after_popup = Some(surface.clone());
         }
-        let keyboard = self.seat.get_keyboard().unwrap();
-        keyboard.unset_grab(self);
-        keyboard.set_focus(self, Some(surface), SERIAL_COUNTER.next_serial());
+        self.seat.get_keyboard().unwrap().unset_grab(self);
+        self.focus_keys(Some(surface), SERIAL_COUNTER.next_serial());
         self.needs_redraw = true;
     }
 

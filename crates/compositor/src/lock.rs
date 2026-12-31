@@ -16,7 +16,7 @@ use smithay::reexports::wayland_protocols::ext::session_lock::v1::server::ext_se
 use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{DisplayHandle, Resource};
-use smithay::utils::{Logical, Point, SERIAL_COUNTER};
+use smithay::utils::{Logical, Point, SERIAL_COUNTER, Serial};
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::fractional_scale::with_fractional_scale;
 use smithay::wayland::session_lock::{
@@ -280,10 +280,18 @@ impl State {
         if keyboard.with_grab(|_, grab| grab.is::<PopupKeyboardGrab<State>>()) == Some(true) {
             keyboard.unset_grab(self);
         }
-        let surface = self.pointed_lock_surface();
-        if keyboard.current_focus() != surface {
-            keyboard.set_focus(self, surface, SERIAL_COUNTER.next_serial());
+        if keyboard.current_focus() != self.pointed_lock_surface() {
+            self.focus_keys(None, SERIAL_COUNTER.next_serial());
         }
+    }
+
+    pub fn focus_keys(&mut self, surface: Option<WlSurface>, serial: Serial) {
+        let surface = match self.lock.locked() {
+            true => self.pointed_lock_surface(),
+            false => surface,
+        };
+        let keyboard = self.seat.get_keyboard().unwrap();
+        keyboard.set_focus(self, surface, serial);
     }
 
     fn hold_seat_for_lock(&mut self) {
