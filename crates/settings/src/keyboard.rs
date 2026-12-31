@@ -132,20 +132,7 @@ pub fn pane() -> Pane {
 }
 
 fn backlight_section(settings: &Keyboard) -> Section {
-    let light = use_hook(backlight::keyboard);
-    let level = light
-        .as_ref()
-        .map_or(0.0, |light| light.level as f32 / light.max as f32);
-    let level = use_synced(level, {
-        let light = light.clone();
-        move |level: f32| {
-            if let Some(light) = &light {
-                let level = (level * light.max as f32).round() as u32;
-                backlight::set(light.subsystem, light.name.clone(), level);
-            }
-            Ok(())
-        }
-    });
+    let lit = use_hook(|| backlight::keyboard().is_some());
     let labels = [
         tr!("backlight-off-never"),
         tr!("backlight-off-5-seconds"),
@@ -163,8 +150,8 @@ fn backlight_section(settings: &Keyboard) -> Section {
         settings.turn_backlight_off_after,
         |seconds| keep(DOMAIN, "turn-backlight-off-after", i64::from(seconds)),
     );
-    match light {
-        Some(_) => Section::new()
+    match lit {
+        true => Section::new()
             .row(
                 Row::new(tr!("backlight-in-low-light")).control(StoredSwitch {
                     domain: DOMAIN,
@@ -173,12 +160,29 @@ fn backlight_section(settings: &Keyboard) -> Section {
                     on: settings.adjust_backlight_in_low_light,
                 }),
             )
-            .row(
-                Row::new(tr!("keyboard-brightness"))
-                    .control(Slider::new(tr!("keyboard-brightness"), level)),
-            )
+            .row(Row::new(tr!("keyboard-brightness")).control(Brightness))
             .row(Row::new(tr!("backlight-off-after")).control(off_after)),
-        None => Section::new(),
+        false => Section::new(),
+    }
+}
+
+#[derive(PartialEq)]
+struct Brightness;
+
+impl Component for Brightness {
+    fn render(&self) -> impl IntoElement {
+        let light = use_hook(backlight::keyboard);
+        let level = light
+            .as_ref()
+            .map_or(0.0, |light| light.level as f32 / light.max as f32);
+        let level = use_synced(level, move |level: f32| {
+            if let Some(light) = &light {
+                let level = (level * light.max as f32).round() as u32;
+                backlight::set(light.subsystem, light.name.clone(), level);
+            }
+            Ok(())
+        });
+        Slider::new(tr!("keyboard-brightness"), level)
     }
 }
 
