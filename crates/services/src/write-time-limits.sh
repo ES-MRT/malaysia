@@ -16,4 +16,5 @@ if [ -z "$limits" ]; then
 fi
 mkdir -p "$folder"
 printf '%s' "$limits" >"$folder/.$user"
+sync "$folder/.$user"
 mv "$folder/.$user" "$folder/$user.toml"
