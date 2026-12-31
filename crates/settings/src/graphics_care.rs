@@ -221,6 +221,19 @@ impl Component for ShaderCache {
         let mut asks = use_state(|| false);
         let mut failure = use_state(|| None::<String>);
         use_hook(move || run_while_shown(shader_cache::size, move |found| size.set(Some(found))));
+        use_side_effect(move || {
+            if !*empties.read() {
+                return;
+            }
+            run_while_shown(
+                || (shader_cache::empty(), shader_cache::size()),
+                move |(emptied, left)| {
+                    empties.set(false);
+                    size.set(Some(left));
+                    failure.set(emptied.err().map(|error| error.to_string()));
+                },
+            );
+        });
         let held = *size.read();
         let detail = match (*empties.read(), held) {
             (true, _) => Some(tr!("graphics-cache-emptying").to_owned()),
@@ -243,14 +256,6 @@ impl Component for ShaderCache {
                 .confirm(tr!("graphics-cache-confirm"), move |_| {
                     empties.set(true);
                     failure.set(None);
-                    run_while_shown(
-                        || (shader_cache::empty(), shader_cache::size()),
-                        move |(emptied, left)| {
-                            empties.set(false);
-                            size.set(Some(left));
-                            failure.set(emptied.err().map(|error| error.to_string()));
-                        },
-                    );
                 })
             });
         let row = Row::new(tr!("graphics-cache")).control(button);
