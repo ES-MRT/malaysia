@@ -4,7 +4,7 @@ use std::time::Duration;
 use config::Accessibility;
 use smithay::backend::input::{InputBackend, InputTime, KeyState};
 use smithay::backend::libei::EiInput;
-use smithay::input::keyboard::Keycode;
+use smithay::input::keyboard::{KeyboardSource, Keycode};
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::wayland::virtual_keyboard::VirtualKeyboardBackend;
 
@@ -273,7 +273,7 @@ impl State {
         let passed = self.assisted_keys.sticky.key(code, pressed);
         self.lift(passed.let_go, time);
         if passed.forwards {
-            self.press_key(keycode, state, time);
+            self.press_key(KeyboardSource::MAIN, keycode, state, time);
         }
         self.needs_redraw |= self.assisted_keys.sticky.on;
         let now = self.start_time.elapsed();
@@ -298,7 +298,8 @@ impl State {
 
     fn lift(&mut self, let_go: [Option<u32>; MODIFIERS.len()], time: InputTime) {
         for code in let_go.into_iter().flatten() {
-            self.press_key(Keycode::new(code), KeyState::Released, time);
+            let keycode = Keycode::new(code);
+            self.press_key(KeyboardSource::MAIN, keycode, KeyState::Released, time);
             self.needs_redraw = true;
         }
     }

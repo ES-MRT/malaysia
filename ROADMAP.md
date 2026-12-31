@@ -322,7 +322,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   straight edge but halts at a slanted one. The rule that only the window with
   the keyboard holds the pointer is not seen on screen.
 - Text input and the input method are not tried with a real input method
-  such as fcitx5. A virtual keyboard is checked with `wtype` nested, into
+  such as fcitx5, nor the keys such a method gives back through its virtual
+  keyboard. A virtual keyboard is checked with `wtype` nested, into
   foot and the lock screen. The compositor composes dead keys and Compose
   sequences in fields that speak text-input-v3, see
   [Keyboard](docs/settings/keyboard.md#accents-and-compose-sequences): seen

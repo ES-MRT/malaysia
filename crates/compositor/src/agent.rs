@@ -6,10 +6,11 @@ use std::time::Duration;
 use config::Privacy;
 use futures_channel::oneshot;
 use smithay::backend::input::{
-    AbsolutePositionEvent, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent,
+    AbsolutePositionEvent, ButtonState, Event, InputBackend, InputEvent, InputTime, KeyState,
+    KeyboardKeyEvent, PointerButtonEvent,
 };
 use smithay::backend::libei::{EiInput, EiInputEvent, EiRegion, SpecialEvent};
-use smithay::input::keyboard::{Keycode, Keysym};
+use smithay::input::keyboard::{KeyboardSource, Keycode, Keysym};
 use smithay::reexports::calloop::RegistrationToken;
 use smithay::reexports::calloop::channel::Sender;
 use smithay::reexports::reis::eis;
@@ -25,11 +26,13 @@ use zbus::message::Header;
 use zbus::zvariant::OwnedFd;
 
 use crate::displays::output_geometry;
+use crate::mouse_buttons::mouse_button_of;
 use crate::state::State;
 use crate::windows::sheet::asks_the_person;
 
 const NAME: &str = "org.malaysia.AgentInput";
 const PATH: &str = "/org/malaysia/AgentInput";
+pub const AGENT_KEYS: KeyboardSource = KeyboardSource::Auxiliary(0);
 const ESCAPE: Keycode = Keycode::new(9);
 const SECOND_ESCAPE: Duration = Duration::from_millis(design::CURSOR_AGENT_RELEASE_MS);
 const KEPT_OUT: Duration = Duration::from_secs(5);
@@ -45,6 +48,8 @@ pub enum Request {
 pub struct Agent {
     pub bus: Option<zbus::blocking::Connection>,
     links: Vec<Link>,
+    held_keys: Vec<Keycode>,
+    held_buttons: Vec<u32>,
     next_link: u64,
     pub at: Option<Point<f64, Logical>>,
     escaped_at: Option<Duration>,
@@ -120,6 +125,13 @@ pub async fn caller(bus: &zbus::Connection, header: &Header<'_>) -> Option<Strin
         .await
         .ok()?;
     tools::own_program(pid)
+}
+
+fn note_held<T: PartialEq>(held: &mut Vec<T>, input: T, pressed: bool) {
+    held.retain(|kept| *kept != input);
+    if pressed {
+        held.push(input);
+    }
 }
 
 fn kept_out(taken_back_at: Option<Duration>, now: Duration) -> bool {
@@ -201,7 +213,18 @@ impl State {
 
     fn unlink_agent(&mut self, id: u64) {
         self.agent.links.retain(|link| link.id != id);
+        self.let_agent_go();
         self.publish_control();
+    }
+
+    fn let_agent_go(&mut self) {
+        let time = InputTime::now();
+        for keycode in std::mem::take(&mut self.agent.held_keys) {
+            self.press_key(AGENT_KEYS, keycode, KeyState::Released, time);
+        }
+        for code in std::mem::take(&mut self.agent.held_buttons) {
+            self.press_button(mouse_button_of(code), code, ButtonState::Released, time);
+        }
     }
 
     pub fn release_agent(&mut self) {
@@ -218,6 +241,9 @@ impl State {
             .into_iter()
             .partition(dropped);
         self.agent.links = kept;
+        if !dropped.is_empty() {
+            self.let_agent_go();
+        }
         for link in dropped {
             self.loop_handle.remove(link.token);
         }
@@ -268,14 +294,20 @@ impl State {
                         "the agent pressed a key the keymap lacks"
                     );
                 };
-                self.process_input_event(InputEvent::<EiInput>::Keyboard {
-                    event: KeyboardKey {
-                        device: typed.device,
-                        time: typed.time,
-                        key: keycode.raw() - 8,
-                        state: typed.state,
-                    },
-                });
+                let event = KeyboardKey {
+                    device: typed.device,
+                    time: typed.time,
+                    key: keycode.raw() - 8,
+                    state: typed.state,
+                };
+                let pressed = event.state() == KeyState::Pressed;
+                note_held(&mut self.agent.held_keys, keycode, pressed);
+                self.process_input_event(InputEvent::<EiInput>::Keyboard { event });
+            }
+            InputEvent::PointerButton { event } => {
+                let pressed = event.state() == ButtonState::Pressed;
+                note_held(&mut self.agent.held_buttons, event.button_code(), pressed);
+                self.process_input_event(InputEvent::<EiInput>::PointerButton { event });
             }
             event => self.process_input_event(event),
         }

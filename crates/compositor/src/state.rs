@@ -825,7 +825,7 @@ pub struct State {
     pub seat_state: SeatState<State>,
     pub data_device_state: DataDeviceState,
     pub primary_selection_state: PrimarySelectionState,
-    pub virtual_keymap: bool,
+    pub virtual_keymap: Option<u32>,
     pub syncobj_state: Option<smithay::wayland::drm_syncobj::DrmSyncobjState>,
     pub xdg_activation_state: XdgActivationState,
     pub xdg_foreign_state: XdgForeignState,

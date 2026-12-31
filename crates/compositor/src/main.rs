@@ -377,7 +377,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         selection: None,
         data_device_state: DataDeviceState::new::<State>(&display_handle),
         primary_selection_state: PrimarySelectionState::new::<State>(&display_handle),
-        virtual_keymap: false,
+        virtual_keymap: None,
         syncobj_state: match &backend {
             Backend::Drm(drm) => drm.syncobj_state(&display_handle),
             Backend::Winit(_) => None,

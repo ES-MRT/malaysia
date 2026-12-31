@@ -367,9 +367,17 @@ impl State {
             },
         };
         let keyboard = self.seat.get_keyboard().unwrap();
+        let locked = self
+            .virtual_keymap
+            .take()
+            .unwrap_or_else(|| keyboard.modifier_state().serialized.locked);
         if let Err(error) = keyboard.set_xkb_config(self, config) {
             tracing::warn!(?error, layout, variant, "the input sources were refused");
         }
+        let held = keyboard.modifier_state().serialized;
+        keyboard.with_xkb_state(self, |mut context| {
+            context.set_modifier_mask(held.depressed, held.latched, locked, 0)
+        });
     }
 }
 

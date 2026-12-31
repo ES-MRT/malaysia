@@ -377,16 +377,24 @@ impl State {
         }
     }
 
-    pub fn press_key(&mut self, keycode: Keycode, key_state: KeyState, time: InputTime) {
+    pub fn press_key(
+        &mut self,
+        source: KeyboardSource,
+        keycode: Keycode,
+        key_state: KeyState,
+        time: InputTime,
+    ) {
         self.note_globe(keycode, key_state);
         self.keep_lock_focus();
+        self.keep_answer_from_input_method();
         let serial = SERIAL_COUNTER.next_serial();
         let pressed = key_state == KeyState::Pressed;
         let action = self
             .seat
             .get_keyboard()
             .unwrap()
-            .input(
+            .input_from_source(
+                source,
                 self,
                 keycode,
                 key_state,
@@ -622,7 +630,7 @@ impl State {
                 ) {
                     return;
                 }
-                self.restore_keymap::<I>();
+                let source = self.follow_keyboard(&event.device());
                 self.note_keyboard(&event.device());
                 let Some(keycode) = self.remapped::<I>(event.key_code()) else {
                     return;
@@ -630,7 +638,7 @@ impl State {
                 if typed_by_hand::<I>() {
                     self.hear_key(keycode, event.state(), event.time());
                 } else {
-                    self.press_key(keycode, event.state(), event.time());
+                    self.press_key(source, keycode, event.state(), event.time());
                 }
             }
             InputEvent::DeviceAdded { device } => {
