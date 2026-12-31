@@ -4,6 +4,7 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 use bk::prelude::Bytes;
 use bk::symbol::Image;
 use freya_core::prelude::*;
+use freya_engine::prelude::{SkData, SkImage};
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use futures_util::StreamExt;
 use services::bus::SETTLE;
@@ -12,6 +13,7 @@ use simple::thumbnailing::queue::{Event, Failure, Generator, Priority, Queue, Re
 use simple::thumbnailing::{cache, sandbox};
 
 const WORKERS: usize = 2;
+const MOST_PIXELS: i64 = 1 << 26;
 
 static GENERATOR: LazyLock<Option<Generator>> = LazyLock::new(|| {
     sandbox::available()
@@ -61,6 +63,11 @@ pub fn use_made(mut on_made: impl FnMut() + 'static) -> State<usize> {
     made
 }
 
+pub fn encoded(picture: &[u8]) -> Option<SkImage> {
+    SkImage::from_encoded(SkData::new_copy(picture))
+        .filter(|picture| i64::from(picture.width()) * i64::from(picture.height()) <= MOST_PIXELS)
+}
+
 pub fn fitted(picture: Bytes, side: f32) -> Image {
     let (width, height) = declared_size(&picture).unwrap_or((1, 1));
     let scale = side / width.max(height).max(1) as f32;
@@ -84,4 +91,31 @@ pub fn made_once(path: &Path, pixels: u32, made: State<usize>) -> Option<Vec<u8>
         made.read();
     }
     made_before
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn png(side: u32, check: u32) -> Vec<u8> {
+        let head = [
+            &side.to_be_bytes()[..],
+            &side.to_be_bytes(),
+            &[1, 0, 0, 0, 0],
+        ]
+        .concat();
+        [
+            &b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR"[..],
+            &head,
+            &check.to_be_bytes(),
+            b"\0\0\0\x02IDAT\x78\x9c\x62\xa4\x91\x2b",
+        ]
+        .concat()
+    }
+
+    #[test]
+    fn a_picture_that_says_it_is_huge_is_not_shown() {
+        assert!(encoded(&png(100, 0x5899_a8f9)).is_some());
+        assert!(encoded(&png(20_000, 0xcb0b_7b94)).is_none());
+    }
 }

@@ -12,14 +12,15 @@ use design::{
 };
 use freya_engine::prelude::{
     BlurStyle, Canvas as SkCanvas, Color4f, Colors, FilterMode, Gradient, Interpolation,
-    MaskFilter, MipmapMode, Paint, PaintCap, PaintStyle, RRect, SamplingOptions, SkData, SkImage,
-    SkRect, TileMode, raster_n32_premul, shaders,
+    MaskFilter, MipmapMode, Paint, PaintCap, PaintStyle, RRect, SamplingOptions, SkImage, SkRect,
+    TileMode, raster_n32_premul, shaders,
 };
 
 use super::super::mpris::Playing;
 use super::super::now_playing::picture;
 use super::super::waveform::{DRAWN_EVERY, use_from_artwork};
 use super::placed;
+use crate::thumbnails::encoded;
 
 const REACH: f32 = 1.9;
 const PLATE: f32 = 1.3;
@@ -59,7 +60,7 @@ pub(crate) fn tint(Rgba { r, g, b, a }: Rgba) -> Color4f {
 }
 
 pub(crate) fn squared(artwork: &Path) -> Option<SkImage> {
-    let picture = SkImage::from_encoded(SkData::new_copy(&std::fs::read(artwork).ok()?))?;
+    let picture = encoded(&std::fs::read(artwork).ok()?)?;
     let (width, height) = (picture.width() as f32, picture.height() as f32);
     let side = width.min(height);
     let mut surface = raster_n32_premul((SQUARED, SQUARED))?;

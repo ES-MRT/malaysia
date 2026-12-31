@@ -13,7 +13,6 @@ use design::{
 };
 use freya_core::elements::image::{AspectRatio, ImageCover, ImageHandle};
 use freya_core::prelude::*;
-use freya_engine::prelude::{SkData, SkImage};
 use torin::prelude::{Alignment, Position, Size};
 
 use super::cards::across;
@@ -23,7 +22,7 @@ use super::listing::Tap;
 use super::{Tones, points};
 use crate::localize::tr;
 use crate::menubar::clock::use_clock;
-use crate::thumbnails::{made_once, use_made};
+use crate::thumbnails::{encoded, made_once, use_made};
 
 const PICTURES: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
 const PIXELS: u32 = 1024;
@@ -40,7 +39,7 @@ fn folder() -> Option<PathBuf> {
 }
 
 pub(crate) fn decoded(picture: Bytes) -> Option<ImageHandle> {
-    let decoded = SkImage::from_encoded(SkData::new_copy(&picture))?;
+    let decoded = encoded(&picture)?;
     Some(ImageHandle::new(decoded, picture))
 }
 
