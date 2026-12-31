@@ -7,7 +7,9 @@ use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use bk::views::feedback::Alert;
 use config::{Day, ScreenTime, delete_usage, domain_path, week_of_usage};
+use ctappearance::data_dir;
 use design::SETTINGS_USAGE_CHART_HEIGHT;
+use services::poll::{changes_in, use_awaited};
 
 use crate::apps::{ListedApp, app_row, named};
 use crate::controls::{
@@ -74,7 +76,8 @@ fn use_screen_time() -> ScreenTime {
 }
 
 fn use_week() -> Vec<Day> {
-    use_watched(|| vec![domain_path(DOMAIN)], week_of_usage)
+    let changes = || changes_in(vec![data_dir()]);
+    use_awaited(changes, week_of_usage, week_of_usage)
         .read()
         .clone()
 }
