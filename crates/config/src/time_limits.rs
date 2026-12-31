@@ -60,9 +60,10 @@ impl TimeLimits {
 }
 
 fn limits_in(file: io::Result<String>) -> TimeLimits {
-    let limits = match file {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Some(TimeLimits::default()),
-        file => file.ok().and_then(|limits| toml::from_str(&limits).ok()),
+    let limits = match file.as_deref().map_err(io::Error::kind) {
+        Ok(limits) => toml::from_str(limits).ok(),
+        Err(io::ErrorKind::PermissionDenied | io::ErrorKind::InvalidData) => None,
+        Err(_) => Some(TimeLimits::default()),
     };
     limits.unwrap_or(TimeLimits {
         daily_minutes: Some(0),
@@ -144,10 +145,16 @@ mod tests {
     #[test]
     fn limits_that_cannot_be_read_leave_no_time_and_missing_ones_leave_it_all() {
         let left = |file| limits_in(file).left(0, 12 * 60);
-        assert_eq!(left(Err(io::ErrorKind::NotFound.into())), None);
+        for not_the_files_fault in [libc::ENOENT, libc::EMFILE, libc::ENOMEM] {
+            assert_eq!(
+                left(Err(io::Error::from_raw_os_error(not_the_files_fault))),
+                None
+            );
+        }
         assert_eq!(left(Ok("daily-minutes = 90\n".to_owned())), Some(90));
         for unreadable in [
             Err(io::ErrorKind::PermissionDenied.into()),
+            Err(io::ErrorKind::InvalidData.into()),
             Ok("daily-minutes = -5\n".to_owned()),
         ] {
             assert_eq!(left(unreadable), Some(0));
