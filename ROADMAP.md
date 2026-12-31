@@ -318,8 +318,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   and the nested session gets no gestures.
 - Pointer constraints and relative pointer are only listed by `wayland-info`;
   no game or remote desktop has tried them. A confined pointer stops on each
-  axis that would leave the region, so it slides along a straight edge but
-  halts at a slanted one.
+  axis that would leave the region or the surface, so it slides along a
+  straight edge but halts at a slanted one. The rule that only the window with
+  the keyboard holds the pointer is not seen on screen.
 - Text input and the input method are not tried with a real input method
   such as fcitx5. A virtual keyboard is checked with `wtype` nested, into
   foot and the lock screen. The compositor composes dead keys and Compose

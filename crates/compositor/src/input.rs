@@ -908,14 +908,18 @@ impl State {
         }
     }
 
-    pub fn move_pointer(&mut self, location: Point<f64, Logical>, time: InputTime) {
+    pub fn move_pointer(
+        &mut self,
+        location: Point<f64, Logical>,
+        time: InputTime,
+    ) -> Option<(WlSurface, Point<f64, Logical>)> {
         let under = self
             .surface_under(location)
             .filter(|_| self.pick.is_none() && self.selection.is_none());
         let pointer = self.seat.get_pointer().unwrap();
         pointer.motion(
             self,
-            under,
+            under.clone(),
             &MotionEvent {
                 location,
                 serial: SERIAL_COUNTER.next_serial(),
@@ -930,6 +934,7 @@ impl State {
         self.needs_redraw = true;
         self.track_bar(location);
         self.track_dock(location);
+        under
     }
 
     fn dragging(&self) -> bool {

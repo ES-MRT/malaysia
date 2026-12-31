@@ -59,7 +59,7 @@ flowchart LR
 |---|---|
 | `wp_cursor_shape_v1` | Directly on a display the compositor draws the shape from the Xcursor theme; nested, the host does. |
 | `zwp_primary_selection_device_manager_v1` | Middle-click paste. |
-| `zwp_pointer_constraints_v1`, `zwp_relative_pointer_manager_v1` | Pointer lock and confinement for games and remote desktops; relative motion, accelerated and raw. |
+| `zwp_pointer_constraints_v1`, `zwp_relative_pointer_manager_v1` | Pointer lock and confinement for games and remote desktops, only for the window with the keyboard: another window that takes the keys frees the pointer. Relative motion, accelerated and raw. |
 | `zwp_pointer_gestures_v1` (3) | Pinches, holds, and the swipes with a number of fingers that no desktop gesture uses go to the app under the pointer. Only directly on a display. |
 | `zwp_text_input_manager_v3`, `zwp_input_method_manager_v2` | An input method types into the focused text field; its popup is placed against the field. Without one, the compositor types [text replacements](settings/keyboard.md#keyboard-navigation-and-text-replacements) and [accents](settings/keyboard.md#accents-and-compose-sequences) into it. |
 | `zwp_virtual_keyboard_manager_v1` | `wtype` and on-screen keyboards. The device's keymap holds until a physical key brings back the seat's own. |
