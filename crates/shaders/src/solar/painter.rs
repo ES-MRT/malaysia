@@ -1,3 +1,4 @@
+use std::f64::consts::TAU;
 use std::time::Instant;
 
 use config::{SolarOrbits, SolarPalette, SolarSystem};
@@ -379,11 +380,11 @@ fn frame_values(
             .map_or(FAR_BELOW, |twin| with(twin, system.radii[EARTH])),
     );
     values.add_all::<4, { WORLD.len() }>(std::array::from_fn(|world| {
-        [WORLD[world].tilt, system.spun(world), 0.0, 0.0]
+        [WORLD[world].tilt, system.spun(world) % TAU, 0.0, 0.0]
     }));
-    values.add([moon_turn[0], moon_turn[1], 0.0, 0.0]);
+    values.add([moon_turn[0], moon_turn[1] % TAU, 0.0, 0.0]);
     let twin_spin = system.world_seconds * WORLD[EARTH].spin + NIGHTFALL_SPIN;
-    values.add([WORLD[EARTH].tilt, twin_spin, 0.0, 0.0]);
+    values.add([WORLD[EARTH].tilt, twin_spin % TAU, 0.0, 0.0]);
     values.add_all(look.orbits.map(|tone| with(tone, 0.0)));
     values.add_all([signals.trail_from, signals.trail_to, signals.landing]);
     values.add_all(signals.tear_from);

@@ -48,7 +48,7 @@ const LONGEST_LASTING: f32 = 1.0 / 16.0;
 const SHORTEST_LASTING: f32 = 0.64;
 const POINTER_RADIUS: f32 = 0.035;
 const FASTEST: f32 = 6.0;
-const APART: f32 = 97.0;
+const APART: f64 = 97.0;
 const UNMOVED: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
 const REPEATED_CHANCE: u64 = 0x9E37_79B9_7F4A_7C15;
 const FIELD: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -180,25 +180,24 @@ impl Palette {
     }
 }
 
-fn idle_point(index: usize, time: f32, [x, y, width, height]: [f32; 4]) -> [f32; 2] {
-    let phase = index as f32 * 2.4;
-    [
-        x + (0.5 + 0.30 * (time * 0.59 + phase).sin() + 0.13 * (time * 1.51 + phase * 2.0).sin())
-            * width,
-        y + (0.5 + 0.27 * (time * 0.73 + phase * 1.7).sin() + 0.13 * (time * 1.37 + phase).cos())
-            * height,
-    ]
+fn idle_point(index: usize, time: f64, [x, y, width, height]: [f32; 4]) -> [f32; 2] {
+    let phase = index as f64 * 2.4;
+    let across =
+        0.5 + 0.30 * (time * 0.59 + phase).sin() + 0.13 * (time * 1.51 + phase * 2.0).sin();
+    let down = 0.5 + 0.27 * (time * 0.73 + phase * 1.7).sin() + 0.13 * (time * 1.37 + phase).cos();
+    [x + across as f32 * width, y + down as f32 * height]
 }
 
 fn brushes(zones: usize) -> usize {
     (zones * BRUSHES).min(MOST_BRUSHES)
 }
 
-fn idle_splat(index: usize, zones: &[[f32; 4]], palette: &Palette, time: f32, delta: f32) -> Splat {
+fn idle_splat(index: usize, zones: &[[f32; 4]], palette: &Palette, time: f64, delta: f32) -> Splat {
     let zone = index % zones.len();
-    let [from_x, from_y] = idle_point(index, time - delta, zones[zone]);
+    let [from_x, from_y] = idle_point(index, time - f64::from(delta), zones[zone]);
     let [to_x, to_y] = idle_point(index, time, zones[zone]);
-    let press = (time * 0.83 + index as f32 * 2.1).sin().max(0.0);
+    let press = (time * 0.83 + index as f64 * 2.1).sin().max(0.0) as f32;
+    let position = (time * 0.16) as f32 + index as f32;
     Splat {
         stroke: [from_x, from_y, to_x, to_y],
         drag: [
@@ -207,7 +206,7 @@ fn idle_splat(index: usize, zones: &[[f32; 4]], palette: &Palette, time: f32, de
             0.011 + 0.013 * press,
             0.5 * press,
         ],
-        pigments: palette.pigments(zone, time * 0.16 + index as f32, 6.0 * press * delta),
+        pigments: palette.pigments(zone, position, 6.0 * press * delta),
     }
 }
 
@@ -325,7 +324,7 @@ struct Pool {
     plan: Plan,
     palette: Palette,
     fields: Option<Fields>,
-    time: f32,
+    time: f64,
     stepped: Instant,
     chance: u64,
     pointer: Option<(usize, [f32; 2])>,
@@ -483,7 +482,7 @@ impl Ink {
                     plan,
                     palette,
                     fields: None,
-                    time: index as f32 * APART,
+                    time: index as f64 * APART,
                     stepped: Instant::now(),
                     chance: self.chance.wrapping_add(index as u64 * 2),
                     pointer: None,
@@ -985,7 +984,7 @@ impl Painter {
         let Some(fields) = &mut pool.fields else {
             return;
         };
-        pool.time += delta;
+        pool.time += f64::from(delta);
         let (zones, palette, time) = (&pool.plan.zones, &pool.palette, pool.time);
         let jets = match std::mem::take(&mut pool.drops) {
             true => jets(zones, palette, &mut pool.chance),
@@ -1149,10 +1148,17 @@ mod tests {
     fn idle_brushes_stay_on_their_display() {
         for step in 0..2000 {
             for index in 0..MOST_BRUSHES {
-                let [x, y] = idle_point(index, step as f32 / 10.0, [2.0, 0.5, 1.6, 1.0]);
+                let [x, y] = idle_point(index, f64::from(step) / 10.0, [2.0, 0.5, 1.6, 1.0]);
                 assert!((2.0..=3.6).contains(&x) && (0.5..=1.5).contains(&y));
             }
         }
+    }
+
+    #[test]
+    fn idle_brushes_still_move_after_a_month_on_screen() {
+        let month = 30.0 * 24.0 * 3600.0;
+        let at = |time| idle_point(0, time, [0.0, 0.0, 1.0, 1.0]);
+        assert_ne!(at(month), at(month - f64::from(STEP)));
     }
 
     #[test]

@@ -295,7 +295,7 @@ pub struct Snow {
     away: Vec<Drift>,
     space: u32,
     pointer: Pointer,
-    time: f32,
+    time: f64,
     chance: u64,
 }
 
@@ -447,7 +447,7 @@ impl Snow {
         if delta <= 0.0 {
             return;
         }
-        self.time += delta;
+        self.time += f64::from(delta);
         self.make = Make::of(options.kind);
         for drift in &mut self.drifts {
             drift.limit = drift.deepest() * self.make.depth;
@@ -498,7 +498,8 @@ impl Snow {
             }
             let [x, from] = flake.at;
             let wind = self.weather.wind(x, from) * breeze * (0.4 + flake.depth * 0.8);
-            let sway = (self.time * flake.spin * 1.6 + flake.phase).sin() * 14.0;
+            let swayed = self.time * f64::from(flake.spin) * 1.6 + f64::from(flake.phase);
+            let sway = swayed.sin() as f32 * 14.0;
             let fall = (26.0 + flake.depth * 52.0) * air.fall * self.make.fall;
             let x = x + (wind + sway + flake.push[0]) * delta;
             let y = from + (fall + flake.push[1]) * delta;

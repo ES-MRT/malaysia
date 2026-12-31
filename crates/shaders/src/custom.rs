@@ -62,7 +62,7 @@ pub struct Layers {
     before: Vec<Frame>,
     pointer: Option<[f32; 2]>,
     drawn: u32,
-    time: f32,
+    time: f64,
 }
 
 fn code(program: &str, main: &str) -> String {
@@ -227,7 +227,7 @@ impl Custom {
         let (Some((image, _)), Some(layers)) = (&self.drawn, layers) else {
             return;
         };
-        layers.time += delta;
+        layers.time += f64::from(delta);
         let mut values = frame_values(layers, above.size, &above.frames, above.pointer, delta);
         values[OPTIONS_AT..PRESENCE_AT].copy_from_slice(self.values.as_flattened());
         values[PRESENCE_AT] = presence.part;
@@ -340,7 +340,7 @@ fn frame_values(
         _ => [0.0; 2],
     };
     let mut values = [0.0; FRAME_VALUES];
-    values[..4].copy_from_slice(&[layers.size.0 as f32, height, 1.0, layers.time]);
+    values[..4].copy_from_slice(&[layers.size.0 as f32, height, 1.0, layers.time as f32]);
     if let Some(now) = pointer {
         let [across, up] = speed(now, layers.pointer);
         values[4..8].copy_from_slice(&[now[0] * scale, height - now[1] * scale, across, up]);

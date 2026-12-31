@@ -1,3 +1,5 @@
+use std::f32::consts::TAU;
+
 use config::{SnowChanges, SnowWeather};
 
 use crate::snow::random;
@@ -25,6 +27,7 @@ const NEXT: [[f32; SPELLS]; SPELLS] = [
 const STRONGEST: f32 = 5.0;
 const EASING_SECONDS: f32 = 18.0;
 const GUST_WIDTH: f32 = 700.0;
+const WIND_PERIOD: f32 = 100.0 * TAU;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Air {
@@ -165,7 +168,7 @@ impl Weather {
             SnowChanges::Normal => 1.0,
             SnowChanges::Quick => 4.0,
         };
-        self.time += delta;
+        self.time = (self.time + delta) % WIND_PERIOD;
         self.left -= delta * pace * hurry;
         if self.kind != kind || self.left <= 0.0 {
             self.kind = kind;
@@ -199,6 +202,15 @@ mod tests {
                 assert!(next != spell && next < SPELLS);
             }
         }
+    }
+
+    #[test]
+    fn the_wind_goes_on_without_a_jump_when_its_clock_starts_again() {
+        let mut weather = Weather::new(SnowWeather::Storm, &mut 7);
+        weather.time = WIND_PERIOD - 1.0;
+        let before = weather.wind(300.0, 200.0);
+        weather.time -= WIND_PERIOD;
+        assert!((weather.wind(300.0, 200.0) - before).abs() < 0.1);
     }
 
     #[test]
