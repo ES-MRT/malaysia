@@ -1,3 +1,6 @@
+use std::cell::RefCell;
+use std::collections::BTreeSet;
+
 use bk::app::use_watched;
 use bk::choices::RadioGroup;
 use bk::patterns::settings::Pane;
@@ -91,7 +94,20 @@ pub fn pane() -> Pane {
 }
 
 fn page_id(app_id: &str) -> &'static str {
-    Box::leak(format!("notifications-{app_id}").into_boxed_str())
+    kept(format!("notifications-{app_id}"))
+}
+
+fn kept(id: String) -> &'static str {
+    thread_local! {
+        static KEPT: RefCell<BTreeSet<&'static str>> = const { RefCell::new(BTreeSet::new()) };
+    }
+    KEPT.with_borrow_mut(|kept| {
+        kept.get(id.as_str()).copied().unwrap_or_else(|| {
+            let id: &'static str = Box::leak(id.into_boxed_str());
+            kept.insert(id);
+            id
+        })
+    })
 }
 
 fn summary(app: &AppNotifications) -> Option<String> {
@@ -114,7 +130,7 @@ fn summary(app: &AppNotifications) -> Option<String> {
 }
 
 fn app_page(app_id: &str, app: &AppNotifications) -> Pane {
-    let app_id: &'static str = Box::leak(app_id.to_owned().into_boxed_str());
+    let app_id = kept(app_id.to_owned());
     let header = Row::new(tr!("allow-notifications"))
         .detail(app.name.clone())
         .control(toggle(
