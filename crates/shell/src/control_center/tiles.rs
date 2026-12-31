@@ -24,8 +24,8 @@ use super::catalog::Control;
 use super::controls::{self, Ticking};
 use super::{DisplaySlider, Feeds, SUN, SoundSlider, UnavailableSlider, module_fill, off_fill};
 use crate::localize::tr;
-use crate::menubar::system_menu::{ACCESSIBILITY_SHORTCUTS, choose_system};
 use crate::shared::base::account::own;
+use crate::shared::base::apps::open_shell;
 use crate::shared::look::colors::scheme;
 use crate::shared::look::glyph::Glyph;
 use crate::shared::orders::HAIBARA;
@@ -269,7 +269,7 @@ pub(super) fn look(control: Control, feeds: Feeds, backlight: &Option<Backlight>
             });
         }),
         Control::AccessibilityShortcuts => Look::toggle(glyph(control), false, None, || {
-            choose_system(ACCESSIBILITY_SHORTCUTS)
+            open_shell(&["accessibility-shortcuts"])
         }),
         Control::Screenshot => Look::toggle(glyph(control), false, None, capture::open_toolbar),
         Control::ScreenRecording => {

@@ -8,7 +8,6 @@ mod song;
 mod status;
 
 pub(crate) use editor::run as edit;
-pub(crate) use field::SignIn;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -48,12 +47,14 @@ use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_v1::{
 };
 use zeroize::Zeroizing;
 
+use self::field::SignIn;
 use self::scene::Scene;
 
 use crate::shared::base::account::own;
 use crate::shared::base::layer::{NO_HOOKS, Shell, Under, open_glass_under};
 use crate::shared::base::pam;
 use crate::shared::look::veil::veil;
+use crate::shared::player::music::PasswordTakesKeys;
 
 const INK: Rgba = Rgba::rgb8(255, 255, 255);
 
@@ -222,6 +223,7 @@ struct Locked {
 impl App for Locked {
     fn render(&self) -> impl IntoElement {
         use_provide_context(|| self.sign_in.clone());
+        use_provide_context(|| PasswordTakesKeys);
         let (mut lit, display) = (self.sign_in.lit, self.scene.display.clone());
         use_drop(move || {
             if let Some(mut lit) = lit.try_write() {

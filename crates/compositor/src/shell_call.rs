@@ -1,4 +1,10 @@
+use std::ffi::{OsStr, OsString};
+use std::os::unix::process::CommandExt;
+use std::process::Command;
 use std::sync::mpsc::{Sender, channel};
+
+use crate::protocols::sibling::INSTALL_DIR;
+use crate::xwayland::hear_every_signal;
 
 #[derive(Debug, PartialEq)]
 pub struct ShellCall {
@@ -66,6 +72,11 @@ pub const SAVE_REPLAY: ShellCall = ShellCall {
     ..OPEN_SCREENSHOT
 };
 
+pub const PLAY_SHUTTER: ShellCall = ShellCall {
+    member: "PlayShutter",
+    ..OPEN_SCREENSHOT
+};
+
 pub const NEXT_APP: ShellCall = switcher("Next");
 pub const PREVIOUS_APP: ShellCall = switcher("Previous");
 pub const ACTIVATE_APP: ShellCall = switcher("Activate");
@@ -84,18 +95,10 @@ const fn switcher(member: &'static str) -> ShellCall {
 const SYSTEM_MENU_NAME: &str = "org.malaysia.SystemMenu";
 const SYSTEM_MENU_PATH: &str = "/org/malaysia/SystemMenu";
 
-pub const FORCE_QUIT: ShellCall = system_menu("ForceQuit");
-pub const LOCK_SCREEN: ShellCall = system_menu("LockScreen");
-pub const ACCESSIBILITY_SHORTCUTS: ShellCall = system_menu("AccessibilityShortcuts");
-pub const LOG_OUT: ShellCall = system_menu("LogOut");
-pub const LOG_OUT_NOW: ShellCall = system_menu("LogOutNow");
 pub const SEARCH_HELP: ShellCall = system_menu("SearchHelp");
-pub const PLAY_SHUTTER: ShellCall = system_menu("PlayShutter");
 pub const HIDE_FRONT_APP: ShellCall = system_menu("HideApp");
 pub const HIDE_OTHER_APPS: ShellCall = system_menu("HideOthers");
 pub const QUIT_FRONT_APP: ShellCall = system_menu("QuitApp");
-pub const OFFER_DICTATION: ShellCall = system_menu("OfferDictation");
-pub const ASK_FOR_MICROPHONE: ShellCall = system_menu("AskForMicrophone");
 
 const fn system_menu(member: &'static str) -> ShellCall {
     ShellCall {
@@ -123,6 +126,33 @@ const fn media_key(member: &'static str) -> ShellCall {
         path: "/org/malaysia/MediaKeys",
         member,
     }
+}
+
+pub const FORCE_QUIT: ShellProgram = &["force-quit"];
+pub const LOG_OUT: ShellProgram = &["power", "log-out"];
+pub const ACCESSIBILITY_SHORTCUTS: ShellProgram = &["accessibility-shortcuts"];
+pub const OFFER_DICTATION: ShellProgram = &["dictation-alert", "offer"];
+pub const ASK_FOR_MICROPHONE: ShellProgram = &["dictation-alert", "microphone"];
+
+pub type ShellProgram = &'static [&'static str];
+
+pub fn shell_program(socket: &OsStr, args: ShellProgram) -> Option<Command> {
+    let mut program = Command::new(INSTALL_DIR.as_deref()?.join("malaysia-shell"));
+    program
+        .args(args)
+        .env("WAYLAND_DISPLAY", socket)
+        .env_remove("DISPLAY");
+    unsafe { program.pre_exec(hear_every_signal) };
+    Some(program)
+}
+
+pub fn open(socket: OsString, args: ShellProgram) {
+    std::thread::spawn(move || {
+        let opened = shell_program(&socket, args).map(|mut program| program.status());
+        if let Some(Err(error)) = opened {
+            tracing::error!(%error, ?args, "the shell program did not start");
+        }
+    });
 }
 
 pub type Call = (&'static ShellCall, Option<String>);

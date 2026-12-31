@@ -11,7 +11,7 @@ use design::{
 use torin::prelude::Content;
 
 use crate::localize::{LOADER, tr};
-use crate::shared::base::apps::{App as DesktopApp, settings_app, settings_pane};
+use crate::shared::base::apps::{settings_app, settings_pane};
 
 const APP_ID: &str = "org.malaysia.AccessibilityShortcuts";
 const SETTINGS_PAGE: &str = "accessibility-shortcut";
@@ -39,7 +39,7 @@ const GROUPS: [(Title, &[AccessibilityFeature]); 2] = [
     ),
 ];
 
-pub fn run() -> Result<(), RunError> {
+fn show() -> Result<(), RunError> {
     let instance = match bk::app::launch(APP_ID) {
         Ok(Launch::Forwarded) => return Ok(()),
         Ok(Launch::Primary(instance)) => Some(instance),
@@ -57,15 +57,21 @@ pub fn run() -> Result<(), RunError> {
         .run()
 }
 
-pub fn choose(open: impl FnOnce(DesktopApp)) {
+pub fn run() -> Result<(), RunError> {
     let accessibility = Accessibility::load();
     match accessibility.shortcut_features[..] {
-        [] => settings_app(SETTINGS_PAGE).map_or((), open),
+        [] => {
+            if let Some(settings) = settings_app(SETTINGS_PAGE) {
+                let _ = settings.open_without_token(&[]).join();
+            }
+            Ok(())
+        }
         [feature] => {
             let on = feature.on(&accessibility, &load_appearance(), &Keyboard::load());
             store(feature, !on);
+            Ok(())
         }
-        _ => DesktopApp::find(APP_ID).map_or((), open),
+        _ => show(),
     }
 }
 

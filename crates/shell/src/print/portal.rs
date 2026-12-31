@@ -14,7 +14,7 @@ use zbus::message::Header;
 use zbus::names::WellKnownName;
 use zbus::zvariant::{OwnedFd, OwnedObjectPath, OwnedValue, Value};
 
-use crate::menubar::printing::look_again;
+use crate::shared::orders::SYSTEM_MENU;
 
 const NAME: &str = "org.freedesktop.impl.portal.desktop.malaysia.print";
 const PATH: &str = "/org/freedesktop/portal/desktop";
@@ -196,6 +196,7 @@ impl Portal {
         let answer = on_a_thread(move || {
             let file = keep(document)?;
             let answer = ask(&file, &title, &dialog);
+            let _ = SYSTEM_MENU.call("PrintingChanged", &());
             fs::remove_file(&file).and(answer)
         })
         .await;
@@ -210,26 +211,19 @@ impl Portal {
             }
             Err(_) => FAILED,
         };
-        look_again();
         Ok((answer, Details::new()))
     }
 }
 
-fn serve() -> zbus::Result<zbus::blocking::Connection> {
-    let bus = zbus::blocking::Connection::session()?;
-    bus.request_name(NAME)?;
+pub fn serve() -> zbus::Result<()> {
     if let Some(folder) = folder() {
         let _ = fs::remove_dir_all(folder);
     }
-    bus.object_server().at(PATH, Portal)?;
-    Ok(bus)
-}
-
-pub fn start() {
-    std::thread::spawn(|| match serve() {
-        Ok(_connection) => loop {
-            std::thread::park();
-        },
-        Err(error) => eprintln!("apps cannot open the print dialog: {error}"),
-    });
+    let _connection = zbus::blocking::connection::Builder::session()?
+        .name(NAME)?
+        .serve_at(PATH, Portal)?
+        .build()?;
+    loop {
+        std::thread::park();
+    }
 }

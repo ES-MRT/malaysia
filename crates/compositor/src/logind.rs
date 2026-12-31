@@ -112,6 +112,15 @@ impl Logind {
         }
     }
 
+    pub fn log_out(&self) {
+        let sent = self
+            .session()
+            .and_then(|session| session.call_noreply("Terminate", &()));
+        if let Err(error) = sent {
+            tracing::warn!(%error, "logind did not take the log out");
+        }
+    }
+
     pub fn set_locked_hint(&self, locked: bool) {
         let sent = self
             .session()

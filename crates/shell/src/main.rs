@@ -100,6 +100,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             [file, title] => Ok(print::run(file, title)?),
             _ => Err("usage: malaysia-shell print <file> <title>".into()),
         },
+        Some("print-portal") => Ok(print::portal::serve()?),
         Some(orders::PRINT_CENTER) => Ok(print_center::run(std::env::args().nth(2))?),
         Some("tray-item") => tray_item::run(&std::env::args().skip(2).collect::<Vec<_>>()),
         Some("power") => match std::env::args()
@@ -125,7 +126,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => Err("usage: malaysia-shell agent-alert <app-id> <client> <action> <details>".into()),
         },
         _ => Err(
-            "usage: malaysia-shell menubar|dock|auth|haibara [--apps|--toggle]|notifications|about|about-app|accessibility-shortcuts|force-quit|greetings [--preview] [--transfer]|power|print|print-center|agent-alert|dictation-alert|media-keys|restore|screenshot [--open]|switcher|tools|tray-item|widgets [--edit]".into(),
+            "usage: malaysia-shell menubar|dock|auth|haibara [--apps|--toggle]|notifications|about|about-app|accessibility-shortcuts|force-quit|greetings [--preview] [--transfer]|power|print|print-center|print-portal|agent-alert|dictation-alert|media-keys|restore|screenshot [--open]|switcher|tools|tray-item|widgets [--edit]".into(),
         ),
     }
 }

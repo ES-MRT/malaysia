@@ -72,7 +72,7 @@ pub(super) fn watch(sender: UnboundedSender<Feed<Printing>>) {
     }
 }
 
-pub(crate) fn look_again() {
+pub(super) fn look_again() {
     if let Some(watching) = WATCHING.get() {
         watching.unpark();
     }

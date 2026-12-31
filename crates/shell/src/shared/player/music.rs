@@ -17,7 +17,6 @@ use torin::prelude::Position;
 use super::now_playing::{clock, framed, picture, use_ticking_clock};
 use super::waveform::{WAVEFORM_WIDTH, Waveform};
 use crate::localize::tr;
-use crate::lock::SignIn;
 use crate::shared::feeds::mpris::{self, Playing};
 use crate::shared::look::glass::use_mirror;
 use crate::shared::player::titles::Titles;
@@ -69,6 +68,9 @@ pub(crate) fn filling() -> Rect {
         .expanded()
 }
 
+#[derive(Clone)]
+pub(crate) struct PasswordTakesKeys;
+
 #[derive(PartialEq)]
 pub(crate) struct Press {
     pub(crate) name: String,
@@ -81,7 +83,7 @@ pub(crate) struct Press {
 impl Component for Press {
     fn render(&self) -> impl IntoElement {
         let interaction = use_interaction();
-        let password_takes_keys = use_hook(|| try_consume_context::<SignIn>().is_some());
+        let password_takes_keys = use_hook(|| try_consume_context::<PasswordTakesKeys>().is_some());
         let [left, top, width, height] = self.area;
         let [tapped, keyed, asked] = [(); 3].map(|()| self.pressed.clone());
         let button = interaction

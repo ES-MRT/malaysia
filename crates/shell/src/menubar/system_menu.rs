@@ -11,6 +11,7 @@ use services::bus::run_in_background;
 use services::sound::Volume;
 
 use super::app_menu::{HIDE_APP, HIDE_OTHERS, QUIT_APP, choose_by_key};
+use super::printing::look_again;
 use super::recents::{self, APP, CLEAR, FILE, SERVER};
 use super::with_keys;
 use crate::control_center::request;
@@ -21,12 +22,10 @@ use crate::shared::base::power::{self, Allowed, Power};
 use crate::shared::base::toplevels::Toplevel;
 use crate::shared::orders::{self, SYSTEM_MENU};
 use crate::shared::status::item::request_close;
-use crate::windows::{accessibility_shortcuts, dictation_alert};
 
 pub(super) const SYSTEM_SYMBOL: Symbol = Symbol::DesktopComputer;
 const ABOUT: &str = "about-this-computer";
 pub(super) const FORCE_QUIT: &str = "force-quit";
-pub(crate) const ACCESSIBILITY_SHORTCUTS: &str = "accessibility-shortcuts";
 const NOW: &str = "now:";
 
 pub(super) fn system_items(allowed: Allowed) -> Vec<MenuItem> {
@@ -108,7 +107,7 @@ pub(super) fn use_allowed() -> State<Allowed> {
     allowed
 }
 
-pub(crate) fn choose_system(id: &str) {
+pub(super) fn choose_system(id: &str) {
     if id == ABOUT {
         if let Some(app) = DesktopApp::find(orders::ABOUT) {
             app.open(&[]);
@@ -130,8 +129,6 @@ pub(crate) fn choose_system(id: &str) {
         recents::clear();
     } else if id == FORCE_QUIT {
         open_shell(&[FORCE_QUIT]);
-    } else if id == ACCESSIBILITY_SHORTCUTS {
-        accessibility_shortcuts::choose(|app| app.open(&[]));
     } else if let Some(power) = Power::from_arg(id) {
         open_shell(&["power", power.arg()]);
     }
@@ -141,34 +138,6 @@ struct Shortcuts;
 
 #[zbus::interface(name = "org.malaysia.SystemMenu")]
 impl Shortcuts {
-    fn force_quit(&self) {
-        choose_system(FORCE_QUIT);
-    }
-
-    fn accessibility_shortcuts(&self) {
-        accessibility_shortcuts::choose(|app| _ = app.open_without_token(&[]));
-    }
-
-    fn lock_screen(&self) {
-        choose_system(&format!("{NOW}{}", Power::Lock.arg()));
-    }
-
-    fn log_out(&self) {
-        choose_system(Power::LogOut.arg());
-    }
-
-    fn log_out_now(&self) {
-        choose_system(&format!("{NOW}{}", Power::LogOut.arg()));
-    }
-
-    fn offer_dictation(&self) {
-        open_shell(&[dictation_alert::COMMAND, dictation_alert::OFFER]);
-    }
-
-    fn ask_for_microphone(&self) {
-        open_shell(&[dictation_alert::COMMAND, dictation_alert::MICROPHONE]);
-    }
-
     fn edit_controls(&self) {
         request(true);
     }
@@ -193,8 +162,8 @@ impl Shortcuts {
         });
     }
 
-    fn play_shutter(&self) {
-        services::sound::play_interface_sound("screen-capture");
+    fn printing_changed(&self) {
+        look_again();
     }
 
     fn hide_app(&self) {
@@ -225,7 +194,7 @@ pub(super) fn take_shortcuts() {
     TAKEN.call_once(|| {
         _ = std::thread::spawn(|| {
             if let Err(error) = async_io::block_on(serve_shortcuts()) {
-                eprintln!("⌥⌘⎋, ⌃⌘Q and ⇧⌘Q do not reach the system menu: {error}");
+                eprintln!("the keys of the menu bar and Control Center do not reach them: {error}");
             }
         })
     });

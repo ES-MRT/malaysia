@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.freedesktop.impl.portal.desktop.malaysia.print
+Exec=@bindir@/malaysia-shell print-portal
+SystemdService=malaysia-shell@print-portal.service

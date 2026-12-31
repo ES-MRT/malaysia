@@ -204,6 +204,10 @@ impl Calls {
         call(Call::Open);
     }
 
+    fn play_shutter(&self) {
+        services::sound::play_interface_sound("screen-capture");
+    }
+
     async fn keep_replay(&self, wanted: bool) {
         replay::keep(wanted).await;
     }

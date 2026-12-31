@@ -20,7 +20,6 @@ use freya_core::prelude::*;
 use people::portrait::portrait;
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Size};
 
-use crate::control_center::Glasses;
 use crate::shared::feeds::clock::use_second;
 use crate::shared::look::colors::scheme;
 use crate::shared::look::glass::{glass_shown, use_mirror};
@@ -354,8 +353,11 @@ fn trailing_element(trailing: &Trailing, ink: ctdesign::Rgba) -> Option<Element>
     }
 }
 
+#[derive(Clone)]
+pub(crate) struct Wells;
+
 pub(crate) fn well() -> Option<Rgba> {
-    (glass_shown() && try_consume_context::<Glasses>().is_some())
+    (glass_shown() && try_consume_context::<Wells>().is_some())
         .then(|| scheme(CONTROL_CENTER_WELL_LIGHT, CONTROL_CENTER_WELL_DARK))
 }
 

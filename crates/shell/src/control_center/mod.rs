@@ -68,7 +68,7 @@ use crate::shared::look::glyph::Glyph;
 use crate::shared::status::capture::Capturing;
 use crate::shared::status::focuses::FocusOn;
 use crate::shared::status::item::{closes_on_escape, use_fitted};
-use crate::shared::status::menu::{MenuRow, Row, dark_glass, well};
+use crate::shared::status::menu::{MenuRow, Row, Wells, dark_glass, well};
 use catalog::Control;
 use grid::{COLUMNS, Cell};
 use tiles::{RECORD, WAVEFORM};
@@ -386,6 +386,7 @@ impl App for ControlCenter {
         let recorded = recorded(self.feeds);
         let list = use_state(Vec::new);
         let glasses = use_provide_context(|| Glasses(list));
+        use_provide_context(|| Wells);
         let mut editing = use_state(|| false);
         let editing_at_start = self.editing;
         use_hook(move || {

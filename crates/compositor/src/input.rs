@@ -39,10 +39,10 @@ use crate::mouse_buttons::{model_of, mouse_button_of};
 use crate::protocols::window_style::Panel;
 use crate::screenshot::destination;
 use crate::shell_call::{
-    ACCESSIBILITY_SHORTCUTS, BRIGHTNESS_DOWN, BRIGHTNESS_UP, DO_NOT_DISTURB, FOCUS_DOCK,
+    self, ACCESSIBILITY_SHORTCUTS, BRIGHTNESS_DOWN, BRIGHTNESS_UP, DO_NOT_DISTURB, FOCUS_DOCK,
     FORCE_QUIT, HIDE_FRONT_APP, HIDE_OTHER_APPS, KEYBOARD_BRIGHTNESS_DOWN, KEYBOARD_BRIGHTNESS_UP,
-    LOCK_SCREEN, LOG_OUT, LOG_OUT_NOW, MUTE, NEXT_APP, NEXT_TRACK, OPEN_SCREENSHOT, PLAY_PAUSE,
-    PREVIOUS_APP, PREVIOUS_TRACK, QUIT_FRONT_APP, SAVE_REPLAY, SEARCH_HELP, SHOW_APPS, ShellCall,
+    LOG_OUT, MUTE, NEXT_APP, NEXT_TRACK, OPEN_SCREENSHOT, PLAY_PAUSE, PREVIOUS_APP, PREVIOUS_TRACK,
+    QUIT_FRONT_APP, SAVE_REPLAY, SEARCH_HELP, SHOW_APPS, ShellCall, ShellProgram,
     TOGGLE_DOCK_HIDING, TOGGLE_NOTIFICATION_CENTER, TOGGLE_SEARCH, VOLUME_DOWN, VOLUME_UP,
 };
 use crate::state::{Backend, State};
@@ -59,7 +59,7 @@ const KEYCODE_1: u32 = 10;
 const KEYCODE_0: u32 = 19;
 pub const NOTCH: f64 = 15.0;
 
-const SHELL_CALLS: [(Action, &ShellCall); 27] = [
+const SHELL_CALLS: [(Action, &ShellCall); 22] = [
     (Action::ToggleDockHiding, &TOGGLE_DOCK_HIDING),
     (Action::ShowApps, &SHOW_APPS),
     (Action::NotificationCenter, &TOGGLE_NOTIFICATION_CENTER),
@@ -67,16 +67,11 @@ const SHELL_CALLS: [(Action, &ShellCall); 27] = [
     (Action::SaveReplay, &SAVE_REPLAY),
     (Action::DoNotDisturb, &DO_NOT_DISTURB),
     (Action::FocusDock, &FOCUS_DOCK),
-    (Action::AccessibilityShortcuts, &ACCESSIBILITY_SHORTCUTS),
     (Action::Search, &TOGGLE_SEARCH),
     (Action::Help, &SEARCH_HELP),
     (Action::HideApp, &HIDE_FRONT_APP),
     (Action::HideOthers, &HIDE_OTHER_APPS),
     (Action::QuitApp, &QUIT_FRONT_APP),
-    (Action::ForceQuit, &FORCE_QUIT),
-    (Action::LockScreen, &LOCK_SCREEN),
-    (Action::LogOut, &LOG_OUT),
-    (Action::LogOutNow, &LOG_OUT_NOW),
     (Action::BrightnessDown, &BRIGHTNESS_DOWN),
     (Action::BrightnessUp, &BRIGHTNESS_UP),
     (Action::KeyboardBrightnessDown, &KEYBOARD_BRIGHTNESS_DOWN),
@@ -281,17 +276,16 @@ impl State {
                 || changes_hardware(shortcut))
     }
 
+    fn open_shell(&mut self, program: ShellProgram, window: Option<&str>) {
+        match window.and_then(|id| self.open_shell_window(id)) {
+            Some(open) => self.activate_toplevel(&open),
+            None => shell_call::open(self.lock.socket.clone(), program),
+        }
+    }
+
     pub fn run_shortcut(&mut self, shortcut: Action, back: bool, time: InputTime) {
         if shortcut == Action::Help {
             self.reveal_bar();
-        }
-        let window = match shortcut {
-            Action::ForceQuit => Some(sheet::FORCE_QUIT),
-            Action::AccessibilityShortcuts => Some(sheet::ACCESSIBILITY_SHORTCUTS),
-            _ => None,
-        };
-        if let Some(open) = window.and_then(|id| self.open_shell_window(id)) {
-            return self.activate_toplevel(&open);
         }
         if let Some((_, call)) = SHELL_CALLS.iter().find(|(action, _)| *action == shortcut) {
             let _ = self.shell_calls.send((call, None));
@@ -305,6 +299,18 @@ impl State {
             Action::CopyScreen | Action::CopySelection | Action::CopyWindow
         );
         match shortcut {
+            Action::ForceQuit => self.open_shell(FORCE_QUIT, Some(sheet::FORCE_QUIT)),
+            Action::AccessibilityShortcuts => self.open_shell(
+                ACCESSIBILITY_SHORTCUTS,
+                Some(sheet::ACCESSIBILITY_SHORTCUTS),
+            ),
+            Action::LogOut => self.open_shell(LOG_OUT, None),
+            Action::LogOutNow => {
+                if let Some(logind) = &self.lock.logind {
+                    logind.log_out();
+                }
+            }
+            Action::LockScreen => self.lock_session(),
             Action::MissionControl | Action::AppWindows if self.expansion.open => {
                 self.close_expansion(None, time)
             }

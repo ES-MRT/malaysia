@@ -1,6 +1,5 @@
 use std::ffi::OsString;
-use std::os::unix::process::CommandExt;
-use std::process::{Child, Command};
+use std::process::Child;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -27,8 +26,9 @@ use smithay::wayland::session_lock::{
 use crate::clamshell::UNDOCKED_GRACE;
 use crate::displays::output_geometry;
 use crate::logind::{Logind, Request};
-use crate::protocols::sibling::{INSTALL_DIR, runs_sibling};
+use crate::protocols::sibling::runs_sibling;
 use crate::security::unsandboxed;
+use crate::shell_call::shell_program;
 use crate::spring::REDUCED_MOTION;
 use crate::state::State;
 use crate::windows::frame::shown;
@@ -155,15 +155,9 @@ impl Lock {
         if self.client_runs() {
             return;
         }
-        let Some(dir) = INSTALL_DIR.as_deref() else {
+        let Some(mut lock_screen) = shell_program(&self.socket, &["lock"]) else {
             return;
         };
-        let mut lock_screen = Command::new(dir.join("malaysia-shell"));
-        lock_screen
-            .arg("lock")
-            .env("WAYLAND_DISPLAY", &self.socket)
-            .env_remove("DISPLAY");
-        unsafe { lock_screen.pre_exec(crate::xwayland::hear_every_signal) };
         self.client = lock_screen
             .spawn()
             .inspect_err(|error| tracing::error!(%error, "the lock screen did not start"))

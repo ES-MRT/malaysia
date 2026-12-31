@@ -76,7 +76,6 @@ use crate::shared::status::{greeting, item};
 const ITEM_PADDING: Gaps = Gaps::new_symmetric(0.0, MENUBAR_ITEM_PADDING_X);
 
 pub fn run() -> Result<(), RunError> {
-    crate::print::portal::start();
     let strip = Strip {
         namespace: "menubar",
         layer: Layer::Top,

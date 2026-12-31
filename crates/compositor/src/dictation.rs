@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Write, pipe};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
@@ -15,7 +16,7 @@ use smithay::wayland::text_input::TextInputSeat;
 use crate::displays::output_geometry;
 use crate::effects::dictation::{HALO, SIZE};
 use crate::keys::{COMMAND, CONTROL, GLOBE};
-use crate::shell_call::{ASK_FOR_MICROPHONE, Call, OFFER_DICTATION};
+use crate::shell_call::{ASK_FOR_MICROPHONE, OFFER_DICTATION, open};
 use crate::state::State;
 
 const PROGRAM: &str = "malaysia-dictation";
@@ -31,11 +32,7 @@ pub struct Dictation {
     written: bool,
 }
 
-fn run(
-    orders: PipeReader,
-    words: &Sender<String>,
-    shell: &std::sync::mpsc::Sender<Call>,
-) -> io::Result<()> {
+fn run(orders: PipeReader, words: &Sender<String>, socket: OsString) -> io::Result<()> {
     let mut program = Command::new(PROGRAM);
     program.stdin(orders).stdout(Stdio::piped());
     unsafe { program.pre_exec(crate::xwayland::hear_every_signal) };
@@ -47,7 +44,7 @@ fn run(
     match status.code() {
         Some(0) => Ok(()),
         Some(NO_MICROPHONE) => {
-            let _ = shell.send((&ASK_FOR_MICROPHONE, None));
+            open(socket, ASK_FOR_MICROPHONE);
             Ok(())
         }
         _ => Err(io::Error::other(status.to_string())),
@@ -111,7 +108,7 @@ impl State {
                     tracing::warn!(%error, "dictation did not start");
                 }
             }
-            None => _ = self.shell_calls.send((&OFFER_DICTATION, None)),
+            None => open(self.lock.socket.clone(), OFFER_DICTATION),
         }
     }
 
@@ -125,9 +122,9 @@ impl State {
                 Event::Closed => state.end_dictation(),
             })
             .map_err(|error| io::Error::other(error.error))?;
-        let shell = self.shell_calls.clone();
+        let socket = self.lock.socket.clone();
         std::thread::spawn(move || {
-            if let Err(error) = run(order, &sender, &shell) {
+            if let Err(error) = run(order, &sender, socket) {
                 tracing::warn!(%error, "dictation ended early");
             }
         });
