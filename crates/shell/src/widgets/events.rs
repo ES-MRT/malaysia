@@ -1,11 +1,13 @@
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::SystemTime;
 
 use bk::date::days_in_month;
 use config::WidgetKind;
 use tz::UtcDateTime;
 
-use super::clock::offset;
+use super::clock::{now, offset};
 use super::files::{entries, folder, has_extension, text_within};
 
 pub(super) const DAY: i64 = 86_400;
@@ -302,9 +304,7 @@ fn events_in(calendar: &str, number: usize, from: i64, to: i64) -> Vec<Event> {
 }
 
 pub(super) fn local_now() -> i64 {
-    let now = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs() as i64);
+    let now = now();
     now + offset("", now)
 }
 
@@ -317,6 +317,27 @@ pub(super) fn next_event(events: &[Event], today: i64) -> Option<&Event> {
     Some(at_an_hour.unwrap_or(first))
 }
 
+type Read = (SystemTime, usize, i64, i64);
+type Calendars = HashMap<(PathBuf, i64), (Read, Vec<Event>)>;
+
+static CALENDARS: LazyLock<Mutex<Calendars>> = LazyLock::new(Mutex::default);
+
+fn events_of(path: &Path, number: usize, today: i64, days: i64) -> Option<Vec<Event>> {
+    let modified = std::fs::metadata(path).ok()?.modified().ok()?;
+    let read = (modified, number, today, offset("", today * DAY));
+    let kept = (path.to_owned(), days);
+    let calendars = || CALENDARS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((before, events)) = calendars().get(&kept)
+        && *before == read
+    {
+        return Some(events.clone());
+    }
+    let text = text_within(path, LONGEST_CALENDAR)?;
+    let events = events_in(&text, number, today, today + days);
+    calendars().insert(kept, (read, events.clone()));
+    Some(events)
+}
+
 pub(super) fn upcoming(days: i64) -> Option<Vec<Event>> {
     let now = local_now();
     let today = now.div_euclid(DAY);
@@ -326,11 +347,15 @@ pub(super) fn upcoming(days: i64) -> Option<Vec<Event>> {
         .filter(|path| has_extension(path, &["ics"]))
         .collect();
     calendars.sort();
+    CALENDARS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .retain(|(path, _), _| calendars.contains(path));
     let mut events: Vec<Event> = calendars
         .iter()
         .enumerate()
-        .filter_map(|(number, path)| Some((number, text_within(path, LONGEST_CALENDAR)?)))
-        .flat_map(|(number, text)| events_in(&text, number, today, today + days))
+        .filter_map(|(number, path)| events_of(path, number, today, days))
+        .flatten()
         .filter(|event| event.end > now || event.start >= now)
         .collect();
     events.sort_by_key(|event| (event.day(today), !event.whole_day, event.start));
@@ -353,6 +378,32 @@ mod tests {
         days.into_iter()
             .map(|day| (civil(day).1, civil(day).2))
             .collect()
+    }
+
+    #[test]
+    fn a_calendar_is_read_again_only_when_its_file_or_the_day_changes() {
+        let path = std::env::temp_dir().join(format!("calendar-{}.ics", std::process::id()));
+        let today = day(2026, 5, 4);
+        let write = |title: &str, second: u64| {
+            let event = format!("BEGIN:VEVENT\nDTSTART:20260504T090000\nSUMMARY:{title}\n");
+            std::fs::write(&path, event).unwrap();
+            let file = std::fs::File::options().write(true).open(&path).unwrap();
+            let written = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(second);
+            file.set_modified(written).unwrap();
+        };
+        let titles = |today: i64| -> Vec<String> {
+            let events = events_of(&path, 0, today, 7).unwrap();
+            events.into_iter().map(|event| event.title).collect()
+        };
+        write("first", 1);
+        assert_eq!(titles(today), ["first"]);
+        write("same time", 1);
+        assert_eq!(titles(today), ["first"]);
+        write("second", 2);
+        assert_eq!(titles(today), ["second"]);
+        write("next day", 2);
+        assert_eq!(titles(today + 1), ["next day"]);
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]
