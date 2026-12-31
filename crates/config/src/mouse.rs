@@ -24,7 +24,6 @@ pub const WHEEL_CODES: [u16; 2] = [0, 1];
 const MOUSE_BUTTONS: RangeInclusive<u16> = 0x100..=0x11f;
 const REL_X: u16 = 0x00;
 const REL_HWHEEL: u16 = 0x06;
-const REL_WHEEL_HI_RES: u16 = 0x0b;
 const DOMAIN: &str = "mouse";
 static PLAIN: ButtonAction = ButtonAction::Default;
 const ERGONOMIC_NAMES: [&str; 1] = ["MX Master"];
@@ -221,7 +220,6 @@ pub struct FoundMouse {
     pub sysfs: String,
     pub buttons: Vec<u16>,
     pub sideways: bool,
-    pub hi_res: bool,
     pub side_keys: Option<String>,
     pub abilities: MouseAbilities,
     pub paired: bool,
@@ -660,7 +658,6 @@ pub fn mice(devices: &str) -> Vec<FoundMouse> {
                 .filter(|code| !paired && has_bit(device.keys, *code))
                 .collect(),
             sideways: !paired && has_bit(device.relative, REL_HWHEEL),
-            hi_res: has_bit(device.relative, REL_WHEEL_HI_RES),
             side_keys: blocks
                 .iter()
                 .find(|other| other.sends_side_keys() && other.beside(device))
@@ -701,7 +698,7 @@ mod tests {
             mmo.buttons,
             [BTN_LEFT, BTN_RIGHT, BTN_MIDDLE, BTN_SIDE, BTN_EXTRA]
         );
-        assert!(mmo.sideways && mmo.hi_res);
+        assert!(mmo.sideways);
         assert_eq!(found[1].side_keys, None);
         assert_eq!(found[1].kind(None), MouseKind::Sides);
         let pressed = MouseModel {
