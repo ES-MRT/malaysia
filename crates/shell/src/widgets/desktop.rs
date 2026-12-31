@@ -41,7 +41,7 @@ use crate::shared::cards::usage::{self, warn_of_time_limit};
 use crate::shared::cards::{
     WidgetView, fits_notification_center, glass_under, points, size_title, title,
 };
-use crate::shared::edit::inked_badge;
+use crate::shared::edit::{Grab, cancel_drag, inked_badge};
 use crate::shared::feeds::clock::use_clock;
 use crate::shared::look::veil::{pill, veil};
 use crate::shared::orders::{Editing, WIDGETS};
@@ -146,7 +146,7 @@ pub(crate) struct Edit {
     display: State<String>,
     screen: State<Size2D>,
     scrolled: State<f32>,
-    drag: State<Option<Drag>>,
+    drag: State<Grab<Drag>>,
 }
 
 fn area_of(widget: &Widget) -> Area {
@@ -344,8 +344,12 @@ impl Edit {
     }
 
     pub(crate) fn hold(mut self, from: Option<Spot>, widget: Widget, by: Point) {
-        let start = self.drag.peek().map_or(widget.at, |drag| drag.start);
-        self.drag.set(Some(Drag {
+        let start = match *self.drag.peek() {
+            Grab::Cancelled => return,
+            Grab::Held(drag) => drag.start,
+            Grab::Free => widget.at,
+        };
+        self.drag.set(Grab::Held(Drag {
             from,
             start,
             widget: Widget {
@@ -356,9 +360,9 @@ impl Edit {
     }
 
     pub(crate) fn drop(mut self) {
-        let drag = *self.drag.peek();
+        let drag = self.drag.peek().held();
         let landing = drag.and_then(|drag| Some((drag.from, self.landing(&drag)?)));
-        self.drag.set(None);
+        self.drag.set(Grab::Free);
         let Some((from, (spot, widget))) = landing else {
             return;
         };
@@ -388,8 +392,14 @@ impl Edit {
             .set_if_modified((scrolled - by).clamp(0.0, hidden.max(0.0)));
     }
 
+    fn escape(self) {
+        if !cancel_drag(self.drag) {
+            self.leave();
+        }
+    }
+
     pub(crate) fn leave(mut self) {
-        if self.drag.peek().is_none() {
+        if *self.drag.peek() == Grab::Free {
             self.editing.set(Editing::Off);
         }
     }
@@ -456,7 +466,7 @@ impl App for Desktop {
             display: use_state(|| display_identity(&self.strip.display)),
             screen: use_state(Size2D::default),
             scrolled: use_state(|| 0.0),
-            drag: use_state(|| None),
+            drag: use_state(|| Grab::Free),
         };
         let (mut widgets, mut editing) = (self.widgets, self.editing);
         let mut app_activity = use_state(|| ScreenTime::load().app_activity);
@@ -494,7 +504,7 @@ impl App for Desktop {
         let mode = *editing.read();
         let editing = mode != Editing::Off;
         edit.scrolled.read();
-        let drag = *edit.drag.read();
+        let drag = edit.drag.read().held();
         let screen = *edit.screen.read();
         let mut measured = use_state(Size2D::default);
         let surface = *measured.read();
@@ -700,7 +710,7 @@ impl App for Desktop {
             })
             .on_global_key_down(move |event: Event<KeyboardEventData>| {
                 if editing && event.key == Key::Named(NamedKey::Escape) {
-                    edit.leave();
+                    edit.escape();
                 }
             })
             .maybe_child(editing.then(|| {

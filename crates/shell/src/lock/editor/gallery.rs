@@ -1,5 +1,4 @@
 use bk::animation::use_animated;
-use bk::app::Shortcut;
 use bk::canvas::Canvas;
 use bk::gesture::{Attachable, DragGesture, DragValue, TapGesture};
 use bk::interaction::use_interaction;
@@ -10,14 +9,13 @@ use bk::theme::resolved;
 use config::{Widget, WidgetKind, WidgetSize};
 use ctdesign::{HAIRLINE, SWITCH};
 use design::{
-    CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_REFLOW_MS, CONTROLS_GALLERY_GAP,
-    CONTROLS_GALLERY_INSET, CONTROLS_GALLERY_SIDEBAR, LOCK_CELL, LOCK_EDITOR_CLEARANCE,
-    LOCK_EDITOR_FIELD_DARK, LOCK_EDITOR_FIELD_LIGHT, LOCK_EDITOR_GRIP, LOCK_EDITOR_HOME_REACH,
-    LOCK_EDITOR_LEAST_HEIGHT, LOCK_EDITOR_NUDGE, LOCK_EDITOR_SAMPLE_DARK, LOCK_EDITOR_SAMPLE_LIGHT,
-    LOCK_EDITOR_SAMPLE_SCALE, LOCK_EDITOR_SONG_HEIGHT, LOCK_EDITOR_TAB, LOCK_EDITOR_TINTS,
-    LOCK_TIME_INK, WIDGET_GALLERY_BLUR, WIDGET_GALLERY_CORNER, WIDGET_GALLERY_HEIGHT,
-    WIDGET_GALLERY_PREVIEW_GAP, WIDGET_GALLERY_VEIL_DARK, WIDGET_GALLERY_VEIL_LIGHT,
-    WIDGET_GALLERY_WIDTH, WIDGET_GAP, WIDGET_SUGGESTION_SCALE,
+    CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_REFLOW_MS, CONTROLS_GALLERY_GAP, LOCK_CELL,
+    LOCK_EDITOR_CLEARANCE, LOCK_EDITOR_FIELD_DARK, LOCK_EDITOR_FIELD_LIGHT, LOCK_EDITOR_GRIP,
+    LOCK_EDITOR_HOME_REACH, LOCK_EDITOR_LEAST_HEIGHT, LOCK_EDITOR_NUDGE, LOCK_EDITOR_SAMPLE_DARK,
+    LOCK_EDITOR_SAMPLE_LIGHT, LOCK_EDITOR_SAMPLE_SCALE, LOCK_EDITOR_SONG_HEIGHT, LOCK_EDITOR_TAB,
+    LOCK_EDITOR_TINTS, LOCK_TIME_INK, WIDGET_GALLERY_BLUR, WIDGET_GALLERY_CORNER,
+    WIDGET_GALLERY_HEIGHT, WIDGET_GALLERY_PREVIEW_GAP, WIDGET_GALLERY_VEIL_DARK,
+    WIDGET_GALLERY_VEIL_LIGHT, WIDGET_GALLERY_WIDTH, WIDGET_GAP, WIDGET_SUGGESTION_SCALE,
 };
 use services::lock_layout::{Placed, at, collide, put};
 use torin::prelude::{Area, Content, Gaps, Point2D, Position};
@@ -30,6 +28,7 @@ use super::{Page, Stage};
 use crate::localize::tr;
 use crate::shared::base::layer::StripHandle;
 use crate::shared::cards::{points, size_title, title};
+use crate::shared::edit::gallery::{content, done, plate, scrolled, sidebar};
 use crate::shared::edit::{App as WidgetsApp, badge, gallery_row, tile_row};
 use crate::shared::look::colors::{GREEN, tint};
 use crate::shared::look::veil::{blur_beneath, veil_of};
@@ -178,20 +177,6 @@ pub(super) fn use_backdrop<const N: usize>(strip: &StripHandle, areas: [Area; N]
     });
 }
 
-pub(super) fn plate(size: Size2D, content: Rect) -> Rect {
-    let veil = veil_of(WIDGET_GALLERY_VEIL_LIGHT, WIDGET_GALLERY_VEIL_DARK);
-    let blurred = blur_beneath(WIDGET_GALLERY_CORNER, WIDGET_GALLERY_BLUR);
-    rect()
-        .child(put(Area::from(size)).child(Canvas::new(0, blurred)))
-        .child(
-            content
-                .layer(2)
-                .corner_radius(continuous_corner(WIDGET_GALLERY_CORNER))
-                .overflow(Overflow::Clip)
-                .background(color(veil)),
-        )
-}
-
 #[derive(PartialEq)]
 pub(super) struct Gallery {
     pub(super) stage: Stage,
@@ -297,30 +282,15 @@ impl Component for Gallery {
                 all.into_element(),
             ])
             .chain(apps);
-        let sidebar = rect()
-            .width(Size::px(CONTROLS_GALLERY_SIDEBAR))
-            .height(Size::fill())
-            .padding(CONTROLS_GALLERY_INSET)
-            .spacing(CONTROLS_GALLERY_GAP)
-            .content(Content::flex())
-            .child(
-                SearchField::new(desk.query, tr!("widgets-search")).style(|style| {
-                    SearchFieldStyle {
-                        background: StateValue::new(ShapeStyle::Color(veil_of(
-                            LOCK_EDITOR_FIELD_LIGHT,
-                            LOCK_EDITOR_FIELD_DARK,
-                        ))),
-                        ..style
-                    }
-                }),
-            )
-            .child(
-                rect()
-                    .width(Size::fill())
-                    .height(Size::flex(1.0))
-                    .child(ScrollView::new().children(rows)),
-            );
-        let content = match page {
+        let search =
+            SearchField::new(desk.query, tr!("widgets-search")).style(|style| SearchFieldStyle {
+                background: StateValue::new(ShapeStyle::Color(veil_of(
+                    LOCK_EDITOR_FIELD_LIGHT,
+                    LOCK_EDITOR_FIELD_DARK,
+                ))),
+                ..style
+            });
+        let options = match page {
             Page::Clock => ClockPage { desk }.into_element(),
             Page::Wallpaper => WallpaperPage { desk }.into_element(),
             Page::Shown => ShownPage { desk }.into_element(),
@@ -329,11 +299,9 @@ impl Component for Gallery {
             Page::All | Page::Of(_) => Offers { stage, page }.into_element(),
         };
         let shown = rect()
-            .width(Size::fill())
-            .padding(CONTROLS_GALLERY_INSET)
             .spacing(WIDGET_GAP)
             .child(text(page.title(), TITLE_3, palette.label))
-            .child(content);
+            .child(options);
         let all_fit = stage.placed.read().loose.iter().all(Option::is_some);
         let hint = match (*desk.failed.read(), all_fit) {
             (true, _) => tr!("lock-edit-failed"),
@@ -341,11 +309,6 @@ impl Component for Gallery {
             _ => tr!("lock-edit-hint"),
         };
         let footer = rect()
-            .width(Size::fill())
-            .padding(CONTROLS_GALLERY_INSET)
-            .direction(Direction::Horizontal)
-            .content(Content::flex())
-            .cross_align(Alignment::Center)
             .spacing(WIDGET_GAP)
             .child(
                 rect()
@@ -359,10 +322,8 @@ impl Component for Gallery {
                     .on_press(move |_| desk.cancel()),
             )
             .child(
-                Button::new(tr!("cc-done"))
+                done()
                     .size(ControlSize::Large)
-                    .style(ButtonStyle::glass_prominent)
-                    .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
                     .on_press(move |_| desk.finish()),
             );
         let panel = rect()
@@ -371,22 +332,13 @@ impl Component for Gallery {
             .padding(Gaps::new(0.0, 0.0, sunk, 0.0))
             .direction(Direction::Horizontal)
             .content(Content::flex())
-            .child(sidebar)
+            .child(sidebar(search, rows))
             .child(line().width(Size::px(HAIRLINE)).height(Size::fill()))
-            .child(
-                rect()
-                    .width(Size::flex(1.0))
-                    .height(Size::fill())
-                    .content(Content::flex())
-                    .child(
-                        rect()
-                            .width(Size::fill())
-                            .height(Size::flex(1.0))
-                            .child(ScrollView::new().child(shown)),
-                    )
-                    .child(line().width(Size::fill()).height(Size::px(HAIRLINE)))
-                    .child(footer),
-            );
+            .child(content(
+                scrolled(shown),
+                line().height(Size::px(HAIRLINE)),
+                footer,
+            ));
         rect()
             .position(
                 Position::new_absolute()

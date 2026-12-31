@@ -1,3 +1,5 @@
+pub(crate) mod gallery;
+
 use bk::styles::{ControlStyle, ShapeStyle, SidebarItemStyle, StateValue};
 use bk::symbol::Symbol;
 use bk::theme::{color, resolved};
@@ -14,6 +16,30 @@ use torin::prelude::{Position, Size};
 use crate::localize::tr;
 use crate::shared::look::colors::scheme;
 use crate::shared::look::glyph::Glyph;
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Grab<T> {
+    Free,
+    Held(T),
+    Cancelled,
+}
+
+impl<T> Grab<T> {
+    pub(crate) fn held(self) -> Option<T> {
+        match self {
+            Grab::Held(held) => Some(held),
+            _ => None,
+        }
+    }
+}
+
+pub(crate) fn cancel_drag<T: Copy + 'static>(mut grab: State<Grab<T>>) -> bool {
+    let is_held = grab.peek().held().is_some();
+    if is_held {
+        grab.set(Grab::Cancelled);
+    }
+    is_held
+}
 
 pub(crate) fn badge(fill: Rgba, symbol: Symbol) -> Rect {
     inked_badge(fill, CONTROL_CENTER_BADGE_INK, symbol)

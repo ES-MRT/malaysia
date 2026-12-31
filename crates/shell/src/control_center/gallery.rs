@@ -1,28 +1,27 @@
-use bk::app::Shortcut;
 use bk::gesture::{DragGesture, DragValue};
 use bk::modifiers::ViewModifiers;
-use bk::prelude::{Button, ControlSize, ScrollView, SearchField, SidebarItem};
+use bk::prelude::{ControlSize, SearchField, SidebarItem};
 use bk::style::text;
-use bk::styles::{ButtonStyle, SearchFieldStyle, ShapeStyle, StateValue};
+use bk::styles::{SearchFieldStyle, ShapeStyle, StateValue};
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
 use ctdesign::{BODY, CAPTION, HAIRLINE, HEADLINE, MenuPalette, Rgba, SETTINGS};
 use design::{
     CONTROL_CENTER_GAP, CONTROL_CENTER_LABEL_GAP, CONTROL_CENTER_TINT_DARK,
-    CONTROL_CENTER_TINT_LIGHT, CONTROLS_GALLERY_CORNER, CONTROLS_GALLERY_GAP,
-    CONTROLS_GALLERY_HEADING_DARK, CONTROLS_GALLERY_INSET, CONTROLS_GALLERY_SEARCH,
-    CONTROLS_GALLERY_SEARCH_FILL_DARK, CONTROLS_GALLERY_SEARCH_RIM_DARK, CONTROLS_GALLERY_SIDEBAR,
+    CONTROL_CENTER_TINT_LIGHT, CONTROLS_GALLERY_CORNER, CONTROLS_GALLERY_HEADING_DARK,
+    CONTROLS_GALLERY_SEARCH, CONTROLS_GALLERY_SEARCH_FILL_DARK, CONTROLS_GALLERY_SEARCH_RIM_DARK,
     CONTROLS_GALLERY_WIDTH,
 };
 use freya_core::prelude::*;
 use services::backlight::Backlight;
-use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Position, Size};
+use torin::prelude::{Alignment, Area, Content, Direction, Position, Size};
 
 use super::catalog::{CATALOG, Category, Control};
 use super::edit::{Edit, Held};
 use super::tiles::Tile;
 use super::{Feeds, GALLERY, GALLERY_VIEW, Glasses, OnGlass, PREVIEW, span};
 use crate::localize::tr;
+use crate::shared::edit::gallery::{content, done, scrolled, sidebar};
 use crate::shared::edit::{badge, row_style};
 use crate::shared::look::colors::{BLUE, GREEN, ORANGE, PINK, scheme, tint};
 use crate::shared::look::glass::glass_shown;
@@ -96,35 +95,20 @@ impl Component for Gallery {
                         .into_element()
                 },
             ));
-        let sidebar = rect()
-            .width(Size::px(CONTROLS_GALLERY_SIDEBAR))
-            .height(Size::fill())
-            .padding(Gaps::new_all(CONTROLS_GALLERY_INSET))
-            .spacing(CONTROLS_GALLERY_GAP)
-            .content(Content::flex())
-            .child(
-                SearchField::new(query, tr!("cc-search-controls")).style(|style| {
-                    SearchFieldStyle {
-                        height: CONTROLS_GALLERY_SEARCH - 2.0 * HAIRLINE,
-                        background: StateValue::new(ShapeStyle::Color(scheme(
-                            SETTINGS.search_fill[0],
-                            CONTROLS_GALLERY_SEARCH_FILL_DARK,
-                        ))),
-                        border: StateValue::new(ShapeStyle::Color(scheme(
-                            SETTINGS.search_rim[0],
-                            CONTROLS_GALLERY_SEARCH_RIM_DARK,
-                        )))
-                        .focused(ShapeStyle::Accent),
-                        ..style
-                    }
-                }),
-            )
-            .child(
-                rect()
-                    .width(Size::fill())
-                    .height(Size::flex(1.0))
-                    .child(ScrollView::new().children(rows)),
-            );
+        let search =
+            SearchField::new(query, tr!("cc-search-controls")).style(|style| SearchFieldStyle {
+                height: CONTROLS_GALLERY_SEARCH - 2.0 * HAIRLINE,
+                background: StateValue::new(ShapeStyle::Color(scheme(
+                    SETTINGS.search_fill[0],
+                    CONTROLS_GALLERY_SEARCH_FILL_DARK,
+                ))),
+                border: StateValue::new(ShapeStyle::Color(scheme(
+                    SETTINGS.search_rim[0],
+                    CONTROLS_GALLERY_SEARCH_RIM_DARK,
+                )))
+                .focused(ShapeStyle::Accent),
+                ..style
+            });
         let sections = Category::ALL
             .into_iter()
             .filter(|shown| chosen.is_none_or(|chosen| chosen == *shown))
@@ -174,11 +158,6 @@ impl Component for Gallery {
             });
         let edit = self.edit;
         let footer = rect()
-            .width(Size::fill())
-            .padding(Gaps::new_all(CONTROLS_GALLERY_INSET))
-            .direction(Direction::Horizontal)
-            .content(Content::flex())
-            .cross_align(Alignment::Center)
             .spacing(CONTROL_CENTER_GAP)
             .child(
                 text(tr!("cc-gallery-hint"), BODY, menu.fg)
@@ -186,38 +165,10 @@ impl Component for Gallery {
                     .max_lines(2),
             )
             .child(
-                Button::new(tr!("cc-done"))
+                done()
                     .size(ControlSize::Large)
-                    .style(ButtonStyle::glass_prominent)
-                    .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
                     .on_press(move |_| edit.leave()),
             );
-        let content = rect()
-            .width(Size::flex(1.0))
-            .height(Size::fill())
-            .content(Content::flex())
-            .child(
-                rect()
-                    .width(Size::fill())
-                    .height(Size::flex(1.0))
-                    .on_sized(use_consume::<Glasses>().measure(GALLERY_VIEW))
-                    .child(
-                        ScrollView::new().child(
-                            rect()
-                                .width(Size::fill())
-                                .padding(Gaps::new_all(CONTROLS_GALLERY_INSET))
-                                .spacing(CONTROL_CENTER_GAP)
-                                .children(sections),
-                        ),
-                    ),
-            )
-            .child(
-                rect()
-                    .width(Size::fill())
-                    .height(Size::px(menu.separator_height))
-                    .background(color(menu.separator_color)),
-            )
-            .child(footer);
         rect()
             .width(Size::px(CONTROLS_GALLERY_WIDTH))
             .height(Size::px(self.height))
@@ -232,8 +183,15 @@ impl Component for Gallery {
             .corner_radius(CONTROLS_GALLERY_CORNER)
             .direction(Direction::Horizontal)
             .content(Content::flex())
-            .child(sidebar)
-            .child(content)
+            .child(sidebar(search, rows))
+            .child(content(
+                scrolled(rect().spacing(CONTROL_CENTER_GAP).children(sections))
+                    .on_sized(use_consume::<Glasses>().measure(GALLERY_VIEW)),
+                rect()
+                    .height(Size::px(menu.separator_height))
+                    .background(color(menu.separator_color)),
+                footer,
+            ))
     }
 }
 

@@ -24,7 +24,7 @@ use super::grid::{self, COLUMNS, Cell, FARTHEST_ROW, SPARE_ROWS};
 use super::tiles::Tile;
 use super::{Feeds, Glasses, OnGlass, Placed, grid_height, pitch, span};
 use crate::localize::tr;
-use crate::shared::edit::badge;
+use crate::shared::edit::{Grab, badge, cancel_drag};
 use crate::shared::look::colors::scheme;
 use crate::shared::status::menu::well;
 
@@ -48,7 +48,7 @@ pub(super) struct Edit {
     pub(super) layout: State<ControlCenterLayout>,
     pub(super) editing: State<bool>,
     page: usize,
-    drag: State<Option<Drag>>,
+    drag: State<Grab<Drag>>,
     grid: State<Area>,
     pointer: State<(f32, f32)>,
     pressed: State<(f32, f32)>,
@@ -63,7 +63,7 @@ pub(super) fn use_edit(
         layout,
         editing,
         page,
-        drag: use_state(|| None),
+        drag: use_state(|| Grab::Free),
         grid: use_state(Area::default),
         pointer: use_state(|| (0.0, 0.0)),
         pressed: use_state(|| (0.0, 0.0)),
@@ -140,10 +140,11 @@ impl Edit {
     pub(super) fn hold(mut self, held: Held, grab: (f32, f32)) {
         let at = *self.pointer.peek();
         let drag = match *self.drag.peek() {
-            Some(drag) if drag.held == held => Drag { at, ..drag },
+            Grab::Cancelled => return,
+            Grab::Held(drag) if drag.held == held => Drag { at, ..drag },
             _ => Drag { held, at, grab },
         };
-        self.drag.set(Some(drag));
+        self.drag.set(Grab::Held(drag));
     }
 
     pub(super) fn grab_from(self, frame: Area) -> (f32, f32) {
@@ -157,8 +158,8 @@ impl Edit {
     }
 
     pub(super) fn drop(mut self) {
-        let drag = *self.drag.peek();
-        self.drag.set(None);
+        let drag = self.drag.peek().held();
+        self.drag.set(Grab::Free);
         if let Some((items, _)) =
             drag.and_then(|drag| preview(&self.items(), drag, *self.grid.peek()))
         {
@@ -166,8 +167,16 @@ impl Edit {
         }
     }
 
+    pub(super) fn escape(self) {
+        if !cancel_drag(self.drag) {
+            self.leave();
+        }
+    }
+
     pub(super) fn leave(mut self) {
-        self.drag.set(None);
+        if *self.drag.peek() != Grab::Free {
+            return;
+        }
         self.editing.set(false);
         if self.page > 0 && self.items().is_empty() {
             PopupHandle::get().close();
@@ -372,7 +381,7 @@ impl Component for Grid {
         let edit = self.edit;
         let editing = *edit.editing.read();
         let items = placed_items(edit.layout.read().page(edit.page));
-        let drag = *edit.drag.read();
+        let drag = edit.drag.read().held();
         let area = *edit.grid.read();
         let floating = match drag {
             Some(Drag {
@@ -446,11 +455,11 @@ impl Component for Grid {
         let drag = DragGesture::new()
             .on_changed(move |_: DragValue| {
                 let held = match *edit.drag.peek() {
-                    Some(drag) => Some((drag.held, drag.grab)),
-                    None if *edit.editing.peek() => {
+                    Grab::Held(drag) => Some((drag.held, drag.grab)),
+                    Grab::Free if *edit.editing.peek() => {
                         grabbed(&edit.items(), edit.grab_from(*edit.grid.peek()))
                     }
-                    None => None,
+                    _ => None,
                 };
                 if let Some((held, grab)) = held {
                     edit.hold(held, grab);

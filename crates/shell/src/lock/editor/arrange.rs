@@ -1,5 +1,4 @@
 use bk::animation::use_animated;
-use bk::app::Shortcut;
 use bk::gesture::{DragGesture, DragValue, Point};
 use bk::prelude::*;
 use config::PlayerPieces;
@@ -11,12 +10,14 @@ use services::lock_layout::{PlacedPlayer, at};
 use torin::prelude::{Area, Content, Point2D, Position, Vector2D};
 
 use super::bound::{segments, use_choice};
-use super::gallery::{plate, use_backdrop};
+use super::gallery::use_backdrop;
 use super::handles::Piece;
 use super::plan::{Edge, stretched};
-use super::{Grab, Held, Stage};
+use super::{Held, Stage};
 use crate::localize::tr;
 use crate::shared::base::layer::StripHandle;
+use crate::shared::edit::Grab;
+use crate::shared::edit::gallery::{done, plate};
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Part {
@@ -358,12 +359,7 @@ impl Component for Bar {
                     .child(text(hint, BODY, palette.secondary_label)),
             )
             .child(Button::new(tr!("cancel")).on_press(move |_| desk.cancel()))
-            .child(
-                Button::new(tr!("cc-done"))
-                    .style(ButtonStyle::glass_prominent)
-                    .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
-                    .on_press(move |_| desk.finish()),
-            );
+            .child(done().on_press(move |_| desk.finish()));
         let panel = rect()
             .padding(WIDGET_GAP)
             .spacing(WIDGET_GAP)

@@ -76,6 +76,14 @@ pub fn edit_widgets(editing: Editing) -> zbus::Result<()> {
     WIDGETS.call(member, &()).map(drop)
 }
 
+pub fn ask_widgets(editing: Editing) {
+    std::thread::spawn(move || {
+        if let Err(error) = edit_widgets(editing) {
+            eprintln!("the widgets do not answer: {error}");
+        }
+    });
+}
+
 pub fn notify(app: &str, icon: &str, summary: &str, body: &str) -> zbus::Result<u32> {
     let hints = HashMap::<&str, Value>::new();
     let actions = Vec::<&str>::new();

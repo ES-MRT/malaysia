@@ -1,24 +1,20 @@
-use bk::app::Shortcut;
-use bk::canvas::Canvas;
 use bk::gesture::{Attachable, DragGesture, DragValue, TapGesture};
 use bk::interaction::use_interaction;
 use bk::modifiers::ViewModifiers;
-use bk::prelude::{Button, ControlSize, Palette, ScrollView, SearchField, SidebarItem};
+use bk::prelude::{ControlSize, Palette, SearchField, SidebarItem};
 use bk::style::{continuous_corner, text};
-use bk::styles::ButtonStyle;
 use bk::symbol::{Image, Symbol};
 use bk::theme::color;
 use config::{Widget, WidgetKind, WidgetSize};
 use ctdesign::{BODY, CAPTION, HAIRLINE, HEADLINE, TITLE_3};
 use design::{
-    CONTROL_CENTER_LABEL_GAP, CONTROLS_GALLERY_GAP, CONTROLS_GALLERY_INSET,
-    CONTROLS_GALLERY_SIDEBAR, WIDGET_GALLERY_BLUR, WIDGET_GALLERY_CORNER, WIDGET_GALLERY_HEIGHT,
-    WIDGET_GALLERY_PREVIEW, WIDGET_GALLERY_PREVIEW_GAP, WIDGET_GALLERY_PREVIEW_SCALE,
-    WIDGET_GALLERY_VEIL_DARK, WIDGET_GALLERY_VEIL_LIGHT, WIDGET_GALLERY_WIDTH, WIDGET_GAP,
+    CONTROL_CENTER_LABEL_GAP, CONTROLS_GALLERY_INSET, CONTROLS_GALLERY_SIDEBAR,
+    WIDGET_GALLERY_CORNER, WIDGET_GALLERY_HEIGHT, WIDGET_GALLERY_PREVIEW,
+    WIDGET_GALLERY_PREVIEW_GAP, WIDGET_GALLERY_PREVIEW_SCALE, WIDGET_GALLERY_WIDTH, WIDGET_GAP,
     WIDGET_RADIUS, WIDGET_SUGGESTION_SCALE,
 };
 use freya_core::prelude::*;
-use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Point2D, Position, Size, Size2D};
+use torin::prelude::{Area, Content, Direction, Gaps, Point2D, Position, Size, Size2D};
 
 use super::desktop::{BADGE_LAYER, Edit, GALLERY_LAYER};
 use crate::localize::tr;
@@ -26,9 +22,9 @@ use crate::shared::cards::place::flowed;
 use crate::shared::cards::{
     WidgetView, description, fits_notification_center, points, size_title, title,
 };
+use crate::shared::edit::gallery::{content, done, plate, scrolled, sidebar};
 use crate::shared::edit::{App, badge, gallery_row, tile_row};
 use crate::shared::look::colors::{GREEN, tint};
-use crate::shared::look::veil::{blur_beneath, veil_of};
 use crate::shared::orders::Editing;
 
 pub(crate) fn gallery_area(screen: Size2D, right: f32, shown: f32) -> Area {
@@ -98,19 +94,6 @@ impl Component for Gallery {
                 .style(tile_row)
                 .into_element()
         }));
-        let sidebar = rect()
-            .width(Size::px(CONTROLS_GALLERY_SIDEBAR))
-            .height(Size::fill())
-            .padding(Gaps::new_all(CONTROLS_GALLERY_INSET))
-            .spacing(CONTROLS_GALLERY_GAP)
-            .content(Content::flex())
-            .child(SearchField::new(query, tr!("widgets-search")))
-            .child(
-                rect()
-                    .width(Size::fill())
-                    .height(Size::flex(1.0))
-                    .child(ScrollView::new().children(rows)),
-            );
         let inner = width - CONTROLS_GALLERY_SIDEBAR - HAIRLINE - 2.0 * CONTROLS_GALLERY_INSET;
         let sizes: Vec<Size2D> = offers
             .iter()
@@ -141,8 +124,6 @@ impl Component for Gallery {
         };
         let line = || rect().background(color(palette.separator));
         let list = rect()
-            .width(Size::fill())
-            .padding(Gaps::new_all(CONTROLS_GALLERY_INSET))
             .spacing(WIDGET_GAP)
             .child(text(
                 chosen.map_or(tr!("widgets-suggestions"), App::title),
@@ -151,11 +132,6 @@ impl Component for Gallery {
             ))
             .child(previews);
         let footer = rect()
-            .width(Size::fill())
-            .padding(Gaps::new_all(CONTROLS_GALLERY_INSET))
-            .direction(Direction::Horizontal)
-            .content(Content::flex())
-            .cross_align(Alignment::Center)
             .spacing(WIDGET_GAP)
             .child(
                 text(
@@ -170,61 +146,34 @@ impl Component for Gallery {
                 .max_lines(2),
             )
             .child(
-                Button::new(tr!("cc-done"))
+                done()
                     .size(ControlSize::Large)
-                    .style(ButtonStyle::glass_prominent)
-                    .keyboard_shortcut(Shortcut::DEFAULT_ACTION)
                     .on_press(move |_| edit.leave()),
             );
         let panel = rect()
-            .width(Size::fill())
-            .height(Size::fill())
-            .layer(1)
-            .corner_radius(continuous_corner(WIDGET_GALLERY_CORNER))
-            .overflow(Overflow::Clip)
-            .background(color(veil_of(
-                WIDGET_GALLERY_VEIL_LIGHT,
-                WIDGET_GALLERY_VEIL_DARK,
-            )))
+            .width(Size::px(width))
+            .height(Size::px(height))
             .padding(Gaps::new(0.0, 0.0, WIDGET_GALLERY_CORNER, 0.0))
             .direction(Direction::Horizontal)
             .content(Content::flex())
-            .child(sidebar)
+            .child(sidebar(
+                SearchField::new(query, tr!("widgets-search")),
+                rows,
+            ))
             .child(line().width(Size::px(HAIRLINE)).height(Size::fill()))
-            .child(
-                rect()
-                    .width(Size::flex(1.0))
-                    .height(Size::fill())
-                    .content(Content::flex())
-                    .child(
-                        rect()
-                            .width(Size::fill())
-                            .height(Size::flex(1.0))
-                            .child(ScrollView::new().child(list)),
-                    )
-                    .child(line().width(Size::fill()).height(Size::px(HAIRLINE)))
-                    .child(footer),
-            );
+            .child(content(
+                scrolled(list),
+                line().height(Size::px(HAIRLINE)),
+                footer,
+            ));
         rect()
             .position(
                 Position::new_absolute()
                     .left(area.min_x())
                     .top(area.min_y()),
             )
-            .width(Size::px(width))
-            .height(Size::px(height))
             .layer(GALLERY_LAYER)
-            .child(
-                rect()
-                    .position(Position::new_absolute().left(0.0).top(0.0))
-                    .width(Size::fill())
-                    .height(Size::fill())
-                    .child(Canvas::new(
-                        0,
-                        blur_beneath(WIDGET_GALLERY_CORNER, WIDGET_GALLERY_BLUR),
-                    )),
-            )
-            .child(panel)
+            .child(plate(area.size, panel))
     }
 }
 

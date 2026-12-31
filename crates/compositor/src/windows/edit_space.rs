@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use smithay::backend::input::InputTime;
+use smithay::reexports::wayland_server::backend::ObjectId;
 use smithay::utils::SERIAL_COUNTER;
 
 use crate::spring::Spring;
@@ -12,12 +13,16 @@ const STRIDE: f64 = 255.0;
 
 #[derive(Default)]
 pub struct EditSpace {
-    pub editing: bool,
+    editor: Option<ObjectId>,
     pub keeps_desktop: bool,
     pub hidden: Spring,
 }
 
 impl EditSpace {
+    pub fn editing(&self) -> bool {
+        self.editor.is_some()
+    }
+
     pub fn windows_shown(&self) -> f32 {
         (1.0 - self.hidden.value.clamp(0.0, 1.0)) as f32
     }
@@ -32,20 +37,31 @@ impl EditSpace {
 
 impl State {
     pub fn editing(&self) -> bool {
-        self.edit_space.editing || self.edits_lock()
+        self.edit_space.editing() || self.edits_lock()
     }
 
-    pub fn edit_controls(&mut self, editing: bool, keeps_desktop: bool) {
-        if self.edit_space.editing == editing {
-            return;
+    pub fn start_editing(&mut self, editor: ObjectId, keeps_desktop: bool) {
+        let was_editing = self.edit_space.editing();
+        self.edit_space.keeps_desktop = keeps_desktop;
+        self.edit_space.editor = Some(editor);
+        if was_editing {
+            self.needs_redraw = true;
+        } else {
+            self.show_edit_space(true);
         }
+    }
+
+    pub fn stop_editing(&mut self, editor: &ObjectId) {
+        if self.edit_space.editor.as_ref() == Some(editor) {
+            self.edit_space.editor = None;
+            self.show_edit_space(false);
+        }
+    }
+
+    fn show_edit_space(&mut self, editing: bool) {
         let now = self.start_time.elapsed();
-        let target = f64::from(u8::from(self.edit_space.editing));
-        self.edit_space.hidden.retarget(OMEGA, DAMPING, target, now);
-        self.edit_space.editing = editing;
-        if editing {
-            self.edit_space.keeps_desktop = keeps_desktop;
-        }
+        let before = f64::from(u8::from(!editing));
+        self.edit_space.hidden.retarget(OMEGA, DAMPING, before, now);
         let time = InputTime::now();
         self.end_swipe(true, time);
         let serial = SERIAL_COUNTER.next_serial();
@@ -64,7 +80,7 @@ impl State {
     }
 
     pub fn advance_edit_space(&mut self, now: Duration) {
-        let target = f64::from(u8::from(self.edit_space.editing));
+        let target = f64::from(u8::from(self.edit_space.editing()));
         self.needs_redraw |= self
             .edit_space
             .hidden

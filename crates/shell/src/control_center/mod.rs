@@ -65,6 +65,7 @@ use crate::shared::feeds::mpris::Playing;
 use crate::shared::look::colors::scheme;
 use crate::shared::look::glass::{glass_shown, use_glass_effect, use_mirror};
 use crate::shared::look::glyph::Glyph;
+use crate::shared::orders::{Editing, ask_widgets};
 use crate::shared::status::capture::Capturing;
 use crate::shared::status::focuses::FocusOn;
 use crate::shared::status::item::{closes_on_escape, use_fitted};
@@ -350,6 +351,9 @@ fn use_edit_space(editing: bool) {
     if sent.get() != editing {
         sent.set(editing);
         edit_space(editing);
+        if editing {
+            ask_widgets(Editing::Off);
+        }
     }
     use_drop(move || {
         if sent.get() {
@@ -524,7 +528,7 @@ impl App for ControlCenter {
             .expanded()
             .on_global_key_down(move |event: Event<KeyboardEventData>| {
                 match *editing.peek() && event.key == Key::Named(NamedKey::Escape) {
-                    true => edit.leave(),
+                    true => edit.escape(),
                     false => expanded.escape(event),
                 }
             })

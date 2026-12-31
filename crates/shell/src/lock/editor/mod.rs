@@ -35,7 +35,7 @@ use super::scene::{Edited, Scene};
 
 use crate::shared::base::account;
 use crate::shared::base::layer::{self, Strip, StripHandle};
-use crate::shared::edit::App as WidgetsApp;
+use crate::shared::edit::{App as WidgetsApp, Grab};
 
 pub(crate) fn run() -> Result<(), RunError> {
     let strip = Strip {
@@ -83,13 +83,6 @@ struct Held {
     player: Option<PlacedPlayer>,
 }
 
-#[derive(Clone)]
-enum Grab {
-    Free,
-    Held(Rc<Held>),
-    Cancelled,
-}
-
 #[derive(Clone, Copy, PartialEq)]
 struct Lifted {
     widget: Widget,
@@ -103,7 +96,7 @@ struct Desk {
     same_wallpaper: State<bool>,
     draft: State<LockScreen>,
     failed: State<bool>,
-    grab: State<Grab>,
+    grab: State<Grab<Rc<Held>>>,
     held: State<Option<usize>>,
     chosen: State<Option<Piece>>,
     page: State<Page>,
@@ -241,10 +234,7 @@ impl Stage {
         self.desk.held.set_if_modified(None);
         self.lifted.set_if_modified(None);
         self.guides.set_if_modified([None; 2]);
-        match grab {
-            Grab::Held(held) => Some(held),
-            _ => None,
-        }
+        grab.held()
     }
 
     fn drag(

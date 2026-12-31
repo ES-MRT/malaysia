@@ -270,7 +270,7 @@ impl State {
             && (!changes_source || self.keyboard.input_sources.len() > 1)
             && (!is_in_app_menu(shortcut) || self.exclusive_surface().is_none())
             && (!self.edits_lock() || works_over_lock_editor(shortcut))
-            && (!self.edit_space.editing
+            && (!self.edit_space.editing()
                 || is_in_system_menu(shortcut)
                 || captures(shortcut)
                 || changes_hardware(shortcut))

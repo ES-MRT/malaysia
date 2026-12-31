@@ -41,7 +41,7 @@ use crate::shared::cards::menu::{Choice, widget_menu};
 use crate::shared::cards::place::flowed;
 use crate::shared::cards::{WidgetView, glass_under, points};
 use crate::shared::look::veil::pill;
-use crate::shared::orders::{Editing, SYSTEM_MENU, edit_widgets as call_widgets};
+use crate::shared::orders::{Editing, SYSTEM_MENU, ask_widgets};
 use config::{
     AppNotifications, Focuses, Grouping, Notifications, Previews, Widget, Widgets, store_app,
 };
@@ -758,14 +758,6 @@ fn widget_column(session: &Session, widgets: &[Widget], notified: Vec<u32>) -> E
 fn edit_widgets(session: &Session) {
     session.close();
     ask_widgets(Editing::NotificationCenter);
-}
-
-fn ask_widgets(editing: Editing) {
-    std::thread::spawn(move || {
-        if let Err(error) = call_widgets(editing) {
-            eprintln!("the widgets do not answer: {error}");
-        }
-    });
 }
 
 fn choose(session: &Session, index: usize, choice: Choice) {
