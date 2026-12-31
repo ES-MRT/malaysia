@@ -348,7 +348,10 @@ fn href(node: &Node) -> Option<String> {
 }
 
 fn host(address: &str) -> Option<&str> {
-    address.strip_prefix("https://")?.split('/').next()
+    address
+        .strip_prefix("https://")?
+        .split(['/', '?', '#', '\\'])
+        .next()
 }
 
 fn reached(from: &str, href: &str) -> io::Result<String> {
@@ -424,10 +427,9 @@ mod tests {
         ] {
             assert_eq!(reached("https://lab/dav/", refused), None, "{refused}");
         }
-        assert_eq!(
-            reached("https://caldav.icloud.com/", "https://evilicloud.com/"),
-            None
-        );
+        for refused in ["https://evilicloud.com/", "https://evil.com?.icloud.com/"] {
+            assert_eq!(reached("https://caldav.icloud.com/", refused), None);
+        }
     }
 
     #[test]
