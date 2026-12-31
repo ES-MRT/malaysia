@@ -43,6 +43,7 @@ use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use futures_util::StreamExt;
+use services::bus::run_in_background;
 use torin::prelude::{Alignment, Direction, Gaps, Position, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
@@ -492,12 +493,8 @@ fn installed_apps() -> Installed {
 }
 
 fn reread_apps(mut installed: State<Rc<Installed>>) {
-    let (found, reread) = futures_channel::oneshot::channel();
-    std::thread::spawn(move || found.send(installed_apps()));
-    spawn(async move {
-        if let Ok(apps) = reread.await {
-            installed.set_if_modified(Rc::new(apps));
-        }
+    run_in_background(installed_apps, move |apps| {
+        installed.set_if_modified(Rc::new(apps));
     });
 }
 
@@ -519,8 +516,7 @@ impl App for Haibara {
             touched: use_state(|| 0),
         };
         let file_kind = use_state(|| None::<FileKind>);
-        let mut file_recents = use_state(Vec::<PathBuf>::new);
-        let files_loaded = use_hook(|| Rc::new(std::cell::Cell::new(u32::MAX)));
+        let mut offered = use_state(<(Vec<PathBuf>, Vec<PathBuf>)>::default);
         let mut history = use_state(History::load);
         let mut settings = use_state(config::Haibara::load);
         let installed = use_state(|| Rc::new(installed_apps()));
@@ -587,10 +583,21 @@ impl App for Haibara {
         }
         let view = *session.view.read();
         let opened_count = *session.opened.read();
-        if view == View::Files && files_loaded.get() != opened_count {
-            files_loaded.set(opened_count);
-            file_recents.set(views::recent_files(None, ""));
-        }
+        use_side_effect_with_deps(
+            &(view == View::Files).then_some(opened_count),
+            move |shown| {
+                if shown.is_some() {
+                    let history = history.peek().clone();
+                    run_in_background(
+                        move || {
+                            let recents = views::recent_files(None, "");
+                            (views::suggested_files(&history), recents)
+                        },
+                        move |found| offered.set(found),
+                    );
+                }
+            },
+        );
         if session.tokens.read().is_empty() && *session.scope.peek() != Scope::Everything {
             let mut scope = session.scope;
             scope.set(Scope::Everything);
@@ -642,15 +649,10 @@ impl App for Haibara {
         let file_grid: Vec<PathBuf> = match view {
             View::Files => {
                 let kind = *file_kind.read();
-                let suggested = views::suggested_files(&history.read());
+                let (suggested, recents) = &*offered.read();
                 suggested
                     .iter()
-                    .chain(
-                        file_recents
-                            .read()
-                            .iter()
-                            .filter(|path| !suggested.contains(path)),
-                    )
+                    .chain(recents.iter().filter(|path| !suggested.contains(path)))
                     .filter(|path| views::wanted(path, &typed, kind))
                     .cloned()
                     .collect()
@@ -1184,7 +1186,8 @@ impl App for Haibara {
             }
             .into(),
             View::Files => {
-                let suggested: Vec<PathBuf> = views::suggested_files(&history.read())
+                let (suggested, _) = offered.read().clone();
+                let suggested: Vec<PathBuf> = suggested
                     .into_iter()
                     .filter(|path| file_grid.contains(path))
                     .collect();
