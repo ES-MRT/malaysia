@@ -320,7 +320,7 @@ impl PointerGrab<State> for WindowGrab {
                 relocate_with_sheets(&mut data.desktops[entry], &self.window, location);
                 data.follow_display(&self.window);
                 data.needs_redraw = true;
-                if moved != Point::default() {
+                if moved != Point::default() || aimed.is_some() {
                     *aimed = data.aim_tile(&self.window, event.location);
                 }
                 let pinned = data.dock.top_window_drag
