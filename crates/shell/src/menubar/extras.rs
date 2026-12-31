@@ -23,14 +23,14 @@ use services::bus::{Feed, report, run, use_live};
 use services::ddc;
 use services::ferricast::{self, Mirroring};
 use services::nm::{self, Nm};
-use services::poll::{changes_in, use_awaited};
+use services::poll::changes_in;
 use services::power::{Profiles, Supply};
 use services::sound::{self, Volume};
 use torin::prelude::{Alignment, Area, Direction, Size};
 
 use super::activity::{self, Activity, Agent};
 use super::agent::{self, AgentControl};
-use super::animated;
+use super::animated::{self, Animated};
 use super::battery;
 use super::capsule;
 use super::capture::{self, Capturing};
@@ -38,7 +38,7 @@ use super::control_center::{
     self, ControlCenter, Feeds, Module, ModulePanel, SoundPanel, module_panel_size,
     sound_panel_size,
 };
-use super::controllers;
+use super::controllers::{self, Charged};
 use super::focuses::{self, FocusOn};
 use super::game_mode::{self, GameState};
 use super::graphics::{self, Graphics};
@@ -99,11 +99,17 @@ pub(super) fn menu(live_rows: impl Fn() -> Vec<Row> + 'static) -> Opener {
     })
 }
 
-fn lit() -> (bool, bool) {
-    (
-        backlight::display().is_some(),
-        backlight::keyboard().is_some(),
-    )
+#[derive(Clone, Default, PartialEq)]
+struct Lit {
+    display: bool,
+    keyboard: bool,
+}
+
+fn lit() -> Lit {
+    Lit {
+        display: backlight::display().is_some(),
+        keyboard: backlight::keyboard().is_some(),
+    }
 }
 
 impl Component for Extras {
@@ -125,7 +131,9 @@ impl Component for Extras {
         let mirroring = use_live::<Mirroring>();
         let printing = use_live::<Printing>();
         let filmed = use_live::<Vec<Recording>>();
-        let charged = use_awaited(controllers::follow, Vec::new, controllers::charged);
+        let charged = use_live::<Vec<Charged>>();
+        let backlit = use_live::<Lit>();
+        let animated = use_live::<Option<Animated>>();
         let others_shown = use_state(|| false);
         let summoned = use_state(|| None::<String>);
         let summoned_to_edit = use_state(|| true);
@@ -192,6 +200,18 @@ impl Component for Extras {
             }
             printing.start(printing::watch);
             filmed.start(recording::watch);
+            charged.start_awaited(controllers::follow, controllers::charged);
+            backlit.start_awaited(
+                || changes_in(config::runtime_path("").into_iter().collect()),
+                {
+                    let mut find_monitors = ddc::finder();
+                    move || {
+                        find_monitors();
+                        lit()
+                    }
+                },
+            );
+            animated.start_awaited(|| changes_in(animated::folders()), animated::in_use);
         });
         let feeds = Feeds {
             nm,
@@ -214,23 +234,7 @@ impl Component for Extras {
             bar_luma,
             room,
         } = *self;
-        let backlit = use_awaited(
-            || changes_in(config::runtime_path("").into_iter().collect()),
-            lit,
-            {
-                let mut find_monitors = ddc::finder();
-                move || {
-                    find_monitors();
-                    lit()
-                }
-            },
-        );
-        let backlit = *backlit.read();
-        let animated = use_awaited(
-            || changes_in(animated::folders()),
-            animated::in_use,
-            animated::in_use,
-        );
+        let backlit = ready(&backlit.feed.read());
         let animated_part = use_state(|| None);
         let user_shown =
             use_memo(move || fast_user::shown(menu_bar.read().fast_user_switching_shows));
@@ -489,7 +493,7 @@ impl Component for Extras {
                 }),
             ));
         }
-        if backlit.0 && shows.display.shows(false) {
+        if backlit.display && shows.display.shows(false) {
             items.push(item(
                 "display",
                 Some(Glyph::Symbol(Symbol::Display)),
@@ -498,7 +502,7 @@ impl Component for Extras {
                 module(feeds, || backlight::display().map(Module::Display)),
             ));
         }
-        if shows.keyboard_brightness && backlit.1 {
+        if shows.keyboard_brightness && backlit.keyboard {
             items.push(item(
                 "keyboard-brightness",
                 Some(Glyph::Symbol(Symbol::LightMax)),
@@ -554,10 +558,10 @@ impl Component for Extras {
                 }),
             ));
         }
-        if shows.wallpaper && animated.read().is_some() {
-            let live_menu = menu(move || match &*animated.read() {
-                Some(shown) => animated::rows(shown, animated_part),
-                None => Vec::new(),
+        if shows.wallpaper && matches!(&*animated.feed.read(), Feed::Ready(Some(_))) {
+            let live_menu = menu(move || match &*animated.feed.read() {
+                Feed::Ready(Some(shown)) => animated::rows(shown, animated_part),
+                _ => Vec::new(),
             });
             items.push(item(
                 "wallpaper",
@@ -583,13 +587,13 @@ impl Component for Extras {
                 }),
             ));
         }
-        if let Some(glyph) = controllers::glyph(&charged.read()) {
+        if let Some(glyph) = controllers::glyph(&ready(&charged.feed.read())) {
             items.push(item(
                 "game-controllers",
                 Some(glyph),
                 None,
                 tr!("pane-game-controllers"),
-                menu(move || controllers::rows(&charged.read())),
+                menu(move || controllers::rows(&ready(&charged.feed.read()))),
             ));
         }
         if let Feed::Ready(shown) = &*supply.feed.read()

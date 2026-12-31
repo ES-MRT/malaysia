@@ -75,6 +75,19 @@ impl<T: Send + PartialEq + 'static> Live<T> {
         }
     }
 
+    pub fn start_awaited<W: FnMut()>(
+        self,
+        follow: impl FnOnce() -> W + Send + 'static,
+        mut read: impl FnMut() -> T + Send + 'static,
+    ) {
+        self.start(move |sender| {
+            let mut wait = follow();
+            while sender.unbounded_send(Feed::Ready(read())).is_ok() {
+                wait();
+            }
+        });
+    }
+
     pub fn listen(mut self) -> Option<UnboundedSender<Feed<T>>> {
         if *self.started.peek() {
             return None;
