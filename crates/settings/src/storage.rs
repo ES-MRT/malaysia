@@ -5,6 +5,7 @@ use bk::prelude::*;
 use bk::views::feedback::Alert;
 use ctappearance::byte_count;
 use design::{SETTINGS_STORAGE_BAR_HEIGHT, SETTINGS_STORAGE_BAR_RADIUS, SETTINGS_STORAGE_DOT};
+use futures_channel::oneshot::channel;
 use people::spinner;
 use services::bus::run_while_shown;
 use services::groups::refused;
@@ -52,7 +53,7 @@ fn title(folder: &str) -> &'static str {
     }
 }
 
-fn home_parts() -> Vec<Part> {
+fn home_parts(left: impl Fn() -> bool) -> Vec<Part> {
     let Some(home) = ctappearance::xdg::home() else {
         return Vec::new();
     };
@@ -69,6 +70,7 @@ fn home_parts() -> Vec<Part> {
         .iter()
         .filter_map(|(name, tint)| Some((*name, *tint, folder(name)?)))
         .chain(trash.map(|trash| (TRASH, SystemColor::Green, trash)))
+        .take_while(|_| !left())
         .map(|(folder, tint, path)| Part {
             folder,
             tint,
@@ -107,7 +109,16 @@ impl Component for Storage {
         let mut parts = use_state(|| None::<Vec<Part>>);
         let measure = move || {
             run_while_shown(volumes, move |read| listed.set(read));
-            run_while_shown(home_parts, move |read| parts.set(Some(read)));
+            let (sender, read) = channel();
+            std::thread::spawn(move || {
+                let read = home_parts(|| sender.is_canceled());
+                let _ = sender.send(read);
+            });
+            spawn(async move {
+                if let Ok(read) = read.await {
+                    parts.set(Some(read));
+                }
+            });
         };
         use_hook(measure);
         let listed = listed.read().clone();
