@@ -75,10 +75,11 @@ pub fn section(settings: &Keyboard) -> Section {
             .row(about);
     }
     let on = settings.dictation && *model.read();
+    let missing = settings.dictation && !on;
     let section = section
         .row(
             row.detail(tr!("dictation-detail"))
-                .control(Enabled { on, model }),
+                .control(Enabled { on, missing, model }),
         )
         .row(Row::new(tr!("dictation-languages")).control(Languages {
             stored: settings.dictation_languages.clone(),
@@ -115,6 +116,7 @@ pub fn section(settings: &Keyboard) -> Section {
 #[derive(PartialEq)]
 struct Enabled {
     on: bool,
+    missing: bool,
     model: State<bool>,
 }
 
@@ -122,6 +124,11 @@ impl Component for Enabled {
     fn render(&self) -> impl IntoElement {
         let mut open = use_state(|| false);
         let model = self.model;
+        use_side_effect_with_deps(&self.missing, move |missing| {
+            if *missing {
+                open.set(true);
+            }
+        });
         rect()
             .child(LiveSwitch {
                 label: tr!("dictation").into(),
@@ -182,6 +189,11 @@ fn told(failure: Failure) -> String {
     }
 }
 
+fn turned_down(mut open: State<bool>) {
+    let _ = keep(DOMAIN, "dictation", false);
+    open.set(false);
+}
+
 fn percent(step: Step) -> Option<u64> {
     match step {
         Step::Downloading(done) => Some((done * 100 / DOWNLOAD_BYTES).min(100)),
@@ -219,7 +231,7 @@ impl DownloadSheet {
                     let _ = keep(DOMAIN, "dictation", true);
                     open.set(false);
                 }
-                Ok(Err(Failure::Cancelled)) => open.set(false),
+                Ok(Err(Failure::Cancelled)) => turned_down(open),
                 Ok(Err(failure)) => stage.set(Stage::Failed(told(failure))),
                 Err(_) => stage.set(Stage::Failed(String::new())),
             }
@@ -259,7 +271,7 @@ impl Component for DownloadSheet {
             Some(_) => tr!("dictation-try-again"),
             None => tr!("dictation-download"),
         };
-        let mut open = self.open;
+        let open = self.open;
         let sheet = DownloadSheet { ..*self };
         VStack::new()
             .spacing(SPACE_3)
@@ -286,7 +298,7 @@ impl Component for DownloadSheet {
                     tr!("cancel"),
                     move |_| match working {
                         true => dictation::cancel(),
-                        false => open.set(false),
+                        false => turned_down(open),
                     },
                     confirm,
                     move |_| sheet.start(stage),

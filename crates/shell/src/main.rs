@@ -3,6 +3,7 @@ mod accessibility_shortcuts;
 mod agent_alert;
 mod apps;
 mod auth;
+mod dictation_alert;
 mod dock;
 mod force_quit;
 mod greetings;
@@ -124,6 +125,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             Some(power) if power::Power::CONFIRMED.contains(&power) => Ok(power_alert::run(power)?),
             _ => Err("usage: malaysia-shell power restart|shut-down|log-out".into()),
         },
+        Some(dictation_alert::COMMAND) => match std::env::args().nth(2).as_deref() {
+            Some(dictation_alert::OFFER) => Ok(dictation_alert::offer()?),
+            Some(dictation_alert::MICROPHONE) => Ok(dictation_alert::ask_for_microphone()?),
+            _ => Err("usage: malaysia-shell dictation-alert offer|microphone".into()),
+        },
         Some("agent-alert") => match std::env::args().skip(2).collect::<Vec<_>>().as_slice() {
             [app_id, client, action, details] => Ok(agent_alert::run(agent_alert::Request {
                 app_id: app_id.clone(),
@@ -134,7 +140,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => Err("usage: malaysia-shell agent-alert <app-id> <client> <action> <details>".into()),
         },
         _ => Err(
-            "usage: malaysia-shell menubar|dock|auth|haibara [--apps|--toggle]|notifications|about|about-app|accessibility-shortcuts|force-quit|greetings [--preview] [--transfer]|power|print|print-center|agent-alert|media-keys|restore|screenshot [--open]|switcher|tools|tray-item|widgets [--edit]".into(),
+            "usage: malaysia-shell menubar|dock|auth|haibara [--apps|--toggle]|notifications|about|about-app|accessibility-shortcuts|force-quit|greetings [--preview] [--transfer]|power|print|print-center|agent-alert|dictation-alert|media-keys|restore|screenshot [--open]|switcher|tools|tray-item|widgets [--edit]".into(),
         ),
     }
 }

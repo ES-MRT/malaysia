@@ -8,6 +8,7 @@ pub const DICTATION_MODEL_FILES: [&str; 4] = [
     "joiner.int8.onnx",
     "tokens.txt",
 ];
+pub const NO_MICROPHONE: i32 = 3;
 const AUTOMATIC: &str = "auto";
 const KNOWN: [&str; 32] = [
     "en-US", "en-GB", "es-US", "es-ES", "fr-FR", "fr-CA", "it-IT", "pt-BR", "pt-PT", "nl-NL",

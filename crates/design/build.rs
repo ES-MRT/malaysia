@@ -632,6 +632,17 @@ POWER_ALERT_POWER_POINTS f32 shell.power-alert.power-points
 POWER_ALERT_RESTART_POINTS f32 shell.power-alert.restart-points
 POWER_ALERT_LOG_OUT_POINTS f32 shell.power-alert.log-out-points
 POWER_ALERT_LOG_OUT_BACK f32 shell.power-alert.log-out-back
+DICTATION_ALERT_BAR f32 shell.dictation-alert.bar
+DICTATION_ALERT_BAR_FILL [Rgba;2] shell.dictation-alert.bar-fill
+DICTATION_ALERT_BODY_FILL [Rgba;2] shell.dictation-alert.body-fill
+DICTATION_ALERT_LINE [Rgba;2] shell.dictation-alert.line
+DICTATION_ALERT_MARGIN f32 shell.dictation-alert.margin
+DICTATION_ALERT_BUTTON_GAP f32 shell.dictation-alert.button-gap
+DICTATION_ALERT_BUTTON_WIDTH f32 shell.dictation-alert.button-width
+DICTATION_ALERT_ICON f32 shell.dictation-alert.icon
+DICTATION_ALERT_ICON_TOP f32 shell.dictation-alert.icon-top
+DICTATION_ALERT_ASK [f32;6] shell.dictation-alert.ask
+DICTATION_ALERT_MICROPHONE [f32;6] shell.dictation-alert.microphone
 AUTH_PANEL_INSET f32 shell.auth.panel-inset
 AUTH_PANEL_TEXT_GAP f32 shell.auth.panel-text-gap
 AUTH_PANEL_FIELDS_TOP f32 shell.auth.panel-fields-top

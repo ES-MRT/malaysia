@@ -77,6 +77,17 @@ impl App {
         self.start(files, None, std::future::ready(None), || {})
     }
 
+    pub fn open_and_exit(&self) {
+        let (entry, token) = (self.entry.clone(), bk::portal::activation_token(&self.id));
+        std::thread::spawn(move || {
+            let token = async_io::block_on(token);
+            if let Err(error) = launch(&entry, None, &[], token.as_deref()) {
+                eprintln!("{} did not open: {error}", entry.name);
+            }
+            std::process::exit(0);
+        });
+    }
+
     fn launch(
         &self,
         files: &[PathBuf],

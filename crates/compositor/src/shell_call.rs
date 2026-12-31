@@ -94,6 +94,8 @@ pub const PLAY_SHUTTER: ShellCall = system_menu("PlayShutter");
 pub const HIDE_FRONT_APP: ShellCall = system_menu("HideApp");
 pub const HIDE_OTHER_APPS: ShellCall = system_menu("HideOthers");
 pub const QUIT_FRONT_APP: ShellCall = system_menu("QuitApp");
+pub const OFFER_DICTATION: ShellCall = system_menu("OfferDictation");
+pub const ASK_FOR_MICROPHONE: ShellCall = system_menu("AskForMicrophone");
 
 const fn system_menu(member: &'static str) -> ShellCall {
     ShellCall {

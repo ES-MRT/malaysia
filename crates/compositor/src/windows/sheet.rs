@@ -19,12 +19,14 @@ use crate::state::State;
 use crate::windows::frame::{Window, shown};
 use crate::workspaces::full_screen::is_full_screen;
 
-const ALERTS: [&str; 4] = [
+const ALERTS: [&str; 5] = [
     "org.malaysia.AgentAlert",
     "org.malaysia.Ask",
     "org.malaysia.Authenticate",
+    DICTATION,
     "org.malaysia.Power",
 ];
+const DICTATION: &str = "org.malaysia.Dictation";
 pub const FORCE_QUIT: &str = "org.malaysia.ForceQuit";
 pub const ACCESSIBILITY_SHORTCUTS: &str = "org.malaysia.AccessibilityShortcuts";
 const SYSTEM_WINDOWS: [&str; 3] = ["org.malaysia.About", ACCESSIBILITY_SHORTCUTS, FORCE_QUIT];
@@ -207,21 +209,25 @@ fn shell_owned(window: &Window) -> bool {
     window.user_data().get::<ShellOwned>().is_some()
 }
 
-pub fn system_window(window: &Window) -> bool {
+fn shell_window(window: &Window, wanted: impl Fn(&str) -> bool) -> bool {
     shell_owned(window)
         && window.toplevel().is_some_and(|toplevel| {
-            with_text(toplevel.wl_surface(), app_id, |id| {
-                SYSTEM_WINDOWS.contains(&id) || ALERTS.contains(&id) || id.starts_with(ABOUT_PANELS)
-            })
-            .unwrap_or(false)
+            with_text(toplevel.wl_surface(), app_id, |id| wanted(id)).unwrap_or(false)
         })
 }
 
+pub fn system_window(window: &Window) -> bool {
+    shell_window(window, |id| {
+        SYSTEM_WINDOWS.contains(&id) || ALERTS.contains(&id) || id.starts_with(ABOUT_PANELS)
+    })
+}
+
 pub fn asks_the_person(window: &Window) -> bool {
-    shell_owned(window)
-        && window.toplevel().is_some_and(|toplevel| {
-            with_text(toplevel.wl_surface(), app_id, |id| ALERTS.contains(&id)).unwrap_or(false)
-        })
+    shell_window(window, |id| ALERTS.contains(&id))
+}
+
+pub fn has_alert_corners(window: &Window) -> bool {
+    shell_window(window, |id| ALERTS.contains(&id) && id != DICTATION)
 }
 
 pub fn main_window(desktop: &Space<Window>) -> Option<&Window> {

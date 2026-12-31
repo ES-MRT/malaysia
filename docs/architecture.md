@@ -144,6 +144,7 @@ and each runs as a process of its own.
 | `print <file> <title>`, `print-center [queue]` | The [print dialog and the print jobs](system-windows.md#printing). |
 | `tools` | The [tool providers](ai-tools.md#providers) of the shell and the system. |
 | `agent-alert <app-id> <client> <action> <details>` | The alert that asks you before an AI app does something; see [permissions](ai-tools.md#permissions). |
+| `dictation-alert offer\|microphone` | Asks whether to turn Dictation on, or says that there is no microphone; see [Dictation](settings/keyboard.md#dictation). |
 | `tray-item <case>` | A menu bar item that [tests the tray](development.md#test-the-tray); it runs only when called. |
 
 ### Where the code is

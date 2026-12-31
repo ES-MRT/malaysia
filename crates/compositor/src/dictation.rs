@@ -3,7 +3,7 @@ use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use config::GlobeKeyAction;
+use config::{GlobeKeyAction, NO_MICROPHONE, has_dictation_model};
 use smithay::desktop::layer_map_for_output;
 use smithay::output::Output;
 use smithay::reexports::calloop::RegistrationToken;
@@ -15,6 +15,7 @@ use smithay::wayland::text_input::TextInputSeat;
 use crate::displays::output_geometry;
 use crate::effects::dictation::{HALO, SIZE};
 use crate::keys::{COMMAND, CONTROL, GLOBE};
+use crate::shell_call::{ASK_FOR_MICROPHONE, Call, OFFER_DICTATION};
 use crate::state::State;
 
 const PROGRAM: &str = "malaysia-dictation";
@@ -30,7 +31,11 @@ pub struct Dictation {
     written: bool,
 }
 
-fn run(orders: PipeReader, words: &Sender<String>) -> io::Result<()> {
+fn run(
+    orders: PipeReader,
+    words: &Sender<String>,
+    shell: &std::sync::mpsc::Sender<Call>,
+) -> io::Result<()> {
     let mut program = Command::new(PROGRAM);
     program.stdin(orders).stdout(Stdio::piped());
     unsafe { program.pre_exec(crate::xwayland::hear_every_signal) };
@@ -39,9 +44,13 @@ fn run(orders: PipeReader, words: &Sender<String>) -> io::Result<()> {
         let _ = words.send(piece?);
     }
     let status = program.wait()?;
-    match status.success() {
-        true => Ok(()),
-        false => Err(io::Error::other(status.to_string())),
+    match status.code() {
+        Some(0) => Ok(()),
+        Some(NO_MICROPHONE) => {
+            let _ = shell.send((&ASK_FOR_MICROPHONE, None));
+            Ok(())
+        }
+        _ => Err(io::Error::other(status.to_string())),
     }
 }
 
@@ -80,7 +89,8 @@ impl State {
             "command-twice" => &COMMAND,
             _ => &[],
         };
-        keyboard.dictation && (wanted.contains(&code) || globe && code == GLOBE)
+        let on = keyboard.dictation || keyboard.dictation_offer;
+        on && (wanted.contains(&code) || globe && code == GLOBE)
     }
 
     pub fn dictate_by_taps(&mut self, code: u32) {
@@ -95,12 +105,13 @@ impl State {
         match &self.dictation {
             Some(dictation) if dictation.finishing => self.discard_dictation(),
             Some(_) => self.finish_dictation(),
-            None if self.takes_dictation() && !self.shortcuts_inhibited() => {
+            None if !self.takes_dictation() || self.shortcuts_inhibited() => {}
+            None if self.keyboard.dictation && has_dictation_model() => {
                 if let Err(error) = self.start_dictation() {
                     tracing::warn!(%error, "dictation did not start");
                 }
             }
-            None => {}
+            None => _ = self.shell_calls.send((&OFFER_DICTATION, None)),
         }
     }
 
@@ -114,8 +125,9 @@ impl State {
                 Event::Closed => state.end_dictation(),
             })
             .map_err(|error| io::Error::other(error.error))?;
+        let shell = self.shell_calls.clone();
         std::thread::spawn(move || {
-            if let Err(error) = run(order, &sender) {
+            if let Err(error) = run(order, &sender, &shell) {
                 tracing::warn!(%error, "dictation ended early");
             }
         });
@@ -164,7 +176,7 @@ impl State {
             dictation.written = true;
             first
         });
-        let space = match first && !separated(&typing.before_cursor, piece) {
+        let space = match first && !separated(typing.line_before_cursor(), piece) {
             true => " ",
             false => "",
         };

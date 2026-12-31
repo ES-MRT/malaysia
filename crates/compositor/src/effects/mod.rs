@@ -75,7 +75,7 @@ use crate::windows::closing;
 use crate::windows::frame::{self, Window, shown};
 use crate::windows::popover::appearing;
 use crate::windows::sheet::{
-    Presented, asks_the_person, panel_effect, presenting, sheet_parent, veiled,
+    Presented, has_alert_corners, panel_effect, presenting, sheet_parent, veiled,
 };
 use bar::Bar;
 use corner::Curve;
@@ -790,7 +790,7 @@ impl Effects {
         bounds.size = bounds.size.to_f64().upscale(expansion).to_i32_round();
         let sheet = sheet_parent(window).is_some();
         let panel = sheet.then(|| panel_effect(window)).flatten();
-        let alert = asks_the_person(window);
+        let alert = has_alert_corners(window);
         let own_radius = match alert {
             true => ALERT_WINDOW_RADIUS as f32,
             false => corner_radius(surface),

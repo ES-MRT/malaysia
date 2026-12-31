@@ -1574,3 +1574,17 @@ mirroring-searching = Buscando…
 mirroring-no-devices = Aún no hay dispositivos
 mirroring-receive = Recibir en esta computadora
 mirroring-settings = Ajustes de Duplicar pantalla…
+dictation-offer-title = ¿Quieres activar la función de Dictado?
+dictation-offer-shortcut = { $shortcut ->
+    [globe-twice] Para empezar a dictar, presiona la tecla fn dos veces.
+    [left-command-twice] Para empezar a dictar, presiona la tecla Comando izquierda dos veces.
+    [right-command-twice] Para empezar a dictar, presiona la tecla Comando derecha dos veces.
+    [command-twice] Para empezar a dictar, presiona cualquier tecla Comando dos veces.
+   *[control-twice] Para empezar a dictar, presiona la tecla Control dos veces.
+}
+dictation-offer-private = Tu voz se reconoce en esta computadora.
+dictation-offer-never = No volver a preguntar
+dictation-ok = OK
+dictation-microphone-title = Para utilizar la función de Dictado tienes que seleccionar un micrófono o conectar un micrófono externo.
+dictation-microphone-detail = Puedes configurar tu micrófono en las preferencias de Dictado.
+dictation-microphone-settings = Preferencias de Dictado…

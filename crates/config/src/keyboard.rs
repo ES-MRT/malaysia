@@ -53,6 +53,7 @@ pub struct Keyboard {
     pub dictation_microphone: String,
     pub dictation_shortcut: String,
     pub dictation_punctuation: bool,
+    pub dictation_offer: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -373,6 +374,11 @@ impl Keyboard {
             ValueKind::Switch,
             "Dictation writes commas, periods and question marks by itself.",
         ),
+        Setting::new(
+            "dictation-offer",
+            ValueKind::Switch,
+            "While Dictation is off, its shortcut asks whether to turn it on.",
+        ),
     ];
 }
 
@@ -417,6 +423,7 @@ impl Default for Keyboard {
             dictation_microphone: String::new(),
             dictation_shortcut: DICTATION_SHORTCUTS[1].to_owned(),
             dictation_punctuation: true,
+            dictation_offer: true,
         }
     }
 }

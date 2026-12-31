@@ -196,6 +196,18 @@ Dictation also ends after 30 seconds without a word. A click, or moving to
 another field or window, ends it at once and leaves out the words not written
 yet.
 
+While Dictation is off, its shortcut in a text field asks whether to turn it on.
+OK turns it on, or opens the download sheet in Settings when the model is
+missing. Not Now, or Escape, closes the question, and Don't Ask Again stops the
+shortcut from asking.
+
+![The question of the Dictation shortcut](../images/dictation-offer.webp)
+
+With no microphone connected, or with the chosen one unplugged, the shortcut
+says so and offers these settings.
+
+![Dictation without a microphone](../images/dictation-no-microphone.webp)
+
 | Option | What it does |
 |---|---|
 | Languages | Automatic tells the language from your voice. Edit… opens the list of the 32 languages and regions the model knows. With one, Dictation listens for it; with several, it tells them apart. |
@@ -245,7 +257,7 @@ or `malaysia-prefsd read keyboard`). The compositor reads it again on each chang
 | `text-substitutions` | a table from the typed text to its replacement | empty | BarrierKit's text fields, when one appears, and the compositor for other apps. |
 | `show-keyboard-menu`, `correct-spelling`, `capitalize-words`, `predictive-text`, `suggested-replies`, `double-space-period` | `true`, `false` | `false`, then `true` | Stored. |
 | `spelling`, `smart-quotes`, `double-quotes`, `single-quotes` | a language code such as `es` or `en_GB`, empty for automatic; `true`, `false`; the quotes around `abc` | empty, `true`, “abc”, ‘abc’ | Stored. |
-| `dictation`, `dictation-languages`, `dictation-microphone`, `dictation-shortcut`, `dictation-punctuation` | `true`, `false`; locales such as `es_MX`; a PipeWire or PulseAudio source, empty for automatic; `off`, `control-twice`, `globe-twice`, `right-command-twice`, `left-command-twice`, `command-twice`; `true`, `false` | `false`, empty (automatic), empty, `control-twice`, `true` | The compositor and `malaysia-dictation`, see [How Dictation works](#how-dictation-works). |
+| `dictation`, `dictation-languages`, `dictation-microphone`, `dictation-shortcut`, `dictation-punctuation`, `dictation-offer` | `true`, `false`; locales such as `es_MX`; a PipeWire or PulseAudio source, empty for automatic; `off`, `control-twice`, `globe-twice`, `right-command-twice`, `left-command-twice`, `command-twice`; `true`, `false`; `true`, `false` | `false`, empty (automatic), empty, `control-twice`, `true`, `true` | The compositor and `malaysia-dictation`, see [How Dictation works](#how-dictation-works). |
 
 The keyboard light appears when `/sys/class/leds` has a `kbd_backlight`, and
 the Touch Bar button when the `hid-appletb-kbd` driver holds a device with a
@@ -262,6 +274,12 @@ field, the way it writes a text replacement. The program ends with each
 dictation, so the 1.5 GB of memory it needs are used only while you dictate, and
 an error in it does not reach the desktop. It has no network code and keeps no
 sound.
+
+The compositor asks the menu bar for the two alerts, which are
+`malaysia-shell dictation-alert offer` and `… microphone`. Their
+sizes and colors are those of macOS 27, measured. OK stores `dictation`, and
+Settings opens the download sheet by itself when that key is on and the model is
+missing.
 
 The model is the
 [560 ms streaming release](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models)

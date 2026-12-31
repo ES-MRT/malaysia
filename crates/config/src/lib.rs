@@ -63,7 +63,8 @@ pub use control_center::{ControlCenter, Module, ModuleSize};
 pub use ctappearance::preferences::{Change, subscribe};
 pub use ctappearance::{AppearanceConfig, load_appearance};
 pub use dictation::{
-    DICTATION_MODEL_FILES, dictation_language, dictation_model, has_dictation_model, heard_language,
+    DICTATION_MODEL_FILES, NO_MICROPHONE, dictation_language, dictation_model, has_dictation_model,
+    heard_language,
 };
 pub use displays::{
     ColorRange, Displays, Hdr, ImageFit, Layout, Offer, RefreshRate, SATURATION, SDR_BRIGHTNESS,

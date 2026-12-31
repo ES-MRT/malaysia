@@ -30,6 +30,7 @@ pub struct Typing {
     pub caret: Option<Rectangle<i32, Logical>>,
     pub secret: bool,
     prose: bool,
+    after_return: bool,
 }
 
 impl Typing {
@@ -45,6 +46,7 @@ impl Typing {
             self.caret = None;
             self.secret = false;
             self.prose = true;
+            self.after_return = false;
         }
         if self.field.as_ref() != Some(field) {
             return;
@@ -56,17 +58,12 @@ impl Typing {
                 cursor,
                 anchor,
             } => {
-                self.before_cursor.clear();
-                self.after_cursor.clear();
                 let around = usize::try_from(*cursor)
                     .ok()
                     .filter(|_| cursor == anchor)
                     .and_then(|cursor| text.split_at_checked(cursor));
-                if let Some((before, after)) = around {
-                    self.before_cursor.push_str(before);
-                    self.after_cursor
-                        .push_str(after.split('\n').next().unwrap_or_default());
-                }
+                let (before, after) = around.unwrap_or_default();
+                self.place_cursor(before, after);
             }
             Request::SetContentType { hint, purpose } => {
                 let hint = ContentHint::from_bits_truncate(u32::from(*hint));
@@ -86,6 +83,22 @@ impl Typing {
                 ));
             }
             _ => {}
+        }
+    }
+
+    fn place_cursor(&mut self, before: &str, after: &str) {
+        self.after_return &= self.before_cursor == before;
+        self.before_cursor.clear();
+        self.before_cursor.push_str(before);
+        self.after_cursor.clear();
+        self.after_cursor
+            .push_str(after.split('\n').next().unwrap_or_default());
+    }
+
+    pub fn line_before_cursor(&self) -> &str {
+        match self.after_return {
+            true => "",
+            false => &self.before_cursor,
         }
     }
 
@@ -140,6 +153,7 @@ impl State {
         if keysym.is_modifier_key() {
             return;
         }
+        self.typing.after_return = matches!(keysym, Keysym::Return | Keysym::KP_Enter);
         if !self.replaces_here() {
             return self.typing.interrupt();
         }
@@ -305,6 +319,18 @@ mod tests {
         assert_eq!(found("omw", ""), None);
         assert_eq!(found("tel", "tel"), None);
         assert_eq!(found("", ""), None);
+    }
+
+    #[test]
+    fn after_return_the_line_is_empty_until_the_field_tells_another_text() {
+        let mut typing = Typing::default();
+        typing.place_cursor("ab", "");
+        assert_eq!(typing.line_before_cursor(), "ab");
+        typing.after_return = true;
+        typing.place_cursor("ab", "");
+        assert_eq!(typing.line_before_cursor(), "");
+        typing.place_cursor("c", "");
+        assert_eq!(typing.line_before_cursor(), "c");
     }
 
     #[test]

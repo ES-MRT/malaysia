@@ -1574,3 +1574,17 @@ mirroring-searching = Searching…
 mirroring-no-devices = No devices found yet
 mirroring-receive = Receive on This Computer
 mirroring-settings = Screen Mirroring Settings…
+dictation-offer-title = Do you want to turn on Dictation?
+dictation-offer-shortcut = { $shortcut ->
+    [globe-twice] To start dictating, press the fn key twice.
+    [left-command-twice] To start dictating, press the left Command key twice.
+    [right-command-twice] To start dictating, press the right Command key twice.
+    [command-twice] To start dictating, press either Command key twice.
+   *[control-twice] To start dictating, press the Control key twice.
+}
+dictation-offer-private = Your voice is recognized on this computer.
+dictation-offer-never = Don’t Ask Again
+dictation-ok = OK
+dictation-microphone-title = To use Dictation, you need to select a microphone or connect an external microphone.
+dictation-microphone-detail = You can set up your microphone in Dictation settings.
+dictation-microphone-settings = Dictation Settings…

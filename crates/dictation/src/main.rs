@@ -6,7 +6,7 @@ use std::process::{ChildStdout, Command, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 
-use config::{Keyboard, dictation_model, has_dictation_model, heard_language};
+use config::{Keyboard, NO_MICROPHONE, dictation_model, has_dictation_model, heard_language};
 use dictation::Script;
 
 use engine::Engine;
@@ -25,6 +25,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         .filter(|_| has_dictation_model())
         .ok_or("the model is not installed")?;
     let keyboard = Keyboard::load();
+    if !has_microphone(&keyboard.dictation_microphone) {
+        std::process::exit(NO_MICROPHONE);
+    }
     let heard = listen(&keyboard.dictation_microphone)?;
     let engine = Engine::load(&model, heard_language(&keyboard.dictation_languages), RATE)?;
     let mut script = Script::new(keyboard.dictation_punctuation);
@@ -50,6 +53,19 @@ fn write(text: &str) -> io::Result<bool> {
         writeln!(io::stdout(), "{text}")?;
     }
     Ok(!text.is_empty())
+}
+
+fn has_microphone(chosen: &str) -> bool {
+    let sources = Command::new("pactl")
+        .args(["list", "short", "sources"])
+        .output()
+        .map(|listed| String::from_utf8_lossy(&listed.stdout).into_owned());
+    sources.is_ok_and(|sources| {
+        sources
+            .lines()
+            .filter_map(|source| source.split('\t').nth(1))
+            .any(|name| !name.ends_with(".monitor") && (chosen.is_empty() || name == chosen))
+    })
 }
 
 fn listen(microphone: &str) -> io::Result<Receiver<Samples>> {

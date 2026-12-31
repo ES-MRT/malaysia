@@ -1633,8 +1633,12 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   nothing written in a password field, on the lock screen or without a field;
   Control twice, fn twice and Command twice start and stop it, and Control+C
   does not; Escape, a click and another window end it; the program killed half
-  way leaves the desktop working. The download was tried against a local
-  server: complete, cancelled, cut short, with one byte changed, without
+  way leaves the desktop working. With Dictation off, its shortcut asks whether
+  to turn it on, and with no microphone it says so. Both alerts were measured
+  against macOS 27 and seen in light and dark: Not Now, Escape, Don't Ask Again,
+  OK with and without the model, and the way to Settings. After Return the text
+  starts at the beginning of the line (Mousepad). The download was tried against
+  a local server: complete, cancelled, cut short, with one byte changed, without
   network and without disk space. The model loads in about 1 second, or in 6.5
   seconds when it is not yet in the disk cache. Not tried: a real voice or
   microphone, noise, an Intel or AMD processor, a session directly on a

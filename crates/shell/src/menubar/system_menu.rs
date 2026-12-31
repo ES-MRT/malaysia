@@ -17,6 +17,7 @@ use super::with_keys;
 use crate::about;
 use crate::accessibility_shortcuts;
 use crate::apps::{App as DesktopApp, SETTINGS};
+use crate::dictation_alert;
 use crate::localize::tr;
 use crate::power::{self, Allowed, Power};
 use crate::toplevels::Toplevel;
@@ -168,6 +169,14 @@ impl Shortcuts {
 
     fn log_out_now(&self) {
         choose_system(&format!("{NOW}{}", Power::LogOut.arg()));
+    }
+
+    fn offer_dictation(&self) {
+        open_shell(&[dictation_alert::COMMAND, dictation_alert::OFFER]);
+    }
+
+    fn ask_for_microphone(&self) {
+        open_shell(&[dictation_alert::COMMAND, dictation_alert::MICROPHONE]);
     }
 
     fn edit_controls(&self) {
