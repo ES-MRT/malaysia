@@ -1,8 +1,7 @@
-use std::process::Command;
-
 use serde_json::{Value, json};
 use services::backlight::{self, Backlight};
 use services::bus::system;
+use services::cups::{self, PrinterState};
 use services::nm::Link;
 use services::sound::{self, Output, pactl};
 use services::{bluez, nm, power};
@@ -328,48 +327,22 @@ pub(super) fn change_disk(tool: &str, device: &str) -> Result<Value, String> {
 }
 
 pub(super) fn printers() -> Result<Value, String> {
-    let output = Command::new("lpstat")
-        .args(["-p", "-d"])
-        .env("LC_ALL", "C")
-        .output()
-        .map_err(|_| "CUPS is not installed".to_owned())?;
-    Ok(json!({"printers": listed_printers(&String::from_utf8_lossy(&output.stdout))}))
-}
-
-fn listed_printers(listed: &str) -> Vec<Value> {
-    let default = listed
-        .lines()
-        .find_map(|line| line.strip_prefix("system default destination: "));
-    listed
-        .lines()
-        .filter_map(|line| line.strip_prefix("printer "))
-        .filter_map(|line| {
-            let (printer, rest) = line.split_once(' ')?;
-            let state = match () {
-                () if rest.starts_with("disabled") => "disabled",
-                () if rest.starts_with("now printing") => "printing",
-                () => "idle",
+    let printers = cups::printers().map_err(|error| error.to_string())?;
+    let default = cups::default_printer(&printers);
+    let listed: Vec<Value> = printers
+        .iter()
+        .map(|printer| {
+            let state = match printer.state {
+                PrinterState::Idle => "idle",
+                PrinterState::Printing => "printing",
+                PrinterState::Paused => "disabled",
             };
-            Some(json!({"printer": printer, "state": state, "default": Some(printer) == default}))
+            json!({
+                "printer": printer.queue,
+                "state": state,
+                "default": default.as_ref() == Some(&printer.queue),
+            })
         })
-        .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn each_printer_lpstat_lists_has_its_state_and_the_system_default_is_marked() {
-        let listed = "printer Laser is idle.  enabled since Mon\nprinter Photo now printing Photo-3.  enabled since Mon\nprinter Old disabled since Sun -\n\treason unknown\nsystem default destination: Photo\n";
-        let shown: Vec<Value> = listed_printers(listed);
-        assert_eq!(
-            shown,
-            [
-                json!({"printer": "Laser", "state": "idle", "default": false}),
-                json!({"printer": "Photo", "state": "printing", "default": true}),
-                json!({"printer": "Old", "state": "disabled", "default": false}),
-            ]
-        );
-    }
+        .collect();
+    Ok(json!({"printers": listed}))
 }
