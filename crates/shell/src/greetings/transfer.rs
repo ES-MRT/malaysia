@@ -383,7 +383,7 @@ fn photos(phone: &Source) -> Found {
 }
 
 fn file_name(name: &str) -> String {
-    name.replace('/', "-")
+    name.trim_start_matches('.').replace('/', "-")
 }
 
 fn folder_title(kind: &str) -> &'static str {
@@ -964,5 +964,12 @@ mod tests {
             ..disk("ext4", false, &[])
         };
         assert!(!is_offered(&unnamed, false));
+    }
+
+    #[test]
+    fn the_name_of_a_disk_never_leads_out_of_the_folder_its_files_go_to() {
+        assert_eq!(file_name(".."), "");
+        assert_eq!(file_name("../a/b"), "-a-b");
+        assert_eq!(file_name("Fotos 2.0"), "Fotos 2.0");
     }
 }
