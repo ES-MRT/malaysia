@@ -1339,10 +1339,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   session's language or in English, reads no package manager's version and no Snap
   `meta/gui` metainfo, and has no credits file; Recent Items shows apps opened
   before Malaysia started only once they open a window. A menu opened with
-  Option held starts unswapped until the next Option event (BarrierKit). Fushi
-  is not started again if it fails before it owns its name. Icons sent by name
-  are ignored, nothing limits what an app sends but the depth and number of a
-  GTK app's menus, and the menu worker has no test.
+  Option held starts unswapped until the next Option event (BarrierKit). Icons
+  sent by name are ignored, nothing limits what an app sends but the depth and
+  number of a GTK app's menus, and the menu worker has no test.
 - Dock: no fan on a side edge. A kept folder is not followed when a folder
   above it is renamed, when it moves while the Dock is not running, or on
   another disk (following it there would keep the disk from being ejected); it

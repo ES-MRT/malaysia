@@ -289,16 +289,19 @@ async fn keep_fushi_running(connection: zbus::Connection) -> zbus::Result<()> {
         .await?;
     let mut delay = RESTART_DELAY;
     loop {
-        if let Err(error) = bus.start_service_by_name(FUSHI.try_into()?, 0).await {
+        let started = Instant::now();
+        let start = bus.start_service_by_name(FUSHI.try_into()?, 0).await;
+        if let Err(error) = &start {
             eprintln!("Fushi did not start: {error}");
         }
-        let started = Instant::now();
-        loop {
-            let Some(change) = owners.next().await else {
-                return Ok(());
-            };
-            if change.args()?.new_owner().is_none() {
-                break;
+        if start.is_ok() || delay == RESTART_DELAY_LIMIT {
+            loop {
+                let Some(change) = owners.next().await else {
+                    return Ok(());
+                };
+                if change.args()?.new_owner().is_none() {
+                    break;
+                }
             }
         }
         if started.elapsed() > RESTART_DELAY_LIMIT {
