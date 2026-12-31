@@ -33,10 +33,7 @@ impl Default for TimeLimits {
 
 impl TimeLimits {
     pub fn of(user: u32) -> TimeLimits {
-        std::fs::read_to_string(format!("{FOLDER}/{user}.toml"))
-            .ok()
-            .and_then(|limits| toml::from_str(&limits).ok())
-            .unwrap_or_default()
+        limits_in(std::fs::read_to_string(format!("{FOLDER}/{user}.toml")))
     }
 
     pub fn written(&self) -> String {
@@ -60,6 +57,17 @@ impl TimeLimits {
             );
         today.into_iter().chain(awake).min()
     }
+}
+
+fn limits_in(file: io::Result<String>) -> TimeLimits {
+    let limits = match file {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Some(TimeLimits::default()),
+        file => file.ok().and_then(|limits| toml::from_str(&limits).ok()),
+    };
+    limits.unwrap_or(TimeLimits {
+        daily_minutes: Some(0),
+        ..TimeLimits::default()
+    })
 }
 
 fn own() -> TimeLimits {
@@ -131,6 +139,19 @@ mod tests {
             left(unlimited, Err(io::ErrorKind::PermissionDenied.into())),
             None
         );
+    }
+
+    #[test]
+    fn limits_that_cannot_be_read_leave_no_time_and_missing_ones_leave_it_all() {
+        let left = |file| limits_in(file).left(0, 12 * 60);
+        assert_eq!(left(Err(io::ErrorKind::NotFound.into())), None);
+        assert_eq!(left(Ok("daily-minutes = 90\n".to_owned())), Some(90));
+        for unreadable in [
+            Err(io::ErrorKind::PermissionDenied.into()),
+            Ok("daily-minutes = -5\n".to_owned()),
+        ] {
+            assert_eq!(left(unreadable), Some(0));
+        }
     }
 
     #[test]

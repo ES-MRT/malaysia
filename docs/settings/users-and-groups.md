@@ -60,7 +60,8 @@ The ⓘ of a user who is not an administrator has Time limits:
 Five minutes before the time is up they get a notification. Then their
 screen locks, and the password does not open it until there is time again. The
 screen also locks when the count of their time cannot be saved, and stays locked
-while it cannot be read.
+while it or the limits cannot be read, until an administrator sets the limits
+again.
 
 The limit itself is the administrator's and they cannot change it, but their own
 session keeps the count: someone who opens a text session or deletes
