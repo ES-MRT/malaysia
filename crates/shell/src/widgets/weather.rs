@@ -1,9 +1,8 @@
-use std::time::SystemTime;
-
 use config::City;
 use freya_core::prelude::*;
 use serde::Deserialize;
 
+use super::clock::now;
 use super::net::{FRESH, fetched, saved, use_refreshed};
 
 const FORECAST: &str = "https://api.open-meteo.com/v1/forecast";
@@ -159,12 +158,6 @@ fn read(report: &[u8], now: i64) -> Option<Weather> {
         days,
         rain,
     })
-}
-
-fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs() as i64)
 }
 
 fn file(service: &str, city: City) -> String {

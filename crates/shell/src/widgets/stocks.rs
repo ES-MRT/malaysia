@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::time::SystemTime;
 
 use bk::style::text;
 use bk::symbol::{Image, Symbol};
@@ -11,6 +10,7 @@ use serde::Deserialize;
 use torin::prelude::{Alignment, Content, Direction, Size};
 
 use super::cards::separator;
+use super::clock::now;
 use super::net::{FRESH, fetched, use_refreshed};
 use super::{Tones, points, strip};
 use crate::localize::tr;
@@ -111,10 +111,7 @@ struct Rates {
 }
 
 fn day_before(days: i64) -> String {
-    let seconds = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs() as i64);
-    tz::UtcDateTime::from_timespec(seconds - days * 86_400, 0).map_or(String::new(), |date| {
+    tz::UtcDateTime::from_timespec(now() - days * 86_400, 0).map_or(String::new(), |date| {
         format!(
             "{:04}-{:02}-{:02}",
             date.year(),

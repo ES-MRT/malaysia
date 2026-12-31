@@ -1,5 +1,4 @@
 use std::f32::consts::TAU;
-use std::time::SystemTime;
 
 use bk::style::{continuous_corner, text};
 use bk::symbol::{Image, TemplateRenderingMode};
@@ -13,9 +12,10 @@ use design::{
     WIDGET_SKY_SECONDARY_OPACITY, WIDGET_SMALL, WIDGET_SUN, WIDGET_SUN_PATH, WIDGET_WEATHER_ICON,
 };
 use freya_core::prelude::*;
-use torin::prelude::{Alignment, Content, Direction, Gaps, Position, Size};
+use torin::prelude::{Alignment, Gaps, Position, Size};
 
-use super::clock::city_name;
+use super::cards::across;
+use super::clock::{city_name, now};
 use super::net::TERRITORY;
 use super::weather::{Day, Hour, QUARTERS, Sky, Weather, is_european, use_air, use_weather};
 use super::{Tones, beside, blended, points, shaded};
@@ -190,14 +190,6 @@ fn sized_icon(sky: Sky, is_day: bool, side: f32, inks: Inks) -> Rect {
         )
 }
 
-fn row() -> Rect {
-    rect()
-        .width(Size::fill())
-        .direction(Direction::Horizontal)
-        .content(Content::flex())
-        .cross_align(Alignment::Center)
-}
-
 pub(super) fn highest_and_lowest(day: &Day) -> String {
     tr!(
         "weather-high-low",
@@ -220,7 +212,7 @@ fn place(city: City, inks: Inks) -> Label {
 }
 
 fn hours_row(hours: &[Hour], full_day: bool, inks: Inks) -> Rect {
-    row().children(hours.iter().map(|hour| {
+    across().children(hours.iter().map(|hour| {
         let name = hour_name(hour.at, full_day);
         rect()
             .width(Size::flex(1.0))
@@ -242,7 +234,7 @@ fn temperatures_bar(day: &Day, (coldest, hottest): (f32, f32), inks: Inks) -> Re
             .corner_radius(WIDGET_DAY_BAR)
     };
     let warmth = beside([inks.mild, inks.warm]);
-    row()
+    across()
         .width(Size::flex(1.0))
         .height(Size::px(WIDGET_DAY_BAR))
         .corner_radius(WIDGET_DAY_BAR)
@@ -260,7 +252,7 @@ fn day_row(day: &Day, name: String, range: Option<(f32, f32)>, inks: Inks) -> El
             .width(Size::px(2.2 * face.size as f32))
             .text_align(TextAlign::Right)
     };
-    row()
+    across()
         .child(
             text(name, face, inks.label)
                 .font_weight(600)
@@ -301,7 +293,7 @@ fn forecast(city: City, size: WidgetSize, weather: &Weather, inks: Inks) -> Rect
                     .child(range()),
             );
     }
-    let header = row()
+    let header = across()
         .cross_align(Alignment::Start)
         .child(
             rect()
@@ -347,7 +339,7 @@ fn summary(city: City, weather: &Weather, inks: Inks) -> Rect {
         text(format!("{arrow}{}", degrees(celsius)), HEADLINE, inks.label).font_weight(600)
     };
     let digits = LARGE_TITLE.scaled(WIDGET_DAY_DIGITS);
-    row()
+    across()
         .cross_align(Alignment::Start)
         .child(
             rect()
@@ -403,7 +395,7 @@ fn details(city: City, weather: &Weather, inks: Inks) -> Rect {
         .main_align(Alignment::SpaceBetween)
         .child(summary(city, weather, inks))
         .children(rows.map(|(name, value)| {
-            row()
+            across()
                 .child(
                     text(name, CAPTION, inks.label)
                         .font_weight(600)
@@ -435,10 +427,7 @@ impl Sun {
 }
 
 fn local_now(weather: &Weather) -> i64 {
-    SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs() as i64)
-        + weather.offset
+    now() + weather.offset
 }
 
 pub(super) fn next_sun(weather: &Weather) -> [Sun; 2] {
@@ -503,7 +492,7 @@ fn sunrise_and_sunset(weather: &Weather, inks: Inks) -> Rect {
 
 fn headed(city: City, title: &'static str, symbol: Element, inks: Inks) -> Rect {
     rect().child(place(city, inks)).child(
-        row()
+        across()
             .spacing(WIDGET_DAY_BAR)
             .child(symbol)
             .child(text(title, CAPTION, inks.secondary).font_weight(600)),
@@ -586,7 +575,7 @@ fn next_hour_rain(city: City, weather: &Weather, inks: Inks) -> Rect {
         }
     };
     let most = rain.iter().copied().fold(1.0, f32::max);
-    let bars = row()
+    let bars = across()
         .height(Size::px(WIDGET_SUN_PATH))
         .cross_align(Alignment::End)
         .spacing(WIDGET_DAY_BAR)

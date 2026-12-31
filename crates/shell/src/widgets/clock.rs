@@ -75,11 +75,15 @@ pub(super) struct Moment {
     ahead: i64,
 }
 
+pub(super) fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs() as i64)
+}
+
 impl Moment {
     pub(super) fn of(city: Option<City>) -> Moment {
-        let now = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .map_or(0, |since| since.as_secs() as i64);
+        let now = now();
         let here = offset("", now);
         let there = city.map_or(here, |city| offset(city.zone(), now));
         Moment {
