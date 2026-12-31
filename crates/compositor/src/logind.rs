@@ -187,7 +187,7 @@ fn forward(
     signals: MessageIterator,
     requests: &channel::Sender<Request>,
 ) -> zbus::Result<()> {
-    let inhibit = || -> zbus::Result<OwnedFd> {
+    let hold_sleep = || {
         connection
             .call_method(
                 Some(LOGIND),
@@ -200,11 +200,14 @@ fn forward(
                     "Lock the screen before sleeping",
                     "delay",
                 ),
-            )?
-            .body()
-            .deserialize()
+            )
+            .and_then(|reply| reply.body().deserialize::<OwnedFd>())
+            .inspect_err(
+                |error| tracing::warn!(%error, "the computer may sleep before the screen locks"),
+            )
+            .ok()
     };
-    let mut inhibitor = Some(inhibit()?);
+    let mut held_sleep = hold_sleep();
     for signal in signals {
         let signal = signal?;
         let header = signal.header();
@@ -218,10 +221,10 @@ fn forward(
                 if waited.recv_timeout(LOCK_BEFORE_SLEEP).is_err() {
                     tracing::warn!("sleeping before the session locked");
                 }
-                inhibitor = None;
+                drop(held_sleep.take());
             }
-            Some("PrepareForSleep") if inhibitor.is_none() => {
-                inhibitor = Some(inhibit()?);
+            Some("PrepareForSleep") => {
+                held_sleep = hold_sleep();
                 _ = requests.send(Request::Woke);
             }
             _ => {}
