@@ -50,7 +50,7 @@ pub struct Answer {
 }
 
 #[derive(Default)]
-pub struct Dialogs(Mutex<HashMap<String, ChildStdin>>);
+pub struct Dialogs(Mutex<HashMap<String, (u32, ChildStdin)>>);
 
 impl Dialogs {
     pub async fn ask(&self, key: &str, question: &Question) -> Option<Answer> {
@@ -64,11 +64,8 @@ impl Dialogs {
             })
             .inspect_err(|error| eprintln!("the question did not open: {error}"))
             .ok()?;
+        let id = dialog.id();
         let mut request = dialog.stdin.take()?;
-        let mut line = Zeroizing::new(serde_json::to_string(question).ok()?);
-        line.push('\n');
-        request.write_all(line.as_bytes()).ok()?;
-        self.0.lock().unwrap().insert(key.to_owned(), request);
         let answered = on_a_thread(move || {
             let mut answer = Zeroizing::new(String::new());
             let read = dialog.stdout.take()?.read_to_string(&mut answer);
@@ -77,9 +74,24 @@ impl Dialogs {
                 .then(|| serde_json::from_str(&answer).ok())
                 .flatten()
         });
+        let mut line = Zeroizing::new(serde_json::to_string(question).ok()?);
+        line.push('\n');
+        request.write_all(line.as_bytes()).ok()?;
+        self.opened(key, id, request);
         let answer = answered.await.ok().flatten();
-        self.close(key);
+        self.ended(key, id);
         answer
+    }
+
+    fn opened(&self, key: &str, id: u32, request: ChildStdin) {
+        self.0.lock().unwrap().insert(key.to_owned(), (id, request));
+    }
+
+    fn ended(&self, key: &str, id: u32) {
+        self.0
+            .lock()
+            .unwrap()
+            .retain(|known, (shown, _)| known != key || *shown != id);
     }
 
     pub fn close(&self, key: &str) {
@@ -235,5 +247,27 @@ impl Component for Asking {
             },
             submit,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_question_that_ends_leaves_open_the_next_one_about_the_same_thing() {
+        let dialogs = Dialogs::default();
+        let mut shown = [1, 2].map(|id| {
+            let mut dialog = Command::new("cat").stdin(Stdio::piped()).spawn().unwrap();
+            dialogs.opened("wifi", id, dialog.stdin.take().unwrap());
+            dialog
+        });
+        dialogs.ended("wifi", 1);
+        assert!(dialogs.shows("wifi"));
+        dialogs.ended("wifi", 2);
+        assert!(!dialogs.shows("wifi"));
+        for dialog in &mut shown {
+            dialog.wait().unwrap();
+        }
     }
 }

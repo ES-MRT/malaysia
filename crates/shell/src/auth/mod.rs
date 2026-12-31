@@ -12,7 +12,7 @@ use std::io::Write;
 use std::process::{ChildStdin, Command, Stdio};
 use std::sync::Mutex;
 
-use futures_channel::oneshot;
+use services::bus::on_a_thread;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 
 pub use ask::run as ask;
@@ -68,12 +68,11 @@ impl Agent {
             })
             .map_err(|error| PolkitError::Failed(error.to_string()))?;
         let mut request = dialog.stdin.take().expect("piped stdin");
+        let answered = on_a_thread(move || dialog.wait().is_ok_and(|exit| exit.success()));
         request
             .write_all(encode(&cookie, &message, &icon_name, &uids).as_bytes())
             .map_err(|error| PolkitError::Failed(error.to_string()))?;
         self.dialogs.lock().unwrap().insert(cookie.clone(), request);
-        let (answer, answered) = oneshot::channel();
-        std::thread::spawn(move || answer.send(dialog.wait().is_ok_and(|exit| exit.success())));
         let authenticated = answered.await.unwrap_or(false);
         self.dialogs.lock().unwrap().remove(&cookie);
         match authenticated {
