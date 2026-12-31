@@ -195,7 +195,8 @@ one page per topic with its index in `docs/README.md`; and `ROADMAP.md`, which
 says which step is in progress and what is not verified. The commit of each
 step updates `ROADMAP.md` and the page of its topic, with plain and consistent
 wording: first what it does for the person, then the technical detail. A fact
-lives in one page and the others link to it. `README.md` does not grow. A new
+lives in one page and the others link to it. `README.md` does not grow; its
+section «Structure» follows the folders and the connections. A new
 page is only for a new topic, and the index lists it. Do not write any other
 documentation (ADR, reports or notes) unless the user asks for it explicitly.
 Do not write comments in

@@ -236,7 +236,7 @@ so does what the equalizer raised.
 The characters are Google's Noto Emoji in 3D, with their eyes and mouth drawn
 again for each pose. They are 324 WebP files under the OFL, in
 `malaysia/characters` of a data folder, and Settings draws only the background
-(`crates/settings/src/characters.rs`). Malaysia's own suggestions are in
+(`crates/people/src/characters.rs`). Malaysia's own suggestions are in
 `share/pixmaps/faces`, where GNOME's Settings looks too. The list of kinds on
 the left scrolls when a large text size makes it taller than its column, so
 the preview and its zoom slider stay in place.

@@ -179,13 +179,17 @@ flowchart LR
 ```
 
 `malaysia-shell widgets` (`crates/shell/src/widgets/`) draws the desktop's
-widgets, and Notification Center draws the same cards in its own process.
+widgets, and Notification Center draws the same cards in its own process. So the
+cards are in `crates/shell/src/shared/`, not in either of the two.
 
 | File | Holds |
 |---|---|
-| `mod.rs`, `cards.rs`, `tiles.rs`, `light.rs` | The card, its colors and its edge light. |
-| `desktop.rs` | Places, drags, edit mode and the D-Bus calls. |
-| `gallery.rs`, `menu.rs` | The gallery and the context menu. |
+| `widgets/desktop.rs` | Places, drags, edit mode and the D-Bus calls. |
+| `widgets/gallery.rs` | The gallery. |
+| `shared/edit/` | What the three editors share: the frame of the gallery, its rows, the badges and what the pointer holds. |
+| `shared/cards/` | The cards, in the files below. |
+| `mod.rs`, `lists.rs`, `tiles.rs`, `light.rs` | The card, its colors and its edge light. |
+| `menu.rs`, `place.rs` | The context menu and where a card fits. |
 | `files.rs`, `events.rs`, `agenda.rs` | What reads Documents. |
 | `net.rs`, `feed.rs`, `weather.rs`, `stocks.rs` | What reads the network. |
 | `usage.rs` | Screen Time. |

@@ -120,7 +120,7 @@ part of the desktop with it.
 
 ### About
 
-- `malaysia-shell about` (`crates/shell/src/about/`,
+- `malaysia-shell about` (`crates/shell/src/windows/about/`,
   `org.malaysia.About.desktop`) reads the model from DMI or the device tree, the
   screen size from the built-in panel's EDID, and the system from `os-release`.
   The serial number shows when DMI, hostnamed or the device tree give one.
@@ -135,7 +135,7 @@ part of the desktop with it.
 
 ### Force Quit
 
-`malaysia-shell force-quit` (`crates/shell/src/force_quit.rs`,
+`malaysia-shell force-quit` (`crates/shell/src/windows/force_quit.rs`,
 `org.malaysia.ForceQuit.desktop`) lists the running apps by name. Opened again,
 it comes forward.
 
@@ -147,8 +147,9 @@ app that a launcher left running. To know a process is of this session it reads
 ### Power alerts
 
 `malaysia-shell power restart|shut-down|log-out`
-(`crates/shell/src/power_alert.rs`) is the alert with the 60-second countdown.
-Then `power.rs` asks systemd-logind, so Malaysia needs no privilege of its own.
+(`crates/shell/src/windows/power_alert.rs`) is the alert with the
+60-second countdown. Then `shared/base/power.rs` asks systemd-logind, so Malaysia
+needs no privilege of its own.
 Each alert shows its symbol in white on a grey disc, the same in light and dark:
 a triangle, the power symbol and a person.
 
@@ -201,7 +202,7 @@ sequenceDiagram
 
 The password request, the power alerts and the [assistant's
 alert](ai-tools.md#permissions) share one window
-(`crates/shell/src/auth/panel.rs`), so a question of the system always looks the
+(`crates/shell/src/shared/look/panel.rs`), so a question of the system always looks the
 same:
 
 - the glass and the corner of an alert, the shadow and lines of a window, as
@@ -219,9 +220,12 @@ AI agents get no pointer and no keys while it shows, so none can answer for you.
 An app that prints through the desktop portal gets it, and the command opens the
 same one for a file.
 
-- **The portal.** The menu bar's process serves it as
-  `org.freedesktop.impl.portal.desktop.malaysia.print`, only to the owner of
-  `org.freedesktop.portal.Desktop`.
+- **The portal** is a process of its own, `malaysia-shell print-portal`
+  (`print/portal.rs`), so a long document is never copied by the menu bar. D-Bus
+  starts it the first time an app prints. It serves
+  `org.freedesktop.impl.portal.desktop.malaysia.print` only to the owner of
+  `org.freedesktop.portal.Desktop`, and tells the menu bar when a dialog closes
+  (`PrintingChanged` on `org.malaysia.SystemMenu`).
 - **A real preview.** `PreparePrint` answers at once with the default paper. The
   dialog opens at `Print`, when the app has handed over the document, so its
   pages are the real ones for every app. They are drawn as they will come out,
@@ -242,10 +246,10 @@ same one for a file.
   (`crates/shell/src/menubar/printing.rs`). It asks CUPS for the jobs every 2
   seconds while one prints and every 10 at rest.
 - **Print Center** is `malaysia-shell print-center [queue]`
-  (`crates/shell/src/print_center.rs`), after macOS 27.3's. A second start
+  (`crates/shell/src/print_center/`), after macOS 27.3's. A second start
   brings the open window forward, on that queue. The View menu, the button and
   Settings write the same keys of `printing.domain`, so they always agree.
-- **A job's first page** (`crates/shell/src/print_previews.rs`) comes from the
+- **A job's first page** (`crates/shell/src/print_center/previews.rs`) comes from the
   document CUPS keeps, asked with `CUPS-Get-Document`, so it does not matter
   which app printed it. CUPS hands it only to the person who sent the job or to
   an administrator. The sandbox of the print dialog's preview draws it, and

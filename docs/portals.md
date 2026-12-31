@@ -93,7 +93,7 @@ flowchart LR
   prefsd["malaysia-prefsd"]
   wallpaper["malaysia-wallpaper"]
   compositor["malaysia-compositor"]
-  menubar["malaysia-shell menubar"]
+  print["malaysia-shell print-portal"]
   fushi["fushi --panel"]
   gtk["xdg-desktop-portal-gtk"]
   keyring["gnome-keyring"]
@@ -102,7 +102,7 @@ flowchart LR
   portal -->|"Settings"| prefsd
   portal -->|"Wallpaper"| wallpaper
   portal -->|"Screenshot, PickColor"| compositor
-  portal -->|"Print"| menubar
+  portal -->|"Print"| print
   portal -->|"Secret"| keyring
   portal -->|"FileChooser"| fushi
   portal -->|"Access, the rest"| gtk
@@ -116,7 +116,7 @@ flowchart LR
 | Wallpaper | `malaysia-wallpaper` | `org.freedesktop.impl.portal.desktop.malaysia` |
 | Settings | `malaysia-prefsd`, then gtk | `org.freedesktop.impl.portal.desktop.malaysia.prefs` |
 | Screenshot and color picking | the compositor | `org.freedesktop.impl.portal.desktop.malaysia.compositor` |
-| Print | `malaysia-shell menubar` | `org.freedesktop.impl.portal.desktop.malaysia.print` |
+| Print | `malaysia-shell print-portal`, which D-Bus starts when an app prints | `org.freedesktop.impl.portal.desktop.malaysia.print` |
 | Secret | `gnome-keyring` | its own |
 | FileChooser | `fushi --panel`, or gtk without Fushi | `org.freedesktop.impl.portal.desktop.fushi` |
 | Every other one | the gtk portal | its own |

@@ -79,7 +79,7 @@ flowchart LR
   prefs <--> files[".domain files"]
   prefs -->|"Changed"| comp["malaysia-compositor"]
   prefs -->|"Changed"| shell["malaysia-shell"]
-  comp -->|"Toggle, LockScreen"| shell
+  comp -->|"Toggle, Open;<br/>starts lock, force-quit"| shell
   shell -->|"CreateQuery"| search["haibarad<br/>org.malaysia.Haibara1"]
   settings --> system["NetworkManager, BlueZ,<br/>UPower, CUPS"]
   shell --> system
@@ -93,18 +93,21 @@ flowchart LR
   [Preferences service](configuration.md#preferences-service) has its interface.
 - **The compositor never waits.** A key that opens a panel becomes one D-Bus
   call whose answer is not awaited (`crates/compositor/src/shell_call.rs`).
+- **The compositor needs no panel to be safe.** It locks, logs out and starts
+  Force Quit, the log out alert, the accessibility shortcuts and Dictation's
+  alerts itself, so they work with the menu bar stopped.
 - **Services start when called.** D-Bus starts `malaysia-prefsd`, `haibarad`,
-  `malaysia-accessibility` and Haibara on the first call, so a session that never
-  searches does not pay for the search.
+  `malaysia-accessibility`, Haibara and the print portal on the first call, so a
+  session that never searches or prints does not pay for it.
 - **System services are not replaced.** Wi-Fi, Bluetooth, power and printing
   stay with the services Linux already has; the crate
-  [`services`](libraries.md#the-fourteen-crates) talks to them.
+  [`services`](libraries.md#the-crates) talks to them.
 
 ## Programs
 
 | Program | Role |
 |---|---|
-| `malaysia-compositor` | Runs directly on DRM/KMS or nested in another Wayland session. Serves Desktops, full screen, Split View, Expansion, the [window effects](windows.md), screen capture, the screen lock and the color picking and Screenshot [portals](portals.md). Starts `xwayland-satellite` when the first X11 app connects and `malaysia-shell lock` when the session locks. |
+| `malaysia-compositor` | Runs directly on DRM/KMS or nested in another Wayland session. Serves Desktops, full screen, Split View, Expansion, the [window effects](windows.md), screen capture, the screen lock and the color picking and Screenshot [portals](portals.md). Starts `xwayland-satellite` when the first X11 app connects and `malaysia-shell lock` when the session locks, and the [windows of the system](system-windows.md) that a key opens. |
 | `malaysia-expansion` | Opens or closes Expansion, Malaysia's Mission Control, through `limitless_expansion_v1`. Its desktop entry and icon are `org.malaysia.Expansion`. |
 | `malaysia-shell` | The desktop's own panels and windows, one process per component; see the next table. |
 | `malaysia-settings` | [Settings](settings.md). |
@@ -142,6 +145,7 @@ and each runs as a process of its own.
 | `auth` | The [authentication agent](system-windows.md#password-requests), polkit's agent for the session. It runs `authenticate` for each request. |
 | `restore` | The [last window of Greetings](lock-and-login.md#your-apps-and-your-nixos-lines): the lines for NixOS, or the apps to install again. |
 | `print <file> <title>`, `print-center [queue]` | The [print dialog and the print jobs](system-windows.md#printing). |
+| `print-portal` | Nothing: it is the [Print portal](portals.md#who-serves-what), which opens `print` for the app that asks. |
 | `tools` | The [tool providers](ai-tools.md#providers) of the shell and the system. |
 | `agent-alert <app-id> <client> <action> <details>` | The alert that asks you before an AI app does something; see [permissions](ai-tools.md#permissions). |
 | `dictation-alert offer\|microphone` | Asks whether to turn Dictation on, or says that there is no microphone; see [Dictation](settings/keyboard.md#dictation). |
@@ -149,7 +153,7 @@ and each runs as a process of its own.
 
 ### Where the code is
 
-`crates/` holds one folder per [crate](libraries.md#the-fourteen-crates). Inside
+`crates/` holds one folder per [crate](libraries.md#the-crates). Inside
 `crates/compositor/src` each area has its own:
 
 | Folder | What is in it |
@@ -160,6 +164,10 @@ and each runs as a process of its own.
 | `protocols/` | Malaysia's private protocols and those Smithay does not have. |
 | `windows/`, `workspaces/` | Windows and tiling; Desktops, full screen and Expansion. |
 | `wallpaper/` | Where the wallpaper stands and what glass sees of it. |
+
+Inside `crates/shell/src` each part has its folder and what they share is in
+`shared/`; the [README](../README.md#inside-the-shell) has the tree and the order
+of its layers.
 
 ## Names
 

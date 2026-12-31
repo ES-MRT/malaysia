@@ -209,10 +209,11 @@ filter and no zoom that pass is left out, so they cost nothing while off.
 
 ### Shortcuts window
 
-The compositor hears Alt+Super+F5 and calls the menu bar's process over D-Bus,
-which opens `malaysia-shell accessibility-shortcuts`
-(`crates/shell/src/accessibility_shortcuts.rs`). If the window is already open,
-the compositor brings it forward. What turns each feature on lives in
+The compositor hears Alt+Super+F5 and starts `malaysia-shell
+accessibility-shortcuts` (`crates/shell/src/windows/accessibility_shortcuts.rs`),
+which turns the only feature on or off, opens Settings when none is chosen, or
+shows the window. If the window is already open, the compositor brings it
+forward. What turns each feature on lives in
 `crates/config/src/accessibility.rs`, so Settings and the window follow the same
 rule.
 

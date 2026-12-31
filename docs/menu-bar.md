@@ -345,8 +345,11 @@ asking again and again.
 
 ### The system menu's work
 
-- The keys are the compositor's, sent to `org.malaysia.SystemMenu`
-  (`menubar/system_menu.rs`), so they work in every app.
+- The keys are the compositor's, so they work in every app. It locks the screen,
+  logs out and opens Force Quit and the log out alert itself, also when the menu
+  bar has stopped. Only what the bar draws goes to `org.malaysia.SystemMenu`
+  (`menubar/system_menu.rs`): the app's Hide and Quit, Help, the volume and
+  Control Center.
 - Recent apps are those that opened a window
   (`~/.local/share/malaysia/recent-items`). Documents come from
   `recently-used.xbel` as GTK lists them (30 days, no private ones).

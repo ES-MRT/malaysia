@@ -361,11 +361,11 @@ password is right.
 | `crates/compositor/src/lock.rs` | The state of the lock, the watch and the fades. |
 | `crates/compositor/src/logind.rs`, `idle.rs` | Sleep, idle and logind. |
 | `crates/shell/src/lock/` | The screen: `scene.rs` draws it for the lock and for the editor, `status.rs` the status items and the pill, `song.rs` and `player.rs` the music, `editor/` the editor. |
-| `crates/shell/src/menubar/greeting.rs` | The short menu bar that the lock screen and Greetings share. |
+| `crates/shell/src/shared/status/greeting.rs` | The short menu bar that the lock screen and Greetings share. |
 | `crates/services/src/lock_clock.rs`, `numerals.rs` | The large clock, which Settings draws small too, and the shapes of its digits, also stretched. |
 | `crates/services/src/lock_layout.rs` | Where each piece goes. |
 | `crates/config/src/lock_custom.rs` | What was customized. |
-| `crates/shell/src/pam.rs` | The password check. |
+| `crates/shell/src/shared/base/pam.rs` | The password check. |
 
 #### Why it stays locked if its process dies
 
@@ -428,7 +428,7 @@ sequenceDiagram
   main display's.
 - **Every key is the password's.** The scene hears each key wherever the focus
   is, but a focused button would take Return and Space first, so behind the lock
-  the music's buttons (`Press` in `menubar/music.rs`) stay out of the Tab order.
+  the music's buttons (`Press` in `shared/player/music.rs`) stay out of the Tab order.
   Tab still reaches the sliders of an open song, where the arrows move them.
 - **The status items** are the menu bar's own, without their menus: the color
   over the wallpaper and the battery's percentage are the bar's, but white over
@@ -553,7 +553,7 @@ flowchart LR
   folders; Fushi copies it.
 - **The apps of an old NixOS** are the ones with an icon in its last profile whose
   package is also written in its `.nix` files, so no dependency is listed.
-- **The last window** is `crates/shell/src/restore.rs`. It reads
+- **The last window** is `crates/shell/src/greetings/restore.rs`. It reads
   `$XDG_STATE_HOME/malaysia/restore.json`, which Greetings writes at the end.
 - **Hello** is one joined stroke per word, as macOS writes it.
 - **After Language** the step is a left-aligned column on a white card over the

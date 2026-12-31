@@ -146,7 +146,7 @@ flowchart LR
   on the Top layer (`crates/shell/src/dock/mod.rs`).
 - **The windows.** `zwlr_foreign_toplevel_manager_v1` lists them with their app,
   title and state, and lets the Dock activate, minimize or close one
-  (`crates/shell/src/toplevels.rs`). Only `malaysia-shell` receives that list, so
+  (`crates/shell/src/shared/base/toplevels.rs`). Only `malaysia-shell` receives that list, so
   another app cannot see what you have open.
 - **Where a window flies.** The Dock says with `set_rectangle` where each slot
   is, and the Genie effect ends there.

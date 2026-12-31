@@ -71,12 +71,14 @@ when the next one is added.
 
 ## How it is built
 
-Control Center is part of the menu bar's process, `malaysia-shell menubar`. Each
-control is a small front for a service that Linux already has.
+Control Center has a folder of its own and runs in the menu bar's process,
+`malaysia-shell menubar`, because both show the same timer and the same services;
+a second process would hold them twice. Each control is a small front for a
+service that Linux already has.
 
 ```mermaid
 flowchart LR
-  cc["menubar/control_center/"] --> store["control-center.domain"]
+  cc["control_center/"] --> store["control-center.domain"]
   cc -->|"clear glass per module"| comp["compositor"]
   cc -->|"limitless_expansion_v1<br/>edit_controls"| comp
   cc --> nm["NetworkManager, BlueZ"]
@@ -89,7 +91,9 @@ flowchart LR
 
 ### The pieces
 
-All are in `crates/shell/src/menubar/control_center/`.
+All are in `crates/shell/src/control_center/`. Its status menus, its colors and
+its player are in `crates/shell/src/shared/`, because the bar, the lock screen and
+the notifications draw the same ones.
 
 | File | What it does |
 |---|---|
@@ -123,7 +127,9 @@ shell asks the compositor with `limitless_expansion_v1` `edit_controls`
 
 The compositor does it because it alone can fade out every app window. It also
 ignores Expansion, Desktop switches, Haibara and the global gestures, so that no
-drag ends in another place.
+drag ends in another place. Control Center and the widgets' editor are never
+open together: opening one closes the other. The compositor remembers whose edit
+space it is. Escape puts back what the pointer holds; pressed again, it leaves.
 
 Modules get a − badge and free cells show as placeholders. Assistive technology
 reads a module's name, size, row and column and opens the menu with its press

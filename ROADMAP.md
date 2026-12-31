@@ -5,7 +5,7 @@ or one Smithay feature and one visible result. A step is done when it passes
 the checks in [Development](docs/development.md#check), is shown working and is pushed to
 `the-culling-branch`.
 
-Last update: 2026-12-30.
+Last update: 2026-12-31.
 
 ## Status
 
@@ -2229,6 +2229,16 @@ scale, on a rotated output, or in the NixOS machine check.
 
 ### Shell and wallpaper
 
+- The shell's folders, its orders over D-Bus and the three editors were checked in
+  the box, nested at 1440x900 on llvmpipe, in light Spanish, with pictures of
+  before and after: Control Center, its editor, the widgets' editor and the lock
+  screen's, Escape with a widget, a control and the clock in hand, and every
+  order of opening Control Center and the widgets' editor, which are never open
+  together. With the menu bar stopped: Force Quit, the log out alert
+  and Ctrl+Super+Q. The print portal starts on the first call and refuses a caller
+  that is not the desktop portal. Not checked: a real app that prints through it,
+  the systemd units of a NixOS session, and Log Out Immediately, which there had
+  no logind to ask.
 - Screen Mirroring was checked nested on the laptop, with ferricast 0.1.4 on both
   ends: sent from the pane over AirPlay and Google Cast, stopped from the Control
   Center's card, received over AirPlay after it was accepted, and the pane without

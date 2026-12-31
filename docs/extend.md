@@ -211,8 +211,8 @@ two lists misses a pane. `malaysia-settings x-malaysia-settings:<id>` opens it.
 This follows the Accessibility Shortcuts window. A component is a process of
 `malaysia-shell`, so its crash closes nothing else.
 
-1. Write `crates/shell/src/accessibility_shortcuts.rs` with a `run` function. For
-   a window, `bk`'s `Application` does the rest:
+1. Write `crates/shell/src/windows/accessibility_shortcuts.rs` with a `run`
+   function. For a window, `bk`'s `Application` does the rest:
 
    ```rust
    Application::new(APP_ID)
@@ -225,26 +225,35 @@ This follows the Accessibility Shortcuts window. A component is a process of
 
    `bk::app::launch(APP_ID)` before it brings the open window forward instead of
    opening a second.
-2. In `crates/shell/src/main.rs` add the `mod`, a line in `match` and its name in
-   the usage text.
+2. Add its `mod` to `crates/shell/src/windows/mod.rs`, and to
+   `crates/shell/src/main.rs` a line in `match` and its name in the usage text.
 3. Add `crates/shell/org.malaysia.<Name>.desktop` with `NoDisplay=true` and
    `OnlyShowIn=X-Malaysia;`, and its path to the `install` line of `flake.nix`.
 4. For a small window of the system, without a place in the Dock, add its id to
    `SYSTEM_WINDOWS` in `crates/compositor/src/windows/sheet.rs`.
 
 A panel that is not a window, such as the switcher, uses a layer surface:
-`crates/shell/src/layer.rs` has the code, and `switcher.rs` is a short example.
+`crates/shell/src/shared/base/layer.rs` has the code, and `switcher.rs` is a short example.
 
 ### Open it
 
 | From | Where |
 |---|---|
-| A key | An `Action` in `crates/config/src/shortcuts.rs`, with its default keys; a constant in `crates/compositor/src/shell_call.rs`; a row in `SHELL_CALLS` of `input.rs`; and the method that answers in `crates/shell/src/menubar/system_menu.rs`. |
-| Control Center | A `Control` in `crates/shell/src/menubar/control_center/catalog.rs` and its look in `tiles.rs`. |
+| A key | An `Action` in `crates/config/src/shortcuts.rs`, with its default keys; and in `crates/compositor/src/shell_call.rs` the program it starts, with its line in `run_shortcut` of `input.rs`. For a panel that already runs, a `ShellCall` with a row in `SHELL_CALLS` of `input.rs`, and the method that answers in that panel. |
+| Control Center | A `Control` in `crates/shell/src/control_center/catalog.rs` and its look in `tiles.rs`. |
 | The start of the session | `Wants=` of `data/systemd/user/malaysia-desktop.target`, as `malaysia-shell@<name>.service`, and `dev.sh` for the nested session. |
 | The first D-Bus call | A file in `data/dbus-1/services/`; `org.malaysia.Haibara.service` is an example. |
 
-The whole change is `git show b6debfb0`.
+The whole change was `git show b6debfb0`; the folders are newer.
+
+### Which folder
+
+A part never uses the code of another part. What two of them need goes to
+`crates/shell/src/shared/`, and there a layer uses only the ones below it. The
+test `a_part_uses_only_what_is_shared_and_a_shared_layer_only_those_below_it`
+(`crates/shell/src/layers.rs`) names the file and the import that break this. [The
+README](../README.md#inside-the-shell) draws the layers. To ask another part for
+something, add its order to `shared/orders.rs`.
 
 ## Add a tool for AI apps
 

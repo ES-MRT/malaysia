@@ -179,7 +179,7 @@ keys](configuration.md#privacy).
 - Nothing runs while `agent-control` is off. An app's tools are listed and its
   service started only once you allow the app.
 - The window is `malaysia-shell agent-alert`
-  (`crates/shell/src/agent_alert.rs`), [a system
+  (`crates/shell/src/windows/agent_alert.rs`), [a system
   alert](system-windows.md#the-alert-window) with a black lock in a white circle
   and the app's icon as its badge. The AI app's name is the `clientInfo` of
   MCP's `initialize`.

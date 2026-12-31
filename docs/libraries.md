@@ -27,9 +27,9 @@ flowchart LR
   have no OpenGL path. One path is one thing to test; the kit's own frame loop
   needs control over when a frame is shown.
 
-## The fourteen crates
+## The crates
 
-A crate is Rust's unit of code. Malaysia has fourteen in `crates/`. An arrow means
+A crate is Rust's unit of code. Malaysia has sixteen in `crates/`. An arrow means
 «uses».
 
 ```mermaid
@@ -52,6 +52,9 @@ flowchart LR
   tools --> config
   haibara["haibara"] --> config
   dictation["dictation"] --> config
+  layer["gamepad-layer"] --> gamepads["gamepads"]
+  services --> gamepads
+  gamepads --> config
   record["record"]
   darling["darling"]
 ```
@@ -75,6 +78,8 @@ implies: `compositor`, `shell`, `settings`, `wallpaper` and `shaders` also use
 | `services` | What the system's services say: Wi-Fi, Bluetooth, power, users, sound, printers. | |
 | `people` | A person's account as both Greetings and Settings show it: the picture picker, the characters, and the password and name of a new account; and the rows that choose a look: color, window controls, tint and icon style. | |
 | `tools` | What every tool provider for AI apps is built on: the `org.malaysia.Tools1` D-Bus object, its tool tables and the MCP results. | `malaysia-mcp`, `malaysia-accessibility` |
+| `gamepads` | What each game controller sends and takes: its buttons, lights, triggers and rumble. | |
+| `gamepad-layer` | The program that gives games the buttons you chose in [Settings](settings/game-controllers.md). | `malaysia-gamepads` |
 | `config` | The desktop's settings, their defaults and how they are read. | |
 | `design` | The desktop's own design values (`tokens.json`): menu bar, Dock, Haibara, notifications, Spaces, Control Center and the window manager's motion. App values stay in `ctdesign`. | |
 
@@ -93,7 +98,7 @@ implies: `compositor`, `shell`, `settings`, `wallpaper` and `shaders` also use
   `cargo build -p dictation --features engine`.
 - **`record` is a program of its own** so that the video encoders are not loaded
   into every panel of the shell.
-- **Fourteen, not eighteen.** The helpers that serve one crate's data are built by
+- **Few crates.** The helpers that serve one crate's data are built by
   that crate: `malaysia-prefsd` by `settings`, `malaysia-mcp` by `tools`.
 
 ## BarrierKit
