@@ -344,7 +344,9 @@ and offers games a copy with the same name and USB id, so games and Proton find
 it as they would the controller. Through the copy it applies the profile of the
 app in front: the buttons, the dead zones and curves, the pedals, the wheel's
 centre, rotation, shifter and forces, and the strength of vibration. It knows
-the app in front from the compositor's list of windows.
+the app in front from the compositor's list of windows. With no controller
+connected it sleeps until the kernel says that its list of devices changed, and
+looks by itself every 30 seconds.
 
 Games that read the controller directly, through SDL's HIDAPI drivers or Steam
 Input, skip the copy, and Steam Input may then see the controller twice.

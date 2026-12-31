@@ -1577,8 +1577,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   because udev may open their files after the controller appears: seen with
   the first try refused.
   Settings waits for the kernel to say that `/proc/bus/input/devices` changed
-  to show or hide the Mouse and Trackpad panes; not seen with a device plugged
-  in.
+  to show or hide the Mouse and Trackpad panes, and so does
+  `malaysia-gamepads` while no controller is connected; not seen with a device
+  plugged in.
 - Keyboard: the pane and its sheets copy macOS 27.3's (shortcuts in 14
   groups, modifier keys per keyboard, input sources with each layout's
   drawing, text replacements, dictation, the setup assistant). Seen in the

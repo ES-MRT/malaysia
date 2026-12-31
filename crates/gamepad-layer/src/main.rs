@@ -5,6 +5,7 @@ mod notices;
 mod rig;
 
 use std::collections::HashMap;
+use std::fs::File;
 use std::io;
 use std::os::fd::AsRawFd;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -27,6 +28,7 @@ use felt::Felt;
 const RESCAN: Duration = Duration::from_secs(1);
 const LIGHTS_TRIED: u8 = 3;
 const WAIT_MS: i32 = 250;
+const NONE_CONNECTED_WAIT_MS: i32 = 30_000;
 const MOVING_WAIT_MS: i32 = 10;
 const FELT_WAIT_MS: i32 = 25;
 const KEY_VOLUMEDOWN: u16 = 114;
@@ -79,6 +81,7 @@ fn main() -> io::Result<()> {
     let notices = notices::follow();
     let started = Instant::now();
     let opened = unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) };
+    let devices = File::open(DEVICES).ok();
     let keys = Virtual::create(&keys_blueprint())?;
     let mut pads: Vec<Pad> = Vec::new();
     let mut settings = GameControllers::load();
@@ -92,7 +95,12 @@ fn main() -> io::Result<()> {
         let rescanned = scanned.elapsed() >= RESCAN;
         if rescanned {
             scanned = Instant::now();
-            rescan(
+            if modified() != stored {
+                stored = modified();
+                settings = GameControllers::load();
+                generation += 1;
+            }
+            let connected = rescan(
                 &mut pads,
                 &settings,
                 &keys,
@@ -101,13 +109,14 @@ fn main() -> io::Result<()> {
                 &mut sent,
             );
             greets = true;
+            if !connected && let Some(devices) = &devices {
+                poll(&[devices.as_raw_fd()], NONE_CONNECTED_WAIT_MS);
+                notices.store(false, Ordering::Relaxed);
+                scanned = Instant::now() - RESCAN;
+                continue;
+            }
             for pad in &mut pads {
                 watch(opened, pad);
-            }
-            if modified() != stored {
-                stored = modified();
-                settings = GameControllers::load();
-                generation += 1;
             }
         }
         let app = focused.lock().map(|app| app.clone()).unwrap_or_default();
@@ -247,7 +256,7 @@ fn moving(pad: &Pad) -> bool {
 }
 
 fn wait(pads: &[Pad], opened: i32, timeout: i32) {
-    let mut fds: Vec<libc::pollfd> = pads
+    let files: Vec<i32> = pads
         .iter()
         .flat_map(|pad| {
             [
@@ -258,7 +267,14 @@ fn wait(pads: &[Pad], opened: i32, timeout: i32) {
             .chain(pad.rig.iter().flat_map(rig::Rig::files))
         })
         .chain([opened])
-        .map(|fd| libc::pollfd {
+        .collect();
+    poll(&files, timeout);
+}
+
+fn poll(files: &[i32], timeout: i32) {
+    let mut fds: Vec<libc::pollfd> = files
+        .iter()
+        .map(|&fd| libc::pollfd {
             fd,
             events: libc::POLLIN,
             revents: 0,
@@ -398,8 +414,9 @@ fn rescan(
     now: Duration,
     fresh: bool,
     sent: &mut Vec<Sent>,
-) {
+) -> bool {
     let present = controllers(&std::fs::read_to_string(DEVICES).unwrap_or_default());
+    let connected = !present.is_empty();
     let [alone, parts] =
         gamepads::rig::joined(present, |wheel| settings.effective(wheel, "").wheel.joined);
     pads.retain(|pad| {
@@ -451,6 +468,7 @@ fn rescan(
             pad.shaped_for = None;
         }
     }
+    connected
 }
 
 fn wheel_of(pads: &mut [Pad]) -> Option<&mut Pad> {
