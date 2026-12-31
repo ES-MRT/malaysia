@@ -47,7 +47,11 @@ pub fn spawn() -> Sender<Order> {
 fn run(orders: Receiver<Order>) {
     let mut session = None;
     loop {
-        let (gesture, reply) = match orders.recv_timeout(IDLE) {
+        let order = match session {
+            Some(_) => orders.recv_timeout(IDLE),
+            None => orders.recv().map_err(RecvTimeoutError::from),
+        };
+        let (gesture, reply) = match order {
             Ok(order) => order,
             Err(RecvTimeoutError::Timeout) => {
                 session = None;
