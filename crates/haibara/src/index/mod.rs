@@ -37,9 +37,9 @@ const WORKERS: usize = 2;
 const IN_FLIGHT: usize = 16;
 const SEARCH_THREADS: usize = 4;
 const GATHER: Duration = Duration::from_millis(100);
+const TICK: Duration = Duration::from_secs(1);
 const BATTERY_CHECK: Duration = Duration::from_secs(30);
 const SAVE_AFTER: Duration = Duration::from_secs(10);
-const MERGE_AFTER: Duration = Duration::from_secs(60);
 const RESCAN: Duration = Duration::from_secs(15 * 60);
 const STALE_FILE: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 const BATCH_FILES: usize = 32;
@@ -235,7 +235,6 @@ enum Message {
 #[derive(Clone, Copy)]
 struct Config {
     save_after: Duration,
-    merge_after: Duration,
     rescan: Duration,
     battery_check: Duration,
     on_battery: fn() -> bool,
@@ -447,7 +446,6 @@ impl Index {
             cache,
             Config {
                 save_after: SAVE_AFTER,
-                merge_after: MERGE_AFTER,
                 rescan: RESCAN,
                 battery_check: BATTERY_CHECK,
                 on_battery: system::on_battery,
@@ -762,7 +760,11 @@ impl Engine {
             self.publish_idle();
             let wait = match self.gathered_since {
                 Some(since) => GATHER.saturating_sub(since.elapsed()),
-                None if self.waits() => Duration::from_secs(1),
+                None if self.saves() => TICK,
+                None if self.waits() => match self.held() {
+                    true => self.config.battery_check.max(TICK),
+                    false => TICK,
+                },
                 None => self.rescan_at.saturating_duration_since(Instant::now()),
             };
             match inbox.recv_timeout(wait) {
@@ -831,9 +833,24 @@ impl Engine {
     fn waits(&self) -> bool {
         let content = self.counters.content_state.load(Ordering::Relaxed);
         !self.jobs.is_empty()
-            || self.dirty.contains(&true)
             || content == ContentState::Paused as u8
             || self.content_scan && content != ContentState::Disabled as u8
+    }
+
+    fn needs_save(&self, index: usize) -> bool {
+        self.dirty[index]
+            && match wasteful(&read(&self.root(index).volume)) {
+                true => self.settled(),
+                false => self.journaled[index].is_none(),
+            }
+    }
+
+    fn settled(&self) -> bool {
+        self.jobs.is_empty() && self.in_flight == 0 && self.gathered.is_empty()
+    }
+
+    fn saves(&self) -> bool {
+        (0..self.dirty.len()).any(|index| self.needs_save(index))
     }
 
     fn quiet(&mut self) -> bool {
@@ -1125,13 +1142,9 @@ impl Engine {
                 self.queue(root, folder, Job::Read { verify: false }, false);
             }
         }
-        let journaled =
-            (0..self.dirty.len()).all(|root| !self.dirty[root] || self.journaled[root].is_some());
-        let wait = match journaled {
-            true => self.config.merge_after,
-            false => self.config.save_after,
-        };
-        if self.dirty.contains(&true) && self.quiet() && now.duration_since(self.changed_at) >= wait
+        if now.duration_since(self.changed_at) >= self.config.save_after
+            && self.saves()
+            && self.quiet()
         {
             self.save(false);
         }
@@ -1449,17 +1462,13 @@ impl Engine {
             return;
         }
         let root = self.root(index);
-        let waste = {
-            let volume = read(&root.volume);
-            volume.slots() - volume.live() > volume.live() / 4
-        };
-        let wasteful =
-            waste && self.jobs.is_empty() && self.in_flight == 0 && self.gathered.is_empty();
-        let compaction_waits = waste && !wasteful;
+        let waste = wasteful(&read(&root.volume));
+        let compacts = waste && self.settled();
+        let compaction_waits = waste && !compacts;
         if compaction_waits && !always {
             return;
         }
-        if root.file.is_none() && !wasteful {
+        if root.file.is_none() && !compacts {
             self.dirty[index] = compaction_waits;
             return;
         }
@@ -1478,7 +1487,7 @@ impl Engine {
             self.counters.saved.fetch_add(1, Ordering::Relaxed);
         }
         self.dirty[index] = compaction_waits;
-        if wasteful {
+        if compacts {
             let Some(saved) = format::decode(&bytes) else {
                 return;
             };
@@ -1504,13 +1513,16 @@ impl Engine {
     }
 
     fn save(&mut self, always: bool) {
-        if !always && !self.quiet() {
-            return;
-        }
         for index in 0..self.dirty.len() {
-            self.save_root(index, always);
+            if always || self.needs_save(index) {
+                self.save_root(index, always);
+            }
         }
     }
+}
+
+fn wasteful(volume: &Volume) -> bool {
+    volume.slots() - volume.live() > volume.live() / 4
 }
 
 pub fn locate(arguments: &[String]) {
@@ -1601,7 +1613,6 @@ mod tests {
 
     const CONFIG: Config = Config {
         save_after: Duration::ZERO,
-        merge_after: Duration::ZERO,
         rescan: Duration::from_secs(3600),
         battery_check: Duration::ZERO,
         on_battery: || false,
@@ -1837,24 +1848,15 @@ mod tests {
     }
 
     #[test]
-    fn a_batch_of_extracted_text_does_not_rewrite_the_index_before_the_quiet_period_has_passed() {
+    fn a_change_in_the_journal_does_not_rewrite_the_index_and_is_there_after_a_crash() {
         let scratch = Scratch::new("quiet");
         let root = scratch.0.join("root");
+        let cache = scratch.0.join("cache");
         tree(&root);
-        let quiet = Duration::from_millis(500);
-        let index = Index::new(
-            Some(scratch.0.join("cache")),
-            Config {
-                merge_after: quiet,
-                ..CONFIG
-            },
-            Haibara::default(),
-            Box::new(|| {}),
-        );
+        let index = self::index(&cache);
         index.add(root.clone(), local(&root));
         index.wait_idle();
         assert_eq!(index.counters.saved.load(Ordering::Relaxed), 1);
-        std::thread::sleep(quiet);
         let readme = read(&read(&index.roots)[0].volume)
             .lookup(Path::new("readme.md"))
             .unwrap();
@@ -1869,10 +1871,30 @@ mod tests {
             },
         };
         index.engine.send(Message::Extracted(batch)).unwrap();
-        index.add(root.clone(), local(&root));
-        index.wait_idle();
-        assert!(!read(&read(&index.roots)[0].words).needs(readme, seen));
+        fs::write(root.join("Docs/arrived.txt"), "").unwrap();
+        index.engine.send(Message::Watch(None)).unwrap();
+        let begun = Instant::now();
+        while names(&index, text("arrived")).is_empty() {
+            assert!(begun.elapsed() < Duration::from_secs(5), "not read again");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        for _ in 0..3 {
+            index.add(root.clone(), local(&root));
+            index.wait_idle();
+        }
         assert_eq!(index.counters.saved.load(Ordering::Relaxed), 1);
+
+        let crashed = scratch.0.join("crashed");
+        fs::create_dir(&crashed).unwrap();
+        for file in fs::read_dir(&cache).unwrap().flatten() {
+            fs::copy(file.path(), crashed.join(file.file_name())).unwrap();
+        }
+        let after = self::index(&crashed);
+        after.add(root.clone(), local(&root));
+        after.wait_idle();
+        assert_eq!(after.counters.read.load(Ordering::Relaxed), 0);
+        assert_eq!(names(&after, text("arrived")), ["arrived.txt"]);
+        assert!(!read(&read(&after.roots)[0].words).needs(readme, seen));
     }
 
     #[test]

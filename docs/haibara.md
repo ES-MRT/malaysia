@@ -155,9 +155,11 @@ systems. Its settings are in [`haibara.domain`](configuration.md#haibara).
   user's limit. Folders past both are checked every 15 minutes.
 - **On disk.** One file per volume lives in `$XDG_CACHE_HOME/malaysia/haibara/`
   (folder 0700, files 0600), with a journal beside it.
-- **The journal.** Each change is appended there at once. It is merged into the
-  file after a minute without changes, or ten seconds once the journal passes 8
-  MiB.
+- **The journal.** Each change is appended there at once. The journal is merged
+  into the file when the service stops, when it passes 8 MiB, or when more than
+  a quarter of the entries are of items that are gone. Merging writes the whole
+  file, so it waits for a size and not for a time, as
+  [SQLite's log](https://www.sqlite.org/wal.html#automatic_checkpoint) does.
 - **At start** the journal is replayed, a torn last record is dropped and only
   folders whose time stamp changed are read again. An older
   `$XDG_CACHE_HOME/malaysia/search/` and `search.domain` are renamed to
