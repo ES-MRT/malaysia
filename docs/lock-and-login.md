@@ -129,6 +129,7 @@ the button does not show, and the step says why.
 
 - Press Ctrl+Super+Q, or choose Lock Screen in the system menu.
 - Or leave the computer idle: it locks by itself, and it locks before it sleeps.
+- An open menu closes when the screen locks.
 - Once locked, the display turns off after 30 seconds without input.
 
 Settings › Lock Screen has these:

@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use smithay::backend::input::InputTime;
 use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab};
+use smithay::input::pointer::PointerGrab;
 use smithay::output::Output;
 use smithay::reexports::calloop::{
     RegistrationToken,
@@ -31,6 +32,7 @@ use crate::security::unsandboxed;
 use crate::spring::REDUCED_MOTION;
 use crate::state::State;
 use crate::windows::frame::shown;
+use crate::workspaces::desktops::dismiss_popups_of;
 
 const LOCK_CLIENT_CHECK: Duration = Duration::from_secs(1);
 const FADE: Duration = Duration::from_millis(design::LOCK_FADE_MS);
@@ -303,7 +305,14 @@ impl State {
         self.stop_captures();
         self.cancel_switch();
         let pointer = self.seat.get_pointer().unwrap();
-        if pointer.with_grab(|_, grab| grab.is::<PopupPointerGrab<State>>()) == Some(true) {
+        let menu_open_on = pointer
+            .with_grab(|_, grab| {
+                let grab = grab.downcast_ref::<PopupPointerGrab<State>>()?;
+                grab.start_data().focus.clone()
+            })
+            .flatten();
+        if let Some((root, _)) = menu_open_on {
+            dismiss_popups_of(&root);
             pointer.unset_grab(self, SERIAL_COUNTER.next_serial(), InputTime::now());
         }
         self.keep_lock_focus();

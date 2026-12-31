@@ -5,6 +5,7 @@ use smithay::desktop::space::SpaceElement;
 use smithay::desktop::{PopupManager, Space, layer_map_for_output};
 use smithay::output::Output;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as ToplevelState;
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Serial};
 
 use crate::capture::transformed_size;
@@ -183,6 +184,12 @@ pub fn move_window(window: &Window, from: &mut Space<Window>, to: &mut Space<Win
     to.map_element(window.clone(), location, false);
     while let Some(sheet) = modal_child(from, window) {
         move_window(&sheet, from, to);
+    }
+}
+
+pub fn dismiss_popups_of(root: &WlSurface) {
+    for (popup, _) in PopupManager::popups_for_surface(root) {
+        let _ = PopupManager::dismiss_popup(root, &popup);
     }
 }
 
@@ -496,10 +503,7 @@ impl State {
 
     pub fn dismiss_popups(&self) {
         for window in self.shown_windows() {
-            let toplevel = window.toplevel().unwrap();
-            for (popup, _) in PopupManager::popups_for_surface(toplevel.wl_surface()) {
-                let _ = PopupManager::dismiss_popup(toplevel.wl_surface(), &popup);
-            }
+            dismiss_popups_of(window.toplevel().unwrap().wl_surface());
         }
     }
 
