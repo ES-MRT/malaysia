@@ -66,7 +66,7 @@ impl FrameClock {
 
     pub fn next_presentation(&self, now: Duration) -> Duration {
         let Some(last) = self.last_presentation.filter(|_| !self.refresh.is_zero()) else {
-            return now + self.refresh;
+            return now.saturating_add(self.refresh);
         };
         if self.variable {
             return now.max(last + self.refresh);
@@ -485,6 +485,8 @@ mod tests {
         assert_eq!(clock.latch_opens(ms(132)), ms(116));
         assert_eq!(clock.latch_opens(ms(133)), ms(132));
         assert_eq!(clock.latch_opens(ms(90)), ms(100));
+        let not_shown_yet = FrameClock::new(REFRESH, true, false);
+        assert!(not_shown_yet.latch_opens(Duration::MAX) > ms(133));
         let mut variable = FrameClock::new(REFRESH, true, true);
         variable.presented(ms(100));
         variable.rendered(ms(5));
