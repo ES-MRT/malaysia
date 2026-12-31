@@ -166,6 +166,7 @@ impl Drm {
                     }
                     state.forget_frames_in_flight();
                     state.needs_redraw = true;
+                    state.note_activity();
                     rescan(state);
                 }
             }
@@ -206,21 +207,14 @@ impl Drm {
         self.monitors.iter().map(|monitor| &monitor.output)
     }
 
-    fn scan(
-        &mut self,
-        display_handle: &DisplayHandle,
-    ) -> Result<(Vec<Output>, Vec<Output>), Box<dyn Error>> {
-        let (mut added, mut removed) = (Vec::new(), Vec::new());
+    fn scan(&mut self, display_handle: &DisplayHandle) -> Result<Vec<Output>, Box<dyn Error>> {
+        let mut added = Vec::new();
         for event in self.scanner.scan_connectors(&self.device)? {
             if let DrmScanEvent::Disconnected {
                 crtc: Some(crtc), ..
             } = event
-                && let Some(index) = self
-                    .monitors
-                    .iter()
-                    .position(|monitor| monitor.crtc == crtc)
             {
-                removed.push(self.monitors.remove(index).output);
+                self.monitors.retain(|monitor| monitor.crtc != crtc);
             }
         }
         let mut unlit = self
@@ -260,12 +254,9 @@ impl Drm {
                 Err(error) => tracing::warn!(%error, ?crtc, "display not lit"),
             }
         }
-        let closed_display = self.closed_display();
-        let (off, on): (Vec<_>, Vec<_>) = std::mem::take(&mut self.monitors)
-            .into_iter()
-            .partition(|monitor| closed_display && monitor.built_in);
-        self.monitors = on;
-        removed.extend(off.into_iter().map(|monitor| monitor.output));
+        if self.closed_display() {
+            self.monitors.retain(|monitor| !monitor.built_in);
+        }
         self.monitors
             .sort_by_key(|monitor| (!monitor.built_in, monitor.output.name()));
         tell_twins_apart(&self.outputs().collect::<Vec<_>>());
@@ -273,7 +264,7 @@ impl Drm {
             monitor.offer.identity = identity(&monitor.output);
         }
         self.publish_offers();
-        Ok((added, removed))
+        Ok(added)
     }
 
     pub fn publish_offers(&self) {
@@ -582,8 +573,12 @@ impl Drm {
         }
     }
 
-    pub fn is_active(&self) -> bool {
-        self.device.is_active() && !self.asleep
+    pub fn lit(&self) -> bool {
+        self.device.is_active() && !self.asleep && !self.monitors.is_empty()
+    }
+
+    pub fn draws(&self, output: &Output) -> bool {
+        self.lit() && self.shown_on(output).is_some()
     }
 
     pub fn syncobj_state(&self, display: &DisplayHandle) -> Option<DrmSyncobjState> {
@@ -649,7 +644,9 @@ impl Drm {
         }
         self.device.activate(true)?;
         for monitor in &mut self.monitors {
-            monitor.compositor.reset_state()?;
+            if let Err(error) = monitor.compositor.reset_state() {
+                tracing::warn!(%error, "the display state was not reset");
+            }
             if let Err(error) = monitor.compositor.frame_submitted() {
                 tracing::warn!(%error, "frame submit after resume failed");
             }
@@ -831,10 +828,18 @@ pub fn rescan(state: &mut State) {
     if !drm.device.is_active() {
         return;
     }
-    let (added, removed) = match drm.scan(&state.display_handle) {
-        Ok(changes) => changes,
+    let added = match drm.scan(&state.display_handle) {
+        Ok(added) => added,
         Err(error) => return tracing::warn!(%error, "displays not scanned"),
     };
+    let gone: Vec<_> = state
+        .frames
+        .iter()
+        .map(|frames| &frames.output)
+        .filter(|output| drm.shown_on(output).is_none())
+        .cloned()
+        .collect();
+    let plugged_in = !added.is_empty() && !drm.asleep;
     let added: Vec<_> = added
         .into_iter()
         .map(|output| {
@@ -845,12 +850,15 @@ pub fn rescan(state: &mut State) {
     for (output, variable) in added {
         state.add_output(output, variable);
     }
-    for output in &removed {
+    for output in &gone {
         state.remove_output(output);
     }
     state.apply_displays();
     state.publish_places();
     state.judge_lid(UNDOCKED_GRACE);
+    if plugged_in {
+        state.note_activity();
+    }
 }
 
 fn vblank(state: &mut State, crtc: crtc::Handle, metadata: Option<DrmEventMetadata>) {

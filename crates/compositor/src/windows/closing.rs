@@ -144,7 +144,7 @@ pub fn draw_into(
 
 impl State {
     pub fn capture_closing(&mut self, surface: &WlSurface) {
-        if self.modal_motion_held() || !shown(surface) {
+        if self.modal_motion_held() || !shown(surface) || !self.backend.draws(&self.output) {
             return;
         }
         let Some(window) = self.window_for_surface(surface).cloned() else {

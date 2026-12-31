@@ -71,9 +71,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Displays are probed again on each udev change of the GPU and when the
   session resumes; a display left unlit (no modes yet, no free CRTC, or a
   failed light) is tried again on each probe, but a changed mode list on a lit
-  display is ignored. Unplugging the last display leaves the compositor retrying to draw
-  on every refresh. Only one GPU is driven, so a display wired to a second one
-  stays dark. The NVIDIA path is in testing: it runs on an RTX 3060 with four
+  display is ignored. With the last display unplugged nothing is drawn and the
+  display sleep waits; plugging one in counts as activity, so its timers start
+  again; not tried on a computer. Only one GPU is driven, so a display wired to
+  a second one stays dark. The NVIDIA path is in testing: it runs on an RTX 3060 with four
   displays, but that it stops the driver's leak of a fence per texture is not
   measured; nor is the Intel swapchain without
   compressed (CCS) buffers, nor picking the second GPU when only it has a

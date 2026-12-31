@@ -781,6 +781,13 @@ impl Backend {
             Backend::Winit(winit) => winit.renderer_and_effects(),
         }
     }
+
+    pub fn draws(&self, output: &Output) -> bool {
+        match self {
+            Backend::Drm(drm) => drm.draws(output),
+            Backend::Winit(_) => true,
+        }
+    }
 }
 
 pub struct DndIcon {

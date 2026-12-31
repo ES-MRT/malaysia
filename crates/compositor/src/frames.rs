@@ -319,9 +319,8 @@ impl State {
             {
                 continue;
             }
-            match &self.backend {
-                Backend::Drm(drm) if !drm.is_active() => {}
-                _ => self.schedule_render(index),
+            if self.backend.draws(&frames.output) {
+                self.schedule_render(index);
             }
         }
     }
@@ -348,7 +347,7 @@ impl State {
                 return TimeoutAction::Drop;
             };
             state.frames[index].waiting_for_dispatch = false;
-            if !matches!(&state.backend, Backend::Drm(drm) if !drm.is_active()) {
+            if state.backend.draws(&output) {
                 state.render(index, target.saturating_sub(monotonic_now()));
             }
             TimeoutAction::Drop

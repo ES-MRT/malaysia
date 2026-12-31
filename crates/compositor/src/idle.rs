@@ -236,7 +236,7 @@ impl State {
         let lock = self.lock_timeout().filter(|_| !self.idle.locked_by_idle);
         let sleep = self
             .display_sleep()
-            .filter(|_| matches!(&self.backend, Backend::Drm(drm) if !drm.asleep()));
+            .filter(|_| matches!(&self.backend, Backend::Drm(drm) if drm.lit()));
         lock.into_iter()
             .chain(sleep)
             .chain(self.keyboard_light_off_after())
@@ -277,7 +277,7 @@ impl State {
         }
         let lock_timeout = self.lock_timeout();
         if let Backend::Drm(drm) = &mut self.backend
-            && !drm.asleep()
+            && drm.lit()
         {
             self.idle.lock_once_asleep = lock_timeout;
             self.idle.awake_since = Instant::now();
