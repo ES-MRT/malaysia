@@ -346,7 +346,7 @@ impl App for MediaKeys {
             let (indicators, mut changed) = unbounded();
             let followed = keys.clone();
             std::thread::spawn(move || {
-                mpris::watch_with(move |shown| {
+                mpris::watch_with(false, move |shown| {
                     let player = match shown {
                         Feed::Ready(playing) => Some(playing.player),
                         _ => None,

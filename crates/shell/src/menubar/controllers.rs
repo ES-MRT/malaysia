@@ -2,13 +2,15 @@ use std::time::Duration;
 
 use config::GameControllers;
 use services::gamepads::{Battery, battery, listed};
+use services::poll::changes_in;
 
 use super::settings_pane;
 use super::status::Glyph;
 use super::status_menu::Row;
 use crate::localize::tr;
 
-pub(super) const LOOK_AGAIN: Duration = Duration::from_secs(5);
+const DEVICES: &str = "/dev/input";
+const LOOK_AGAIN: Duration = Duration::from_secs(5);
 const GLYPH: &str = include_str!("symbols/bar-controller-battery.svg");
 const LEVEL_FROM: f32 = 2.0;
 const LEVEL_SPAN: f32 = 18.0;
@@ -17,6 +19,14 @@ const LEVEL_SPAN: f32 = 18.0;
 pub(super) struct Charged {
     name: String,
     battery: Battery,
+}
+
+pub(super) fn follow() -> impl FnMut() + Send + 'static {
+    let mut plugged = changes_in(vec![DEVICES.into()]);
+    move || match listed().is_empty() {
+        true => plugged(),
+        false => std::thread::sleep(LOOK_AGAIN),
+    }
 }
 
 pub(super) fn charged() -> Vec<Charged> {

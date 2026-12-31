@@ -219,7 +219,7 @@ fn takes_presses(widget: &Widget) -> bool {
 }
 
 fn watch_or_sample(sender: UnboundedSender<Feed<Playing>>) {
-    mpris::watch_with(move |shown| {
+    mpris::watch_with(true, move |shown| {
         let shown = match shown {
             Feed::Ready(_) => shown,
             _ => Feed::Ready(Playing {

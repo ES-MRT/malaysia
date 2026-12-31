@@ -10,7 +10,6 @@ use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures_util::future::{join_all, select};
 use futures_util::{FutureExt, Stream, StreamExt};
 use services::bus::{Properties, SETTLE};
-use zbus::fdo::{DBusProxy, NameOwnerChangedStream};
 use zbus::proxy::CacheProperties;
 use zbus::zvariant::OwnedValue;
 use zbus::{MatchRule, MessageStream};
@@ -24,6 +23,7 @@ use super::registrar::{self, Windows};
 use crate::apps::FUSHI;
 use crate::toplevels::Toplevel;
 
+const DBUS: &str = "org.freedesktop.DBus";
 const DBUSMENU: &str = "com.canonical.dbusmenu";
 pub(super) const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const CALL_TIMEOUT: Duration = Duration::from_millis(500);
@@ -322,8 +322,7 @@ pub async fn within<T>(call: impl Future<Output = zbus::Result<T>>) -> zbus::Res
 
 pub struct Named {
     signals: MessageStream,
-    owners: NameOwnerChangedStream,
-    prefix: &'static str,
+    owners: MessageStream,
 }
 
 pub struct Heard {
@@ -334,32 +333,30 @@ pub struct Heard {
 impl Named {
     pub async fn follow(
         bus: &zbus::Connection,
-        dbus: &DBusProxy<'_>,
         path: &'static str,
         prefix: &'static str,
     ) -> zbus::Result<Named> {
-        let rule = MatchRule::builder()
+        let signals = MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
             .path(path)?
             .build();
+        let owners = MatchRule::builder()
+            .msg_type(zbus::message::Type::Signal)
+            .sender(DBUS)?
+            .member("NameOwnerChanged")?
+            .arg0ns(prefix.trim_end_matches('.'))?
+            .build();
         Ok(Named {
-            signals: MessageStream::for_match_rule(rule, bus, None).await?,
-            owners: dbus.receive_name_owner_changed().await?,
-            prefix,
+            signals: MessageStream::for_match_rule(signals, bus, None).await?,
+            owners: MessageStream::for_match_rule(owners, bus, None).await?,
         })
     }
 
     pub async fn changed(&mut self) -> Option<Heard> {
         let mut signals = Vec::new();
-        loop {
-            futures_util::select! {
-                signal = self.signals.next().fuse() => { signals.extend(signal?.ok()); break },
-                change = self.owners.next().fuse() => match change {
-                    Some(change) if change.args().is_ok_and(|args| args.name().starts_with(self.prefix)) => break,
-                    Some(_) => continue,
-                    None => return None,
-                },
-            }
+        futures_util::select! {
+            signal = self.signals.next().fuse() => signals.extend(signal?.ok()),
+            change = self.owners.next().fuse() => _ = change?,
         }
         let at = Instant::now();
         async_io::Timer::after(SETTLE).await;

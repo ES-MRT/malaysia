@@ -309,7 +309,7 @@ asking again and again.
 | Item | Backend |
 |---|---|
 | Battery | UPower, only when it has one; Low Power Mode is power-profiles-daemon. UPower decides when the battery is low and what happens at the end. `power_source.rs` follows the power source: energy mode, dimming, warnings and the charge limit. |
-| Game controllers | Each controller's `power_supply` in sysfs, read every 5 seconds, since the kernel tells of a new charge only through udev. A driver that gives only a level, as `hid-nintendo` does, counts as UPower counts it: Full 100 %, High 70 %, Normal 55 %, Low 10 %, Critical 5 %. |
+| Game controllers | Each controller's `power_supply` in sysfs, read every 5 seconds while one is connected, since the kernel tells of a new charge only through udev. A driver that gives only a level, as `hid-nintendo` does, counts as UPower counts it: Full 100 %, High 70 %, Normal 55 %, Low 10 %, Critical 5 %. |
 | Display, Keyboard Brightness | logind's `SetBrightness`, and [DDC/CI](displays.md#brightness-of-a-monitor) for a monitor. |
 | Sound | `pactl`. The Sound Enhancements row is there on PipeWire. |
 | Stop item, screen in Activity | The programs with an `ext-image-copy-capture` session, which the compositor names in `Capturing`. |

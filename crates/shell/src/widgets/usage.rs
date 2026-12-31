@@ -4,6 +4,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use config::{Notice, ScreenTime};
+use services::bus::system;
 use zbus::zvariant::OwnedValue;
 
 use super::listing::{Lead, Listing, Row};
@@ -34,8 +35,9 @@ pub(super) fn warn_of_time_limit() {
 
 pub async fn locked() -> bool {
     async {
-        let bus = zbus::Connection::system().await?;
+        let bus = system()?;
         let locked: OwnedValue = bus
+            .inner()
             .call_method(
                 Some("org.freedesktop.login1"),
                 "/org/freedesktop/login1/session/auto",

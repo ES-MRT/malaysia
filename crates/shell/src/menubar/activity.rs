@@ -66,7 +66,7 @@ pub(super) fn watch(sender: UnboundedSender<Feed<Vec<Agent>>>) {
 async fn follow(sender: &UnboundedSender<Feed<Vec<Agent>>>) -> zbus::Result<()> {
     let bus = connection().await?;
     let dbus = DBusProxy::new(&bus).await?;
-    let mut agents = Named::follow(&bus, &dbus, PATH, PREFIX).await?;
+    let mut agents = Named::follow(&bus, PATH, PREFIX).await?;
     loop {
         let mut found = Vec::new();
         let names = dbus.list_names().await?;

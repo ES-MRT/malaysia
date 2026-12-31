@@ -58,22 +58,22 @@ impl Playing {
 }
 
 pub(crate) fn watch(sender: UnboundedSender<Feed<Playing>>) {
-    watch_with(move |shown| sender.unbounded_send(shown).is_ok());
+    watch_with(true, move |shown| sender.unbounded_send(shown).is_ok());
 }
 
-pub(crate) fn watch_with(show: impl Fn(Feed<Playing>) -> bool) {
+pub(crate) fn watch_with(tells_position: bool, show: impl Fn(Feed<Playing>) -> bool) {
     async_io::block_on(async {
-        if let Err(error) = follow(&show).await {
+        if let Err(error) = follow(tells_position, &show).await {
             eprintln!("Now Playing does not follow MPRIS: {error}");
             show(Feed::Missing);
         }
     });
 }
 
-async fn follow(show: &impl Fn(Feed<Playing>) -> bool) -> zbus::Result<()> {
+async fn follow(tells_position: bool, show: &impl Fn(Feed<Playing>) -> bool) -> zbus::Result<()> {
     let bus = connection().await?;
     let dbus = DBusProxy::new(&bus).await?;
-    let mut players = Named::follow(&bus, &dbus, PATH, PREFIX).await?;
+    let mut players = Named::follow(&bus, PATH, PREFIX).await?;
     let mut shown = read(&bus, &dbus, None, None).await;
     loop {
         if !show(shown.clone().map_or(Feed::Missing, Feed::Ready)) {
@@ -82,7 +82,9 @@ async fn follow(show: &impl Fn(Feed<Playing>) -> bool) -> zbus::Result<()> {
         let mut changed = pin!(players.changed());
         shown = loop {
             let refresh = match &shown {
-                Some(playing) if playing.playing => async_io::Timer::after(REFRESH),
+                Some(playing) if tells_position && playing.playing => {
+                    async_io::Timer::after(REFRESH)
+                }
                 _ => async_io::Timer::never(),
             };
             match (select(changed.as_mut(), refresh).await, &shown) {

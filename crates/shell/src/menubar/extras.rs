@@ -23,7 +23,7 @@ use services::bus::{Feed, report, run, use_live};
 use services::ddc;
 use services::ferricast::{self, Mirroring};
 use services::nm::{self, Nm};
-use services::poll::{changes_in, use_awaited, use_polled};
+use services::poll::{changes_in, use_awaited};
 use services::power::{Profiles, Supply};
 use services::sound::{self, Volume};
 use torin::prelude::{Alignment, Area, Direction, Size};
@@ -125,7 +125,7 @@ impl Component for Extras {
         let mirroring = use_live::<Mirroring>();
         let printing = use_live::<Printing>();
         let filmed = use_live::<Vec<Recording>>();
-        let charged = use_polled(controllers::LOOK_AGAIN, Vec::new, controllers::charged);
+        let charged = use_awaited(controllers::follow, Vec::new, controllers::charged);
         let others_shown = use_state(|| false);
         let summoned = use_state(|| None::<String>);
         let summoned_to_edit = use_state(|| true);

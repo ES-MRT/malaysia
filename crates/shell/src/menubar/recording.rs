@@ -16,7 +16,6 @@ use futures_channel::mpsc::UnboundedSender;
 use futures_util::future::{Either, select};
 use services::bus::{Feed, Live, get};
 use torin::prelude::{Area, Gaps};
-use zbus::fdo::DBusProxy;
 
 use super::activity::{button, panel_size, row};
 use super::bus::{Named, properties};
@@ -74,8 +73,7 @@ pub(super) fn watch(sender: UnboundedSender<Feed<Vec<Recording>>>) {
 
 async fn follow(sender: &UnboundedSender<Feed<Vec<Recording>>>) -> zbus::Result<()> {
     let bus = connection().await?;
-    let dbus = DBusProxy::new(&bus).await?;
-    let mut toolbar = Named::follow(&bus, &dbus, PATH, NAME).await?;
+    let mut toolbar = Named::follow(&bus, PATH, NAME).await?;
     loop {
         let mut changed = pin!(toolbar.changed());
         loop {
