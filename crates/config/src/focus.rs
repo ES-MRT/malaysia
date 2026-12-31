@@ -182,7 +182,7 @@ mod tests {
 
     const MONDAY: usize = 1;
     const TUESDAY: usize = 2;
-    const NOW: i64 = 1_000_000;
+    const NOW: i64 = 1_000_020;
 
     fn with(schedule: Schedule) -> Focuses {
         let focus = Focus {

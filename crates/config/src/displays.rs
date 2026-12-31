@@ -210,7 +210,7 @@ pub fn local_minute() -> (u16, i64) {
 
 pub(crate) fn next_time(wanted: u16, minute: u16, now: i64) -> i64 {
     let left = (i64::from(wanted) - i64::from(minute)).rem_euclid(MINUTES_A_DAY);
-    now + if left == 0 { MINUTES_A_DAY } else { left } * 60
+    now - now.rem_euclid(60) + if left == 0 { MINUTES_A_DAY } else { left } * 60
 }
 
 pub(crate) fn within(from: u16, to: u16, minute: u16) -> bool {
@@ -732,7 +732,9 @@ mod tests {
         assert!(night.on(23 * 60, 0));
         assert!(night.on(6 * 60, 0));
         assert!(!night.on(12 * 60, 0));
-        assert_eq!(night.schedule_end(23 * 60, 0), 8 * 3600);
+        for second in [0, 45] {
+            assert_eq!(night.schedule_end(23 * 60, second), 8 * 3600);
+        }
         let paused = NightShift {
             manual_on: false,
             manual_until: 100,
