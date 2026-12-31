@@ -42,7 +42,7 @@ const SNAPCRAFT: Icon = (PLAIN_TILE, Some(include_bytes!("symbols/snapcraft.svg"
 const DRIVER: Icon = (include_bytes!("symbols/update-driver.svg"), None);
 const PACKAGES: Icon = (include_bytes!("symbols/update-packages.svg"), None);
 const MALAYSIA: Icon = (
-    include_bytes!("../../shell/src/greetings/malaysia.svg"),
+    include_bytes!("../../shell/src/shared/look/malaysia.svg"),
     None,
 );
 
