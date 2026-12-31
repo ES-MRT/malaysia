@@ -11,7 +11,7 @@ const PRESETS: &str = "presets";
 pub struct Printing {
     pub last_printer: String,
     pub last_used: PrintSettings,
-    #[serde(deserialize_with = "crate::valid_entries")]
+    #[serde(deserialize_with = "crate::tolerant_entries")]
     pub presets: BTreeMap<String, PrintSettings>,
     pub show_sidebar: bool,
     pub show_printer_icons: bool,

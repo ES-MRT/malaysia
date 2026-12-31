@@ -34,7 +34,7 @@ pub struct GameMode {
     pub tell_television: bool,
     pub active: bool,
     pub silenced: bool,
-    #[serde(deserialize_with = "crate::valid_entries")]
+    #[serde(deserialize_with = "crate::tolerant_entries")]
     pub games: BTreeMap<String, Game>,
 }
 

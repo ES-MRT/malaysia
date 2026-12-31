@@ -20,11 +20,11 @@ pub struct GameControllers {
     pub share_press: ShareAction,
     pub share_hold: ShareAction,
     pub share_double: ShareAction,
-    #[serde(deserialize_with = "crate::valid_entries")]
+    #[serde(deserialize_with = "crate::tolerant_entries")]
     pub profiles: BTreeMap<String, Profile>,
-    #[serde(deserialize_with = "crate::valid_entries")]
+    #[serde(deserialize_with = "crate::tolerant_entries")]
     pub controllers: BTreeMap<String, Assigned>,
-    #[serde(deserialize_with = "crate::valid_entries")]
+    #[serde(deserialize_with = "crate::tolerant_entries")]
     pub apps: BTreeMap<String, AppControls>,
 }
 

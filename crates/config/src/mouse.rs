@@ -41,9 +41,9 @@ pub struct Mouse {
     pub secondary_click: SecondaryButton,
     #[serde(deserialize_with = "scroll_speed")]
     pub scroll_speed: f32,
-    #[serde(deserialize_with = "crate::valid_entries")]
+    #[serde(deserialize_with = "crate::tolerant_entries")]
     pub models: BTreeMap<String, MouseModel>,
-    #[serde(deserialize_with = "crate::valid_entries")]
+    #[serde(deserialize_with = "crate::tolerant_entries")]
     pub apps: BTreeMap<String, AppButtons>,
 }
 

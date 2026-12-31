@@ -3,7 +3,7 @@ use std::io;
 use std::path::PathBuf;
 
 use ctappearance::preferences::{Setting, ValueKind};
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 
 const DOMAIN: &str = "notifications";
 
@@ -13,7 +13,7 @@ pub struct Notifications {
     pub previews: Previews,
     #[serde(rename = "lock-screen")]
     pub lock_screen: bool,
-    #[serde(deserialize_with = "tolerant_apps")]
+    #[serde(deserialize_with = "crate::tolerant_entries")]
     pub apps: BTreeMap<String, AppNotifications>,
 }
 
@@ -176,19 +176,6 @@ pub fn store_previews(previews: Previews) -> io::Result<()> {
 
 fn store(path_in_table: &[&str], value: toml::Value) -> io::Result<()> {
     crate::store_at(DOMAIN, path_in_table, value)
-}
-
-fn tolerant_apps<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<BTreeMap<String, AppNotifications>, D::Error> {
-    let apps = BTreeMap::<String, toml::Value>::deserialize(deserializer)?;
-    Ok(apps
-        .into_iter()
-        .filter_map(|(id, app)| match app {
-            toml::Value::Table(app) => Some((id, crate::tolerant(app))),
-            _ => None,
-        })
-        .collect())
 }
 
 #[cfg(test)]

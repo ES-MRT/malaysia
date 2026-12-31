@@ -14,7 +14,7 @@ const DOMAIN: &str = "focus";
 pub struct Focuses {
     pub manual: String,
     pub manual_until: i64,
-    #[serde(deserialize_with = "crate::valid_entries")]
+    #[serde(deserialize_with = "crate::tolerant_entries")]
     pub modes: BTreeMap<String, Focus>,
 }
 
@@ -202,6 +202,13 @@ mod tests {
             to,
             days: std::array::from_fn(|index| index == day),
         }
+    }
+
+    #[test]
+    fn a_focus_with_a_bad_value_keeps_its_other_ones() {
+        let stored = "[modes.work]\nurgent = 3\napps = [\"org.lab.Mail\"]";
+        let focuses: Focuses = toml::from_str(stored).unwrap();
+        assert_eq!(focuses.mode("work").apps, ["org.lab.Mail"]);
     }
 
     #[test]

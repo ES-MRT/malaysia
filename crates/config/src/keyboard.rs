@@ -21,6 +21,7 @@ pub struct Keyboard {
     pub command: ModifierKey,
     #[serde(rename = "globe-key")]
     pub globe: ModifierKey,
+    #[serde(deserialize_with = "crate::valid_entries")]
     pub keyboard_modifier_keys: BTreeMap<String, BTreeMap<String, ModifierKey>>,
     pub press_globe_key: GlobeKeyAction,
     pub keyboard_navigation: bool,
@@ -34,9 +35,11 @@ pub struct Keyboard {
     pub shortcuts: BTreeMap<String, String>,
     pub shortcuts_off: Vec<String>,
     pub shortcuts_on: Vec<String>,
+    #[serde(deserialize_with = "crate::valid_entries")]
     pub app_shortcuts: BTreeMap<String, BTreeMap<String, String>>,
     pub standard_function_keys: bool,
     pub key_labels: KeyLabels,
+    #[serde(deserialize_with = "crate::valid_entries")]
     pub text_substitutions: BTreeMap<String, String>,
     pub show_keyboard_menu: bool,
     pub correct_spelling: bool,
@@ -651,6 +654,17 @@ mod tests {
         assert_eq!(function_keys_first("2\n"), Some(true));
         assert_eq!(function_keys_first("0\n"), None);
         assert_eq!(function_keys_first("4\n"), None);
+    }
+
+    #[test]
+    fn one_bad_entry_leaves_the_other_replacements_and_keys() {
+        let stored = "[text-substitutions]\nomw = \"On my way!\"\nbad = 3\n[keyboard-modifier-keys.\"004c:0267\"]\ncaps-lock-key = \"escape\"\n[keyboard-modifier-keys.\"0001:0001\"]\ncaps-lock-key = 3";
+        let keyboard: Keyboard = toml::from_str(stored).unwrap();
+        assert_eq!(keyboard.text_substitutions.len(), 1);
+        assert_eq!(
+            keyboard.modifiers_of(Some("004c:0267"))[0],
+            ModifierKey::Escape
+        );
     }
 
     #[test]

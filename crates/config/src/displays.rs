@@ -18,7 +18,7 @@ pub struct Displays {
     pub refresh: BTreeMap<String, RefreshRate>,
     #[serde(deserialize_with = "crate::valid_entries")]
     pub scale: BTreeMap<String, f64>,
-    #[serde(deserialize_with = "crate::valid_entries")]
+    #[serde(deserialize_with = "crate::tolerant_entries")]
     pub layout: BTreeMap<String, Layout>,
     #[serde(deserialize_with = "crate::valid_entries")]
     pub mode: BTreeMap<String, (i32, i32)>,

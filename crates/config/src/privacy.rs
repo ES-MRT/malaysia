@@ -13,7 +13,7 @@ pub struct Privacy {
     pub agent_control: bool,
     pub agent_changes_without_asking: bool,
     pub input_control_apps: Vec<String>,
-    #[serde(deserialize_with = "crate::valid_entries")]
+    #[serde(deserialize_with = "crate::tolerant_entries")]
     pub agent_apps: BTreeMap<String, AgentApp>,
 }
 

@@ -342,6 +342,16 @@ where
         .collect())
 }
 
+fn tolerant_entries<'de, D, T>(deserializer: D) -> Result<BTreeMap<String, T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Default + DeserializeOwned,
+{
+    let entries: BTreeMap<String, toml::Table> = valid_entries(deserializer)?;
+    let entries = entries.into_iter();
+    Ok(entries.map(|(key, entry)| (key, tolerant(entry))).collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
