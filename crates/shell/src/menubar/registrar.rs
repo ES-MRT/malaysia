@@ -29,6 +29,16 @@ impl Windows {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn add(&self, window: Window) {
+        self.remove(&window.sender, window.id);
+        self.lock().push(window);
+    }
+
+    fn remove(&self, sender: &str, id: u32) {
+        self.lock()
+            .retain(|window| window.id != id || window.sender != sender);
+    }
+
     pub fn of_process(&self, pid: u32) -> Option<MenuAddress> {
         let windows = self.lock();
         let window = windows
@@ -73,16 +83,12 @@ impl Registrar {
             return;
         };
         let pid = process_of(connection, &sender).await;
-        {
-            let mut windows = self.windows.lock();
-            windows.retain(|window| window.id != window_id);
-            windows.push(Window {
-                id: window_id,
-                sender: sender.clone(),
-                path: menu_object_path.clone(),
-                pid,
-            });
-        }
+        self.windows.add(Window {
+            id: window_id,
+            sender: sender.clone(),
+            path: menu_object_path.clone(),
+            pid,
+        });
         self.changed.notify();
         let _ = Self::window_registered(&emitter, window_id, &sender, menu_object_path).await;
     }
@@ -90,9 +96,13 @@ impl Registrar {
     async fn unregister_window(
         &self,
         window_id: u32,
+        #[zbus(header)] header: Header<'_>,
         #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
     ) {
-        self.windows.lock().retain(|window| window.id != window_id);
+        let Some(sender) = header.sender() else {
+            return;
+        };
+        self.windows.remove(sender, window_id);
         self.changed.notify();
         let _ = Self::window_unregistered(&emitter, window_id).await;
     }
@@ -101,6 +111,7 @@ impl Registrar {
         self.windows
             .lock()
             .iter()
+            .rev()
             .find(|window| window.id == window_id)
             .map(|window| (window.sender.clone(), window.path.clone()))
             .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("no menu for window {window_id}")))
@@ -196,4 +207,29 @@ pub async fn serve(
         )
         .detach();
     Ok(windows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_apps_that_give_their_windows_the_same_number_keep_their_own_menus() {
+        let windows = Windows::default();
+        let window = |sender: &str, path: &str, pid| Window {
+            id: 1,
+            sender: sender.to_owned(),
+            path: path.try_into().unwrap(),
+            pid,
+        };
+        let path = |pid| windows.of_process(pid).map(|menu| menu.path);
+        windows.add(window(":1.5", "/first", 50));
+        windows.add(window(":1.6", "/second", 60));
+        assert_eq!(path(50).as_deref(), Some("/first"));
+        windows.add(window(":1.5", "/changed", 50));
+        windows.remove(":1.6", 1);
+        assert_eq!(path(50).as_deref(), Some("/changed"));
+        assert_eq!(path(60), None);
+        assert_eq!(windows.lock().len(), 1);
+    }
 }
