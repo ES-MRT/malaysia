@@ -469,6 +469,31 @@ struct Choices {
     new_account: NewAccount,
 }
 
+fn ask_zones(
+    simulate: bool,
+    mut zones: State<Vec<String>>,
+    mut current_zone: State<Option<String>>,
+    mut zone: State<Vec<usize>>,
+) {
+    services::bus::run_in_background(
+        move || match simulate {
+            true => (
+                SIMULATED_ZONES.map(str::to_owned).to_vec(),
+                Some(SIMULATED_ZONES[5].to_owned()),
+            ),
+            false => timedate::zones(),
+        },
+        move |(listed, current)| {
+            let chosen = current
+                .as_ref()
+                .and_then(|current| listed.iter().position(|zone| zone == current));
+            zone.set(chosen.into_iter().collect());
+            zones.set(listed);
+            current_zone.set(current);
+        },
+    );
+}
+
 fn use_choices(preview: bool, simulate: bool, route: Route) -> Choices {
     let (appearance, accessibility) = use_hook(|| (load_appearance(), Accessibility::load()));
     let language = LANGUAGES
@@ -483,27 +508,9 @@ fn use_choices(preview: bool, simulate: bool, route: Route) -> Choices {
             });
         }
     });
-    let (mut zones, mut current_zone) = (use_state(Vec::new), use_state(|| None));
-    let mut zone = use_state(Vec::new);
-    use_hook(move || {
-        services::bus::run_in_background(
-            move || match simulate {
-                true => (
-                    SIMULATED_ZONES.map(str::to_owned).to_vec(),
-                    Some(SIMULATED_ZONES[5].to_owned()),
-                ),
-                false => timedate::zones(),
-            },
-            move |(listed, current)| {
-                let chosen = current
-                    .as_ref()
-                    .and_then(|current| listed.iter().position(|zone| zone == current));
-                zone.set(chosen.into_iter().collect());
-                zones.set(listed);
-                current_zone.set(current);
-            },
-        );
-    });
+    let (zones, current_zone) = (use_state(Vec::new), use_state(|| None));
+    let zone = use_state(Vec::new);
+    use_hook(move || ask_zones(simulate, zones, current_zone, zone));
     let first_scheme = match appearance.automatic_scheme {
         true => 2,
         false => usize::from(appearance.color_scheme.is_dark()),
@@ -2451,6 +2458,16 @@ struct TimeZones {
 impl Component for TimeZones {
     fn render(&self) -> impl IntoElement {
         let choices = self.choices;
+        use_hook(move || {
+            if choices.zones.peek().is_empty() {
+                ask_zones(
+                    choices.simulate,
+                    choices.zones,
+                    choices.current_zone,
+                    choices.zone,
+                );
+            }
+        });
         let zones = choices.zones.read().clone();
         let current = choices.current_zone.read().clone();
         VStack::new()
