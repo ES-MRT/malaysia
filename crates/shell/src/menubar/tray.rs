@@ -282,7 +282,10 @@ async fn refresh(bus: &Connection, known: &mut Registered) {
         }
         _ => {}
     }
-    known.stale = Stale::Nothing;
+    known.stale = match known.item {
+        Some(_) => Stale::Nothing,
+        None => Stale::Item,
+    };
 }
 
 async fn read(bus: &Connection, service: &str, path: &str) -> Option<TrayItem> {
