@@ -124,6 +124,7 @@
                 ./Cargo.lock
                 ./crates
                 ./LICENSE
+                ./NOTICE
                 ./data
                 ./protocols
               ];
@@ -204,6 +205,7 @@
               install -Dm755 data/session/malaysia-first-account -t $out/libexec
               install -Dm644 data/session/gtk-4.0/settings.ini -t $out/share/malaysia/config/gtk-4.0
               install -Dm644 data/wayland-sessions/malaysia.desktop -t $out/share/wayland-sessions
+              install -Dm644 LICENSE NOTICE -t $out/share/licenses/malaysia
             '';
             passthru.providedSessions = [ "malaysia" ];
             postFixup = ''
