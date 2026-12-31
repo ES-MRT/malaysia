@@ -26,6 +26,7 @@ pub const EDITABLE: u64 = 1 << 7;
 pub const SENSITIVE: u64 = 1 << 24;
 pub const SHOWING: u64 = 1 << 25;
 const LARGEST_SIDE: i32 = 1 << 15;
+const MOST_PARENTS: usize = 1000;
 
 #[derive(Clone, PartialEq)]
 pub struct Reference {
@@ -241,13 +242,16 @@ impl Atspi {
 
     pub fn window_of(&self, at: &Reference) -> zbus::Result<Reference> {
         let mut child = at.clone();
-        loop {
+        for _ in 0..MOST_PARENTS {
             let parent = self.parent(&child)?;
             if parent.path.as_str() == ROOT || parent.path.as_str() == "/org/a11y/atspi/null" {
                 return Ok(child);
             }
             child = parent;
         }
+        Err(zbus::Error::Failure(
+            "the elements of this app lead to no window".to_owned(),
+        ))
     }
 
     pub fn pid(&self, at: &Reference) -> zbus::Result<u32> {
