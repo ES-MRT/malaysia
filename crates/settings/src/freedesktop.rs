@@ -22,36 +22,15 @@ pub fn page() -> Pane {
     let stored = use_watched(|| vec![domain_path(DOMAIN)], OtherDesktops::load);
     let config = stored.read().clone();
     let own = config.own_themes;
-    let icon_themes = icon_themes();
     let unified = use_synced(!config.icon_pack.is_empty(), |on: bool| {
         keep(DOMAIN, "icon-pack", if on { "Adwaita" } else { "" })
     });
-    let (icon_pack, icon_packs) = use_choice(
-        "icon-pack",
-        named(&icon_themes),
-        or(&config.icon_pack, "Adwaita"),
-    );
-    let (gtk3, gtk3_themes) = use_choice(
-        "gtk3-theme",
-        named(&gtk3_themes()),
-        or(&config.gtk3_theme, "Adwaita"),
-    );
-    let (qt_style, qt_styles) = use_choice(
-        "qt-style",
-        named(&qt_styles()),
-        or(&config.qt_style, "Fusion"),
-    );
-    let palettes = std::iter::once((tr!("qt-palette-style").to_string(), String::new()))
-        .chain(qt_palettes().into_iter().map(|path| {
-            let path = path.display().to_string();
-            (stem(&path), path)
-        }))
-        .collect();
-    let (qt_palette, qt_palettes) = use_choice("qt-palette", palettes, &config.qt_palette);
-    let qt_icon_names = std::iter::once((tr!("qt-icons-default").to_string(), String::new()))
-        .chain(named(&icon_themes))
-        .collect();
-    let (qt_icons, qt_icon_names) = use_choice("qt-icons", qt_icon_names, &config.qt_icons);
+    let choice = |key, title, current: &str, disabled| ThemeChoice {
+        key,
+        title,
+        current: current.to_owned(),
+        disabled,
+    };
     let firefox = use_synced(config.firefox_traffic_lights, |on: bool| {
         keep(DOMAIN, "firefox-traffic-lights", on)
     });
@@ -65,16 +44,21 @@ pub fn page() -> Pane {
             .control(Switch::new(tr!("unify-icons"), unified).size(ControlSize::Mini)),
     );
     if *unified.read() {
-        icons = icons.row(Row::new(tr!("icon-pack")).control(popup(
+        icons = icons.row(Row::new(tr!("icon-pack")).control(choice(
+            "icon-pack",
             tr!("icon-pack"),
-            icon_pack,
-            icon_packs,
+            or(&config.icon_pack, "Adwaita"),
             false,
         )));
     }
     let has_gtk4_css = gtk4_css().is_file();
     let gtk = Section::titled(tr!("gtk-section"))
-        .row(Row::new(tr!("gtk3-theme")).control(popup(tr!("gtk3-theme"), gtk3, gtk3_themes, !own)))
+        .row(Row::new(tr!("gtk3-theme")).control(choice(
+            "gtk3-theme",
+            tr!("gtk3-theme"),
+            or(&config.gtk3_theme, "Adwaita"),
+            !own,
+        )))
         .row(
             Row::new(tr!("gtk4-css")).control(
                 HStack::new()
@@ -96,12 +80,22 @@ pub fn page() -> Pane {
                 .control(Button::new(tr!("open")).on_press(|_| open_themes_folder())),
         );
     let mut qt = Section::titled(tr!("qt-section"))
-        .row(Row::new(tr!("qt-style")).control(popup(tr!("qt-style"), qt_style, qt_styles, !own)))
+        .row(Row::new(tr!("qt-style")).control(choice(
+            "qt-style",
+            tr!("qt-style"),
+            or(&config.qt_style, "Fusion"),
+            !own,
+        )))
         .row(
             Row::new(tr!("qt-palette")).control(
                 HStack::new()
                     .spacing(ctdesign::SPACE_2)
-                    .child(popup(tr!("qt-palette"), qt_palette, qt_palettes, !own))
+                    .child(choice(
+                        "qt-palette",
+                        tr!("qt-palette"),
+                        &config.qt_palette,
+                        !own,
+                    ))
                     .child(
                         Button::new(tr!("import"))
                             .disabled(!own)
@@ -110,10 +104,10 @@ pub fn page() -> Pane {
             ),
         );
     if !*unified.read() {
-        qt = qt.row(Row::new(tr!("icons")).control(popup(
+        qt = qt.row(Row::new(tr!("icons")).control(choice(
+            "qt-icons",
             tr!("icons"),
-            qt_icons,
-            qt_icon_names,
+            &config.qt_icons,
             !own,
         )));
     }
@@ -170,38 +164,50 @@ impl Component for OwnThemes {
     }
 }
 
-fn use_choice(
-    key: &'static str,
-    mut items: Vec<(String, String)>,
-    current: &str,
-) -> (State<usize>, Vec<String>) {
-    let selected = match items
-        .iter()
-        .position(|(_, value)| value.eq_ignore_ascii_case(current))
-    {
-        Some(index) => index,
-        None => {
-            items.push((stem(current), current.to_string()));
-            items.len() - 1
-        }
-    };
-    let labels = items.iter().map(|(label, _)| label.clone()).collect();
-    let selection = use_synced(selected, move |index: usize| {
-        keep(DOMAIN, key, items[index].1.clone())
-    });
-    (selection, labels)
+fn offered(key: &str) -> Vec<(String, String)> {
+    let first = |name: &str| std::iter::once((name.to_owned(), String::new()));
+    match key {
+        "icon-pack" => named(&icon_themes()),
+        "gtk3-theme" => named(&gtk3_themes()),
+        "qt-style" => named(&qt_styles()),
+        "qt-palette" => first(tr!("qt-palette-style"))
+            .chain(qt_palettes().into_iter().map(|path| {
+                let path = path.display().to_string();
+                (stem(&path), path)
+            }))
+            .collect(),
+        _ => first(tr!("qt-icons-default"))
+            .chain(named(&icon_themes()))
+            .collect(),
+    }
 }
 
-fn popup(
+#[derive(PartialEq)]
+struct ThemeChoice {
+    key: &'static str,
     title: &'static str,
-    selection: State<usize>,
-    labels: Vec<String>,
+    current: String,
     disabled: bool,
-) -> PopUpButton {
-    labels
-        .into_iter()
-        .fold(PopUpButton::new(title, selection), PopUpButton::item)
-        .disabled(disabled)
+}
+
+impl Component for ThemeChoice {
+    fn render(&self) -> impl IntoElement {
+        let (key, current) = (self.key, &self.current);
+        let mut items = use_hook(|| offered(key));
+        let known = |(_, value): &(String, String)| value.eq_ignore_ascii_case(current);
+        let selected = items.iter().position(known).unwrap_or_else(|| {
+            items.push((stem(current), current.clone()));
+            items.len() - 1
+        });
+        let labels: Vec<String> = items.iter().map(|(label, _)| label.clone()).collect();
+        let selection = use_synced(selected, move |index: usize| {
+            keep(DOMAIN, key, items[index].1.clone())
+        });
+        labels
+            .into_iter()
+            .fold(PopUpButton::new(self.title, selection), PopUpButton::item)
+            .disabled(self.disabled)
+    }
 }
 
 fn or<'a>(value: &'a str, default: &'a str) -> &'a str {
