@@ -25,14 +25,14 @@ impl GlobalDispatch2<LimitlessExpansionV1, State> for ExpansionToggle {
     fn bind(
         &self,
         _state: &mut State,
-        handle: &DisplayHandle,
+        _handle: &DisplayHandle,
         client: &Client,
         resource: New<LimitlessExpansionV1>,
         data_init: &mut DataInit<'_, State>,
     ) {
         let granted = Granted {
-            expansion: sibling::runs_sibling(client, handle, "malaysia-expansion"),
-            shell: sibling::runs_sibling(client, handle, "malaysia-shell"),
+            expansion: sibling::runs_sibling(client, "malaysia-expansion"),
+            shell: sibling::runs_sibling(client, "malaysia-shell"),
             editing: AtomicBool::new(false),
         };
         data_init.init(resource, granted);

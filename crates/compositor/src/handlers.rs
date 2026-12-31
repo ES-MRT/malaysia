@@ -269,10 +269,11 @@ impl XdgShellHandler for State {
             .work_area_of(&self.active_output())
             .map(|area| area.size);
         surface.with_pending_state(|state| state.bounds = bounds);
-        name_unnamed(&surface, &self.display_handle);
-        let shell_owned = surface.wl_surface().client().is_some_and(|client| {
-            sibling::runs_sibling(&client, &self.display_handle, "malaysia-shell")
-        });
+        name_unnamed(&surface);
+        let shell_owned = surface
+            .wl_surface()
+            .client()
+            .is_some_and(|client| sibling::runs_sibling(&client, "malaysia-shell"));
         let window = Window::new(surface);
         if shell_owned {
             mark_shell_owned(&window);
@@ -293,7 +294,7 @@ impl XdgShellHandler for State {
     }
 
     fn app_id_changed(&mut self, surface: ToplevelSurface) {
-        name_unnamed(&surface, &self.display_handle);
+        name_unnamed(&surface);
         self.toplevels_changed = true;
     }
 

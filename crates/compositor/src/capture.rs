@@ -12,7 +12,6 @@ use smithay::backend::renderer::{Bind, Color32F, ExportMem, Offscreen, Texture};
 use smithay::output::{Output, WeakOutput};
 use smithay::reexports::calloop::generic::Generic;
 use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction};
-use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::reexports::wayland_server::protocol::wl_shm;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Buffer, Logical, Physical, Point, Rectangle, Size, Transform};
@@ -70,10 +69,10 @@ impl Capture {
             .is_some_and(|source| source == output)
     }
 
-    pub fn program(&self, display: &DisplayHandle) -> String {
+    pub fn program(&self) -> String {
         let client = self.session.client();
         client
-            .and_then(|client| executable_of(&client, display))
+            .and_then(|client| executable_of(&client))
             .unwrap_or_default()
     }
 }

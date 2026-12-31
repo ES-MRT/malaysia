@@ -20,12 +20,12 @@ impl GlobalDispatch2<LimitlessArrangeV1, State> for Arrange {
     fn bind(
         &self,
         _state: &mut State,
-        handle: &DisplayHandle,
+        _handle: &DisplayHandle,
         client: &Client,
         resource: New<LimitlessArrangeV1>,
         data_init: &mut DataInit<'_, State>,
     ) {
-        let granted = sibling::runs_sibling(client, handle, "malaysia-shell");
+        let granted = sibling::runs_sibling(client, "malaysia-shell");
         data_init.init(resource, Granted(granted));
     }
 }

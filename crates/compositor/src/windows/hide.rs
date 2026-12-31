@@ -1,12 +1,13 @@
 use smithay::backend::input::InputTime;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as ToplevelState;
-use smithay::reexports::wayland_server::{Client, DisplayHandle, Resource};
+use smithay::reexports::wayland_server::{Client, Resource};
 use smithay::utils::{IsAlive, Logical, Point, SERIAL_COUNTER};
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::xdg::{ToplevelSurface, XdgToplevelSurfaceData};
 
 use crate::effects::{app_id, with_text};
 use crate::protocols::toplevels::listed_windows;
+use crate::security::pid_of;
 use crate::state::State;
 use crate::windows::frame::Window;
 use crate::windows::sheet::sheet_parent;
@@ -48,7 +49,7 @@ fn hides_with(window: &Window, app: &str) -> bool {
     }
 }
 
-pub fn name_unnamed(surface: &ToplevelSurface, display: &DisplayHandle) {
+pub fn name_unnamed(surface: &ToplevelSurface) {
     with_states(surface.wl_surface(), |states| {
         let Some(Ok(mut role)) = states
             .data_map
@@ -61,13 +62,13 @@ pub fn name_unnamed(surface: &ToplevelSurface, display: &DisplayHandle) {
             role.app_id = surface
                 .wl_surface()
                 .client()
-                .and_then(|client| executable_of(&client, display));
+                .and_then(|client| executable_of(&client));
         }
     });
 }
 
-pub fn executable_of(client: &Client, display: &DisplayHandle) -> Option<String> {
-    let pid = client.get_credentials(display).ok()?.pid;
+pub fn executable_of(client: &Client) -> Option<String> {
+    let pid = pid_of(client)?;
     let program = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
     Some(unwrapped(program.file_name()?.to_str()?).to_owned())
 }

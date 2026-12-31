@@ -3,14 +3,14 @@ use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
 use std::sync::LazyLock;
 
-use smithay::reexports::wayland_server::{Client, DisplayHandle};
+use smithay::reexports::wayland_server::Client;
 
-use crate::security::unsandboxed;
+use crate::security::{pid_of, unsandboxed};
 
 pub static INSTALL_DIR: LazyLock<Option<PathBuf>> =
     LazyLock::new(|| Some(std::env::current_exe().ok()?.parent()?.to_path_buf()));
 
-pub fn runs_sibling(client: &Client, display: &DisplayHandle, name: &str) -> bool {
+pub fn runs_sibling(client: &Client, name: &str) -> bool {
     if !unsandboxed(client) {
         return false;
     }
@@ -18,9 +18,5 @@ pub fn runs_sibling(client: &Client, display: &DisplayHandle, name: &str) -> boo
     let Some(sibling) = INSTALL_DIR.as_deref().and_then(|dir| file(dir.join(name))) else {
         return false;
     };
-    client
-        .get_credentials(display)
-        .ok()
-        .and_then(|credentials| file(format!("/proc/{}/exe", credentials.pid).into()))
-        == Some(sibling)
+    pid_of(client).and_then(|pid| file(format!("/proc/{pid}/exe").into())) == Some(sibling)
 }

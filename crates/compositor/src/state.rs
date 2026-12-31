@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::iter;
+use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
 use config::Dock;
@@ -23,6 +24,8 @@ use smithay::input::pointer::CursorImageStatus;
 use smithay::input::{Seat, SeatState};
 use smithay::output::Output;
 use smithay::reexports::calloop::{LoopHandle, LoopSignal};
+use smithay::reexports::rustix::net::sockopt::socket_peercred;
+use smithay::reexports::rustix::process::Pid;
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::reexports::wayland_server::backend::ClientData;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -900,7 +903,19 @@ pub struct State {
 pub struct ClientState {
     pub compositor_state: CompositorClientState,
     pub sandboxed: bool,
+    pub pid: Option<i32>,
     pub gtk: std::sync::atomic::AtomicBool,
+}
+
+impl ClientState {
+    pub fn new(stream: &UnixStream, sandboxed: bool) -> ClientState {
+        let peer = socket_peercred(stream).ok();
+        ClientState {
+            sandboxed,
+            pid: peer.map(|peer| Pid::as_raw(Some(peer.pid))),
+            ..ClientState::default()
+        }
+    }
 }
 
 impl ClientData for ClientState {}

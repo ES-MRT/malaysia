@@ -349,7 +349,7 @@ impl SessionLockHandler for State {
         let granted = confirmation
             .ext_session_lock()
             .client()
-            .is_some_and(|client| runs_sibling(&client, &self.display_handle, "malaysia-shell"));
+            .is_some_and(|client| runs_sibling(&client, "malaysia-shell"));
         if !granted {
             return;
         }

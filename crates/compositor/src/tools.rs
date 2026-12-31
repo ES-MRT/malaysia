@@ -12,6 +12,7 @@ use tools::{Call, Effect, Provider, Tool, answer, number, switch, text};
 use crate::displays::output_geometry;
 use crate::protocols::toplevels::listed_windows;
 use crate::screenshot::Destination;
+use crate::security::pid_of;
 use crate::state::State;
 use crate::windows::frame::Window;
 use crate::windows::hide::app_id_of;
@@ -322,10 +323,7 @@ impl State {
                 let display = frame.and_then(|frame| {
                     self.output_at(frame.loc.to_f64() + frame.size.to_f64().downscale(2.0))
                 });
-                let pid = surface
-                    .client()
-                    .and_then(|client| client.get_credentials(&self.display_handle).ok())
-                    .map(|credentials| credentials.pid);
+                let pid = surface.client().and_then(|client| pid_of(&client));
                 json!({
                     "window": window.id(),
                     "app_id": app_id_of(window),

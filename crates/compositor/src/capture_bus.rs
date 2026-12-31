@@ -332,7 +332,7 @@ impl State {
         let capturing: Vec<String> = self
             .captures
             .iter()
-            .map(|capture| capture.program(&self.display_handle))
+            .map(|capture| capture.program())
             .collect();
         let Some(bus) = &self.capture_bus else {
             return;

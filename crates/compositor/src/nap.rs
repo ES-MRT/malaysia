@@ -3,11 +3,12 @@ use std::io::Write;
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
-use smithay::reexports::wayland_server::{DisplayHandle, Resource};
+use smithay::reexports::wayland_server::Resource;
 use zbus::blocking::Connection;
 use zbus::blocking::fdo::DBusProxy;
 use zbus::zvariant::Value;
 
+use crate::security::pid_of;
 use crate::windows::frame::Window;
 
 const IDLE_WEIGHT: u64 = 0;
@@ -36,14 +37,10 @@ struct Reclaim {
 impl Nap {
     pub fn update<'a>(
         &mut self,
-        display: &DisplayHandle,
         hidden: impl Iterator<Item = &'a Window>,
         shown: impl Iterator<Item = &'a Window>,
     ) {
-        let pid = |window: &Window| {
-            let client = window.toplevel()?.wl_surface().client()?;
-            Some(client.get_credentials(display).ok()?.pid)
-        };
+        let pid = |window: &Window| pid_of(&window.toplevel()?.wl_surface().client()?);
         let pids = Pids {
             hidden: hidden.filter_map(pid).collect(),
             shown: shown.filter_map(pid).collect(),

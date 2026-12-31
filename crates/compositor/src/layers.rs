@@ -23,6 +23,7 @@ use smithay::wayland::shell::xdg::PopupSurface;
 use crate::displays::output_geometry;
 use crate::effects::Effects;
 use crate::protocols::{effects, focus, sibling};
+use crate::security::pid_of;
 use crate::spring::Spring;
 use crate::state::{Element, State};
 use crate::wallpaper::is_on_lock;
@@ -1052,8 +1053,7 @@ impl WlrLayerShellHandler for State {
     ) {
         let binary = trusted_binary(layer, &namespace);
         let client = surface.wl_surface().client();
-        let trusted = client
-            .is_some_and(|client| sibling::runs_sibling(&client, &self.display_handle, binary));
+        let trusted = client.is_some_and(|client| sibling::runs_sibling(&client, binary));
         if !trusted {
             surface.send_close();
             return;
@@ -1062,8 +1062,7 @@ impl WlrLayerShellHandler for State {
             self.greetings_pid = surface
                 .wl_surface()
                 .client()
-                .and_then(|client| client.get_credentials(&self.display_handle).ok())
-                .map(|credentials| credentials.pid);
+                .and_then(|client| pid_of(&client));
         }
         let surface = LayerSurface::new(surface, namespace);
         if layer != Layer::Background {

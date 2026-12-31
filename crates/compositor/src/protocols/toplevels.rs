@@ -210,7 +210,7 @@ impl State {
         let shown = self.desktops.iter().flat_map(Space::elements);
         let shown = shown.chain(self.minimized.iter().map(|minimized| &minimized.window));
         let hidden = self.hidden.iter().map(|hidden| &hidden.window);
-        self.nap.update(&self.display_handle, hidden, shown);
+        self.nap.update(hidden, shown);
     }
 
     pub fn activate_toplevel(&mut self, window: &Window) {
@@ -250,13 +250,13 @@ impl GlobalDispatch2<ZwlrForeignToplevelManagerV1, State> for ToplevelManager {
     fn bind(
         &self,
         state: &mut State,
-        handle: &DisplayHandle,
+        _handle: &DisplayHandle,
         client: &Client,
         resource: New<ZwlrForeignToplevelManagerV1>,
         data_init: &mut DataInit<'_, State>,
     ) {
         let manager = data_init.init(resource, ToplevelManager);
-        if sibling::runs_sibling(client, handle, "malaysia-shell") {
+        if sibling::runs_sibling(client, "malaysia-shell") {
             state.toplevels_changed = true;
             state.toplevel_followers.push(Follower {
                 manager,

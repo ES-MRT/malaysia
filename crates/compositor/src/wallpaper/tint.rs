@@ -13,13 +13,14 @@ use smithay::backend::renderer::{Bind, Color32F, ExportMem, Frame, Offscreen, Re
 use smithay::desktop::{Space, layer_map_for_output};
 use smithay::output::Output;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
+use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::reexports::wayland_server::{DisplayHandle, Resource};
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size, Transform};
 
 use super::wallpapers;
 use crate::displays::output_geometry;
 use crate::protocols::focus::send_wallpaper;
+use crate::security::pid_of;
 use crate::spring::REDUCED_MOTION;
 use crate::state::State;
 use crate::windows::frame::Window;
@@ -90,16 +91,11 @@ fn follow(shown: [f32; 3], target: [f32; 3], elapsed: Duration) -> [f32; 3] {
     std::array::from_fn(|channel| target[channel] + (shown[channel] - target[channel]) * left)
 }
 
-fn publish_behind(
-    bus: &Option<zbus::blocking::Connection>,
-    display: &DisplayHandle,
-    surface: &WlSurface,
-    rgb: u32,
-) {
+fn publish_behind(bus: &Option<zbus::blocking::Connection>, surface: &WlSurface, rgb: u32) {
     let pid = surface
         .client()
-        .and_then(|client| client.get_credentials(display).ok())
-        .map(|credentials| credentials.pid as u32);
+        .and_then(|client| pid_of(&client))
+        .map(|pid| pid as u32);
     let (Some(bus), Some(pid)) = (bus, pid) else {
         return;
     };
@@ -362,12 +358,7 @@ impl State {
                 if target != tinted.target
                     && let (Some(rgb), Some(toplevel)) = (target, window.toplevel())
                 {
-                    publish_behind(
-                        &self.agent.bus,
-                        &self.display_handle,
-                        toplevel.wl_surface(),
-                        rgb,
-                    );
+                    publish_behind(&self.agent.bus, toplevel.wl_surface(), rgb);
                 }
                 tinted.target = target;
             }

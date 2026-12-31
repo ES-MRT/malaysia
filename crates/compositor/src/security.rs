@@ -7,6 +7,10 @@ use smithay::wayland::security_context::{
 
 use crate::state::{ClientState, State};
 
+pub fn pid_of(client: &Client) -> Option<i32> {
+    client.get_data::<ClientState>()?.pid
+}
+
 pub fn unsandboxed(client: &Client) -> bool {
     client
         .get_data::<ClientState>()
@@ -21,11 +25,8 @@ impl SecurityContextHandler for State {
             "sandboxed clients accepted"
         );
         let inserted = self.loop_handle.insert_source(source, |stream, _, state| {
-            let data = ClientState {
-                sandboxed: true,
-                ..ClientState::default()
-            };
-            if let Err(error) = state.display_handle.insert_client(stream, Arc::new(data)) {
+            let data = Arc::new(ClientState::new(&stream, true));
+            if let Err(error) = state.display_handle.insert_client(stream, data) {
                 tracing::warn!(%error, "sandboxed client insert failed");
             }
         });

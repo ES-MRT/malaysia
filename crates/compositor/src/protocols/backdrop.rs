@@ -80,12 +80,12 @@ impl GlobalDispatch2<LimitlessBackdropManagerV1, State> for Backdrop {
     fn bind(
         &self,
         _state: &mut State,
-        handle: &DisplayHandle,
+        _handle: &DisplayHandle,
         client: &Client,
         resource: New<LimitlessBackdropManagerV1>,
         data_init: &mut DataInit<'_, State>,
     ) {
-        let granted = sibling::runs_sibling(client, handle, "malaysia-wallpaper");
+        let granted = sibling::runs_sibling(client, "malaysia-wallpaper");
         data_init.init(resource, Granted(granted));
     }
 }

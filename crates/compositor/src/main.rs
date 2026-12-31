@@ -213,10 +213,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let socket = ListeningSocketSource::new_auto()?;
     let socket_name = socket.socket_name().to_os_string();
     loop_handle.insert_source(socket, |stream, _, state| {
-        if let Err(error) = state
-            .display_handle
-            .insert_client(stream, Arc::new(ClientState::default()))
-        {
+        let data = Arc::new(ClientState::new(&stream, false));
+        if let Err(error) = state.display_handle.insert_client(stream, data) {
             tracing::warn!(%error, "client insert failed");
         }
     })?;
@@ -586,11 +584,10 @@ fn connected(display: &DisplayHandle) -> Vec<ClientId> {
 fn end_clients(display: &DisplayHandle) {
     let own = std::process::id().cast_signed();
     for client in connected(display) {
-        if let Ok(credentials) = display.backend_handle().get_client_credentials(client)
-            && credentials.pid > 1
-            && credentials.pid != own
-        {
-            unsafe { libc::kill(credentials.pid, libc::SIGTERM) };
+        let data = display.backend_handle().get_client_data(client).ok();
+        let pid = data.and_then(|data| data.downcast_ref::<ClientState>()?.pid);
+        if let Some(pid) = pid.filter(|pid| *pid > 1 && *pid != own) {
+            unsafe { libc::kill(pid, libc::SIGTERM) };
         }
     }
 }

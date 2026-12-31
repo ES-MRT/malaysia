@@ -18,6 +18,7 @@ use smithay::wayland::{Dispatch2, GlobalDispatch2};
 use crate::protocols::appmenu::MenuAddress;
 use crate::protocols::gtk_shell::GtkMenus;
 use crate::protocols::sibling;
+use crate::security::pid_of;
 use crate::state::State;
 
 pub const VERSION: u32 = 11;
@@ -228,8 +229,8 @@ impl State {
             .unwrap_or_default();
         let pid = toplevel
             .and_then(|surface| surface.client())
-            .and_then(|client| client.get_credentials(&self.display_handle).ok())
-            .map_or(0, |credentials| credentials.pid as u32);
+            .and_then(|client| pid_of(&client))
+            .map_or(0, |pid| pid as u32);
         let next = Sent { menu, gtk, pid };
         let GlobalMenu {
             sent, followers, ..
@@ -271,7 +272,7 @@ impl Dispatch2<LimitlessFocusManagerV1, State> for FocusManager {
         client: &Client,
         _resource: &LimitlessFocusManagerV1,
         request: limitless_focus_manager_v1::Request,
-        dhandle: &DisplayHandle,
+        _dhandle: &DisplayHandle,
         data_init: &mut DataInit<'_, State>,
     ) {
         if let limitless_focus_manager_v1::Request::GetFocusSurface { id, surface } = request {
@@ -283,7 +284,7 @@ impl Dispatch2<LimitlessFocusManagerV1, State> for FocusManager {
                 },
             );
             if resource.version() >= limitless_focus_surface_v1::EVT_MENU_SINCE
-                && sibling::runs_sibling(client, dhandle, "malaysia-shell")
+                && sibling::runs_sibling(client, "malaysia-shell")
             {
                 state.global_menu.sent.send(&resource);
                 resource.bar(state.bar_over(state.layer_output(&surface).as_ref()) as u32);
