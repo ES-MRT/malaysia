@@ -13,11 +13,12 @@ use bk::views::feedback::Alert;
 use config::{
     Accessibility, ColorRange, Displays, Hdr, ImageFit, Layout, OWN_COLOR_PROFILE, Offer,
     RefreshRate, SATURATION, SDR_BRIGHTNESS, SRGB_COLOR_PROFILE, TEMPERATURE,
-    color_profile_choices, domain_path, import_color_profile, offers,
+    color_profile_choices, domain_path, import_color_profile, offers, runtime_path,
 };
 use ctdesign::{SETTINGS, TABLE};
 use services::backlight::{self, Backlight};
 use services::computer;
+use services::poll::{changes_in, use_awaited};
 
 use crate::accessibility::DisplayContrast;
 use crate::arrange::{Arrangement, Screen, current_layout, hint, main_at_origin, turned};
@@ -34,7 +35,6 @@ const VIRTUAL: &str = "Virtual";
 const NESTED: &str = "winit";
 const ROTATIONS: [u16; 4] = [0, 90, 180, 270];
 const BRIGHTNESS_TICK: Duration = Duration::from_secs(1);
-const OFFERS_TICK: Duration = Duration::from_millis(250);
 const KEEP_SECONDS: u32 = 15;
 const TEMPERATURE_MIDDLE: f32 = 0.05;
 
@@ -88,16 +88,9 @@ pub fn pane(
     )
 }
 
-pub fn use_offers() -> BTreeMap<String, Offer> {
-    let offered = use_state(offers);
-    let ticks = use_hook(|| {
-        Timers::get().every(OFFERS_TICK, move || {
-            let mut offered = offered;
-            offered.set_if_modified(offers());
-        })
-    });
-    use_drop(move || ticks.invalidate());
-    offered.read().clone()
+pub fn use_offers() -> State<BTreeMap<String, Offer>> {
+    let changes = || changes_in(runtime_path("").into_iter().collect());
+    use_awaited(changes, offers, offers)
 }
 
 fn display_form(

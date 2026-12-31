@@ -1,8 +1,10 @@
+use std::collections::BTreeMap;
+
 use bk::app::use_watched;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use config::{
-    Game, GameFigures, GameMode, GameModeChoice, GameOverlay, GameScaling, Hdr, Sharpness,
+    Game, GameFigures, GameMode, GameModeChoice, GameOverlay, GameScaling, Hdr, Offer, Sharpness,
     StoredValue, VerticalSync, domain_path, store_game,
 };
 use services::bus::{Feed, Live, Presence, presence, run_while_shown, session};
@@ -13,7 +15,7 @@ use crate::controls::{
     BLUE, LiveSwitch, StoredChoice, StoredSwitch, app_icon, done_sheet, embedded, keep, pane_form,
     saved, use_synced,
 };
-use crate::displays::{hdr_name, use_offers};
+use crate::displays::hdr_name;
 use crate::graphics;
 use crate::localize::tr;
 
@@ -21,13 +23,13 @@ const DOMAIN: &str = "game-mode";
 const STEAM_GAME: &str = "steam_app_";
 const GAMEMODED: &str = "com.feralinteractive.GameMode";
 
-pub fn pane(profiles: Live<Profiles>) -> Pane {
+pub fn pane(profiles: Live<Profiles>, offers: State<BTreeMap<String, Offer>>) -> Pane {
     Pane::new(
         DOMAIN,
         tr!("game-mode"),
         Symbol::GameController,
         BLUE,
-        pane_form(Options { profiles }),
+        pane_form(Options { profiles, offers }),
     )
     .topic(tr!("game-mode-performance"))
     .topic(tr!("game-mode-silence"))
@@ -44,6 +46,7 @@ pub fn pane(profiles: Live<Profiles>) -> Pane {
 #[derive(PartialEq)]
 struct Options {
     profiles: Live<Profiles>,
+    offers: State<BTreeMap<String, Offer>>,
 }
 
 impl Component for Options {
@@ -59,7 +62,7 @@ impl Component for Options {
         });
         let opened = use_state(|| None::<String>);
         let cards = use_state(gpu::cards);
-        let offered = use_offers();
+        let offered = self.offers.read();
         let hdr = offered.values().any(|offer| offer.hdr);
         let television = offered.values().any(|offer| offer.game_content);
         let fast_response = offered.values().any(|offer| offer.fast_response);

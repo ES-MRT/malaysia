@@ -180,7 +180,8 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .pane(network::pane(nm))
         .pane(vpn::pane(nm))
         .pane(energy::pane(power, battery));
-    let offered = displays::use_offers();
+    let offers = displays::use_offers();
+    let offered = offers.read().clone();
     let chosen = spots::use_chosen();
     let gallery = wallpaper::use_gallery(chosen);
     let screens = displays::screens(&offered, &gallery.glasses);
@@ -211,7 +212,7 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .pane(graphics::pane())
         .pane(displays::pane(&offered, screens, selected))
         .pane(screen_mirroring::pane(use_live()))
-        .pane(game_mode::pane(power.profiles));
+        .pane(game_mode::pane(power.profiles, offers));
     let attention = PaneGroup::new(None)
         .pane(notifications::pane())
         .pane(sound::pane(use_live()))
