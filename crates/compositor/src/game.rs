@@ -254,15 +254,18 @@ impl State {
     }
 
     pub fn follow_game(&mut self) {
-        let window = match self.game.settings.active && !self.expansion.open {
-            true => self.shown_windows().find(|window| fills_screen(window)),
-            false => None,
+        let settings = &self.game.settings;
+        let is_game = |surface: &&WlSurface| {
+            with_text(surface, app_id, |id| settings.games.contains_key(id)) == Some(true)
         };
-        let surface = window.map(|window| window.toplevel().unwrap().wl_surface());
+        let surface = self
+            .shown_windows()
+            .filter(|window| settings.active && !self.expansion.open && fills_screen(window))
+            .map(|window| window.toplevel().unwrap().wl_surface())
+            .find(is_game);
         if surface == self.game.playing.as_ref().map(|playing| &playing.surface) {
             return;
         }
-        let settings = &self.game.settings;
         let on_battery = self.on_battery();
         let found = surface.and_then(|surface| {
             with_text(surface, app_id, |id| {
