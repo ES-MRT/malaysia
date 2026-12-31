@@ -785,7 +785,7 @@ impl App for Dock {
             children.push(stack::backdrop(close_stack));
             children.extend(stack::icons(placement, choose_in_stack.clone()));
         }
-        stack::show(&stack_popups, wanted_stack, choose_in_stack);
+        stack::show(&stack_popups, wanted_stack, stack, choose_in_stack);
         let stack_open = opened.is_some();
         let keys_wanted = stack_open || open_menu.read().is_some() || focused.read().is_some();
         use_side_effect_with_deps(&keys_wanted, {
@@ -1258,7 +1258,13 @@ impl Component for Picture {
         let pile_again = use_hook(|| {
             let (again, asked) = unbounded();
             if let Item::Folder(folder) = &self.item {
-                spawn(follow_pile(folder.clone(), self.size, asked, pile));
+                spawn(follow_pile(
+                    folder.clone(),
+                    self.size,
+                    asked,
+                    pile,
+                    self.stack,
+                ));
             }
             again
         });
@@ -1602,6 +1608,7 @@ async fn follow_pile(
     size: f32,
     mut asked: UnboundedReceiver<Option<StackSort>>,
     mut pile: State<Vec<Bytes>>,
+    mut stack: State<Option<stack::Opened>>,
 ) {
     let mut wanted = None;
     while let Some(asks) = asked.next().await {
@@ -1610,10 +1617,22 @@ async fn follow_pile(
             wanted = asks.or(wanted);
         }
         let Some(sort) = wanted else { continue };
-        let folder = folder.clone();
-        if let Ok(icons) = on_a_thread(move || stack::pile_icons(&folder, sort, size)).await {
+        let read = folder.clone();
+        let read = on_a_thread(move || {
+            let entries = stack::entries(&read, sort);
+            (stack::pile_icons(&entries, size), entries)
+        });
+        if let Ok((icons, entries)) = read.await {
             stack::forget_pictures();
             pile.set(icons);
+            let shown = stack.peek().clone();
+            if let Some(shown) = shown.filter(|shown| shown.folder == folder) {
+                stack.set_if_modified(Some(stack::Opened {
+                    entries,
+                    sort,
+                    ..shown
+                }));
+            }
         }
     }
 }

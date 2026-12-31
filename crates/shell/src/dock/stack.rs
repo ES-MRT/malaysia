@@ -177,8 +177,8 @@ fn grid_height(opened: &Opened) -> f32 {
     rows.min(GRID_VISIBLE_ROWS) as f32 * grid_row() + GRID_TITLE + GRID_FOOTER + 2.0 * GRID_PADDING
 }
 
-pub fn pile_icons(folder: &Path, sort: StackSort, size: f32) -> Vec<Bytes> {
-    entries(folder, sort)
+pub fn pile_icons(entries: &[PathBuf], size: f32) -> Vec<Bytes> {
+    entries
         .iter()
         .filter_map(|path| icon_bytes(path, (size * 2.0) as u32))
         .take(PILE_TILTS.len())
@@ -321,13 +321,21 @@ pub fn backdrop(close: impl Fn() + 'static) -> Element {
         .into()
 }
 
-pub fn show(shown: &Shown, wanted: Option<Placement>, choose: Choose) {
+pub fn show(
+    shown: &Shown,
+    wanted: Option<Placement>,
+    latest: State<Option<Opened>>,
+    choose: Choose,
+) {
     let popups = Popups::get();
     let mut shown = shown.borrow_mut();
     if let Some((current, ids)) = shown.as_mut()
         && let Some((wanted, moved)) = wanted
             .as_ref()
-            .filter(|wanted| wanted.opened == current.opened)
+            .filter(|wanted| match wanted.opened.view {
+                StackView::Fan => wanted.opened == current.opened,
+                _ => wanted.opened.folder == current.opened.folder,
+            })
             .map(|wanted| (wanted, pieces(wanted)))
             .filter(|(_, moved)| moved.len() == ids.len())
     {
@@ -351,6 +359,7 @@ pub fn show(shown: &Shown, wanted: Option<Placement>, choose: Choose) {
             let grid = matches!(piece.look, Look::Grid(_));
             let content = AppComponent::new(Content {
                 look: piece.look,
+                latest,
                 path: piece.path,
                 choose: choose.clone(),
                 size: piece.spec.size,
@@ -520,6 +529,7 @@ fn grid(placement: &Placement) -> Piece {
 
 struct Content {
     look: Look,
+    latest: State<Option<Opened>>,
     path: PathBuf,
     choose: Choose,
     size: (u32, u32),
@@ -541,7 +551,14 @@ impl App for Content {
                 .color(ink)
                 .into(),
             Look::Grid(opened) => {
-                return grid_view(opened, ink, hovered, inside, self.choose.clone());
+                let opened = use_hook(|| Rc::new(RefCell::new(opened.clone())));
+                if let Some(latest) = self.latest.read().as_ref()
+                    && latest.folder == self.path
+                {
+                    opened.replace(latest.clone());
+                }
+                let opened = opened.borrow();
+                return grid_view(&opened, ink, hovered, inside, self.choose.clone());
             }
         };
         rect()

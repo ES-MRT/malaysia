@@ -65,6 +65,8 @@ click opens it as a fan, a grid or a list.
   folder has its own. Display as ▸ Folder shows the folder's own icon.
 - Files dropped on it move into it. They are copied across volumes, and never
   replace a file of the same name.
+- Open as a fan or a grid, it follows what enters and leaves the folder. The list
+  shows what there was when it opened.
 - A "?" means the folder is gone. One renamed or moved within the home folder's
   disk while the Dock runs is followed.
 
