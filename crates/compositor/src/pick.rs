@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use ctappearance::file_uri;
+use design::{LOUPE_CELL, LOUPE_GRID_OPACITY, LOUPE_PIXELS, LOUPE_RIM, LOUPE_RIM_COLOR};
 use futures_channel::oneshot;
 
 use smithay::backend::allocator::Fourcc;
@@ -25,11 +26,10 @@ use crate::screenshot::Destination;
 use crate::shell_call::OPEN_SCREENSHOT;
 use crate::state::{Element, State};
 
-const LOUPE_PIXELS: i32 = 15;
-const LOUPE_CELL: i32 = 8;
-const LOUPE_RIM: i32 = 2;
-const LOUPE_RIM_COLOR: ctdesign::Rgba = ctdesign::Rgba::rgba8(255, 255, 255, 1.0);
-const LOUPE_GRID_COLOR: ctdesign::Rgba = ctdesign::Rgba::rgba8(0, 0, 0, 0.15);
+const LOUPE_GRID_COLOR: ctdesign::Rgba = ctdesign::Rgba {
+    a: LOUPE_GRID_OPACITY,
+    ..ctdesign::Rgba::TRANSPARENT
+};
 const LOUPE_GRID_LINES: usize = 2 * (LOUPE_PIXELS as usize - 1);
 
 const FRONTEND: WellKnownName<'static> =

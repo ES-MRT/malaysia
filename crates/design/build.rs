@@ -88,6 +88,11 @@ SCREENSHOT_BORDER_WIDTH i32 screenshot.border-width
 SCREENSHOT_HANDLE_FILL Rgba screenshot.handle-fill
 SCREENSHOT_THUMBNAIL_EDGE Rgba screenshot.thumbnail-border
 SCREENSHOT_THUMBNAIL_SHADOW Rgba screenshot.thumbnail-shadow
+LOUPE_PIXELS i32 loupe.pixels
+LOUPE_CELL i32 loupe.cell
+LOUPE_RIM i32 loupe.rim
+LOUPE_RIM_COLOR Rgba loupe.rim-color
+LOUPE_GRID_OPACITY f32 loupe.grid-opacity
 EXPANSION_OMEGA f32 spring.expansion-omega
 EXPANSION_DAMPING f32 spring.expansion-damping
 FULL_SCREEN_OMEGA f32 spring.full-screen-omega
