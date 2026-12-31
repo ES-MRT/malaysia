@@ -2,11 +2,11 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{LazyLock, Mutex, Once, PoisonError};
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use freya_core::prelude::*;
-use futures_channel::oneshot;
+use services::bus::on_a_thread;
 
 use crate::menubar::clock::use_clock;
 
@@ -68,6 +68,9 @@ fn download(url: &str, path: &Path) -> std::io::Result<()> {
 fn updated(url: &str, file: &str, fresh: Duration) -> Option<PathBuf> {
     static ASKED: LazyLock<Mutex<HashMap<String, SystemTime>>> = LazyLock::new(Mutex::default);
     let path = cache()?.join(file);
+    if is_newer(&path, fresh) {
+        return Some(path);
+    }
     let mut asked = ASKED.lock().unwrap_or_else(PoisonError::into_inner);
     if !is_newer(&path, fresh) && !asked.get(file).is_some_and(|&at| within(at, RETRY)) {
         asked.insert(file.to_owned(), SystemTime::now());
@@ -84,13 +87,16 @@ pub(super) fn fetched(url: &str, file: &str, fresh: Duration) -> Option<Vec<u8>>
 
 pub(super) fn picture(url: &str) -> Option<PathBuf> {
     use std::hash::{DefaultHasher, Hash, Hasher};
-    static CLEANED: Once = Once::new();
+    static CLEANED: Mutex<Option<SystemTime>> = Mutex::new(None);
     let folder = cache()?.join(PICTURES);
-    CLEANED.call_once(|| {
+    let mut cleaned = CLEANED.lock().unwrap_or_else(PoisonError::into_inner);
+    if !cleaned.is_some_and(|at| within(at, WEEK)) {
+        *cleaned = Some(SystemTime::now());
         for old in super::files::entries(&folder).filter(|path| !is_newer(path, WEEK)) {
             let _ = fs::remove_file(old);
         }
-    });
+    }
+    drop(cleaned);
     let mut name = DefaultHasher::new();
     url.hash(&mut name);
     let file = format!("{PICTURES}/{:016x}", name.finish());
@@ -112,9 +118,7 @@ pub(super) fn use_refreshed<T: PartialEq + Send + 'static>(
             return;
         }
         reading.set(true);
-        let (done, answer) = oneshot::channel();
-        let read = read.clone();
-        std::thread::spawn(move || done.send(read()));
+        let answer = on_a_thread(read.clone());
         spawn(async move {
             if let Ok(answer) = answer.await {
                 shown.set_if_modified(answer);

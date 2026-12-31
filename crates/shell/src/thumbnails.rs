@@ -6,6 +6,7 @@ use bk::symbol::Image;
 use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use futures_util::StreamExt;
+use services::bus::SETTLE;
 use simple::thumbnailing::declared::declared_size;
 use simple::thumbnailing::queue::{Event, Failure, Generator, Priority, Queue, Request};
 use simple::thumbnailing::{cache, sandbox};
@@ -50,8 +51,10 @@ pub fn use_made(mut on_made: impl FnMut() + 'static) -> State<usize> {
         }
         spawn(async move {
             while thumbnails.next().await.is_some() {
+                while thumbnails.try_recv().is_ok() {}
                 on_made();
                 *made.write() += 1;
+                async_io::Timer::after(SETTLE).await;
             }
         });
     });
@@ -73,4 +76,12 @@ pub fn thumbnail(path: &Path, pixels: u32) -> Option<Vec<u8>> {
         QUEUE.push(&[Request { uri, mime }], pixels, Priority::Visible);
     }
     std::fs::read(cached?).ok()
+}
+
+pub fn made_once(path: &Path, pixels: u32, made: State<usize>) -> Option<Vec<u8>> {
+    let made_before = thumbnail(path, pixels);
+    if made_before.is_none() {
+        made.read();
+    }
+    made_before
 }

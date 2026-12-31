@@ -23,7 +23,7 @@ use super::listing::Tap;
 use super::{Tones, points};
 use crate::localize::tr;
 use crate::menubar::clock::use_clock;
-use crate::thumbnails::{thumbnail, use_made};
+use crate::thumbnails::{made_once, use_made};
 
 const PICTURES: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
 const PIXELS: u32 = 1024;
@@ -160,8 +160,8 @@ impl Component for Photos {
         });
         let photo = use_memo(move || photo(album, *hour.read() + size as usize));
         let picture = use_memo(move || {
-            made.read();
-            decoded(Bytes::from(thumbnail(photo.read().as_ref()?, PIXELS)?))
+            let bytes = made_once(photo.read().as_ref()?, PIXELS, made)?;
+            decoded(Bytes::from(bytes))
         });
         let room = points(size);
         if let Some(picture) = &*picture.read() {

@@ -16,7 +16,7 @@ use torin::prelude::{Alignment, Content, Direction, Size};
 use super::net::{picture, use_refreshed};
 use super::photos::decoded;
 use super::{Tones, cards, feed, files, has_band, points, tiles, tips, usage};
-use crate::thumbnails::{thumbnail, use_made};
+use crate::thumbnails::{made_once, use_made};
 
 pub(super) const MOST_ROWS: usize = 16;
 const PICTURE_PIXELS: u32 = 256;
@@ -217,8 +217,7 @@ impl Component for Picture {
         let made = use_made(|| {});
         let (path, _) = use_refreshed(|| None, move || picture(&url));
         let shown = use_memo(move || {
-            made.read();
-            let bytes = thumbnail(path.read().as_ref()?, PICTURE_PIXELS)?;
+            let bytes = made_once(path.read().as_ref()?, PICTURE_PIXELS, made)?;
             decoded(Bytes::from(bytes))
         });
         covered(shown.read().clone(), self.side, self.tones)
