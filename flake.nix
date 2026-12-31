@@ -174,6 +174,7 @@
             buildInputs = [ pkgs.sherpa-onnx ];
           };
           default = craneLib.buildPackage (commonArgs // {
+            cargoExtraArgs = "--locked --workspace --exclude gamepad-lab --exclude keyboard-lab --exclude mouse-lab";
             cargoArtifacts = craneLib.buildDepsOnly (commonArgs // {
               buildPhaseCargoCommand = "cargoWithProfile build --locked";
             });
