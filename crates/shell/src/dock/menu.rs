@@ -232,14 +232,13 @@ fn app_items(id: &str, toplevels: &[Toplevel], settings: &Settings) -> Vec<MenuI
     }
     let app = DesktopApp::find(id);
     let windows: Vec<MenuItem> = app_windows(toplevels, id)
-        .enumerate()
-        .map(|(index, toplevel)| {
+        .map(|toplevel| {
             let check = match (toplevel.minimized, toplevel.active) {
                 (true, _) => CheckState::Minimized,
                 (false, true) => CheckState::Checkbox(true),
                 (false, false) => CheckState::None,
             };
-            MenuItem::action(format!("window:{index}"), toplevel.title()).with_check(check)
+            MenuItem::action(toplevel.key(), toplevel.title()).with_check(check)
         })
         .collect();
     let program = app
@@ -737,10 +736,7 @@ fn choose_for_app(
             }
         }
         window => {
-            let index = window
-                .strip_prefix("window:")
-                .and_then(|index| index.parse::<usize>().ok());
-            if let Some(toplevel) = index.and_then(|index| app_windows(toplevels, id).nth(index)) {
+            if let Some(toplevel) = toplevels.iter().find(|toplevel| toplevel.key() == window) {
                 toplevel.activate(&strip.seat);
             }
         }
@@ -880,7 +876,7 @@ mod tests {
     }
 
     fn window() -> MenuItem {
-        MenuItem::action("window:0", "Window")
+        MenuItem::action("window 7", "Window")
     }
 
     #[test]
@@ -902,7 +898,7 @@ mod tests {
         assert_eq!(
             ids(&menu),
             [
-                "window:0",
+                "window 7",
                 "-",
                 "action:new",
                 "-",
