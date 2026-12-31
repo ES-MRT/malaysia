@@ -111,8 +111,8 @@ impl ScreenTime {
     }
 }
 
-pub fn usage_path() -> Option<PathBuf> {
-    Some(ctappearance::data_dir().join("screen-time.toml"))
+fn usage_path() -> PathBuf {
+    ctappearance::data_dir().join("screen-time.toml")
 }
 
 fn screen_on_path() -> PathBuf {
@@ -151,7 +151,7 @@ pub fn kept_days() -> Vec<String> {
 }
 
 fn usage() -> io::Result<BTreeMap<String, Day>> {
-    let path = usage_path().ok_or(io::ErrorKind::NotFound)?;
+    let path = usage_path();
     days_in(std::fs::read_to_string(path))
 }
 
@@ -179,11 +179,7 @@ pub fn week_of_screen_on() -> Vec<Day> {
 }
 
 pub fn record_usage(app_id: &str, seconds: u64) -> io::Result<u64> {
-    record(
-        &usage_path().ok_or(io::ErrorKind::NotFound)?,
-        app_id,
-        seconds,
-    )
+    record(&usage_path(), app_id, seconds)
 }
 
 pub fn record_screen_on(seconds: u64) -> io::Result<u64> {
@@ -200,7 +196,7 @@ pub(crate) fn record(path: &Path, key: &str, seconds: u64) -> io::Result<u64> {
 }
 
 pub fn delete_usage() -> io::Result<()> {
-    let path = usage_path().ok_or(io::ErrorKind::NotFound)?;
+    let path = usage_path();
     match std::fs::remove_file(path) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),

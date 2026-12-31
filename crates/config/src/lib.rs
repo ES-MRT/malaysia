@@ -128,7 +128,7 @@ pub use ratbag::watch_ratbag;
 pub use saving::{Moment, create_named, user_folder};
 pub use screen_time::{
     Day, Notice, ScreenTime, day_of, delete_usage, kept_days, record_screen_on, record_usage,
-    today, usage_path, week_of_screen_on, week_of_usage,
+    today, week_of_screen_on, week_of_usage,
 };
 pub use screenshot::Screenshot;
 pub use settings::{DOMAINS, Domain, value_at};

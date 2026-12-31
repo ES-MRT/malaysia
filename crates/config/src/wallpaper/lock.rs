@@ -9,10 +9,6 @@ impl Wallpaper {
         own_on_lock(&crate::table(DOMAIN))
     }
 
-    pub fn is_kept_for_lock() -> bool {
-        is_kept_in(&crate::table(DOMAIN))
-    }
-
     pub fn store_own_on_lock(own: bool) -> io::Result<()> {
         crate::edit(DOMAIN, |table| {
             if own && !is_kept_in(table) {

@@ -687,20 +687,7 @@ pub fn store_controllers(path: &[&str], value: impl Into<toml::Value>) -> io::Re
 }
 
 pub fn unset_controllers(path: &[&str]) -> io::Result<()> {
-    crate::edit(DOMAIN, |table| {
-        let Some((key, parents)) = path.split_last() else {
-            return;
-        };
-        let mut table = Some(table);
-        for parent in parents {
-            table = table
-                .and_then(|inner| inner.get_mut(*parent))
-                .and_then(toml::Value::as_table_mut);
-        }
-        if let Some(table) = table {
-            table.remove(*key);
-        }
-    })
+    crate::unset_at(DOMAIN, path)
 }
 
 #[cfg(test)]
