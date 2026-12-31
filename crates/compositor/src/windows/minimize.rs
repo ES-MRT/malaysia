@@ -150,12 +150,16 @@ impl Minimized {
         if !moving && !output.to_f64().overlaps(slot) {
             return None;
         }
+        let window = match moving {
+            true => self.area.to_f64(),
+            false => slot,
+        };
         let (pinch, slide, funnel) = self.bend(now);
         Some(Element::Genie(Genie {
             id: self.id.clone(),
             commit: self.commit,
             texture: self.picture.clone(),
-            window: self.area.to_f64().to_physical(scale),
+            window: window.to_physical(scale),
             slot: slot.to_physical(scale),
             pinch,
             slide,
