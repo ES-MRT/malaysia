@@ -3557,7 +3557,6 @@ dependencies = [
  "memmap2",
  "nix",
  "openh264",
- "rustix 1.1.6",
  "shiguredo_mp4",
  "wayland-client",
  "wayland-protocols",
@@ -4761,7 +4760,6 @@ dependencies = [
  "futures-channel",
  "reis",
  "rustix 1.1.6",
- "serde",
  "serde_json",
  "zbus",
 ]

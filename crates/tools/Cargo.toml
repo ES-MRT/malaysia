@@ -12,6 +12,5 @@ ctappearance.workspace = true
 futures-channel = "0.3"
 reis = { version = "0.7.1", default-features = false }
 rustix = { version = "1", default-features = false, features = ["time"] }
-serde = "1"
 serde_json = "1"
 zbus.workspace = true

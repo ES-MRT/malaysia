@@ -1,9 +1,9 @@
 use std::time::Duration;
 
-use serde::Serialize;
 use zbus::Message;
 use zbus::blocking::Connection;
 use zbus::blocking::fdo::DBusProxy;
+use zbus::export::serde::Serialize;
 use zbus::names::BusName;
 use zbus::zvariant::{DynamicType, OwnedObjectPath, OwnedValue, Value};
 

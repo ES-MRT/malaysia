@@ -15,9 +15,8 @@ ferricast-core.workspace = true
 ferricast-encoder.workspace = true
 gbm = { version = "0.18", default-features = false }
 memmap2 = "0.9"
-nix = { version = "0.31", default-features = false, features = ["fs", "signal"] }
+nix = { version = "0.31", default-features = false, features = ["fs", "signal", "time"] }
 openh264 = { version = "0.9.10", default-features = false, features = ["source"] }
-rustix = { version = "1", default-features = false, features = ["time"] }
 shiguredo_mp4 = "2026.5.0"
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }

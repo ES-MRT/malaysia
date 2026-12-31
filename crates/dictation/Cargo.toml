@@ -10,10 +10,10 @@ path = "src/main.rs"
 required-features = ["engine"]
 
 [features]
-engine = ["dep:bindgen"]
+engine = ["dep:bindgen", "dep:config"]
 
 [dependencies]
-config.workspace = true
+config = { workspace = true, optional = true }
 
 [build-dependencies]
 bindgen = { version = "0.73", default-features = false, features = ["runtime"], optional = true }
