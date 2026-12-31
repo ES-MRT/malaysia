@@ -475,6 +475,27 @@ fn use_choices(preview: bool, simulate: bool, route: Route) -> Choices {
         .iter()
         .position(|(code, _)| tr!("greetings-language-code") == *code)
         .unwrap_or_default();
+    let (mut zones, mut current_zone) = (use_state(Vec::new), use_state(|| None));
+    let mut zone = use_state(Vec::new);
+    use_hook(move || {
+        services::bus::run_in_background(
+            move || match simulate {
+                true => (
+                    SIMULATED_ZONES.map(str::to_owned).to_vec(),
+                    Some(SIMULATED_ZONES[5].to_owned()),
+                ),
+                false => timedate::zones(),
+            },
+            move |(listed, current)| {
+                let chosen = current
+                    .as_ref()
+                    .and_then(|current| listed.iter().position(|zone| zone == current));
+                zone.set(chosen.into_iter().collect());
+                zones.set(listed);
+                current_zone.set(current);
+            },
+        );
+    });
     let first_scheme = match appearance.automatic_scheme {
         true => 2,
         false => usize::from(appearance.color_scheme.is_dark()),
@@ -504,9 +525,9 @@ fn use_choices(preview: bool, simulate: bool, route: Route) -> Choices {
         location_available: use_hook(move || simulate || services::geoclue::available()),
         preview,
         simulate,
-        zones: use_state(Vec::new),
-        current_zone: use_state(|| None),
-        zone: use_state(Vec::new),
+        zones,
+        current_zone,
+        zone,
         automatic_zone: use_state(|| false),
         glass: use_state(|| appearance.glass_tint),
         agent_control: use_state(|| Privacy::load().agent_control),
@@ -2422,28 +2443,6 @@ struct TimeZones {
 impl Component for TimeZones {
     fn render(&self) -> impl IntoElement {
         let choices = self.choices;
-        use_hook(move || {
-            if choices.zones.peek().is_empty() {
-                let (zones, current) = match choices.simulate {
-                    true => (
-                        SIMULATED_ZONES.map(str::to_owned).to_vec(),
-                        Some(SIMULATED_ZONES[5].to_owned()),
-                    ),
-                    false => timedate::zones(),
-                };
-                let mut zone = choices.zone;
-                zone.set(
-                    current
-                        .as_ref()
-                        .and_then(|current| zones.iter().position(|zone| zone == current))
-                        .into_iter()
-                        .collect(),
-                );
-                let (mut listed, mut known) = (choices.zones, choices.current_zone);
-                listed.set(zones);
-                known.set(current);
-            }
-        });
         let zones = choices.zones.read().clone();
         let current = choices.current_zone.read().clone();
         VStack::new()
