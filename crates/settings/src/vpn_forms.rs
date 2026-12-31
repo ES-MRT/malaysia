@@ -15,7 +15,7 @@ use services::vpn::SERVICE_PREFIX;
 use zbus::zvariant::OwnedObjectPath;
 use zeroize::Zeroizing;
 
-use crate::controls::{embedded, use_saving};
+use crate::controls::{embedded, taken, use_saving};
 use crate::localize::tr;
 
 const FILES: [&str; 8] = ["pem", "crt", "cer", "der", "p12", "pfx", "key", "tls"];
@@ -480,12 +480,6 @@ impl Component for PluginForm {
             )
             .into_element()
     }
-}
-
-fn taken(mut field: State<PasswordField>) -> Option<Zeroizing<String>> {
-    let secret = field.write().take().filter(|secret| !secret.is_empty());
-    field.write().reset();
-    secret
 }
 
 #[derive(Clone, Default, PartialEq)]

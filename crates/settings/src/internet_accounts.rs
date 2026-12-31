@@ -19,7 +19,8 @@ use torin::prelude::{Content, Gaps};
 use crate::account_sign_in::{Kinds, SignIn, browser_sign_in, problem};
 use crate::controls::{
     BLUE, FUSHI, LiveSwitch, app_icon, as_wide_as_a_card, before_help, beside_help, embedded, keep,
-    open_address, open_in_fushi, pane_form, put_back, secondary, trailing, unavailable, use_synced,
+    open_address, open_in_fushi, pane_form, put_back, secondary, taken, trailing, unavailable,
+    use_synced,
 };
 use crate::localize::tr;
 use crate::storage::dot;
@@ -725,10 +726,7 @@ impl Component for Renewal {
                     busy.set(true);
                     return browser_sign_in(kind, Some(id.clone()), done);
                 }
-                let mut password = password;
-                let secret = password.write().take();
-                password.write().reset();
-                let Some(secret) = secret.filter(|secret| !secret.is_empty()) else {
+                let Some(secret) = taken(password) else {
                     return failed.set(Some(tr!("account-password-missing")));
                 };
                 busy.set(true);

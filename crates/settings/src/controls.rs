@@ -9,6 +9,7 @@ use bk::buttons::MenuButton;
 use bk::date::{CivilDate, CivilDateTime};
 use bk::date_picker::{DateElements, DatePicker};
 use bk::menu::MenuItem;
+use bk::password::PasswordField;
 use bk::pasteboard::Pasteboard;
 use bk::prelude::*;
 use bk::sidebar::SymbolTile;
@@ -24,6 +25,7 @@ use services::bus::{report, run_authorized, run_in_background};
 use simple::launch::launch;
 use torin::prelude::{Content, Gaps, Position};
 use zbus::blocking::Connection;
+use zeroize::Zeroizing;
 
 use crate::localize::tr;
 
@@ -143,6 +145,12 @@ pub fn put_back<R>(
         }
         report(action)(result)
     }
+}
+
+pub fn taken(mut field: State<PasswordField>) -> Option<Zeroizing<String>> {
+    let secret = field.write().take().filter(|secret| !secret.is_empty());
+    field.write().reset();
+    secret
 }
 
 pub fn done_row(mut open: State<bool>) -> HStack {

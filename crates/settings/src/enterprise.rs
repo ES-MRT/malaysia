@@ -4,6 +4,7 @@ use bk::password::PasswordField;
 use bk::prelude::*;
 use services::nm_profile::{EAP, Eap};
 
+use crate::controls::taken;
 use crate::localize::tr;
 
 const INNER: [&str; 4] = ["mschapv2", "pap", "chap", "md5"];
@@ -107,11 +108,8 @@ impl EapDraft {
     }
 
     pub fn with_secret(&self) -> Eap {
-        let mut field = self.secret;
-        let secret = field.write().take().filter(|secret| !secret.is_empty());
-        field.write().reset();
         Eap {
-            secret,
+            secret: taken(self.secret),
             ..self.eap()
         }
     }

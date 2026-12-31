@@ -11,7 +11,7 @@ use services::goa::{
 use services::google_window;
 use zeroize::Zeroizing;
 
-use crate::controls::{beside_help, embedded, open_address};
+use crate::controls::{beside_help, embedded, open_address, taken};
 use crate::internet_accounts::{
     ID, SIGN_IN, Shared, drawing, kind_drawing, kind_name, service_name,
 };
@@ -266,10 +266,7 @@ impl Component for SignInForm {
                 busy.set(true);
                 return browser_sign_in(kind, None, finish);
             }
-            let mut password = draft.password;
-            let secret = password.write().take();
-            password.write().reset();
-            let Some(secret) = secret.filter(|secret| !secret.is_empty()) else {
+            let Some(secret) = taken(draft.password) else {
                 return failed.set(Some(tr!("account-password-missing")));
             };
             let known = shared

@@ -14,7 +14,7 @@ use zeroize::Zeroizing;
 
 use crate::controls::{
     BLUE, LiveSwitch, StoredChoice, busy_header, done_row, embedded, more, pane_form, put_back,
-    signal, symbol, trailing, unavailable, use_saving,
+    signal, symbol, taken, trailing, unavailable, use_saving,
 };
 use crate::enterprise::use_eap_draft;
 use crate::localize::tr;
@@ -463,7 +463,7 @@ struct SecretSheet {
 
 impl Component for SecretSheet {
     fn render(&self) -> impl IntoElement {
-        let password = use_state(PasswordField::default);
+        let mut password = use_state(PasswordField::default);
         let eap = use_eap_draft(Eap::read(&Settings::new()), false);
         let Asked { network, wrong } = &self.asked;
         let enterprise = network.security == Security::Enterprise;
@@ -479,6 +479,7 @@ impl Component for SecretSheet {
                 SecureField::new(password, tr!("password"))
                     .auto_focus(true)
                     .on_submit(move |secret: Zeroizing<String>| {
+                        password.write().reset();
                         if !secret.is_empty() {
                             submit.call(Some((Some(secret), None)));
                         }
@@ -492,12 +493,10 @@ impl Component for SecretSheet {
                     move |_| cancel.call(None),
                     tr!("join"),
                     move |_| {
-                        let mut password = password;
                         if enterprise {
                             return answer.call(Some((None, Some(eap.with_secret()))));
                         }
-                        let secret = password.write().take();
-                        if let Some(secret) = secret.filter(|secret| !secret.is_empty()) {
+                        if let Some(secret) = taken(password) {
                             answer.call(Some((Some(secret), None)));
                         }
                     },
@@ -586,8 +585,7 @@ impl Component for HiddenSheet {
                         move |_| cancel.call(None),
                         tr!("join"),
                         move |_| {
-                            let mut password = password;
-                            let secret = password.write().take();
+                            let secret = taken(password);
                             join.call(Some(Join {
                                 device: device.clone(),
                                 ssid: name.peek().as_bytes().to_vec(),
@@ -746,8 +744,7 @@ impl Component for HotspotSheet {
             if let Some(active) = active.clone() {
                 return saving.run(move |bus| nm::deactivate(bus, &active));
             }
-            let mut password = password;
-            let secret = password.write().take().filter(|secret| !secret.is_empty());
+            let secret = taken(password);
             let (device, profile) = (device.clone(), profile.clone());
             let name = name.peek().trim().to_owned();
             saving.run(move |bus| {

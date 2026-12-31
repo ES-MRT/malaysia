@@ -12,7 +12,7 @@ use services::bus::{Live, report, run, run_authorized, run_while_shown};
 use services::fprint::{self, Enrollment, FINGERS, Reader, Scan};
 use zbus::zvariant::OwnedObjectPath;
 
-use crate::controls::{GRAY, embedded, pane_form};
+use crate::controls::{GRAY, embedded, pane_form, taken};
 use crate::localize::tr;
 use crate::passwd::{self, Refusal};
 
@@ -106,7 +106,7 @@ impl Component for ChangePassword {
         let mut open = self.open;
         let other = self.other.clone();
         let asks_old = self.has_password && other.is_none();
-        let mut old = use_state(PasswordField::default);
+        let old = use_state(PasswordField::default);
         let new = use_state(PasswordField::default);
         let verify = use_state(PasswordField::default);
         let mut told = use_state(|| None::<&'static str>);
@@ -118,8 +118,7 @@ impl Component for ChangePassword {
                 told.set(Some(tr!("password-mismatch")));
                 return;
             };
-            let current = old.write().take().unwrap_or_default();
-            old.write().reset();
+            let current = taken(old).unwrap_or_default();
             told.set(None);
             busy.set(true);
             let mut done = move |changed: Result<(), &'static str>| {
