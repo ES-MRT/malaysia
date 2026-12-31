@@ -388,7 +388,10 @@ fn record(arguments: &[String]) -> Result<(), Failure> {
         let _ = parec.wait();
     }
     match encoding.join() {
-        Ok((film, shot)) => film.finish(ended).and(shot),
+        Ok((film, shot)) => {
+            let finished = film.finish(ended);
+            shot.and(finished)
+        }
         Err(_) => Err("the encoder failed".into()),
     }
 }

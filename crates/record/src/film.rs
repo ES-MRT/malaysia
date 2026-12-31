@@ -8,6 +8,8 @@ use bytes::Bytes;
 use ferricast_codec::bitstream::nal_units;
 use ferricast_core::{AudioCodec, AudioEncoder, AudioEncoderConfig, AudioFrame};
 use ferricast_encoder::opus::OpusEncoder;
+use nix::errno::Errno;
+use nix::sys::statvfs::fstatvfs;
 use openh264::OpenH264API;
 use openh264::encoder::{
     BitRate, Encoder as SoftwareEncoder, EncoderConfig as SoftwareConfig, FrameRate, FrameType,
@@ -40,6 +42,12 @@ pub const SOUND_BLOCK_BYTES: usize = SOUND_BLOCK_SAMPLES as usize * 4;
 const SOUND_KBPS: u32 = 96;
 const OPUS_PRE_SKIP: u16 = 312;
 const OPUS_SILENCE: [u8; 3] = [0xFC, 0xFF, 0xFE];
+const LEFT_FREE: u64 = 50 << 20;
+const INDEX_BYTES_PER_SAMPLE: u64 = 36;
+
+fn has_room(disk_blocks: u64, free_bytes: u64, samples: u64) -> bool {
+    disk_blocks == 0 || free_bytes >= LEFT_FREE + samples * INDEX_BYTES_PER_SAMPLE
+}
 
 fn missing_sound_blocks(written: u64, elapsed: Duration) -> u64 {
     ((elapsed.as_micros() / SOUND_BLOCK.as_micros()) as u64).saturating_sub(written)
@@ -178,6 +186,7 @@ struct Writer {
     file: BufWriter<File>,
     muxer: Mp4FileMuxer,
     position: u64,
+    samples: u64,
     sound_blocks: u64,
     started: Option<Duration>,
 }
@@ -255,13 +264,31 @@ impl Held {
 impl Writer {
     fn create(path: &str) -> Result<Writer, Failure> {
         let muxer = Mp4FileMuxer::new()?;
-        Ok(Writer {
+        let writer = Writer {
             file: BufWriter::new(File::create(path)?),
             position: muxer.initial_boxes_bytes().len() as u64,
             muxer,
+            samples: 0,
             sound_blocks: 0,
             started: None,
-        })
+        };
+        writer.keep_room_for_the_index()?;
+        Ok(writer)
+    }
+
+    fn keep_room_for_the_index(&self) -> Result<(), Failure> {
+        match fstatvfs(self.file.get_ref()) {
+            Ok(disk)
+                if !has_room(
+                    disk.blocks(),
+                    disk.blocks_available() * disk.fragment_size(),
+                    self.samples,
+                ) =>
+            {
+                Err(std::io::Error::from(Errno::ENOSPC).into())
+            }
+            _ => Ok(()),
+        }
     }
 
     fn start(&mut self, at: Duration) -> Result<(), Failure> {
@@ -300,7 +327,10 @@ impl Writer {
         duration: u32,
     ) -> Result<(), Failure> {
         let sample_entry = match keyframe {
-            true => Some(sample_entry(packet)?),
+            true => {
+                self.keep_room_for_the_index()?;
+                Some(sample_entry(packet)?)
+            }
             false => None,
         };
         let mut size = 0;
@@ -344,6 +374,7 @@ impl Writer {
     fn append(&mut self, sample: Sample) -> Result<(), Failure> {
         self.muxer.append_sample(&sample)?;
         self.position += sample.data_size as u64;
+        self.samples += 1;
         Ok(())
     }
 
@@ -546,11 +577,12 @@ impl Film {
 
     pub fn finish(mut self, ended: Duration) -> Result<(), Failure> {
         let ended = self.clock.filmed(ended);
-        if let Some(held) = self.held.take() {
-            self.store.keep(held.shown_until(ended))?;
-        }
+        let last = match self.held.take() {
+            Some(held) => self.store.keep(held.shown_until(ended)),
+            None => Ok(()),
+        };
         match self.store {
-            Store::File(writer) => writer.finish(),
+            Store::File(writer) => last.and(writer.finish()),
             Store::Memory(_) => Ok(()),
         }
     }
@@ -564,6 +596,16 @@ fn is_parameter_set(unit: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_recording_ends_while_the_disk_still_has_room_for_its_index() {
+        let eight_hours = 8 * 60 * 60 * (30 + 50);
+        assert!(has_room(1, LEFT_FREE, 0));
+        assert!(!has_room(1, LEFT_FREE - 1, 0));
+        assert!(!has_room(1, LEFT_FREE + 80_000_000, eight_hours));
+        assert!(has_room(1, 2 * LEFT_FREE + 80_000_000, eight_hours));
+        assert!(has_room(0, 0, 0));
+    }
 
     #[test]
     fn silence_fills_the_time_the_microphone_gave_nothing() {

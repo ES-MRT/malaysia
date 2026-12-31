@@ -241,9 +241,11 @@ sequenceDiagram
 ### When a recording fails
 
 The recorder's exit status is the errno of the error that stopped it, which is
-how a full disk is known. A notification tells the reason: the disk is full, or
-the recorder ended with an error. A file that holds pictures is kept and the
-notification names it, as GNOME does; a file with none is removed.
+how a full disk is known. The recorder counts the disk as full while 50 MB are
+left, as OBS does, plus the room the video's index needs: an MP4 plays only with
+its index, which is written last. A notification tells the reason: the disk is
+full, or the recorder ended with an error. A file that holds pictures is kept
+and the notification names it, as GNOME does; a file with none is removed.
 
 ### Telling that the screen is captured
 
@@ -272,6 +274,5 @@ Sizes are the ones measured on macOS 27:
 ## Limits
 
 The GPU path has never run on a real graphics card, NVIDIA always records in
-software, and software takes a display of at most 3840×2160. A video cut by a
-full disk needs a repair tool to play. See Screen recording in
-[ROADMAP.md](../ROADMAP.md#layer-shell-wallpaper-and-private-globals).
+software, and software takes a display of at most 3840×2160. See Screen recording
+in [ROADMAP.md](../ROADMAP.md#layer-shell-wallpaper-and-private-globals).

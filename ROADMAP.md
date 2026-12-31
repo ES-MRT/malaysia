@@ -967,10 +967,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   them: here the display that holds the pointer is taken, as KDE's Current
   Screen, and unplugging one closes the toolbar, as in GNOME. A window across
   two displays is tinted only on the one that holds the pointer. No Markup: a click on the
-  thumbnail opens the file with its app. A recording that fills the disk
-  is kept without its index, which is written last, so it does not play
-  until a repair tool rebuilds it; no space is set aside for the index. The
-  file is saved at once instead
+  thumbnail opens the file with its app. A recording ends while 50 MB are
+  left on the disk, so its index fits and it plays; seen in a test only, not
+  on a disk that fills. The file is saved at once instead
   of when the thumbnail leaves. A thumbnail dragged and dropped nowhere does
   not come back to its corner, and a drag to the right is a drag as any
   other: macOS swipes the thumbnail away with it, here a sideways scroll
