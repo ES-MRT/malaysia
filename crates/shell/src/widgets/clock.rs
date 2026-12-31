@@ -132,9 +132,6 @@ fn stays_in_the_zone_folders(zone: &str) -> bool {
 }
 
 fn read_zone(zone: &str) -> Option<TimeZone> {
-    if zone.is_empty() {
-        return TimeZone::local().ok();
-    }
     if !stays_in_the_zone_folders(zone) {
         return None;
     }
@@ -147,6 +144,9 @@ fn read_zone(zone: &str) -> Option<TimeZone> {
 }
 
 pub(super) fn offset(zone: &str, now: i64) -> i64 {
+    if zone.is_empty() {
+        return config::local_time(now).tm_gmtoff;
+    }
     thread_local! {
         static ZONES: RefCell<HashMap<String, Option<TimeZone>>> = RefCell::default();
     }

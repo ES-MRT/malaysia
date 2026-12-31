@@ -12,6 +12,10 @@ use crate::localize::tr;
 const SECOND: u128 = 1_000;
 pub(super) const MINUTE: u128 = 60 * SECOND;
 
+unsafe extern "C" {
+    fn tzset();
+}
+
 pub(crate) fn use_clock() -> State<Option<(u32, u32)>> {
     let clock = use_state(ctappearance::local_clock);
     use_hook(|| tick(Timers::get(), clock));
@@ -22,6 +26,7 @@ fn tick(timers: Timers, mut clock: State<Option<(u32, u32)>>) {
     let Some(mut shown) = clock.try_write() else {
         return;
     };
+    unsafe { tzset() };
     *shown = ctappearance::local_clock();
     drop(shown);
     let next = timers.clone();

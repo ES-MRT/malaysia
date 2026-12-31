@@ -115,6 +115,7 @@ check mark is on.
 | Show AM/PM | Beside a 12-hour clock. On at first; a 24-hour clock never shows it, and dims this switch. |
 
 A click on the clock opens [Notification Center](notifications.md).
+A new time zone reaches the clock within a minute.
 
 On a Mac: [Change Menu Bar settings](https://support.apple.com/guide/mac-help/mchlad96d366/mac).
 
