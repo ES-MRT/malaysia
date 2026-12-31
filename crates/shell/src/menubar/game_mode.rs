@@ -92,6 +92,13 @@ struct Applied {
     process: Option<Process>,
 }
 
+impl Applied {
+    fn begins_silence(&mut self, silences: bool) -> bool {
+        let before = std::mem::replace(&mut self.silences, silences);
+        silences && !before
+    }
+}
+
 struct Process {
     pid: i32,
     registered: bool,
@@ -251,7 +258,7 @@ fn settle(bus: &Connection, front: Option<&Front>, applied: &mut Applied) -> Gam
             .flatten();
     }
     let silences = on && settings.silence_notifications;
-    let begins = silences && !std::mem::replace(&mut applied.silences, silences);
+    let begins = applied.begins_silence(silences);
     silence(settings.silenced, silences, begins);
     let replays =
         (on && settings.instant_replay && game.is_some()).then_some(settings.replay_seconds);
@@ -561,4 +568,16 @@ fn choose(game: Option<String>, on: bool) {
             keep("mode", GameModeChoice::Automatic.key());
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_game_silences_notifications_once_and_not_only_the_first_of_the_session() {
+        let mut applied = Applied::default();
+        let games = [true, true, false, true].map(|silences| applied.begins_silence(silences));
+        assert_eq!(games, [true, false, false, true]);
+    }
 }
