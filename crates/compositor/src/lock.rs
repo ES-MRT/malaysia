@@ -27,6 +27,7 @@ use crate::clamshell::UNDOCKED_GRACE;
 use crate::displays::output_geometry;
 use crate::logind::{Logind, Request};
 use crate::protocols::sibling::{INSTALL_DIR, runs_sibling};
+use crate::security::unsandboxed;
 use crate::spring::REDUCED_MOTION;
 use crate::state::State;
 use crate::windows::frame::shown;
@@ -81,7 +82,7 @@ pub struct Lock {
 impl Lock {
     pub fn new(display: &DisplayHandle, socket: OsString) -> Lock {
         Lock {
-            manager: SessionLockManagerState::new::<State, _>(display, |_| true),
+            manager: SessionLockManagerState::new::<State, _>(display, unsandboxed),
             socket,
             phase: Phase::Unlocked,
             owner: None,
