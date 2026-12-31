@@ -295,7 +295,7 @@ impl Universe {
             self.trip = None;
         }
         self.advance_events(delta);
-        self.advance_countdown(delta);
+        self.advance_countdown();
         self.break_craft();
         self.move_monitors(delta);
     }

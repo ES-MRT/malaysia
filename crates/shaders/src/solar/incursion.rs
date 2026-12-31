@@ -71,7 +71,7 @@ impl Universe {
         matches!(happening.act, Act::Incursion(_)).then(|| (happening.seconds / 32.6).min(1.0))
     }
 
-    pub(super) fn advance_countdown(&mut self, _delta: f64) {
+    pub(super) fn advance_countdown(&mut self) {
         let Some(countdown) = &mut self.countdown else {
             return;
         };
