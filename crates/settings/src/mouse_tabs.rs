@@ -8,7 +8,7 @@ use config::{
     MouseMemory, MouseModel, Natural, SCROLL_SPEEDS, Saved, Sideways, WHEEL_CODES, put_back_mouse,
     saved_on_mouse,
 };
-use services::bus::run_in_background;
+use services::bus::run_while_shown;
 use services::pointers::Hearing;
 use services::poll::use_polled;
 
@@ -858,7 +858,7 @@ fn memory_section(
             .control(
                 Button::new(tr!("mouse-put-back-button")).on_press(move |_| {
                     let mouse = mouse.clone();
-                    run_in_background(
+                    run_while_shown(
                         move || put_back_mouse(&mouse),
                         move |result| refused.set(result.is_err()),
                     );

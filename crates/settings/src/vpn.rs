@@ -74,8 +74,10 @@ impl Component for Vpns {
         let mut failed = use_state(|| None::<(String, String)>);
         let mut failing = use_state(|| false);
         let mut fail = move |title: String, detail: String| {
-            failed.set(Some((title, detail)));
-            failing.set(true);
+            if failed.try_peek().is_some() {
+                failed.set(Some((title, detail)));
+                failing.set(true);
+            }
         };
         let view = rect().width(Size::fill()).file_importer(
             importing,
@@ -137,7 +139,9 @@ impl Component for Vpns {
                                 Ok(_) => tr!("vpn-failed-detail").to_owned(),
                                 Err(error) => reason(&error),
                             };
-                            shown.set_if_modified(!on);
+                            if let Some(mut shown) = shown.try_write() {
+                                *shown = !on;
+                            }
                             fail(tr!("vpn-failed", name = name).to_owned(), detail);
                         },
                     )
@@ -152,6 +156,7 @@ impl Component for Vpns {
                     run(
                         move |bus| services::nm_profile::read(bus, &read),
                         move |settings| match settings {
+                            _ if editing.try_peek().is_none() => {}
                             Ok(settings) => {
                                 editing.set(Some(Editing {
                                     kind,
