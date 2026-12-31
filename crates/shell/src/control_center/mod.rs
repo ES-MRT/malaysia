@@ -351,9 +351,6 @@ fn use_edit_space(editing: bool) {
     if sent.get() != editing {
         sent.set(editing);
         edit_space(editing);
-        if editing {
-            ask_widgets(Editing::Off);
-        }
     }
     use_drop(move || {
         if sent.get() {
@@ -468,6 +465,7 @@ impl App for ControlCenter {
         let mut area = self.area;
         area.origin.x -= size.0 - panel_width();
         use_fitted(area, size);
+        use_hook(|| ask_widgets(Editing::Off));
         use_edit_space(is_editing);
         let column_height = match is_editing {
             true => Size::px(edit::panel_height(placed.rows).max(shown.1)),

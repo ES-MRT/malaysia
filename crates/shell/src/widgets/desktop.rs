@@ -44,7 +44,7 @@ use crate::shared::cards::{
 use crate::shared::edit::{Grab, cancel_drag, inked_badge};
 use crate::shared::feeds::clock::use_clock;
 use crate::shared::look::veil::{pill, veil};
-use crate::shared::orders::{Editing, WIDGETS};
+use crate::shared::orders::{Editing, WIDGETS, close_panels};
 
 const DOMAIN: &str = "widgets";
 pub(crate) const BADGE_LAYER: i16 = 8;
@@ -500,6 +500,11 @@ impl App for Desktop {
             let toplevels = toplevels.read();
             let front = toplevels.iter().find(|window| window.active && watched);
             usage::front(front.map(|window| window.app_id.clone()));
+        });
+        use_side_effect(move || {
+            if *editing.read() != Editing::Off {
+                close_panels();
+            }
         });
         let mode = *editing.read();
         let editing = mode != Editing::Off;

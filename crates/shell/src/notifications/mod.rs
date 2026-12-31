@@ -41,7 +41,7 @@ use crate::shared::cards::menu::{Choice, widget_menu};
 use crate::shared::cards::place::flowed;
 use crate::shared::cards::{WidgetView, glass_under, points};
 use crate::shared::look::veil::pill;
-use crate::shared::orders::{Editing, SYSTEM_MENU, ask_widgets};
+use crate::shared::orders::{Editing, ask_widgets, close_panels};
 use config::{
     AppNotifications, Focuses, Grouping, Notifications, Previews, Widget, Widgets, store_app,
 };
@@ -106,11 +106,7 @@ impl Session {
         phase.set(Phase::Open);
         self.strip.show(true);
         ask_widgets(Editing::Off);
-        std::thread::spawn(|| {
-            if let Err(error) = SYSTEM_MENU.call("ClosePanels", &()) {
-                eprintln!("The menu bar's panels did not close: {error}");
-            }
-        });
+        close_panels();
     }
 
     fn close(&self) {

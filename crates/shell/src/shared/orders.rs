@@ -84,6 +84,14 @@ pub fn ask_widgets(editing: Editing) {
     });
 }
 
+pub fn close_panels() {
+    std::thread::spawn(|| {
+        if let Err(error) = SYSTEM_MENU.call("ClosePanels", &()) {
+            eprintln!("The menu bar's panels did not close: {error}");
+        }
+    });
+}
+
 pub fn notify(app: &str, icon: &str, summary: &str, body: &str) -> zbus::Result<u32> {
     let hints = HashMap::<&str, Value>::new();
     let actions = Vec::<&str>::new();
