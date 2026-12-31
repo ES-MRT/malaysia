@@ -18,9 +18,9 @@ use torin::prelude::{Area, Gaps, Position};
 
 use super::activity::{button, panel_size, row};
 use crate::localize::tr;
-use crate::print_center::COMMAND;
 use crate::shared::base::apps::open_shell;
 use crate::shared::base::printers::{job_state, printer_state};
+use crate::shared::orders::PRINT_CENTER;
 use crate::shared::status::capsule::{self, palette};
 use crate::shared::status::item::use_fitted;
 
@@ -225,7 +225,7 @@ impl App for Printouts {
             row(index, Some(icon), job.name.clone(), printing.line(job))
                 .maybe_child(stop)
                 .on_press(move |_| {
-                    open_shell(&[COMMAND, &queue]);
+                    open_shell(&[PRINT_CENTER, &queue]);
                     PopupHandle::get().close();
                 })
                 .into_element()

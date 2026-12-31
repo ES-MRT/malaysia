@@ -24,6 +24,7 @@ use torin::prelude::{Alignment, Area, Direction, Position, Size};
 use crate::shared::base::bus::Requests;
 use crate::shared::base::keys::{opened_by_keys, use_lit};
 use crate::shared::look::glyph::Glyph;
+use crate::shared::orders::NOTIFICATIONS;
 
 pub(crate) type Opened = State<Option<(String, PopupId)>>;
 pub(crate) type Dismissed = Rc<dyn Fn()>;
@@ -228,7 +229,7 @@ pub(crate) fn show(mut opened: Opened, id: String, area: Area, open: &Opener) {
     opened.set(popup.map(|popup| (id, popup)));
     if first && popup.is_some() {
         std::thread::spawn(|| {
-            if let Err(error) = crate::notifications::call("Close") {
+            if let Err(error) = NOTIFICATIONS.call("Close", &()) {
                 eprintln!("Notification Center did not close: {error}");
             }
         });

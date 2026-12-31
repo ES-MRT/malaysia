@@ -42,11 +42,11 @@ use super::recording::{self, Recording, Recordings};
 use super::timer::{self, TimerPanel};
 use super::tray::{self, TrayItem, Twin};
 use super::{power_source, vpn};
-use crate::haibara;
 use crate::localize::tr;
 use crate::shared::feeds::mpris::{self, Playing};
 use crate::shared::feeds::timer::{start_timer, timer_changes};
 use crate::shared::look::glyph::Glyph;
+use crate::shared::orders;
 use crate::shared::player::now_playing::{self, NowPlaying};
 use crate::shared::player::waveform::{WAVEFORM_WIDTH, Waveform};
 use crate::shared::status::capture::Capturing;
@@ -839,7 +839,7 @@ fn haibara(opened: Opened, ink: Rgba, pill: Rgba) -> StatusItem {
         capsule: None,
         open: Callback::new(|_| {
             std::thread::spawn(|| {
-                if let Err(error) = haibara::call("Toggle") {
+                if let Err(error) = orders::HAIBARA.call("Toggle", &()) {
                     eprintln!("Haibara did not open: {error}");
                 }
             });

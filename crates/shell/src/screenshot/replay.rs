@@ -9,8 +9,9 @@ use config::GameMode;
 use zbus::object_server::SignalEmitter;
 
 use super::{
-    Call, Calls, PATH, call, capture, connection, disk_filled, recorder, tell_of_failed_recording,
+    Call, Calls, call, capture, connection, disk_filled, recorder, tell_of_failed_recording,
 };
+use crate::shared::orders::SCREENSHOT;
 
 const RETRY: Duration = Duration::from_secs(2);
 
@@ -88,7 +89,7 @@ pub async fn save() {
 
 async fn announce(recording: bool) {
     let told = async {
-        let emitter = SignalEmitter::new(&connection().await?, PATH)?;
+        let emitter = SignalEmitter::new(&connection().await?, SCREENSHOT.path)?;
         Calls::replay_kept(&emitter, recording).await
     };
     if let Err(error) = told.await {

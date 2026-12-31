@@ -18,9 +18,9 @@ use zbus::fdo::DBusProxy;
 
 use super::agent;
 use crate::localize::tr;
-use crate::screenshot::RECORDER;
 use crate::shared::base::apps::{App as DesktopApp, generic_icon, settings_pane};
 use crate::shared::base::bus::{Named, properties};
+use crate::shared::orders::RECORDER;
 use crate::shared::status::capsule::{self, palette};
 use crate::shared::status::item::use_fitted;
 

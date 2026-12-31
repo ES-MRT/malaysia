@@ -58,16 +58,11 @@ use crate::localize::tr;
 use crate::shared::base::layer::{self, FOLDED, Strip, StripHandle, covered_screen};
 use crate::shared::look::veil::{edge, outline, veil_of};
 use crate::shared::orders::notify;
+use crate::shared::orders::{CAPTURE, RECORDER, Recorded, SCREENSHOT};
 use selection::{Area, Drag, Keys, Point, contains, dragged, grabbed, handles, rounded};
 
-pub const NAME: &str = "org.malaysia.Screenshot";
-pub const PATH: &str = "/org/malaysia/Screenshot";
-pub const CAPTURE: &str = "org.malaysia.Capture";
-pub const CAPTURE_PATH: &str = "/org/malaysia/Capture";
-pub const CAPTURE_INTERFACE: &str = "org.malaysia.Capture1";
 const DOMAIN: &str = Screenshot::DOMAIN;
 const OTHER_LOCATION: &str = "other-location";
-pub(crate) const RECORDER: &str = "malaysia-record";
 const LINE_LAYER: i16 = 1;
 const HANDLE_LAYER: i16 = 2;
 const BAR_LAYER: i16 = 4;
@@ -236,7 +231,7 @@ impl Calls {
     }
 
     #[zbus(property)]
-    fn recordings(&self) -> Vec<recording::Told> {
+    fn recordings(&self) -> Vec<Recorded> {
         recording::list()
     }
 
@@ -246,12 +241,15 @@ impl Calls {
 
 async fn serve() -> zbus::Result<()> {
     let connection = connection().await?;
-    connection.object_server().at(PATH, Calls).await?;
-    connection.request_name(NAME).await?;
+    connection
+        .object_server()
+        .at(SCREENSHOT.path, Calls)
+        .await?;
+    connection.request_name(SCREENSHOT.name).await?;
     let told = MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
-        .sender(CAPTURE)?
-        .interface(CAPTURE_INTERFACE)?
+        .sender(CAPTURE.name)?
+        .interface(CAPTURE.interface)?
         .build();
     let mut told = MessageStream::for_match_rule(told, &connection, None).await?;
     while let Some(message) = told.next().await {
@@ -269,62 +267,6 @@ async fn serve() -> zbus::Result<()> {
     Ok(())
 }
 
-pub fn open() -> zbus::Result<()> {
-    tell("Open", &())
-}
-
-pub fn keep_replay(wanted: bool) -> zbus::Result<()> {
-    tell("KeepReplay", &(wanted,))
-}
-
-pub fn save_replay() -> zbus::Result<()> {
-    tell("SaveReplay", &())
-}
-
-pub fn pause_recording(recording: u32, paused: bool) -> zbus::Result<()> {
-    tell("PauseRecording", &(recording, paused))
-}
-
-pub fn stop_recording(recording: u32) -> zbus::Result<()> {
-    tell("StopRecording", &(recording,))
-}
-
-pub fn follow_replay(kept: impl Fn(bool) + Send + 'static) {
-    std::thread::spawn(move || {
-        let followed = async_io::block_on(async {
-            let told = MatchRule::builder()
-                .msg_type(zbus::message::Type::Signal)
-                .sender(NAME)?
-                .interface(NAME)?
-                .member("ReplayKept")?
-                .build();
-            let mut told = MessageStream::for_match_rule(told, &connection().await?, None).await?;
-            while let Some(message) = told.next().await {
-                if let Ok(recording) = message?.body().deserialize::<bool>() {
-                    kept(recording);
-                }
-            }
-            zbus::Result::Ok(())
-        });
-        if let Err(error) = followed {
-            eprintln!("the replay is not followed: {error}");
-        }
-    });
-}
-
-fn tell<B>(member: &str, body: &B) -> zbus::Result<()>
-where
-    B: serde::Serialize + DynamicType,
-{
-    async_io::block_on(async {
-        connection()
-            .await?
-            .call_method(Some(NAME), PATH, Some(NAME), member, body)
-            .await
-            .map(drop)
-    })
-}
-
 async fn capture<B>(member: &str, body: &B) -> zbus::Result<zbus::Message>
 where
     B: serde::Serialize + DynamicType,
@@ -332,9 +274,9 @@ where
     connection()
         .await?
         .call_method(
-            Some(CAPTURE),
-            CAPTURE_PATH,
-            Some(CAPTURE_INTERFACE),
+            Some(CAPTURE.name),
+            CAPTURE.path,
+            Some(CAPTURE.interface),
             member,
             body,
         )

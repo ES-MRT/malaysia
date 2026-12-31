@@ -31,9 +31,9 @@ use crate::localize::tr;
 use crate::print_previews::use_previews;
 use crate::shared::base::apps::settings_pane;
 use crate::shared::base::printers::{info, job_state, printer_state};
+use crate::shared::orders::PRINT_CENTER;
 
 const APP_ID: &str = "org.malaysia.PrintCenter";
-pub const COMMAND: &str = "print-center";
 const LOOK_AGAIN: Duration = Duration::from_secs(1);
 
 const SHOW_PRINTER_ICONS: Action =
@@ -136,7 +136,7 @@ fn queue_in(url: OpenedUrl) -> Option<String> {
         OpenedUrl::File(path) => path.file_name()?.to_str()?.to_owned(),
         OpenedUrl::Other(queue) => queue,
     };
-    (queue != COMMAND).then_some(queue)
+    (queue != PRINT_CENTER).then_some(queue)
 }
 
 fn place_to_show(

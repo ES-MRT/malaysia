@@ -14,10 +14,10 @@ use zbus::blocking::{Connection, MessageIterator};
 use zbus::names::BusName;
 
 use super::{battery, wifi};
-use crate::greetings::NAME;
 use crate::localize::tr;
 use crate::shared::base::bus::session;
 use crate::shared::look::glyph::Glyph;
+use crate::shared::orders::GREETINGS;
 use crate::shared::status::item::{Opened, StatusItem};
 
 const KEYBOARD: &[u8] = include_bytes!("symbols/bar-keyboard.svg");
@@ -34,7 +34,7 @@ pub(crate) fn watch(sender: UnboundedSender<Feed<Greeting>>) {
         .msg_type(zbus::message::Type::Signal)
         .interface("org.freedesktop.DBus")
         .and_then(|rule| rule.member("NameOwnerChanged"))
-        .and_then(|rule| rule.arg(0, NAME))
+        .and_then(|rule| rule.arg(0, GREETINGS))
         .ok()
         .and_then(|rule| MessageIterator::for_match_rule(rule.build(), &bus, None).ok());
     if sender.unbounded_send(read(&bus)).is_err() {
@@ -50,7 +50,7 @@ pub(crate) fn watch(sender: UnboundedSender<Feed<Greeting>>) {
 fn read(bus: &Connection) -> Feed<Greeting> {
     let owned = zbus::blocking::fdo::DBusProxy::new(bus)
         .ok()
-        .zip(BusName::try_from(NAME).ok())
+        .zip(BusName::try_from(GREETINGS).ok())
         .and_then(|(proxy, name)| proxy.name_has_owner(name).ok())
         .unwrap_or(false);
     Feed::Ready(Greeting(owned))

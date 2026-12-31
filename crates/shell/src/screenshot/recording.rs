@@ -7,9 +7,8 @@ use std::time::{Duration, Instant};
 
 use zbus::object_server::SignalEmitter;
 
-use super::{Call, Calls, PATH, call, connection, disk_filled, tell_of_failed_recording};
-
-pub type Told = (u32, u64, bool);
+use super::{Call, Calls, call, connection, disk_filled, tell_of_failed_recording};
+use crate::shared::orders::{Recorded, SCREENSHOT};
 
 struct Recording {
     id: u32,
@@ -22,7 +21,7 @@ static RECORDINGS: Mutex<Vec<Recording>> = Mutex::new(Vec::new());
 static IDS: AtomicU32 = AtomicU32::new(0);
 
 impl Recording {
-    fn told(&self) -> Told {
+    fn told(&self) -> Recorded {
         let running = self.since.map_or(Duration::ZERO, |since| since.elapsed());
         let recorded = (self.recorded + running).as_millis() as u64;
         (self.id, recorded, self.since.is_none())
@@ -45,7 +44,7 @@ impl Recording {
     }
 }
 
-pub fn list() -> Vec<Told> {
+pub fn list() -> Vec<Recorded> {
     let recordings = RECORDINGS.lock().unwrap();
     recordings.iter().map(Recording::told).collect()
 }
@@ -73,7 +72,7 @@ pub fn stop(id: u32) {
 
 async fn announce() {
     let told = async {
-        let emitter = SignalEmitter::new(&connection().await?, PATH)?;
+        let emitter = SignalEmitter::new(&connection().await?, SCREENSHOT.path)?;
         Calls.recordings_changed(&emitter).await
     };
     if let Err(error) = told.await {

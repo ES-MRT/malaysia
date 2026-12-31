@@ -19,8 +19,8 @@ use zbus::{MatchRule, MessageStream};
 
 use super::{Piece, plate, use_shape};
 use crate::localize::tr;
-use crate::notifications::{NAME, PATH};
 use crate::shared::look::veil::behind;
+use crate::shared::orders::NOTIFICATIONS;
 
 const ALERTED: &str = "Alerted";
 
@@ -65,9 +65,9 @@ async fn follow(sender: &UnboundedSender<Feed<Vec<Alerted>>>) -> zbus::Result<()
     let bus = connection().await?;
     let rule = MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
-        .sender(NAME)?
-        .path(PATH)?
-        .interface(NAME)?
+        .sender(NOTIFICATIONS.name)?
+        .path(NOTIFICATIONS.path)?
+        .interface(NOTIFICATIONS.interface)?
         .member(ALERTED)?
         .build();
     let mut signals = MessageStream::for_match_rule(rule, &bus, None).await?;

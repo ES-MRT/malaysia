@@ -18,8 +18,9 @@ use crate::shared::base::account::own;
 use crate::shared::base::apps::{App as DesktopApp, SETTINGS, open_shell};
 use crate::shared::base::power::{self, Allowed, Power};
 use crate::shared::base::toplevels::Toplevel;
+use crate::shared::orders::{self, SYSTEM_MENU};
 use crate::shared::status::item::request_close;
-use crate::{about, accessibility_shortcuts, dictation_alert};
+use crate::{accessibility_shortcuts, dictation_alert};
 
 pub(super) const SYSTEM_SYMBOL: Symbol = Symbol::DesktopComputer;
 const ABOUT: &str = "about-this-computer";
@@ -108,7 +109,7 @@ pub(super) fn use_allowed() -> State<Allowed> {
 
 pub(super) fn choose_system(id: &str) {
     if id == ABOUT {
-        if let Some(app) = DesktopApp::find(about::APP_ID) {
+        if let Some(app) = DesktopApp::find(orders::ABOUT) {
             app.open(&[]);
         }
     } else if let Some(arg) = id.strip_prefix(NOW) {
@@ -134,9 +135,6 @@ pub(super) fn choose_system(id: &str) {
         open_shell(&["power", power.arg()]);
     }
 }
-
-pub(crate) const SYSTEM_MENU: &str = "org.malaysia.SystemMenu";
-pub(crate) const SYSTEM_MENU_PATH: &str = "/org/malaysia/SystemMenu";
 
 struct Shortcuts;
 
@@ -215,9 +213,9 @@ async fn serve_shortcuts() -> zbus::Result<()> {
     let connection = bk::extension::connection().await?;
     connection
         .object_server()
-        .at(SYSTEM_MENU_PATH, Shortcuts)
+        .at(SYSTEM_MENU.path, Shortcuts)
         .await?;
-    connection.request_name(SYSTEM_MENU).await?;
+    connection.request_name(SYSTEM_MENU.name).await?;
     std::future::pending().await
 }
 

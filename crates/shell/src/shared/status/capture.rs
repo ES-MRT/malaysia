@@ -5,8 +5,8 @@ use zbus::MatchRule;
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::zvariant::OwnedValue;
 
-use crate::screenshot::{CAPTURE, CAPTURE_INTERFACE, CAPTURE_PATH};
 use crate::shared::base::bus::session;
+use crate::shared::orders::{CAPTURE, SCREENSHOT};
 
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
@@ -20,9 +20,9 @@ pub(crate) fn watch(sender: UnboundedSender<Feed<Capturing>>) {
     };
     let changes = MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
-        .path(CAPTURE_PATH)
+        .path(CAPTURE.path)
         .ok()
-        .and_then(|rule| rule.arg(0, CAPTURE_INTERFACE).ok())
+        .and_then(|rule| rule.arg(0, CAPTURE.interface).ok())
         .and_then(|rule| MessageIterator::for_match_rule(rule.build(), &bus, None).ok());
     if sender.unbounded_send(read(&bus)).is_err() {
         return;
@@ -36,11 +36,11 @@ pub(crate) fn watch(sender: UnboundedSender<Feed<Capturing>>) {
 
 fn read(bus: &Connection) -> Feed<Capturing> {
     bus.call_method(
-        Some(CAPTURE),
-        CAPTURE_PATH,
+        Some(CAPTURE.name),
+        CAPTURE.path,
         Some(PROPERTIES),
         "Get",
-        &(CAPTURE_INTERFACE, "Capturing"),
+        &(CAPTURE.interface, "Capturing"),
     )
     .ok()
     .and_then(|reply| reply.body().deserialize::<OwnedValue>().ok())
@@ -52,9 +52,9 @@ pub(crate) fn stop() {
     std::thread::spawn(|| {
         let stopped = session().and_then(|bus| {
             bus.call_method(
-                Some(CAPTURE),
-                CAPTURE_PATH,
-                Some(CAPTURE_INTERFACE),
+                Some(CAPTURE.name),
+                CAPTURE.path,
+                Some(CAPTURE.interface),
                 "Stop",
                 &(),
             )
@@ -69,7 +69,7 @@ pub(crate) fn stop() {
 pub(crate) fn open_toolbar() {
     PopupHandle::get().close();
     std::thread::spawn(|| {
-        if let Err(error) = crate::screenshot::open() {
+        if let Err(error) = SCREENSHOT.call("Open", &()) {
             eprintln!("the Screenshot toolbar did not open: {error}");
         }
     });

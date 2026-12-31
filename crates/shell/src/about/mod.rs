@@ -18,17 +18,16 @@ use services::computer;
 use torin::prelude::{Content, Gaps, Position};
 
 use crate::localize::tr;
-
-pub const APP_ID: &str = "org.malaysia.About";
+use crate::shared::orders::ABOUT;
 
 pub fn run() -> Result<(), RunError> {
-    let instance = match bk::app::launch(APP_ID) {
+    let instance = match bk::app::launch(ABOUT) {
         Ok(Launch::Forwarded) => return Ok(()),
         Ok(Launch::Primary(instance)) => Some(instance),
         Err(_) => None,
     };
     let size = (ABOUT_WIDTH, ABOUT_HEIGHT);
-    Application::new(APP_ID)
+    Application::new(ABOUT)
         .window(tr!("about-this-computer"), move || {
             about_view(instance.clone())
         })

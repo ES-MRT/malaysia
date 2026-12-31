@@ -20,7 +20,6 @@ use design::{
 use freya_core::prelude::*;
 use torin::prelude::{Alignment, Area, Content, Direction, Gaps, Point2D, Position, Size, Size2D};
 
-use super::Editing;
 use super::desktop::{BADGE_LAYER, Edit, GALLERY_LAYER};
 use crate::localize::tr;
 use crate::shared::cards::place::flowed;
@@ -30,6 +29,7 @@ use crate::shared::cards::{
 use crate::shared::edit::{App, badge, gallery_row, tile_row};
 use crate::shared::look::colors::{GREEN, tint};
 use crate::shared::look::veil::{blur_beneath, veil_of};
+use crate::shared::orders::Editing;
 
 pub(crate) fn gallery_area(screen: Size2D, right: f32, shown: f32) -> Area {
     let width = WIDGET_GALLERY_WIDTH.min(right - 2.0 * WIDGET_GAP);

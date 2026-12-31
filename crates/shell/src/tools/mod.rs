@@ -2,7 +2,6 @@ mod devices;
 mod system;
 mod units;
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 
 use config::{Displays, Focuses, local_minute};
@@ -13,14 +12,11 @@ use services::bus::{Feed, system};
 use services::nm::Link;
 use services::{backlight, bluez, nm, power, sound};
 use tools::{COMPOSITOR, Effect, INTERFACE, Provider, Tool, answer, number, switch, text};
-use zbus::zvariant;
 
 use crate::localize::tr;
-use crate::menubar::system_menu::{SYSTEM_MENU, SYSTEM_MENU_PATH};
-use crate::notifications::{Listed, NAME as CENTER, PATH as CENTER_PATH};
 use crate::shared::base::apps::App;
 use crate::shared::base::bus::session;
-use crate::shared::orders::{FDO_NAME, FDO_PATH};
+use crate::shared::orders::{Listed, NOTIFICATIONS, SYSTEM_MENU, notify};
 use crate::shared::status::battery;
 
 const NAME: &str = "org.malaysia.Shell.Tools";
@@ -158,11 +154,11 @@ fn called(tool: &str, arguments: &Value) -> Result<Value, String> {
         "dismiss_notification" => dismiss(arguments),
         "post_notification" => post(text(arguments, "title")?, text(arguments, "body")?),
         "open_control_center" => {
-            call(SYSTEM_MENU, SYSTEM_MENU_PATH, "OpenControls", &())?;
+            told(SYSTEM_MENU.call("OpenControls", &()))?;
             Ok(json!({"opened": true}))
         }
         "open_notification_center" => {
-            call(CENTER, CENTER_PATH, "Open", &())?;
+            told(NOTIFICATIONS.call("Open", &()))?;
             Ok(json!({"opened": true}))
         }
         other => Err(format!("there is no tool named {other}")),
@@ -171,15 +167,6 @@ fn called(tool: &str, arguments: &Value) -> Result<Value, String> {
 
 fn told<T>(result: zbus::Result<T>) -> Result<T, String> {
     result.map_err(|error| error.to_string())
-}
-
-pub(crate) fn call(
-    name: &str,
-    path: &str,
-    member: &str,
-    body: &(impl serde::Serialize + zvariant::DynamicType),
-) -> Result<zbus::Message, String> {
-    told(session().and_then(|bus| bus.call_method(Some(name), path, Some(name), member, body)))
 }
 
 fn compositor(tool: &str, arguments: Value) -> Result<Value, String> {
@@ -447,7 +434,11 @@ fn set_service(service: &str, arguments: &Value) -> Result<(), String> {
 }
 
 fn listed() -> Result<Vec<Listed>, String> {
-    told(call(CENTER, CENTER_PATH, "List", &())?.body().deserialize())
+    told(
+        NOTIFICATIONS
+            .call("List", &())
+            .and_then(|reply| reply.body().deserialize()),
+    )
 }
 
 fn notifications() -> Result<Value, String> {
@@ -470,28 +461,12 @@ fn dismiss(arguments: &Value) -> Result<Value, String> {
             "there is no notification {id}; list_notifications gives the ids"
         ));
     }
-    call(CENTER, CENTER_PATH, "Dismiss", &(id,))?;
+    told(NOTIFICATIONS.call("Dismiss", &(id,)))?;
     notifications()
 }
 
 fn post(title: &str, body: &str) -> Result<Value, String> {
-    let sender = tr!("agent-notification-sender").to_string();
-    let hints: HashMap<&str, zvariant::Value> = HashMap::new();
-    let notify = (
-        sender,
-        0u32,
-        "",
-        title,
-        body,
-        Vec::<&str>::new(),
-        hints,
-        -1i32,
-    );
-    let id: u32 = told(
-        call(FDO_NAME, FDO_PATH, "Notify", &notify)?
-            .body()
-            .deserialize(),
-    )?;
+    let id = told(notify(tr!("agent-notification-sender"), "", title, body))?;
     Ok(json!({"id": id}))
 }
 

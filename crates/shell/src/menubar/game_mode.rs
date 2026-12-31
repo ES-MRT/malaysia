@@ -18,10 +18,10 @@ use zbus::blocking::{Connection, MessageIterator};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 
 use crate::localize::tr;
-use crate::screenshot::{CAPTURE, CAPTURE_INTERFACE, CAPTURE_PATH};
 use crate::shared::base::apps::{App as DesktopApp, settings_pane, themed_icon};
 use crate::shared::base::bus::session;
 use crate::shared::base::toplevels::Toplevel;
+use crate::shared::orders::{CAPTURE, SCREENSHOT, follow_replay};
 use crate::shared::status::menu::Row;
 
 const DOMAIN: &str = "game-mode";
@@ -138,7 +138,7 @@ pub(super) fn watch(sender: UnboundedSender<Feed<GameState>>) {
             let _ = WAKES.0.send(Wake::Changed);
         }
     });
-    crate::screenshot::follow_replay(|recording| {
+    follow_replay(|recording| {
         REPLAY_KEPT.store(recording, atomic::Ordering::Relaxed);
         let _ = WAKES.0.send(Wake::Changed);
     });
@@ -221,9 +221,9 @@ fn tell_figures(bus: &Connection, wakes: &Receiver<Wake>, chosen: GameFigures) -
 
 fn show_game_figures(bus: &Connection, figures: &str) -> zbus::Result<()> {
     bus.call_method(
-        Some(CAPTURE),
-        CAPTURE_PATH,
-        Some(CAPTURE_INTERFACE),
+        Some(CAPTURE.name),
+        CAPTURE.path,
+        Some(CAPTURE.interface),
         "ShowGameFigures",
         &(figures,),
     )
@@ -267,7 +267,7 @@ fn settle(bus: &Connection, front: Option<&Front>, applied: &mut Applied) -> Gam
             .into_iter()
             .flatten()
         {
-            if let Err(error) = crate::screenshot::keep_replay(wanted) {
+            if let Err(error) = SCREENSHOT.call("KeepReplay", &(wanted,)) {
                 eprintln!("the last seconds of the game are not kept: {error}");
             }
         }
@@ -537,7 +537,7 @@ pub(super) fn rows(state: &GameState) -> Vec<Row> {
             &tr!("game-mode-save-replay", seconds = seconds),
             || {
                 std::thread::spawn(|| {
-                    if let Err(error) = crate::screenshot::save_replay() {
+                    if let Err(error) = SCREENSHOT.call("SaveReplay", &()) {
                         eprintln!("the replay was not asked for: {error}");
                     }
                 });

@@ -44,19 +44,11 @@ use crate::shared::cards::{
 use crate::shared::edit::inked_badge;
 use crate::shared::feeds::clock::use_clock;
 use crate::shared::look::veil::{pill, veil};
+use crate::shared::orders::{Editing, WIDGETS};
 
 const DOMAIN: &str = "widgets";
 pub(crate) const BADGE_LAYER: i16 = 8;
 pub(crate) const GALLERY_LAYER: i16 = 2 * BADGE_LAYER;
-const NAME: &str = "org.malaysia.Widgets";
-const PATH: &str = "/org/malaysia/Widgets";
-
-#[derive(Clone, Copy, PartialEq)]
-pub enum Editing {
-    Off,
-    Desktop,
-    NotificationCenter,
-}
 
 static EDITORS: Mutex<Vec<UnboundedSender<Editing>>> = Mutex::new(Vec::new());
 
@@ -86,28 +78,9 @@ impl Service {
 
 async fn serve() -> zbus::Result<()> {
     let connection = connection().await?;
-    connection.object_server().at(PATH, Service).await?;
-    connection.request_name(NAME).await?;
+    connection.object_server().at(WIDGETS.path, Service).await?;
+    connection.request_name(WIDGETS.name).await?;
     std::future::pending().await
-}
-
-pub fn edit() -> zbus::Result<()> {
-    ask(Editing::Desktop)
-}
-
-pub fn ask(editing: Editing) -> zbus::Result<()> {
-    let member = match editing {
-        Editing::Off => "StopEditing",
-        Editing::Desktop => "Edit",
-        Editing::NotificationCenter => "EditNotificationCenter",
-    };
-    async_io::block_on(async {
-        connection()
-            .await?
-            .call_method(Some(NAME), PATH, Some(NAME), member, &())
-            .await
-            .map(drop)
-    })
 }
 
 fn edit_requests() -> UnboundedReceiver<Editing> {

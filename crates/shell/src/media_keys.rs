@@ -31,12 +31,11 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 };
 
 use crate::localize::tr;
-use crate::menubar::system_menu::{SYSTEM_MENU, SYSTEM_MENU_PATH};
 use crate::shared::base::layer::{self, Strip, StripHandle};
 use crate::shared::feeds::mpris;
 use crate::shared::look::veil::{edge, veil};
+use crate::shared::orders::SYSTEM_MENU;
 use crate::shared::status::focuses::{self, FocusOn};
-use crate::tools::call;
 
 const NAME: &str = "org.malaysia.MediaKeys";
 const PATH: &str = "/org/malaysia/MediaKeys";
@@ -189,7 +188,7 @@ fn act(pressed: Receiver<Key>, indicators: UnboundedSender<Indicator>) {
         if let Some(Indicator::Volume(volume)) = indicator {
             last_volume = Some((volume, Instant::now()));
             let body = (f64::from(volume.level), volume.muted, volume.playing);
-            if let Err(error) = call(SYSTEM_MENU, SYSTEM_MENU_PATH, "VolumeKeyPressed", &body) {
+            if let Err(error) = SYSTEM_MENU.call("VolumeKeyPressed", &body) {
                 eprintln!("the menu bar did not show the volume: {error}");
             }
         }

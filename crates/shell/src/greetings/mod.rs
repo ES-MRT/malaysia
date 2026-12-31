@@ -101,6 +101,7 @@ use crate::shared::base::layer::{self, Strip, StripHandle};
 use crate::shared::base::power::{Power, run_in_background};
 use crate::shared::base::thumbnails::wallpaper_picture;
 use crate::shared::look::glyph::MALAYSIA;
+use crate::shared::orders::GREETINGS;
 
 const HELLOS: [(&str, &str); 15] = [
     ("hello", "en"),
@@ -120,7 +121,6 @@ const HELLOS: [(&str, &str); 15] = [
     ("नमस्ते", "hi"),
 ];
 const LANGUAGES: [(&str, &str); 2] = [("es", "Español"), ("en", "English")];
-pub const NAME: &str = "org.malaysia.Greetings";
 const PREVIEW: &str = "--preview";
 const AFTER_LANGUAGE: &str = "--after-language";
 const SIMULATE: &str = "--simulate";
@@ -198,8 +198,12 @@ pub fn run(arguments: &[String]) -> Result<(), RunError> {
         asks_whose: false,
     };
     let first = facts.first(arguments.iter().any(|argument| argument == AFTER_LANGUAGE));
-    let owned =
-        async_io::block_on(async { bk::extension::connection().await?.request_name(NAME).await });
+    let owned = async_io::block_on(async {
+        bk::extension::connection()
+            .await?
+            .request_name(GREETINGS)
+            .await
+    });
     if let Err(error) = owned {
         eprintln!("greetings: the menu bar will not know it runs: {error}");
     }

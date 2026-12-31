@@ -20,9 +20,8 @@ use torin::prelude::{Area, Gaps};
 use super::activity::{button, panel_size, row};
 use super::printing::tinted;
 use crate::localize::tr;
-use crate::screenshot::recording::Told;
-use crate::screenshot::{NAME, PATH, RECORDER, pause_recording, stop_recording};
 use crate::shared::base::bus::{Named, properties};
+use crate::shared::orders::{RECORDER, Recorded, SCREENSHOT};
 use crate::shared::player::now_playing::clock;
 use crate::shared::status::capsule;
 use crate::shared::status::item::{label_width, use_fitted};
@@ -37,7 +36,7 @@ pub(super) struct Recording {
 }
 
 impl Recording {
-    fn told((id, recorded, paused): Told) -> Recording {
+    fn told((id, recorded, paused): Recorded) -> Recording {
         Recording {
             id,
             recorded: Duration::from_millis(recorded),
@@ -73,12 +72,13 @@ pub(super) fn watch(sender: UnboundedSender<Feed<Vec<Recording>>>) {
 
 async fn follow(sender: &UnboundedSender<Feed<Vec<Recording>>>) -> zbus::Result<()> {
     let bus = connection().await?;
-    let mut toolbar = Named::follow(&bus, PATH, NAME).await?;
+    let mut toolbar = Named::follow(&bus, SCREENSHOT.path, SCREENSHOT.name).await?;
     loop {
         let mut changed = pin!(toolbar.changed());
         loop {
-            let read = properties(&bus, NAME, PATH, NAME).await;
-            let told = read.and_then(|read| get::<Vec<Told>>(&read, "Recordings"));
+            let read =
+                properties(&bus, SCREENSHOT.name, SCREENSHOT.path, SCREENSHOT.interface).await;
+            let told = read.and_then(|read| get::<Vec<Recorded>>(&read, "Recordings"));
             let recordings: Vec<_> = told
                 .unwrap_or_default()
                 .into_iter()
@@ -172,10 +172,10 @@ impl App for Recordings {
                 };
                 let icon = recording.state(ACTIVITY_ICON).into_element();
                 let pause = button(symbol, label, move || {
-                    ask(move || pause_recording(id, !paused))
+                    ask(move || SCREENSHOT.call("PauseRecording", &(id, !paused)).map(drop))
                 });
                 let stop = button(Symbol::StopFill, tr!("stop-recording"), move || {
-                    ask(move || stop_recording(id))
+                    ask(move || SCREENSHOT.call("StopRecording", &(id,)).map(drop))
                 });
                 row(
                     index,

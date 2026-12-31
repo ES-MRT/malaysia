@@ -69,6 +69,7 @@ use crate::shared::base::toplevels::{Toplevel, app_windows, hide_app, hide_other
 use crate::shared::base::{keys, layer};
 use crate::shared::feeds::clock::{self, use_clock};
 use crate::shared::look::ink::{ink_over_wallpaper, use_bar_luma};
+use crate::shared::orders::NOTIFICATIONS;
 use crate::shared::status::greeting::{Greeting, Minimal};
 use crate::shared::status::{greeting, item};
 
@@ -597,7 +598,7 @@ async fn follow_menu_bar(mut menu_bar: State<MenuBar>) {
 }
 
 fn toggle_notification_center() {
-    if let Err(error) = crate::notifications::call("Toggle") {
+    if let Err(error) = NOTIFICATIONS.call("Toggle", &()) {
         eprintln!("Notification Center did not open: {error}");
     }
 }

@@ -31,6 +31,7 @@ use simple::thumbnailing::sandbox::{RENDER, RENDER_PDF, render, render_pdf};
 
 use crate::shared::base::document::{PAGE_SIZES, page_sizes};
 use crate::shared::base::power;
+use crate::shared::orders::{self, Editing};
 
 mod localize {
     bk::localize!();
@@ -57,8 +58,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("menubar") => Ok(menubar::run()?),
         Some("dock") => Ok(dock::run()?),
         Some("haibara") => match std::env::args().nth(2).as_deref() {
-            Some("--apps") => Ok(haibara::call("ShowApps")?),
-            Some("--toggle") => Ok(haibara::call("Toggle")?),
+            Some("--apps") => Ok(orders::HAIBARA.call("ShowApps", &()).map(drop)?),
+            Some("--toggle") => Ok(orders::HAIBARA.call("Toggle", &()).map(drop)?),
             _ => Ok(haibara::run()?),
         },
         Some("about") => Ok(about::run()?),
@@ -81,12 +82,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("notifications") => Ok(notifications::run()?),
         Some("restore") => Ok(restore::run()?),
         Some("screenshot") => match std::env::args().nth(2).as_deref() {
-            Some("--open") => Ok(screenshot::open()?),
+            Some("--open") => Ok(orders::SCREENSHOT.call("Open", &()).map(drop)?),
             _ => Ok(screenshot::run()?),
         },
         Some("switcher") => Ok(switcher::run()?),
         Some("widgets") => match std::env::args().nth(2).as_deref() {
-            Some("--edit") => Ok(widgets::edit()?),
+            Some("--edit") => Ok(orders::edit_widgets(Editing::Desktop)?),
             _ => Ok(widgets::run()?),
         },
         Some("tools") => Ok(tools::run()?),
@@ -101,7 +102,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             [file, title] => Ok(print::run(file, title)?),
             _ => Err("usage: malaysia-shell print <file> <title>".into()),
         },
-        Some(print_center::COMMAND) => Ok(print_center::run(std::env::args().nth(2))?),
+        Some(orders::PRINT_CENTER) => Ok(print_center::run(std::env::args().nth(2))?),
         Some("tray-item") => tray_item::run(&std::env::args().skip(2).collect::<Vec<_>>()),
         Some("power") => match std::env::args()
             .nth(2)

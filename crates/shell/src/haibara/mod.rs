@@ -56,13 +56,12 @@ use crate::shared::base::apps::{App as DesktopApp, FUSHI, ask_fushi};
 use crate::shared::base::layer::{self, FOLDED, Strip, StripHandle, covered_screen, dock_edges};
 use crate::shared::base::toplevels::app_windows;
 use crate::shared::look::veil::edge;
+use crate::shared::orders::HAIBARA;
 use apps_view::AppsView;
 use hits::{Highlight, Hit, Row, Target};
 use rank::History;
 use scope::{FileKind, Scope};
 
-const NAME: &str = "org.malaysia.Haibara";
-const PATH: &str = "/org/malaysia/Haibara";
 const DRAG_EDGE: f32 = 8.0;
 const BROWSED: [View; 4] = [View::Apps, View::Files, View::Actions, View::Clipboard];
 const ACTIONS: &[u8] = include_bytes!("symbols/actions.svg");
@@ -122,27 +121,20 @@ impl Window {
     }
 }
 
-pub fn call(member: &str) -> zbus::Result<()> {
-    async_io::block_on(async {
-        connection()
-            .await?
-            .call_method(Some(NAME), PATH, Some(NAME), member, &())
-            .await
-            .map(drop)
-    })
-}
-
 async fn serve(
     toggles: UnboundedSender<bool>,
     performs: UnboundedSender<actions::Action>,
 ) -> zbus::Result<()> {
     let connection = connection().await?;
-    connection.object_server().at(PATH, Window(toggles)).await?;
     connection
         .object_server()
-        .at(PATH, tools::provider(performs))
+        .at(HAIBARA.path, Window(toggles))
         .await?;
-    connection.request_name(NAME).await?;
+    connection
+        .object_server()
+        .at(HAIBARA.path, tools::provider(performs))
+        .await?;
+    connection.request_name(HAIBARA.name).await?;
     std::future::pending().await
 }
 

@@ -19,10 +19,8 @@ use crate::localize::tr;
 use crate::shared::base::apps::{App, themed_icon};
 use crate::shared::base::thumbnails::{MAX_PICTURE_BYTES, file_within};
 use crate::shared::cards::usage::locked;
-use crate::shared::orders::{FDO_NAME, FDO_PATH, notify};
+use crate::shared::orders::{FREEDESKTOP_NOTIFICATIONS, Listed, NOTIFICATIONS, notify};
 
-pub const NAME: &str = "org.malaysia.Notifications";
-pub const PATH: &str = "/org/malaysia/Notifications";
 pub const EXPIRED: u32 = 1;
 pub const DISMISSED: u32 = 2;
 pub const UNDEFINED: u32 = 4;
@@ -42,8 +40,6 @@ const CRITICAL: u8 = 2;
 const LONGEST_LINE: usize = 512;
 const LONGEST_BODY: usize = 4096;
 const MOST_ACTIONS: usize = 16;
-
-pub type Listed = (u32, String, String, String, String, u64);
 
 pub enum Incoming {
     Posted(Box<Notification>, i32),
@@ -236,20 +232,25 @@ pub async fn serve(
     };
     let center = Center { incoming };
     let connection = zbus::connection::Builder::session()?
-        .serve_at(FDO_PATH, freedesktop)?
-        .serve_at(PATH, center)?
+        .serve_at(FREEDESKTOP_NOTIFICATIONS.path, freedesktop)?
+        .serve_at(NOTIFICATIONS.path, center)?
         .build()
         .await?;
-    connection.request_name(NAME).await?;
+    connection.request_name(NOTIFICATIONS.name).await?;
     let owned = connection
-        .request_name_with_flags(FDO_NAME, RequestNameFlags::DoNotQueue.into())
+        .request_name_with_flags(
+            FREEDESKTOP_NOTIFICATIONS.name,
+            RequestNameFlags::DoNotQueue.into(),
+        )
         .await?;
     if owned != RequestNameReply::PrimaryOwner {
-        return Err(zbus::fdo::Error::AddressInUse(FDO_NAME.to_owned()).into());
+        return Err(
+            zbus::fdo::Error::AddressInUse(FREEDESKTOP_NOTIFICATIONS.name.to_owned()).into(),
+        );
     }
     std::thread::spawn(tell_finished_update);
-    let emitter = SignalEmitter::new(&connection, FDO_PATH)?;
-    let center = SignalEmitter::new(&connection, PATH)?;
+    let emitter = SignalEmitter::new(&connection, FREEDESKTOP_NOTIFICATIONS.path)?;
+    let center = SignalEmitter::new(&connection, NOTIFICATIONS.path)?;
     while let Some(reply) = replies.next().await {
         let told = match reply {
             Reply::Closed(id, reason) => {

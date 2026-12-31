@@ -28,6 +28,7 @@ use crate::localize::tr;
 use crate::shared::base::account::own;
 use crate::shared::look::colors::scheme;
 use crate::shared::look::glyph::Glyph;
+use crate::shared::orders::HAIBARA;
 use crate::shared::player::now_playing::{artwork, transport};
 use crate::shared::status::menu::dark_glass;
 use crate::shared::status::{battery, capture, focuses};
@@ -262,7 +263,7 @@ pub(super) fn look(control: Control, feeds: Feeds, backlight: &Option<Backlight>
         Control::Stopwatch => controls::stopwatch(glyph(control)),
         Control::OpenApp => Look::toggle(glyph(control), false, None, || {
             std::thread::spawn(|| {
-                if let Err(error) = crate::haibara::call("ShowApps") {
+                if let Err(error) = HAIBARA.call("ShowApps", &()) {
                     eprintln!("the apps view did not open: {error}");
                 }
             });

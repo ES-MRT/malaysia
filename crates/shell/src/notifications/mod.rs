@@ -8,7 +8,6 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use bk::animation::use_reduced_motion;
-use bk::extension::connection;
 use bk::menu::{MenuItem, pop_up};
 use bk::platform::RunError;
 use bk::prelude::{Animation, ScrollView, use_animated};
@@ -33,7 +32,6 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 };
 
 use crate::localize::tr;
-use crate::menubar::system_menu::{SYSTEM_MENU, SYSTEM_MENU_PATH};
 use crate::shared::base::apps::App as DesktopApp;
 use crate::shared::base::bus::domain_changes;
 use crate::shared::base::layer::{
@@ -43,13 +41,11 @@ use crate::shared::cards::menu::{Choice, widget_menu};
 use crate::shared::cards::place::flowed;
 use crate::shared::cards::{WidgetView, glass_under, points};
 use crate::shared::look::veil::pill;
-use crate::tools::call as call_shell;
-use crate::widgets::Editing;
+use crate::shared::orders::{Editing, SYSTEM_MENU, edit_widgets as call_widgets};
 use config::{
     AppNotifications, Focuses, Grouping, Notifications, Previews, Widget, Widgets, store_app,
 };
 use server::{DISMISSED, EXPIRED, Incoming, Reply, UNDEFINED, closed_by_call};
-pub use server::{Listed, NAME, PATH};
 use store::{Alert, DEFAULT_ACTION, Notification, Store, alert};
 use view::{Card, Shown, StackHeader, over_wallpaper};
 
@@ -73,16 +69,6 @@ pub fn run() -> Result<(), RunError> {
     layer::run(strip, |_, strip| {
         strip.show(false);
         AppComponent::new(Center { strip })
-    })
-}
-
-pub fn call(member: &str) -> zbus::Result<()> {
-    async_io::block_on(async {
-        connection()
-            .await?
-            .call_method(Some(NAME), PATH, Some(NAME), member, &())
-            .await
-            .map(drop)
     })
 }
 
@@ -121,7 +107,7 @@ impl Session {
         self.strip.show(true);
         ask_widgets(Editing::Off);
         std::thread::spawn(|| {
-            if let Err(error) = call_shell(SYSTEM_MENU, SYSTEM_MENU_PATH, "ClosePanels", &()) {
+            if let Err(error) = SYSTEM_MENU.call("ClosePanels", &()) {
                 eprintln!("The menu bar's panels did not close: {error}");
             }
         });
@@ -776,7 +762,7 @@ fn edit_widgets(session: &Session) {
 
 fn ask_widgets(editing: Editing) {
     std::thread::spawn(move || {
-        if let Err(error) = crate::widgets::ask(editing) {
+        if let Err(error) = call_widgets(editing) {
             eprintln!("the widgets do not answer: {error}");
         }
     });
