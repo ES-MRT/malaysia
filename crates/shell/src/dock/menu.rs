@@ -103,11 +103,13 @@ fn put_into(item: &Item, files: Vec<PathBuf>) {
             std::thread::spawn(move || move_into(&folder, files));
         }
         Item::Trash => {
-            for path in files {
-                if let Err(error) = trash_item(&path) {
-                    eprintln!("{} is not moved to the Trash: {error}", path.display());
+            std::thread::spawn(move || {
+                for path in files {
+                    if let Err(error) = trash_item(&path) {
+                        eprintln!("{} is not moved to the Trash: {error}", path.display());
+                    }
                 }
-            }
+            });
         }
         _ => {}
     }

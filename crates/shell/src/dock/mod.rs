@@ -57,8 +57,10 @@ use design::{
 };
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
+use futures_channel::mpsc::{UnboundedReceiver, unbounded};
 use futures_util::StreamExt;
 use nix::sys::inotify::{AddWatchFlags, InitFlags, Inotify};
+use services::bus::on_a_thread;
 use torin::prelude::{Alignment, Area, Direction, Gaps, Position, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
@@ -1253,25 +1255,30 @@ impl Component for Picture {
             matches!(item, Item::Trash) && trash_directory().as_deref().is_some_and(has_items)
         });
         let pile = use_state(Vec::<Bytes>::new);
-        let (sort, display, _) = match &item {
-            Item::Folder(folder) => folder_options(&self.settings.read(), folder),
-            _ => Default::default(),
-        };
-        let made = *use_made(|| {}).read();
-        let folder_color =
-            *use_watched(|| vec![appearance_path()], || load_appearance().icon_color).read();
-        use_side_effect_with_deps(&(item.clone(), sort, made, folder_color), {
-            let size = self.size;
-            move |(item, sort, ..)| {
-                if let Item::Folder(folder) = item {
-                    let mut pile = pile;
-                    pile.set(stack::pile_icons(folder, *sort, size));
-                }
+        let pile_again = use_hook(|| {
+            let (again, asked) = unbounded();
+            if let Item::Folder(folder) = &self.item {
+                spawn(follow_pile(folder.clone(), self.size, asked, pile));
             }
+            again
         });
+        let mut display = StackDisplay::default();
+        if let Item::Folder(folder) = &item {
+            let (sort, display_as, _) = folder_options(&self.settings.read(), folder);
+            display = display_as;
+            let made = *use_made(|| {}).read();
+            let folder_color =
+                *use_watched(|| vec![appearance_path()], || load_appearance().icon_color).read();
+            use_side_effect_with_deps(&(sort, made, folder_color), {
+                let again = pile_again.clone();
+                move |(sort, ..)| {
+                    let _ = again.unbounded_send(Some(*sort));
+                }
+            });
+        }
         use_hook(|| {
             if let Item::Folder(folder) = &self.item {
-                let (folder, settings, size) = (folder.clone(), self.settings, self.size);
+                let folder = folder.clone();
                 let watched = folder.clone();
                 let held = moved::hold(&folder);
                 spawn(async move {
@@ -1279,9 +1286,7 @@ impl Component for Picture {
                         if let Some(held) = held.as_ref().filter(|_| !folder.is_dir()) {
                             moved::follow(&folder, held);
                         }
-                        let mut pile = pile;
-                        let (sort, ..) = folder_options(&settings.peek(), &folder);
-                        pile.set(stack::pile_icons(&folder, sort, size));
+                        let _ = pile_again.unbounded_send(None);
                     })
                     .await
                     {
@@ -1588,6 +1593,27 @@ async fn follow_folder(folder: &Path, changed: impl Fn()) -> io::Result<()> {
         }
         if returned || inside {
             changed();
+        }
+    }
+}
+
+async fn follow_pile(
+    folder: PathBuf,
+    size: f32,
+    mut asked: UnboundedReceiver<Option<StackSort>>,
+    mut pile: State<Vec<Bytes>>,
+) {
+    let mut wanted = None;
+    while let Some(asks) = asked.next().await {
+        wanted = asks.or(wanted);
+        while let Ok(asks) = asked.try_recv() {
+            wanted = asks.or(wanted);
+        }
+        let Some(sort) = wanted else { continue };
+        let folder = folder.clone();
+        if let Ok(icons) = on_a_thread(move || stack::pile_icons(&folder, sort, size)).await {
+            stack::forget_pictures();
+            pile.set(icons);
         }
     }
 }
