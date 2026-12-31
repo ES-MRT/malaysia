@@ -1,7 +1,6 @@
 use std::cell::Cell;
 use std::time::Duration;
 
-use smithay::backend::input::InputTime;
 use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::surface::render_elements_from_surface_tree;
 use smithay::backend::renderer::gles::GlesRenderer;
@@ -951,12 +950,7 @@ impl State {
                 None => self.clear_focus(serial),
             }
         }
-        let pointer = self.seat.get_pointer().unwrap();
-        let location = pointer.current_location();
-        let under = self.surface_under(location).map(|(surface, _)| surface);
-        if pointer.current_focus() != under && !pointer.is_grabbed() {
-            self.move_pointer(location, InputTime::now());
-        }
+        self.refocus_pointer();
     }
 }
 

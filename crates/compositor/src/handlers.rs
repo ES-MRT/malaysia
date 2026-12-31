@@ -437,6 +437,8 @@ impl XdgShellHandler for State {
         let pointer = self.seat.get_pointer().unwrap();
         if pointer.with_grab(|_, grab| grab.is::<PopupPointerGrab<State>>()) == Some(true) {
             self.move_pointer(pointer.current_location(), InputTime::now());
+        } else {
+            self.refocus_pointer();
         }
         let menu_closed_on_bar = keyboard
             .current_focus()

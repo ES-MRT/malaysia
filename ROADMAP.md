@@ -568,9 +568,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   without focusing it; KWin keeps that click.
 - When an app closes its menu, focus and the pointer grab return at once. A
   popup destroyed before its child is a protocol error, as in wlroots. A menu
-  from a popup with no grab is refused. A grabless popup that goes away leaves
-  the pointer on it until the next motion; an unmapped grabbing popup keeps
-  its grab.
+  from a popup with no grab is refused. An unmapped grabbing popup keeps its
+  grab.
 - A window that opens or comes forward while a menu of the bar or the Dock
   still holds the keyboard (a BarrierKit menu stays 205 ms after a choice)
   gets the keys when the menu goes. Seen on screen for About This Computer,
