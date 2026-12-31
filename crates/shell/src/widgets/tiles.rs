@@ -14,6 +14,7 @@ use design::{
 use freya_core::prelude::*;
 use torin::prelude::{Alignment, Content, Direction, Gaps, Position, Size};
 
+use super::calendar::use_today;
 use super::cards::{across, nothing};
 use super::listing::{Action, Lead, Listing, Row, Tap, act, acting, app_icon};
 use super::{Tones, beside, blended, points, shaded, strip};
@@ -223,8 +224,8 @@ pub(super) struct Journal {
 impl Component for Journal {
     fn render(&self) -> impl IntoElement {
         let (tones, changes) = (self.tones, self.changes);
-        let today = bk::date::CivilDate::today();
-        let mut turn = use_state(|| today.day as usize);
+        let today = use_today();
+        let mut turn = use_state(|| 0);
         let small = self.size == WidgetSize::Small;
         let weekday: u32 = today.weekday_from_monday() + 1;
         let weekday = tr!("widget-weekday", weekday = weekday);
@@ -239,7 +240,7 @@ impl Component for Journal {
             true => (TITLE_3, 4),
             false => (TITLE.scaled(PROMPT), 3),
         };
-        let prompt: usize = *turn.read() % PROMPTS;
+        let prompt = (today.day as usize + *turn.read()) % PROMPTS;
         let prompt = tr!("widget-journal-prompt", prompt = prompt);
         let ink = match resolved().scheme.is_dark() {
             true => WIDGET_JOURNAL_INK,
