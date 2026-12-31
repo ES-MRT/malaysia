@@ -28,7 +28,8 @@ pub type Pictures = State<BTreeMap<usize, Bytes>>;
 pub fn page_sizes(arguments: &[String]) -> i32 {
     let _ = setrlimit(Resource::RLIMIT_AS, MEMORY, MEMORY);
     let sizes = arguments.first().and_then(|input| {
-        let pdf = Pdf::new(&std::fs::read(input).ok()?).ok()?;
+        let bytes = std::fs::read(input).ok()?;
+        let pdf = Pdf::new(&bytes).ok()?;
         (0..pdf.page_count())
             .map(|index| Some(pdf.page(index)?.size()))
             .collect::<Option<Vec<_>>>()
