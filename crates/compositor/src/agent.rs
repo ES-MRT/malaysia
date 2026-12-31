@@ -48,8 +48,8 @@ pub enum Request {
 pub struct Agent {
     pub bus: Option<zbus::blocking::Connection>,
     links: Vec<Link>,
-    held_keys: Vec<Keycode>,
-    held_buttons: Vec<u32>,
+    held_keys: Vec<(u64, Keycode)>,
+    held_buttons: Vec<(u64, u32)>,
     next_link: u64,
     pub at: Option<Point<f64, Logical>>,
     escaped_at: Option<Duration>,
@@ -134,6 +134,12 @@ fn note_held<T: PartialEq>(held: &mut Vec<T>, input: T, pressed: bool) {
     }
 }
 
+fn released<T>(held: &mut Vec<(u64, T)>, left: impl Fn(u64) -> bool) -> Vec<T> {
+    held.extract_if(.., |(agent, _)| left(*agent))
+        .map(|(_, input)| input)
+        .collect()
+}
+
 fn kept_out(taken_back_at: Option<Duration>, now: Duration) -> bool {
     taken_back_at.is_some_and(|at| now - at < KEPT_OUT)
 }
@@ -189,7 +195,7 @@ impl State {
                     state.connect_agent(id);
                 }
                 EiInputEvent::Disconnected => state.unlink_agent(id),
-                EiInputEvent::Event(event) => state.agent_input(event),
+                EiInputEvent::Event(event) => state.agent_input(id, event),
             },
         );
         match inserted {
@@ -219,10 +225,14 @@ impl State {
 
     fn let_agent_go(&mut self) {
         let time = InputTime::now();
-        for keycode in std::mem::take(&mut self.agent.held_keys) {
+        let links = &self.agent.links;
+        let left = |id: u64| !links.iter().any(|link| link.id == id);
+        let keys = released(&mut self.agent.held_keys, left);
+        let buttons = released(&mut self.agent.held_buttons, left);
+        for keycode in keys {
             self.press_key(AGENT_KEYS, keycode, KeyState::Released, time);
         }
-        for code in std::mem::take(&mut self.agent.held_buttons) {
+        for code in buttons {
             self.press_button(mouse_button_of(code), code, ButtonState::Released, time);
         }
     }
@@ -270,7 +280,7 @@ impl State {
         }
     }
 
-    fn agent_input(&mut self, event: InputEvent<EiInput>) {
+    fn agent_input(&mut self, agent: u64, event: InputEvent<EiInput>) {
         if self.person_must_answer() || self.aims_at_settings(&event) {
             self.loop_handle.insert_idle(|state| state.release_agent());
             return;
@@ -301,12 +311,13 @@ impl State {
                     state: typed.state,
                 };
                 let pressed = event.state() == KeyState::Pressed;
-                note_held(&mut self.agent.held_keys, keycode, pressed);
+                note_held(&mut self.agent.held_keys, (agent, keycode), pressed);
                 self.process_input_event(InputEvent::<EiInput>::Keyboard { event });
             }
             InputEvent::PointerButton { event } => {
                 let pressed = event.state() == ButtonState::Pressed;
-                note_held(&mut self.agent.held_buttons, event.button_code(), pressed);
+                let button = (agent, event.button_code());
+                note_held(&mut self.agent.held_buttons, button, pressed);
                 self.process_input_event(InputEvent::<EiInput>::PointerButton { event });
             }
             event => self.process_input_event(event),
@@ -387,5 +398,16 @@ mod tests {
             Duration::from_secs(60) + KEPT_OUT - Duration::from_millis(1)
         ));
         assert!(!kept_out(taken_back_at, Duration::from_secs(60) + KEPT_OUT));
+    }
+
+    #[test]
+    fn an_agent_that_leaves_lets_go_only_what_it_held() {
+        let mut held = Vec::new();
+        for (input, pressed) in [((1, "Shift"), true), ((2, "A"), true), ((2, "A"), false)] {
+            note_held(&mut held, input, pressed);
+        }
+        note_held(&mut held, (2, "B"), true);
+        assert_eq!(released(&mut held, |agent| agent == 2), ["B"]);
+        assert_eq!(held, [(1, "Shift")]);
     }
 }
