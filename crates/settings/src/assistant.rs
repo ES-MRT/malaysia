@@ -156,6 +156,16 @@ impl Component for Assistant {
         let found = use_state(scan);
         let failed = use_state(Vec::<usize>::new);
         let mut confirming = use_state(|| false);
+        let mut connecting = use_state(|| false);
+        use_side_effect(move || {
+            if !*connecting.read() {
+                return;
+            }
+            connecting.set(false);
+            let mut waiting = found.peek().clone();
+            waiting.retain(|app| !app.connected);
+            connect_in_background(waiting, true, found, failed);
+        });
         let intro = Section::new().row(
             Row::new(tr!("assistant"))
                 .detail(tr!("assistant-description"))
@@ -216,15 +226,7 @@ impl Component for Assistant {
                     tr!("assistant-turn-on-detail"),
                 )
                 .confirm(tr!("assistant-confirm"), move |_| {
-                    if keep("privacy", "agent-control", true).is_ok() {
-                        let waiting = found
-                            .peek()
-                            .iter()
-                            .filter(|app| !app.connected)
-                            .cloned()
-                            .collect();
-                        connect_in_background(waiting, true, found, failed);
-                    }
+                    connecting.set(keep("privacy", "agent-control", true).is_ok());
                     confirming.set(false);
                 })
             })
@@ -353,7 +355,7 @@ fn scan() -> Vec<Found> {
         .filter_map(|(tool, known)| {
             let program = installed(known.program)?;
             let connected = known.config.iter().any(|file| {
-                std::fs::read_to_string(home.join(file)).is_ok_and(|text| text.contains(SERVER))
+                std::fs::read_to_string(home.join(file)).is_ok_and(|text| lists_malaysia(&text))
             });
             Some(Found {
                 tool,
@@ -362,6 +364,22 @@ fn scan() -> Vec<Found> {
             })
         })
         .collect()
+}
+
+fn lists_malaysia(config: &str) -> bool {
+    if !config.contains(SERVER) {
+        return false;
+    }
+    if let Ok(config) = serde_json::from_str::<Value>(config) {
+        let servers = [&config["mcpServers"], &config["mcp"]["servers"]];
+        return servers.iter().any(|all| all.to_string().contains(SERVER));
+    }
+    match config.parse::<toml::Table>() {
+        Ok(config) => config
+            .get("mcp_servers")
+            .is_some_and(|all| all.to_string().contains(SERVER)),
+        Err(_) => true,
+    }
 }
 
 #[derive(PartialEq)]
@@ -503,5 +521,20 @@ mod tests {
         assert_eq!(added["theme"], "dark");
         assert_eq!(with_malaysia(added, false).unwrap(), config);
         assert!(with_malaysia(json!([]), true).is_none());
+        assert!(lists_malaysia(
+            &with_malaysia(config, true).unwrap().to_string()
+        ));
+    }
+
+    #[test]
+    fn an_app_that_only_mentions_malaysia_is_not_connected() {
+        let claude = r#"{ "mcpServers": SERVERS, "history": ["run malaysia-mcp"] }"#;
+        let with = |servers| lists_malaysia(&claude.replace("SERVERS", servers));
+        assert!(!with("{}"));
+        assert!(with(r#"{ "malaysia": { "command": "malaysia-mcp" } }"#));
+        assert!(!lists_malaysia("notify = [\"malaysia-mcp\"]"));
+        assert!(lists_malaysia(
+            "[mcp_servers.malaysia]\ncommand = \"malaysia-mcp\""
+        ));
     }
 }
