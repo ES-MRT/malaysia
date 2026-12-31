@@ -7,6 +7,7 @@ use std::rc::Rc;
 use bk::menu::{MenuIcon, MenuItem};
 use bk::symbol::Symbol;
 use config::Action;
+use freya_core::current_context::CurrentContext;
 use freya_core::prelude::*;
 use services::sound::Volume;
 
@@ -233,9 +234,11 @@ pub(super) fn take_shortcuts() {
 
 pub(crate) fn open_shell(args: &[&str]) {
     let args: Vec<String> = args.iter().map(ToString::to_string).collect();
-    let token = bk::portal::activation_token("");
+    let token = CurrentContext::try_with(|_| ()).map(|()| bk::portal::activation_token(""));
     std::thread::spawn(move || {
-        let token = async_io::block_on(token).map(|token| ("XDG_ACTIVATION_TOKEN", token));
+        let token = token
+            .and_then(async_io::block_on)
+            .map(|token| ("XDG_ACTIVATION_TOKEN", token));
         let opened = std::env::current_exe()
             .and_then(|shell| Command::new(shell).args(&args).envs(token).status());
         if let Err(error) = opened {
