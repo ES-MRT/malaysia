@@ -275,6 +275,10 @@ dictation, so the 1.5 GB of memory it needs are used only while you dictate, and
 an error in it does not reach the desktop. It has no network code and keeps no
 sound.
 
+The microphone sign sits by the cursor of the field. When a dictation starts,
+the compositor sends the field `leave` and `enter`, so that the app tells again
+where its cursor is and the text around it: GTK 3 does not say so after Return.
+
 The compositor asks the menu bar for the two alerts, which are
 `malaysia-shell dictation-alert offer` and `… microphone`. Their
 sizes and colors are those of macOS 27, measured. OK stores `dictation`, and

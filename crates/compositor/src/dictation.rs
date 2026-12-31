@@ -138,8 +138,16 @@ impl State {
             finishing: false,
             written: false,
         });
+        self.enter_text_again();
         self.needs_redraw = true;
         Ok(())
+    }
+
+    fn enter_text_again(&mut self) {
+        self.typing.entering = true;
+        let text_input = self.seat.text_input();
+        text_input.leave();
+        text_input.enter();
     }
 
     pub fn is_listening(&self) -> bool {
@@ -176,7 +184,7 @@ impl State {
             dictation.written = true;
             first
         });
-        let space = match first && !separated(typing.line_before_cursor(), piece) {
+        let space = match first && !separated(&typing.before_cursor, piece) {
             true => " ",
             false => "",
         };

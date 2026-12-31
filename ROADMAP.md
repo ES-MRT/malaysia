@@ -1627,8 +1627,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Dictation: `malaysia-dictation` recognizes speech on the computer with
   sherpa-onnx and NVIDIA Nemotron 3.5, and the compositor writes the text
   through text-input-v3, see [Keyboard](docs/settings/keyboard.md#dictation).
-  Seen nested in the box with recorded voices, made by a computer, played into
-  a simulated microphone: Spanish and English with their accents in GTK 3
+  Seen nested in the box with recorded voices, made by a computer, played into a
+  simulated microphone: Spanish and English with their accents in GTK 3
   (Mousepad), GTK 4 (gtk4-demo), Qt 6 (qt6ct) and Settings' search field;
   nothing written in a password field, on the lock screen or without a field;
   Control twice, fn twice and Command twice start and stop it, and Control+C
@@ -1636,16 +1636,16 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   way leaves the desktop working. With Dictation off, its shortcut asks whether
   to turn it on, and with no microphone it says so. Both alerts were measured
   against macOS 27 and seen in light and dark: Not Now, Escape, Don't Ask Again,
-  OK with and without the model, and the way to Settings. After Return the text
-  starts at the beginning of the line (Mousepad). The download was tried against
-  a local server: complete, cancelled, cut short, with one byte changed, without
-  network and without disk space. The model loads in about 1 second, or in 6.5
-  seconds when it is not yet in the disk cache. Not tried: a real voice or
-  microphone, noise, an Intel or AMD processor, a session directly on a
-  display, a browser or Electron app, fcitx5 or IBus, a computer with less than
-  6 GB of memory. In a Qt 6 field narrower than its text, the microphone sign
-  was drawn to the right of the caret. The model sometimes mistakes a word («y»
-  for «en»).
+  OK with and without the model, and the way to Settings. After Return the
+  microphone sign and the text are on the new line (Mousepad). The download was
+  tried against a local server: complete, cancelled, cut short, with one byte
+  changed, without network and without disk space. The model loads in about 1
+  second, or in 6.5 seconds when it is not yet in the disk cache. Not tried: a
+  real voice or microphone, noise, an Intel or AMD processor, a session directly
+  on a display, a browser or Electron app, fcitx5 or IBus, a computer with less
+  than 6 GB of memory. In a Qt 6 field narrower than its text, the microphone
+  sign was drawn to the right of the caret. The model sometimes mistakes a word
+  («y» for «en»).
 - Mouse: Malaysia's own proposal. The pane lists each mouse; its page has
   a drawing whose numbers match the rows (tilt and thumb wheel, and their rows, only on mice that have them),
   Buttons, Wheel, Test and, for mice that can change them, Speed and Lights, and Forget This Mouse… asks before it clears them; each button
