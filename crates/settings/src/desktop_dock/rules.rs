@@ -4,11 +4,11 @@ use bk::app::use_watched;
 use bk::prelude::*;
 use config::{LayoutRule, Offer, SpaceLayout, Tiling};
 use ctdesign::{BUTTON, SPACE_2};
-use design::SETTINGS_TILING_SHEET;
 use torin::prelude::Content;
 
+use super::list_sheet;
 use super::tiling::layout_name;
-use crate::controls::{choice_popup, done_button, embedded, saved, secondary, use_synced};
+use crate::controls::{choice_popup, saved, secondary, use_synced};
 use crate::displays::display_name;
 use crate::localize::tr;
 use crate::notifications::SectionHeader;
@@ -142,23 +142,7 @@ impl Component for Rules {
                 });
             });
         });
-        let [width, height] = SETTINGS_TILING_SHEET;
-        VStack::new()
-            .width(Size::px(width))
-            .spacing(SPACE_3)
-            .child(
-                ScrollView::new()
-                    .width(Size::fill())
-                    .height(Size::px(height))
-                    .child(embedded(Form::new().section(section))),
-            )
-            .child(
-                HStack::new()
-                    .width(Size::fill())
-                    .child(add)
-                    .child(Spacer::new())
-                    .child(done_button(self.open)),
-            )
+        list_sheet(section, add, self.open)
     }
 }
 

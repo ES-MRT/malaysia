@@ -12,7 +12,7 @@ use crate::shared::base::power::{self, Power};
 
 type Label = fn() -> &'static str;
 
-const PANES: [(&str, Label); 70] = [
+const PANES: [(&str, Label); 71] = [
     ("wifi", || tr!("pane-wifi")),
     ("bluetooth", || tr!("pane-bluetooth")),
     ("network", || tr!("pane-network")),
@@ -39,6 +39,7 @@ const PANES: [(&str, Label); 70] = [
     ("appearance", || tr!("pane-appearance")),
     ("menubar", || tr!("pane-menubar")),
     ("desktop-dock", || tr!("pane-desktop-dock")),
+    ("desktop-dock-tiling", || tr!("pane-tiling")),
     ("wallpaper", || tr!("pane-wallpaper")),
     ("graphics", || tr!("graphics")),
     ("graphics-card", || tr!("pane-graphics-card")),

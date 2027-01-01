@@ -6,7 +6,7 @@ use ctdesign::SETTINGS;
 use design::SETTINGS_LAYOUT_CARD;
 
 use super::rules::{self, Display};
-use super::{choice, switch};
+use super::{TILING_PAGE, choice, switch};
 use crate::controls::{keep, sheet_button, use_synced, with_value};
 use crate::localize::tr;
 
@@ -193,7 +193,7 @@ fn domains(tiling: &Tiling, displays: &[Display]) -> Section {
         ],
     );
     let section = Section::new().row(chosen_by.detail(detail));
-    match tiling.chosen_by {
+    let section = match tiling.chosen_by {
         ChosenBy::Rules => section.row(
             Row::new(tr!("tiling-rules"))
                 .detail(rules::summary(&tiling.rules, displays))
@@ -202,7 +202,8 @@ fn domains(tiling: &Tiling, displays: &[Display]) -> Section {
                 }),
         ),
         _ => section,
-    }
+    };
+    section.row(Row::page(tr!("tiling-more"), TILING_PAGE).detail(tr!("tiling-more-detail")))
 }
 
 #[derive(PartialEq)]

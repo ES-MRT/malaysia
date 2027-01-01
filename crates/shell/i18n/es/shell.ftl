@@ -170,6 +170,7 @@ pane-energy = Energía
 pane-accessibility = Accesibilidad
 pane-appearance = Apariencia
 pane-desktop-dock = Escritorio y Dock
+pane-tiling = Más opciones de mosaico
 pane-wallpaper = Fondo de pantalla
 graphics = Gráficos
 pane-graphics-card = Tarjeta gráfica

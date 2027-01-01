@@ -170,6 +170,7 @@ pane-energy = Energy
 pane-accessibility = Accessibility
 pane-appearance = Appearance
 pane-desktop-dock = Desktop & Dock
+pane-tiling = More Tiling Options
 pane-wallpaper = Wallpaper
 graphics = Graphics
 pane-graphics-card = Graphics Card

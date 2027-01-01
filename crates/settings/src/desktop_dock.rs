@@ -7,16 +7,22 @@ use config::{
     DOCK_ICON_SIZES, DimWidgets, Dock, DoubleClickAction, MinimizeEffect, Offer, Orientation,
     Tiling, Widgets,
 };
+use design::SETTINGS_TILING_SHEET;
 
-use crate::controls::{BLACK, StoredChoice, StoredSwitch, keep, slider_pair, use_synced};
+use crate::controls::{
+    BLACK, StoredChoice, StoredSwitch, done_button, embedded, keep, slider_pair, use_synced,
+};
 use crate::localize::tr;
 
 mod edges;
+mod loose;
+mod more;
 mod rules;
 mod tiling;
 
 const DOMAIN: &str = "dock";
 const WIDGETS: &str = "widgets";
+const TILING_PAGE: &str = "desktop-dock-tiling";
 
 fn switch(domain: &'static str, key: &'static str, label: &'static str, on: bool) -> Row {
     Row::new(label).control(StoredSwitch {
@@ -61,6 +67,26 @@ fn choice<T: PartialEq>(
             .collect(),
         chosen: chosen.unwrap_or_default(),
     })
+}
+
+fn list_sheet(list: Section, add: Button, open: State<bool>) -> VStack {
+    let [width, height] = SETTINGS_TILING_SHEET;
+    VStack::new()
+        .width(Size::px(width))
+        .spacing(SPACE_3)
+        .child(
+            ScrollView::new()
+                .width(Size::fill())
+                .height(Size::px(height))
+                .child(embedded(Form::new().section(list))),
+        )
+        .child(
+            HStack::new()
+                .width(Size::fill())
+                .child(add)
+                .child(Spacer::new())
+                .child(done_button(open)),
+        )
 }
 
 fn widgets_section() -> Section {
@@ -240,6 +266,13 @@ pub fn pane(offered: &BTreeMap<String, Offer>) -> Pane {
         BLACK,
         form,
     );
+    let pane = pane.page(Pane::new(
+        TILING_PAGE,
+        tr!("tiling-more"),
+        Symbol::MenubarDockRectangle,
+        BLACK,
+        more::form(&tiling),
+    ));
     tiling::hidden_topics(&tiling)
         .into_iter()
         .fold(pane, Pane::topic)
