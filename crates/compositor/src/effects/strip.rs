@@ -1,6 +1,6 @@
 use std::f32::consts::FRAC_1_SQRT_2;
 
-use ctdesign::Rgba;
+use ctdesign::{BoxShadow, Rgba};
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
 use smithay::backend::renderer::element::surface::{
     WaylandSurfaceRenderElement, render_elements_from_surface_tree,
@@ -11,7 +11,7 @@ use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::backend::renderer::utils::CommitCounter;
 use smithay::desktop::Space;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::utils::{FrameExtents, Logical, Physical, Point, Rectangle};
+use smithay::utils::{FrameExtents, Logical, Physical, Point, Rectangle, Size};
 use smithay::wayland::compositor::with_states;
 
 use super::label::{Name, centred};
@@ -23,6 +23,7 @@ use crate::protocols::color;
 use crate::protocols::effects::{MAX_RECTS, committed};
 use crate::state::Element;
 use crate::windows::frame::Window;
+use crate::workspaces::axis::Axis;
 use crate::workspaces::desktops::MAX_DESKTOPS;
 use crate::workspaces::expansion::Expansion;
 
@@ -398,6 +399,7 @@ impl Effects {
     pub fn push_strip_bar(
         &self,
         strip: Rectangle<i32, Physical>,
+        axis: Axis,
         open: bool,
         scale: f64,
         frame: &mut Vec<Element>,
@@ -407,8 +409,8 @@ impl Effects {
             frame.push(solid(
                 &self.strip.line,
                 Rectangle::new(
-                    strip.loc + Point::from((0, strip.size.h)),
-                    (strip.size.w, line).into(),
+                    strip.loc + axis.point(0, axis.breadth(strip.size)),
+                    axis.size(axis.length(strip.size), line),
                 ),
                 design::SPACES_STRIP_LINE,
             ));
@@ -438,14 +440,22 @@ impl Effects {
         if !open {
             return;
         }
-        let wider = strip + FrameExtents::new(strip.size.w, strip.size.w, 0, line);
+        let (beyond, past): (Size<i32, Physical>, Size<i32, Physical>) =
+            (axis.size(axis.length(strip.size), 0), axis.size(0, line));
+        let wider =
+            strip + FrameExtents::new(beyond.w, beyond.w + past.w, beyond.h, beyond.h + past.h);
+        let shadow = shadow::scaled(design::SPACES_STRIP_SHADOW, scale);
+        let thrown: Size<f32, Physical> = axis.size(0.0, shadow.y_offset);
         frame.push(Element::Shadow(Shadow::new(
             self.strip.shadow.clone(),
             CommitCounter::default(),
             self.shape(wider, 0.0),
             0,
-            shadow::scaled(design::SPACES_STRIP_SHADOW, scale),
-            0.0,
+            BoxShadow {
+                y_offset: thrown.h,
+                ..shadow
+            },
+            thrown.w,
             self.shadow.clone(),
         )));
     }

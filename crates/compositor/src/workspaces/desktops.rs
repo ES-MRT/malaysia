@@ -74,18 +74,18 @@ pub fn gap(scale: f64) -> i32 {
     (f64::from(design::DESKTOP_GAP) * scale).round() as i32
 }
 
-pub fn stride(width: i32, scale: f64) -> i32 {
-    width + gap(scale)
+pub fn stride(length: i32, scale: f64) -> i32 {
+    length + gap(scale)
 }
 
-pub fn gap_x(position: f64, width: i32, scale: f64) -> Option<i32> {
+pub fn gap_start(position: f64, length: i32, scale: f64) -> Option<i32> {
     let gap = gap(scale);
     let next = position.floor() as usize + 1;
-    let x = desktop_x(next, position, stride(width, scale)) - gap;
-    (x + gap > 0 && x < width).then_some(x)
+    let start = desktop_start(next, position, stride(length, scale)) - gap;
+    (start + gap > 0 && start < length).then_some(start)
 }
 
-pub fn desktop_x(index: usize, position: f64, stride: i32) -> i32 {
+pub fn desktop_start(index: usize, position: f64, stride: i32) -> i32 {
     ((index as f64 - position) * f64::from(stride)).round() as i32
 }
 
@@ -472,11 +472,12 @@ impl State {
         let mut settled = false;
         for index in 0..self.frames.len() {
             let output = self.frames[index].output.clone();
-            let width = transformed_size(&output).map_or(0, |size| size.w);
+            let axis = self.expansion.strip.axis;
+            let length = transformed_size(&output).map_or(0, |size| axis.length(size));
             let scale = output.current_scale().fractional_scale();
             let target = self.rank(&output, self.frames[index].view.current) as f64;
             let Some(moving) = self.frames[index].view.slide.as_mut().and_then(|slide| {
-                let stride = f64::from(stride(width, scale));
+                let stride = f64::from(stride(length, scale));
                 slide.position.advance(OMEGA, DAMPING, target, now, stride)
             }) else {
                 continue;
@@ -820,17 +821,17 @@ mod tests {
 
     #[test]
     fn the_next_desktop_starts_one_gap_past_the_output_edge() {
-        assert_eq!(desktop_x(1, 0.0, stride(1280, 1.0)), 1280 + 64);
-        assert_eq!(desktop_x(0, 1.0, stride(2560, 2.0)), -(2560 + 128));
-        assert_eq!(desktop_x(1, 1.0, stride(2560, 2.0)), 0);
+        assert_eq!(desktop_start(1, 0.0, stride(1280, 1.0)), 1280 + 64);
+        assert_eq!(desktop_start(0, 1.0, stride(2560, 2.0)), -(2560 + 128));
+        assert_eq!(desktop_start(1, 1.0, stride(2560, 2.0)), 0);
     }
 
     #[test]
     fn the_gap_sits_right_of_the_desktop_the_strip_is_on_and_is_absent_at_rest_and_left_of_the_first()
      {
-        assert_eq!(gap_x(0.5, 1280, 1.0), Some(1280 + 64 - 672 - 64));
-        assert_eq!(gap_x(0.0, 1280, 1.0), None);
-        assert_eq!(gap_x(1.0, 1280, 1.0), None);
-        assert_eq!(gap_x(-0.03, 1280, 1.0), None);
+        assert_eq!(gap_start(0.5, 1280, 1.0), Some(1280 + 64 - 672 - 64));
+        assert_eq!(gap_start(0.0, 1280, 1.0), None);
+        assert_eq!(gap_start(1.0, 1280, 1.0), None);
+        assert_eq!(gap_start(-0.03, 1280, 1.0), None);
     }
 }

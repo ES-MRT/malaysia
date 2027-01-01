@@ -1,4 +1,7 @@
+use config::Trackpad;
 use smithay::utils::{Logical, Point};
+
+use crate::workspaces::axis::Axis;
 
 const LOCK_DISTANCE: f64 = design::SWIPE_LOCK_DISTANCE;
 const HISTORY_MICROS: u64 = design::SWIPE_HISTORY_MS * 1000;
@@ -7,9 +10,29 @@ const DECELERATION: f64 = design::SWIPE_DECELERATION;
 const SAMPLES: usize = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Axis {
-    Horizontal,
-    Vertical,
+pub enum Goal {
+    Desktops,
+    Expansion,
+    Ribbon,
+}
+
+pub fn fingers(trackpad: &Trackpad, domains: Axis) -> [u32; 2] {
+    let desktops = trackpad.swipe_between_desktops.count();
+    let expansion = match (domains, trackpad.mission_control.count()) {
+        (Axis::Horizontal, fingers) | (_, fingers @ 0) => fingers,
+        (Axis::Vertical, fingers) => fingers + 1 + u32::from(fingers + 1 == desktops),
+    };
+    [desktops, expansion]
+}
+
+pub fn goal(wanted: [u32; 2], domains: Axis, fingers: u32, axis: Axis) -> Option<Goal> {
+    let [desktops, expansion] = wanted.map(|wanted| wanted == fingers);
+    match axis {
+        _ if desktops && axis == domains => Some(Goal::Desktops),
+        Axis::Vertical if expansion => Some(Goal::Expansion),
+        Axis::Horizontal if desktops => Some(Goal::Ribbon),
+        _ => None,
+    }
 }
 
 impl Axis {
@@ -20,11 +43,8 @@ impl Axis {
         }
     }
 
-    fn along(self, delta: Point<f64, Logical>) -> f64 {
-        match self {
-            Axis::Horizontal => -delta.x,
-            Axis::Vertical => -delta.y,
-        }
+    fn travelled(self, delta: Point<f64, Logical>) -> f64 {
+        -self.along(delta)
     }
 }
 
@@ -32,7 +52,8 @@ impl Axis {
 pub struct Swipe {
     pub fingers: u32,
     pending: Point<f64, Logical>,
-    pub axis: Option<Axis>,
+    pub goal: Option<Goal>,
+    axis: Option<Axis>,
     progress: f64,
     initial: f64,
     cancel: f64,
@@ -60,10 +81,20 @@ impl Swipe {
         } else {
             Axis::Vertical
         };
-        Some((axis, axis.along(self.pending)))
+        Some((axis, axis.travelled(self.pending)))
     }
 
-    pub fn track(&mut self, axis: Axis, progress: f64, cancel: f64, last: f64, time: u64) {
+    pub fn is_locked(&self) -> bool {
+        self.axis.is_some()
+    }
+
+    pub fn track(
+        &mut self,
+        (goal, axis): (Goal, Axis),
+        [progress, cancel, last]: [f64; 3],
+        time: u64,
+    ) {
+        self.goal = Some(goal);
         self.axis = Some(axis);
         self.progress = progress;
         self.initial = progress;
@@ -76,7 +107,7 @@ impl Swipe {
         let Some(axis) = self.axis else {
             return self.progress;
         };
-        let along = axis.along(delta);
+        let along = axis.travelled(delta);
         self.record(time, along);
         let (lower, upper) = self.bounds();
         self.progress = (self.progress + along / axis.distance()).clamp(lower, upper);
@@ -163,7 +194,7 @@ mod tests {
 
     fn tracking(axis: Axis, progress: f64, last: f64) -> Swipe {
         let mut swipe = Swipe::default();
-        swipe.track(axis, progress, progress, last, 0);
+        swipe.track((Goal::Desktops, axis), [progress, progress, last], 0);
         swipe
     }
 
@@ -173,6 +204,39 @@ mod tests {
 
     fn left(pixels: f64) -> Point<f64, Logical> {
         (-pixels, 0.0).into()
+    }
+
+    #[test]
+    fn with_domains_one_under_another_expansion_takes_a_finger_more_and_never_those_of_the_desktops()
+     {
+        use config::SwipeFingers::{Four, Off, Three};
+        let wanted = |domains, desktops, expansion| {
+            let trackpad = Trackpad {
+                swipe_between_desktops: desktops,
+                mission_control: expansion,
+                ..Trackpad::default()
+            };
+            fingers(&trackpad, domains)
+        };
+        assert_eq!(wanted(Axis::Horizontal, Three, Three), [3, 3]);
+        assert_eq!(wanted(Axis::Horizontal, Four, Off), [4, 0]);
+        assert_eq!(wanted(Axis::Vertical, Three, Three), [3, 4]);
+        assert_eq!(wanted(Axis::Vertical, Three, Four), [3, 5]);
+        assert_eq!(wanted(Axis::Vertical, Four, Three), [4, 5]);
+        assert_eq!(wanted(Axis::Vertical, Off, Three), [0, 4]);
+        assert_eq!(wanted(Axis::Vertical, Three, Off), [3, 0]);
+        let (across, down) = (Axis::Horizontal, Axis::Vertical);
+        for (wanted, domains, fingers, axis, expected) in [
+            ([3, 3], across, 3, across, Some(Goal::Desktops)),
+            ([3, 3], across, 3, down, Some(Goal::Expansion)),
+            ([3, 4], across, 4, across, None),
+            ([3, 4], down, 3, down, Some(Goal::Desktops)),
+            ([3, 4], down, 4, down, Some(Goal::Expansion)),
+            ([3, 4], down, 3, across, Some(Goal::Ribbon)),
+            ([3, 4], down, 4, across, None),
+        ] {
+            assert_eq!(goal(wanted, domains, fingers, axis), expected);
+        }
     }
 
     #[test]
@@ -237,7 +301,7 @@ mod tests {
     #[test]
     fn a_cancel_returns_to_where_the_gesture_started() {
         let mut swipe = Swipe::default();
-        swipe.track(Axis::Vertical, 0.4, 0.0, 1.0, 0);
+        swipe.track((Goal::Expansion, Axis::Vertical), [0.4, 0.0, 1.0], 0);
         swipe.follow(up(250.0), 10 * MILLISECOND);
         assert_eq!(swipe.release(true, 10 * MILLISECOND).0, 0.0);
     }

@@ -24,12 +24,13 @@ use crate::windows::frame::Window;
 use crate::windows::mosaic::{arranged, screen_of};
 use crate::windows::sheet::{sheet_parent, system_window};
 use crate::windows::window_grab::{Drag, WindowGrab};
+use crate::workspaces::axis::Axis;
 use crate::workspaces::desktops::{Direction, move_window, send_changed_state};
 use crate::workspaces::full_screen::{
     asks_full_screen, full_screen_window, is_full_screen, waiting,
 };
 use layout::{arrange, drawn_with, grid, preview, ribbon, to_scale};
-use strip::{EXPANDED_HEIGHT, Hit, Strip, fitted, miniature, split_shares};
+use strip::{Hit, Strip, fitted, miniature, split_shares};
 
 const OMEGA: f64 = design::EXPANSION_OMEGA as f64;
 const DAMPING: f64 = design::EXPANSION_DAMPING as f64;
@@ -82,7 +83,7 @@ pub struct Expansion {
 pub struct Dragged {
     window: Window,
     grip: Point<f64, Logical>,
-    start_y: f64,
+    start: Point<f64, Logical>,
     start_scale: f64,
     split: Option<(usize, Direction, f64)>,
 }
@@ -186,8 +187,8 @@ fn mixed(
     )
 }
 
-fn held_scale(y: f64, start_y: f64, start_scale: f64) -> f64 {
-    let risen = ((start_y - y) / (start_y - EXPANDED_HEIGHT).max(f64::EPSILON)).clamp(0.0, 1.0);
+fn held_scale(at: f64, start: f64, strip_edge: f64, start_scale: f64) -> f64 {
+    let risen = ((start - at) / (start - strip_edge).max(f64::EPSILON)).clamp(0.0, 1.0);
     start_scale + (DRAG_FLOOR_SCALE - start_scale) * risen
 }
 
@@ -247,12 +248,12 @@ fn laid_out<'a>(
 fn area_within(
     output: Rectangle<i32, Logical>,
     work: Rectangle<i32, Logical>,
-    strip_height: i32,
+    strip: Size<i32, Logical>,
 ) -> Rectangle<f64, Logical> {
     let side = design::EXPANSION_MARGIN_SIDE;
-    let top = strip_height + design::EXPANSION_MARGIN_TOP;
+    let top = strip.h + design::EXPANSION_MARGIN_TOP;
     let work = work.intersection(output).unwrap_or(output);
-    let left = work.loc.x - output.loc.x;
+    let left = strip.w.max(work.loc.x - output.loc.x);
     let right = output.loc.x + output.size.w - work.loc.x - work.size.w;
     let bottom = output.loc.y + output.size.h - work.loc.y - work.size.h;
     let area = (output
@@ -293,6 +294,16 @@ fn home(
 }
 
 impl Expansion {
+    pub fn new(domains: Axis) -> Expansion {
+        Expansion {
+            strip: Strip {
+                axis: domains,
+                ..Strip::default()
+            },
+            ..Expansion::default()
+        }
+    }
+
     pub fn desktop_revealed(&self) -> f32 {
         self.reveal.value.clamp(0.0, 1.0) as f32
     }
@@ -380,12 +391,11 @@ impl Expansion {
     }
 
     pub fn area(&self, output: Rectangle<i32, Logical>) -> Rectangle<f64, Logical> {
-        let strip_height = if self.app.is_some() {
-            0
-        } else {
-            self.strip.target_height()
+        let strip = match self.app.is_some() {
+            true => Size::default(),
+            false => self.strip.room(),
         };
-        area_within(output, self.work, strip_height)
+        area_within(output, self.work, strip)
     }
 
     pub fn preview_moving(&self, window: &Window) -> bool {
@@ -430,8 +440,8 @@ impl Expansion {
             .is_some_and(|flight| flight.flown.moving())
     }
 
-    pub fn strip_top(&self) -> Option<f64> {
-        (self.strip_in.value > 0.0).then(|| (self.strip_in.value - 1.0) * self.strip.height())
+    pub fn strip_shift(&self) -> Option<Point<f64, Logical>> {
+        (self.strip_in.value > 0.0).then(|| self.strip.shift(self.strip_in.value))
     }
 
     fn strip_spring(&self) -> (f64, f64) {
@@ -452,7 +462,8 @@ impl Expansion {
         let scale = if self.app.is_some() {
             dragged.start_scale
         } else {
-            held_scale(pointer.y, dragged.start_y, dragged.start_scale)
+            let [at, start] = [pointer, dragged.start].map(|point| self.strip.axis.across(point));
+            held_scale(at, start, self.strip.expanded_edge(), dragged.start_scale)
         };
         let size = size.to_f64().upscale(scale);
         let grip = Point::from((dragged.grip.x * size.w, dragged.grip.y * size.h));
@@ -469,7 +480,7 @@ impl Expansion {
         let thumbnail = |id| {
             let index = entry_of(desktops, id)?;
             let mut thumbnail = self.strip.thumbnail(index, desktops.len(), output);
-            thumbnail.loc.y += self.strip_top()?;
+            thumbnail.loc += self.strip_shift()?;
             Some(thumbnail)
         };
         match flight.landing {
@@ -644,7 +655,7 @@ impl State {
             self.needs_redraw = true;
         } else if !expansion.open {
             expansion.openings += 1;
-            expansion.strip = Strip::default();
+            expansion.strip = expansion.strip.closed();
             expansion.strip_in = Spring::default();
             expansion.ribbons.clear();
             expansion.app = None;
@@ -878,15 +889,15 @@ impl State {
                     .filter(|grab| {
                         matches!(grab.drag, Drag::Move { pinned_since: Some(at), .. } if at == armed)
                     })
-                    .map(|grab| (grab.window.clone(), grab.start_data.location.y))
+                    .map(|grab| (grab.window.clone(), grab.start_data.location))
             })
             .flatten();
-        if let Some((window, start_y)) = held {
-            self.carry_into_expansion(window, start_y);
+        if let Some((window, start)) = held {
+            self.carry_into_expansion(window, start);
         }
     }
 
-    fn carry_into_expansion(&mut self, window: Window, start_y: f64) {
+    fn carry_into_expansion(&mut self, window: Window, start: Point<f64, Logical>) {
         let Some(frame) = self
             .shown_desktop_of(&window)
             .and_then(|desktop| desktop.element_geometry(&window))
@@ -896,7 +907,7 @@ impl State {
         let location = self.seat.get_pointer().unwrap().current_location();
         self.open_expansion(None, InputTime::now());
         self.expansion.pressed = true;
-        self.hold_in_expansion(window, location, frame.loc.to_f64(), 1.0, start_y);
+        self.hold_in_expansion(window, location, frame.loc.to_f64(), 1.0, start);
     }
 
     fn hold_in_expansion(
@@ -905,7 +916,7 @@ impl State {
         location: Point<f64, Logical>,
         top_left: Point<f64, Logical>,
         factor: f64,
-        start_y: f64,
+        start: Point<f64, Logical>,
     ) {
         if self.expansion.app.is_none() && !self.expansion.strip.grown {
             self.expansion.strip.grow(self.start_time.elapsed());
@@ -921,7 +932,7 @@ impl State {
         self.expansion.dragged = Some(Dragged {
             window,
             grip: Point::from((grip.x / size.w, grip.y / size.h)),
-            start_y,
+            start,
             start_scale,
             split: None,
         });
@@ -934,9 +945,9 @@ impl State {
         if self.expansion.app.is_some() {
             return None;
         }
-        let top = self.expansion.strip_top()?;
+        let shift = self.expansion.strip_shift()?;
         let output = self.output_geometry()?;
-        Some((location - Point::from((0.0, top)), output.size.to_f64()))
+        Some((location - shift, output.size.to_f64()))
     }
 
     fn strip_hit(&self, location: Point<f64, Logical>) -> Option<Hit> {
@@ -965,13 +976,13 @@ impl State {
                 else {
                     return;
                 };
-                self.hold_in_expansion(window, location, top_left, factor, location.y);
+                self.hold_in_expansion(window, location, top_left, factor, location);
             }
             Some(Hit::Thumbnail(index)) => {
                 if let Some((point, output)) = self.on_strip(origin) {
                     let strip = &mut self.expansion.strip;
-                    let left = strip.thumbnail(index, self.desktops.len(), output).loc.x;
-                    strip.moving = Some((index, point.x - left));
+                    let start = strip.span(index, self.desktops.len(), output).start;
+                    strip.moving = Some((index, strip.axis.along(point) - start));
                     strip.opening = None;
                 }
             }
@@ -986,16 +997,15 @@ impl State {
     ) -> Option<(usize, Direction, f64)> {
         let (point, output) = self.on_strip(location)?;
         let strip = &self.expansion.strip;
-        if point.y >= strip.height() {
+        if !strip.within(point) {
             return None;
         }
         let count = self.desktops.len();
-        let (index, thumbnail) = (0..count)
+        let along = strip.axis.along(point);
+        let index = (0..count)
             .filter(|&index| !self.is_desktop(index))
-            .map(|index| (index, strip.thumbnail(index, count, output)))
-            .find(|(_, thumbnail)| {
-                (thumbnail.loc.x..thumbnail.loc.x + thumbnail.size.w).contains(&point.x)
-            })?;
+            .find(|&index| strip.span(index, count, output).contains(&along))?;
+        let thumbnail = strip.thumbnail(index, count, output);
         let side = if point.x < thumbnail.loc.x + thumbnail.size.w / 2.0 {
             Direction::Left
         } else {
@@ -1176,7 +1186,7 @@ impl State {
             let moved = self.on_strip(location).and_then(|(point, output)| {
                 self.expansion
                     .strip
-                    .moved(point.x, self.desktops.len(), output)
+                    .moved(point, self.desktops.len(), output)
             });
             self.expansion.strip.moving = None;
             if let Some((from, to, _)) = moved {
@@ -1316,6 +1326,11 @@ impl State {
         let Some(output) = self.output_geometry() else {
             return;
         };
+        let room = work.loc.x - output.loc.x;
+        let behind = match room > self.screen_frame.width() {
+            true => room,
+            false => 0,
+        };
         let sliding = self.view(&self.output).slide.is_some();
         let (others, elsewhere): (Vec<Output>, Vec<Output>) = self
             .outputs()
@@ -1326,6 +1341,7 @@ impl State {
         let expansion = &mut self.expansion;
         let reflowed = expansion.work != work || expansion.elsewhere != elsewhere;
         expansion.work = work;
+        expansion.strip.behind = f64::from(behind);
         expansion.elsewhere = elsewhere;
         let settling = expansion.desktop == current || !sliding;
         expansion.desktop = current;
@@ -1354,7 +1370,7 @@ impl State {
             .chain(others.iter().map(|other| {
                 let screen = desktop.output_geometry(other)?;
                 let work = beside_dock(other, self.work_area_of(other)?);
-                spot(other, screen, area_within(screen, work, 0))
+                spot(other, screen, area_within(screen, work, Size::default()))
             }))
             .flatten()
             .collect();
@@ -1488,6 +1504,7 @@ mod tests {
     #[test]
     fn a_held_window_shrinks_linearly_with_the_pointers_rise_to_the_floor_at_the_strips_bottom_and_never_past_its_start_scale()
      {
+        const EDGE: f64 = design::SPACES_STRIP_EXPANDED_HEIGHT as f64;
         let floor = 2400.0 * DRAG_FLOOR_SCALE;
         for (start_y, y, width) in [
             (840.0, 1200.0, 1020.0),
@@ -1496,12 +1513,12 @@ mod tests {
             (840.0, 600.0, 728.0),
             (840.0, 400.0, 486.0),
             (840.0, 200.0, 242.0),
-            (840.0, EXPANDED_HEIGHT, floor),
+            (840.0, EDGE, floor),
             (840.0, -10.0, floor),
-            (EXPANDED_HEIGHT - 20.0, EXPANDED_HEIGHT - 40.0, floor),
-            (EXPANDED_HEIGHT - 20.0, EXPANDED_HEIGHT - 10.0, 1020.0),
+            (EDGE - 20.0, EDGE - 40.0, floor),
+            (EDGE - 20.0, EDGE - 10.0, 1020.0),
         ] {
-            let drawn = 2400.0 * held_scale(y, start_y, 1020.0 / 2400.0);
+            let drawn = 2400.0 * held_scale(y, start_y, EDGE, 1020.0 / 2400.0);
             assert!((drawn - width).abs() < 1.5, "{start_y} {y} {drawn}");
         }
     }

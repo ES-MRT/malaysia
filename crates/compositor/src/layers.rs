@@ -309,11 +309,11 @@ pub fn push_desktop(
         None => [(0, 1.0), (0, 0.0)],
     };
     for (surface, location) in desktop_layers(layers, expansion, shell) {
-        for (x, _) in copies.into_iter().filter(|(_, shown)| *shown > 0.0) {
+        for (start, _) in copies.into_iter().filter(|(_, shown)| *shown > 0.0) {
             effects.push_layer(
                 renderer,
                 surface,
-                location.to_physical_precise_round(scale) + Point::from((x, 0)),
+                location.to_physical_precise_round(scale) + expansion.strip.axis.point(start, 0),
                 shell.desktop * bar_alpha(expansion),
                 scale,
                 frame,
@@ -349,8 +349,9 @@ pub fn push_shell(
             let Some(drawn_at) = drawn_at(surface, layers, ShellShown { bar, ..shell }) else {
                 continue;
             };
-            let location = drawn_at.to_physical_precise_round(scale)
-                + Point::from(((desktop_offset * f64::from(stride)).round() as i32, 0));
+            let start = (desktop_offset * f64::from(stride)).round() as i32;
+            let location =
+                drawn_at.to_physical_precise_round(scale) + expansion.strip.axis.point(start, 0);
             effects.push_layer_popups(renderer, surface, location, alpha, scale, frame);
             if surface.namespace() == WIDGETS {
                 effects.push_layer(renderer, surface, location, alpha, scale, frame);

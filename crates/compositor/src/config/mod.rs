@@ -107,7 +107,11 @@ impl State {
                 self.fit_to_work_area();
                 self.rearrange_expansion();
             }
-            Reader::Expansion => self.restyle(false),
+            Reader::Expansion => {
+                self.expansion.strip.axis = config::Expansion::load().domains.into();
+                self.restyle(false);
+                self.rearrange_expansion();
+            }
         }
     }
 

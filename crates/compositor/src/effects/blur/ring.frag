@@ -15,6 +15,7 @@ uniform vec2 frame_down;
 uniform vec4 hollow;
 uniform float radius;
 uniform vec2 copies;
+uniform vec2 along;
 uniform float span;
 uniform vec4 bump;
 uniform float bump_radius;
@@ -30,8 +31,10 @@ float depth(vec2 position, vec4 area, float corner_radius) {
 void main() {
     vec2 position = floor(frame_origin + v_coords.x * frame_across + v_coords.y * frame_down) + 0.5;
     float beside_bump = bump.z > 0.0 ? -depth(position, bump, bump_radius) : 10000.0;
-    vec2 in_copy = position - vec2(position.x < copies.y ? copies.x : copies.y, 0.0);
-    bool between_copies = in_copy.x < 0.0 || in_copy.x > span;
+    float at = dot(position, along);
+    float start = at < copies.y ? copies.x : copies.y;
+    vec2 in_copy = position - start * along;
+    bool between_copies = at < start || at > start + span;
     vec2 open = vec2(between_copies ? 10000.0 : depth(in_copy, hollow, radius), beside_bump);
     float joined = max(joint, min(open.x, open.y)) - length(max(joint - open, 0.0));
     float covered = clamp(0.5 - joined, 0.0, 1.0);

@@ -297,7 +297,7 @@ impl State {
             renderer,
             &layers,
             None,
-            0,
+            Point::default(),
             1.0,
             scale,
             &mut self.frame_elements,

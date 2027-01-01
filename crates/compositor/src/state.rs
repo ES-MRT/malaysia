@@ -81,8 +81,10 @@ use crate::windows::minimize::Minimized;
 use crate::windows::mosaic::{Mosaic, concealed, front_to_back};
 use crate::windows::sheet::{asks_the_person, main_window};
 use crate::windows::tile_drag::TileDrag;
-use crate::workspaces::desktops::{MAX_DESKTOPS, Sight, Slide, desktop_x, gap, gap_x, stride};
-use crate::workspaces::expansion::strip::{Hit, add_centre, close_centre, pill, split_shares};
+use crate::workspaces::desktops::{
+    MAX_DESKTOPS, Sight, Slide, desktop_start, gap, gap_start, stride,
+};
+use crate::workspaces::expansion::strip::{Hit, close_centre, split_shares};
 use crate::workspaces::expansion::{Expansion, Lifted, of_app};
 use crate::workspaces::full_screen::{
     Growth, Pace, cover, desktop_number, desktop_of, divider, full_screen_window, in_view,
@@ -203,14 +205,15 @@ pub fn push_shell_over_minimized(
             })
     };
     frame.extend(pictures(true));
-    let width = transformed_size(output).map_or(0, |size| size.w);
+    let axis = row.expansion.strip.axis;
+    let length = transformed_size(output).map_or(0, |size| axis.length(size));
     let under_dock = push_shell(
         renderer,
         effects,
         row.layers,
         row.expansion,
         row.shell_shown,
-        (scale, stride(width, scale)),
+        (scale, stride(length, scale)),
         frame,
     );
     if let Some(at) = under_dock {
@@ -232,7 +235,8 @@ pub fn elements(
         effects.push_lock(renderer, surface, opacity, scale, frame);
     }
     if let Some(cover) = row.cover {
-        push_wallpapers(renderer, row.layers, on_lock(), 0, cover, scale, frame);
+        let whole = Point::default();
+        push_wallpapers(renderer, row.layers, on_lock(), whole, cover, scale, frame);
     }
     if row.covered {
         return;
@@ -282,7 +286,8 @@ pub fn elements(
             effects.push_layer_popups(renderer, surface, location, 1.0, scale, frame);
             effects.push_layer(renderer, surface, location, 1.0, scale, frame);
         }
-        push_wallpapers(renderer, row.layers, wallpaper, 0, 1.0, scale, frame);
+        let whole = Point::default();
+        push_wallpapers(renderer, row.layers, wallpaper, whole, 1.0, scale, frame);
         return;
     }
     if !row.primary && !row.sight.separate {
@@ -328,12 +333,13 @@ pub fn elements(
             .flat_map(|closing| closing.elements(scale, now)),
     );
     let size = transformed_size(output).unwrap_or_default();
-    let (width, height) = (size.w, size.h);
-    let stride = stride(width, scale);
-    let strip_x_of = |index: usize| {
+    let axis = expansion.strip.axis;
+    let length = axis.length(size);
+    let stride = stride(length, scale);
+    let start_of = |index: usize| {
         let rank = rank(index);
         let slot = rank + usize::from(vacated.is_some_and(|vacated| rank >= vacated));
-        desktop_x(slot, position, stride)
+        desktop_start(slot, position, stride)
     };
     let entering = |desktop: &Space<Window>| {
         growth.iter().any(|growth| {
@@ -367,11 +373,10 @@ pub fn elements(
             window,
             Placement {
                 geometry: Rectangle::new(top_left.to_i32_round(), geometry.size),
-                desktop_offset: (
-                    entry.map_or(0, |entry| desktop_x(rank(entry), position, stride)),
+                desktop_offset: axis.point(
+                    entry.map_or(0, |entry| desktop_start(rank(entry), position, stride)),
                     0,
-                )
-                    .into(),
+                ),
                 expansion: factor,
                 ringed: false,
                 title: None,
@@ -382,8 +387,8 @@ pub fn elements(
             frame,
         );
     }
-    if let (Some(top), Some(geometry), None) = (
-        expansion.strip_top().filter(|_| primary),
+    if let (Some(shift), Some(geometry), None) = (
+        expansion.strip_shift().filter(|_| primary),
         output_geometry,
         &expansion.app,
     ) {
@@ -391,13 +396,13 @@ pub fn elements(
             renderer,
             effects,
             &row,
-            top,
+            shift,
             geometry.size.to_f64(),
             scale,
             frame,
         );
         if !effects.push_screen_frame(&row, output, Some(bar), frame) {
-            effects.push_strip_bar(bar, expansion.open, scale, frame);
+            effects.push_strip_bar(bar, axis, expansion.open, scale, frame);
         }
     }
     let lifted = lifted.map(|lifted| lifted.window);
@@ -432,26 +437,27 @@ pub fn elements(
             continue;
         }
         let spread = primary || index == expansion.desktop;
-        let strip_x = strip_x_of(index);
+        let start = start_of(index);
+        let offset = axis.point(start, 0);
+        let in_sight = start.abs() < length;
         if !no_windows_shown
             && expansion.app.is_none()
             && expansion.open
-            && strip_x.abs() < width
+            && in_sight
             && primary
             && !laid_here(desktop, here)
             && let Some(geometry) = desktop.output_geometry(output)
         {
             let mut area = round_edges(expansion.area(geometry).to_physical(scale));
-            area.loc.x += strip_x;
+            area.loc += offset;
             let opacity = expansion.progress.value.clamp(0.0, 1.0) as f32;
             effects.push_no_windows(renderer, area, opacity, scale, frame);
             no_windows_shown = true;
         }
         if let Some(screen) = desktop
             .output_geometry(output)
-            .filter(|_| index == expansion.desktop && strip_x.abs() < width)
+            .filter(|_| index == expansion.desktop && in_sight)
         {
-            let offset = (strip_x, 0).into();
             effects.push_seen_frame(expansion, desktop, screen, offset, scale, frame);
         }
         let in_front = previewed.filter(|_| index == expansion.desktop);
@@ -474,10 +480,10 @@ pub fn elements(
                 continue;
             }
             let still = crosses || Some(window) == carried || full_screen_growth.is_some();
-            let x = if still { 0 } else { strip_x };
-            if x.abs() >= width {
+            if !still && !in_sight {
                 continue;
             }
+            let desktop_offset = if still { Point::default() } else { offset };
             let main = index == current && (Some(window) == top || Some(window) == sheeted_main);
             let (mut geometry, factor) = match grown {
                 Some(growth) => cover(growth.drawn(geometry.to_f64()), geometry.size),
@@ -495,7 +501,7 @@ pub fn elements(
                 window,
                 Placement {
                     geometry,
-                    desktop_offset: (x, 0).into(),
+                    desktop_offset,
                     expansion: factor,
                     ringed: Some(window) == hovered && !moving,
                     title: if expansion.app.is_some() {
@@ -513,21 +519,18 @@ pub fn elements(
                 frame,
             );
         }
-        if expansion.progress.value <= 0.0
-            && strip_x.abs() < width
-            && full_screen_window(desktop).is_some()
-        {
+        if expansion.progress.value <= 0.0 && in_sight && full_screen_window(desktop).is_some() {
             if let Some((left, tiles_apart)) = desktop
                 .output_geometry(output)
                 .and_then(|geometry| divider(desktop, geometry))
             {
                 let mut tiles_apart = tiles_apart.to_f64().to_physical(scale);
-                tiles_apart.loc.x += f64::from(strip_x);
+                tiles_apart.loc += offset.to_f64();
                 let active = main_window(desktop) == Some(left);
                 effects.push_split_handle(tiles_apart, active, scale, frame);
             }
             if !entering(desktop) {
-                let area = Rectangle::new((strip_x, 0).into(), (width, height).into());
+                let area = Rectangle::new(offset, size);
                 effects.push_backdrop(index, area, true, frame);
             }
         }
@@ -546,13 +549,14 @@ pub fn elements(
         .enumerate()
         .filter(|(index, _)| in_view(index))
     {
-        let x = match still_wallpaper {
+        let start = match still_wallpaper {
             Some(still) if still == index => 0,
             Some(_) => continue,
-            None => strip_x_of(index),
+            None => start_of(index),
         };
+        let offset = axis.point(start, 0);
         let behind = shows_wallpaper(&index) || expansion.progress.value > 0.0;
-        if x.abs() >= width || desktop.outputs().next().is_none() || !behind {
+        if start.abs() >= length || desktop.outputs().next().is_none() || !behind {
             continue;
         }
         let shade = match index == current && primary {
@@ -561,7 +565,7 @@ pub fn elements(
                 expansion, desktop, output, layers,
             ))),
         };
-        let area = Rectangle::new((x, 0).into(), (width, height).into());
+        let area = Rectangle::new(offset, size);
         if index == current {
             let bar = layers.non_exclusive_zone().loc.y;
             effects.push_reveal_frame(area, bar, expansion.desktop_revealed(), scale, frame);
@@ -572,24 +576,22 @@ pub fn elements(
             .iter()
             .find(|(kept, (shown, ..))| Some(*kept) == number && shown == output && slide.is_some())
         {
-            Some((_, picture)) => frame.push(picture_element(picture, x, 1.0)),
-            None => push_wallpapers(renderer, layers, number, x, 1.0, scale, frame),
+            Some((_, picture)) => frame.push(picture_element(picture, offset, 1.0)),
+            None => push_wallpapers(renderer, layers, number, offset, 1.0, scale, frame),
         }
     }
     if let Some(vacated) = vacated
         && expansion.progress.value <= 0.0
     {
         let area = Rectangle::new(
-            (desktop_x(vacated, position, stride), 0).into(),
-            (width, height).into(),
+            axis.point(desktop_start(vacated, position, stride), 0),
+            size,
         );
         effects.push_backdrop(desktops.len(), area, true, frame);
     }
-    if let Some(x) = gap_x(position, width, scale) {
-        effects.push_gap(
-            Rectangle::new((x, 0).into(), (gap(scale), height).into()),
-            frame,
-        );
+    if let Some(start) = gap_start(position, length, scale) {
+        let gap = axis.size(gap(scale), axis.breadth(size));
+        effects.push_gap(Rectangle::new(axis.point(start, 0), gap), frame);
     }
     if let Some(pick) = pick {
         pick.push_loupe(renderer, effects, pointer, output, frame);
@@ -600,7 +602,7 @@ pub fn push_wallpapers(
     renderer: &mut GlesRenderer,
     layers: &LayerMap,
     desktop: Option<u32>,
-    x: i32,
+    offset: Point<i32, Physical>,
     alpha: f32,
     scale: f64,
     frame: &mut Vec<Element>,
@@ -609,7 +611,7 @@ pub fn push_wallpapers(
         frame.extend(render_elements_from_surface_tree::<_, Element>(
             renderer,
             surface,
-            geometry.loc.to_physical_precise_round(scale) + Point::from((x, 0)),
+            geometry.loc.to_physical_precise_round(scale) + offset,
             scale,
             alpha,
             Kind::Unspecified,
@@ -628,19 +630,18 @@ fn push_strip(
     renderer: &mut GlesRenderer,
     effects: &Effects,
     row: &Row,
-    top: f64,
+    shift: Point<f64, Logical>,
     output: Size<f64, Logical>,
     scale: f64,
     frame: &mut Vec<Element>,
 ) -> Rectangle<i32, Physical> {
     let strip = &row.expansion.strip;
     let count = row.desktops.len();
-    let shift = Point::from((0.0, top));
     let on_screen = |rectangle: Rectangle<f64, Logical>| {
         round_edges(Rectangle::new(rectangle.loc + shift, rectangle.size).to_physical(scale))
     };
-    let bar = on_screen(Rectangle::from_size(Size::from((output.w, strip.height()))));
-    let placed = |index: usize| strip.placed(index, count, output, row.pointer.x);
+    let bar = on_screen(strip.bar(output));
+    let placed = |index: usize| strip.placed(index, count, output, row.pointer);
     let ring = (strip.grown && !strip.growth.moving()).then(|| on_screen(placed(row.current)));
     let close = strip.close().map(|index| {
         let pressed = row.expansion.pressed
@@ -656,7 +657,7 @@ fn push_strip(
         on_screen(if strip.grown {
             placed(index)
         } else {
-            pill(index, count, output)
+            strip.pill(index, count, output)
         })
     };
     let ghost = row.expansion.ghost.as_ref().and_then(|ghost| {
@@ -747,8 +748,8 @@ fn push_strip(
             effects.push_placeholder(1, on_screen(tile), bar, scale, frame);
         }
     }
-    let add = (add_centre(strip.growth.value, output) + shift).to_physical(scale);
-    let pill = (!strip.grown).then(|| on_screen(pill(row.current, count, output)));
+    let add = (strip.add_centre(count, output) + shift).to_physical(scale);
+    let pill = (!strip.grown).then(|| on_screen(strip.pill(row.current, count, output)));
     effects.push_strip_marks(add, pill, scale, frame);
     if let Some(preview) = strip.preview(count, output) {
         let whole = on_screen(preview);

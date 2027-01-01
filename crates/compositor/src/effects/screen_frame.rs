@@ -4,7 +4,7 @@ use ::config::{EdgeSurface, Expansion, ScreenFrame};
 use ctdesign::Rgba;
 use smithay::backend::renderer::gles::{GlesError, GlesRenderer, GlesTexProgram};
 use smithay::output::Output;
-use smithay::utils::{FrameExtents, Logical, Physical, Rectangle, Size};
+use smithay::utils::{FrameExtents, Logical, Physical, Point, Rectangle, Size};
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::wlr_layer::{Anchor, Layer};
 
@@ -14,6 +14,7 @@ use crate::capture::transformed_size;
 use crate::layers::{drawn_at, shell_layer};
 use crate::protocols::effects::committed;
 use crate::state::{Element, Row};
+use crate::workspaces::axis::Axis;
 use crate::workspaces::desktops::stride;
 
 pub const GROUNDS: usize = 7;
@@ -35,6 +36,7 @@ pub struct Outline {
     copies: [Option<i32>; 2],
     bump: Option<Bump>,
     strip: Option<Rectangle<i32, Physical>>,
+    axis: Axis,
 }
 
 pub struct Edges {
@@ -154,6 +156,10 @@ fn bump(
     })
 }
 
+fn far_edge(axis: Axis, strip: Rectangle<i32, Physical>) -> i32 {
+    axis.across(strip.loc) + axis.breadth(strip.size)
+}
+
 impl Outline {
     fn cut(&self, areas: &mut ring::Areas) {
         let Outline {
@@ -177,9 +183,10 @@ impl Outline {
             (right - corner, bottom - corner, corner, corner),
         ];
         let whole = Rectangle::from_size(screen);
-        for x in self.copies.into_iter().flatten() {
+        for start in self.copies.into_iter().flatten() {
+            let copy: Point<i32, Physical> = self.axis.point(start, 0);
             areas.extend(rows.iter().filter_map(|(left, top, width, height)| {
-                Rectangle::new((x + left, *top).into(), (*width, *height).into())
+                Rectangle::new(copy + Point::from((*left, *top)), (*width, *height).into())
                     .intersection(whole)
             }));
         }
@@ -194,7 +201,7 @@ impl Outline {
     }
 
     fn cut_strip(&self, strip: Rectangle<i32, Physical>, areas: &mut ring::Areas) {
-        let hollow = self.hollow;
+        let [hollow, strip] = [self.hollow, strip].map(|area| self.axis.turned(area));
         let corner = self.corner.min(hollow.size.w / 2);
         let below = strip.loc.y + strip.size.h;
         areas.clear();
@@ -206,37 +213,40 @@ impl Outline {
             ]
             .into_iter()
             .filter_map(|(x, y, width, height)| {
-                Rectangle::new((x, y).into(), (width, height).into())
+                self.axis
+                    .turned(Rectangle::new((x, y).into(), (width, height).into()))
                     .intersection(Rectangle::from_size(self.screen))
             }),
         );
     }
 
     fn grounds(&self) -> [Rectangle<i32, Physical>; GROUNDS] {
-        let Outline { screen, hollow, .. } = *self;
-        let whole = Rectangle::from_size(screen);
+        let whole = Rectangle::from_size(self.screen);
+        let [screen, hollow] = [whole, self.hollow].map(|area| self.axis.turned(area));
+        let screen = screen.size;
         let seen = |x: i32, y: i32, width: i32, height: i32| {
-            Rectangle::new((x, y).into(), (width, height).into())
+            self.axis
+                .turned(Rectangle::new((x, y).into(), (width, height).into()))
                 .intersection(whole)
                 .unwrap_or_default()
         };
         let covered = self
             .strip
-            .map_or(0, |strip| strip.loc.y + strip.size.h)
+            .map_or(0, |strip| far_edge(self.axis, strip))
             .max(hollow.loc.y);
         let bottom = hollow.loc.y + hollow.size.h;
         let right = hollow.loc.x + hollow.size.w;
         let columns = self.copies.map(|copy| {
-            copy.map_or_else(Default::default, |x| {
+            copy.map_or_else(Default::default, |start| {
                 [
-                    seen(x, covered, hollow.loc.x, bottom - covered),
-                    seen(x + right, covered, screen.w - right, bottom - covered),
+                    seen(start, covered, hollow.loc.x, bottom - covered),
+                    seen(start + right, covered, screen.w - right, bottom - covered),
                 ]
             })
         });
         let raised = self
             .bump
-            .and_then(|bump| bump.area.intersection(hollow))
+            .and_then(|bump| bump.area.intersection(self.hollow))
             .unwrap_or_default();
         [
             seen(0, 0, screen.w, covered),
@@ -259,11 +269,12 @@ impl Effects {
         scale: f64,
     ) -> Option<Outline> {
         let shell = row.shell_shown;
+        let axis = row.expansion.strip.axis;
         let spread = row.expansion.progress.value.clamp(0.0, 1.0);
         let (copies, reveal) = match spread > 0.0 {
             true => ([Some(0), None], shell.dock.max(spread)),
             false => {
-                let stride = f64::from(stride(screen.w, scale));
+                let stride = f64::from(stride(axis.length(screen), scale));
                 let copies = shell.per_desktop.map(|(offset, shown)| {
                     (shown > 0.0 && shell.dock > 0.0).then(|| (offset * stride).round() as i32)
                 });
@@ -277,23 +288,28 @@ impl Effects {
         let side = pixels(width, scale);
         let bar = f64::from(row.layers.non_exclusive_zone().loc.y).max(width);
         let joined = self.edges.frame.surface == self.edges.expansion;
-        let top = pixels(mix(bar, width, spread), scale).max(
-            strip
-                .filter(|_| joined)
-                .map_or(0, |strip| strip.loc.y + strip.size.h),
+        let covered = strip.map_or(0, |strip| far_edge(axis, strip));
+        let covering: Point<i32, Physical> = axis.point(0, if joined { covered } else { 0 });
+        let left = side.max(covering.x);
+        let top = pixels(mix(bar, width, spread), scale).max(covering.y);
+        let hollow = Rectangle::new(
+            (left, top).into(),
+            (
+                (screen.w - left - side).max(0),
+                (screen.h - top - side).max(0),
+            )
+                .into(),
         );
         let radius = design::SCREEN_FRAME_RADIUS * (scale * reveal) as f32;
         let mut outline = Outline {
             screen,
-            hollow: Rectangle::new(
-                (side, top).into(),
-                ((screen.w - 2 * side).max(0), (screen.h - top - side).max(0)).into(),
-            ),
+            hollow,
             radius,
             corner: (radius * self.curve.reach()).ceil() as i32,
             copies,
             bump: None,
-            strip: strip.filter(|strip| !joined && strip.loc.y + strip.size.h > top),
+            strip: strip.filter(|_| !joined && covered > axis.across(hollow.loc)),
+            axis,
         };
         if self.edges.frame.holds_dock()
             && let Some(dock) = shell_layer(row.layers, Layer::Top, "dock")
@@ -327,7 +343,7 @@ impl Effects {
         let waits_for_the_strip = strip.is_none()
             && row.primary
             && row.expansion.app.is_none()
-            && row.expansion.strip_top().is_some();
+            && row.expansion.strip_shift().is_some();
         let scale = output.current_scale().fractional_scale();
         let outline = transformed_size(output)
             .filter(|_| self.edges.frame.shown && !waits_for_the_strip)
@@ -373,7 +389,7 @@ impl Effects {
                 a: gathered.as_ref().map_or(1.0, |_| material.veil.a),
                 ..material.veil
             };
-            let [first, second] = copies.map(|copy| copy.map(|x| x as f32));
+            let [first, second] = copies.map(|copy| copy.map(|start| start as f32));
             Element::Ring(ring::Ring {
                 piece,
                 commit: kept.commit.get(),
@@ -383,6 +399,7 @@ impl Effects {
                     first.or(second).unwrap_or_default(),
                     first.and(second).unwrap_or(NO_COPY),
                 ],
+                axis: outline.axis,
                 bump,
                 grounds,
                 corner: outline.corner,
@@ -403,8 +420,10 @@ impl Effects {
             material,
         ));
         if let Some(strip) = outline.strip {
-            let below = strip.loc.y + strip.size.h - outline.hollow.loc.y;
-            let hollow = outline.hollow + FrameExtents::new(0, 0, -below, 0);
+            let axis = outline.axis;
+            let below = far_edge(axis, strip) - axis.across(outline.hollow.loc);
+            let past: Point<i32, Physical> = axis.point(0, -below);
+            let hollow = outline.hollow + FrameExtents::new(past.x, 0, past.y, 0);
             frame.push(ring(1, hollow, None, outline.copies, self.edges.strip));
         }
         let blurred =
@@ -448,6 +467,7 @@ mod tests {
             copies: [Some(0), None],
             bump: None,
             strip: None,
+            axis: Axis::Horizontal,
         }
     }
 
@@ -559,6 +579,36 @@ mod tests {
         assert_eq!(left, Rectangle::new((0, 146).into(), (8, 646).into()));
         assert_eq!(right, Rectangle::new((1272, 146).into(), (8, 646).into()));
         assert!([third, fourth, raised].iter().all(Rectangle::is_empty));
+    }
+
+    #[test]
+    fn with_the_bar_of_expansion_down_the_side_the_frame_is_the_same_one_turned() {
+        let turned = |area| Axis::Vertical.turned(area);
+        let strip = Rectangle::from_size((display().w, 146).into());
+        let across = Outline {
+            copies: [Some(-500), Some(800)],
+            strip: Some(strip),
+            ..outline(8, 8)
+        };
+        let down = Outline {
+            screen: turned(Rectangle::from_size(across.screen)).size,
+            hollow: turned(across.hollow),
+            strip: Some(turned(strip)),
+            axis: Axis::Vertical,
+            ..across
+        };
+        assert_eq!(down.grounds(), across.grounds().map(turned));
+        let [mut whole, mut aside] = [Vec::new(), Vec::new()];
+        across.cut_strip(strip, &mut whole);
+        down.cut_strip(turned(strip), &mut aside);
+        assert!(!aside.is_empty() && aside.into_iter().map(turned).eq(whole));
+        let pixels = |areas: &ring::Areas| {
+            areas
+                .iter()
+                .map(|area| area.size.w * area.size.h)
+                .sum::<i32>()
+        };
+        assert_eq!(pixels(&cut(&down)), pixels(&cut(&across)));
     }
 
     #[test]

@@ -17,6 +17,7 @@ use super::{
 };
 use crate::effects::Shape;
 use crate::effects::screen_frame::{Bump, GROUNDS, Outline};
+use crate::workspaces::axis::Axis;
 
 const KEPT_PICTURES: usize = 4;
 
@@ -80,6 +81,7 @@ pub struct Ring {
     pub(in crate::effects) screen: Rectangle<i32, Physical>,
     pub(in crate::effects) hollow: Shape,
     pub(in crate::effects) copies: [f32; 2],
+    pub(in crate::effects) axis: Axis,
     pub(in crate::effects) bump: Option<Bump>,
     pub(in crate::effects) grounds: [Rectangle<i32, Physical>; GROUNDS],
     pub(in crate::effects) corner: i32,
@@ -111,6 +113,7 @@ pub fn compile(renderer: &mut GlesRenderer) -> Result<GlesTexProgram, GlesError>
             UniformName::new("curve", UniformType::_4f),
             UniformName::new("rise", UniformType::_1f),
             UniformName::new("copies", UniformType::_2f),
+            UniformName::new("along", UniformType::_2f),
             UniformName::new("span", UniformType::_1f),
             UniformName::new("bump", UniformType::_4f),
             UniformName::new("bump_radius", UniformType::_1f),
@@ -395,6 +398,7 @@ impl RenderElement<GlesRenderer> for Ring {
             let corners = |area: Rectangle<i32, Physical>| {
                 [area.loc.x, area.loc.y, area.size.w, area.size.h].map(|edge| edge as f32)
             };
+            let along: Point<i32, Physical> = self.axis.point(1, 0);
             let (bump, bump_radius, joint) = self.bump.map_or(([0.0; 4], 0.0, 0.0), |bump| {
                 (corners(bump.area), bump.radius, bump.joint)
             });
@@ -421,7 +425,8 @@ impl RenderElement<GlesRenderer> for Ring {
                     Uniform::new("curve", self.hollow.curve.bezier),
                     Uniform::new("rise", self.hollow.curve.rise),
                     Uniform::new("copies", self.copies),
-                    Uniform::new("span", self.screen.size.w as f32),
+                    Uniform::new("along", [along.x as f32, along.y as f32]),
+                    Uniform::new("span", self.axis.length(self.screen.size) as f32),
                     Uniform::new("bump", bump),
                     Uniform::new("bump_radius", bump_radius),
                     Uniform::new("joint", joint),

@@ -2,7 +2,7 @@ use std::any::Any;
 use std::io;
 use std::time::Instant;
 
-use config::Action;
+use config::{Action, SpaceLayout};
 use limitless::server::arrange::limitless_arrange_v1::limitless_arrange_v1::Layout;
 use limitless::server::focus::limitless_focus_v1::limitless_focus_surface_v1::Part;
 use smithay::backend::input::{
@@ -52,9 +52,10 @@ use crate::windows::mosaic::raise_tied;
 use crate::windows::sheet::{
     self, child_below, floating_below, main_window, modal_child, under_foreign_sheet,
 };
+use crate::workspaces::axis;
 use crate::workspaces::desktops::{Direction, send_changed_state};
 use crate::workspaces::full_screen::nth_desktop;
-use crate::workspaces::swipe::{self, Swipe};
+use crate::workspaces::swipe::{self, Goal, Swipe};
 
 const KEYCODE_1: u32 = 10;
 const KEYCODE_0: u32 = 19;
@@ -750,12 +751,9 @@ impl State {
             }
             InputEvent::GestureSwipeBegin { event, .. } => {
                 self.end_swipe(true, event.time());
-                let wanted = [
-                    self.trackpad.swipe_between_desktops,
-                    self.trackpad.mission_control,
-                ];
+                let wanted = swipe::fingers(&self.trackpad, self.expansion.strip.axis);
                 let fingers = event.fingers();
-                if wanted.iter().all(|wanted| wanted.count() != fingers) {
+                if !wanted.contains(&fingers) {
                     let begin = GestureSwipeBeginEvent {
                         serial: SERIAL_COUNTER.next_serial(),
                         time: event.time(),
@@ -849,39 +847,37 @@ impl State {
         let Some(mut swipe) = self.swipe.take() else {
             return;
         };
-        if swipe.axis.is_none() {
+        if !swipe.is_locked() {
             let Some((axis, along)) = swipe.lock(delta) else {
                 self.swipe = Some(swipe);
                 return;
             };
             self.start_swipe(&mut swipe, axis, along, time);
         }
-        if let Some(axis) = swipe.axis.filter(|axis| self.swipe_held(*axis)) {
+        if let Some(goal) = swipe.goal.filter(|goal| self.swipe_held(*goal)) {
             let progress = swipe.follow(delta, time.micros());
-            self.hold_swipe(axis, progress);
+            self.hold_swipe(goal, progress);
             self.swipe = Some(swipe);
         }
     }
 
-    fn start_swipe(&mut self, swipe: &mut Swipe, axis: swipe::Axis, along: f64, time: InputTime) {
-        let wanted = match axis {
-            swipe::Axis::Horizontal => self.trackpad.swipe_between_desktops,
-            swipe::Axis::Vertical => self.trackpad.mission_control,
-        };
-        if swipe.fingers != wanted.count() {
+    fn start_swipe(&mut self, swipe: &mut Swipe, axis: axis::Axis, along: f64, time: InputTime) {
+        let domains = self.expansion.strip.axis;
+        let wanted = swipe::fingers(&self.trackpad, domains);
+        let Some(goal) = swipe::goal(wanted, domains, swipe.fingers, axis) else {
             return;
-        }
+        };
         let now = self.start_time.elapsed();
-        let (progress, cancel, last) = match axis {
-            swipe::Axis::Vertical if along > 0.0 && !self.expansion.open => {
+        let travel = match goal {
+            Goal::Expansion if along > 0.0 && !self.expansion.open => {
                 let progress = self.expansion.at(now).0;
                 self.open_expansion(None, time);
-                (progress, 0.0, 1.0)
+                [progress, 0.0, 1.0]
             }
-            swipe::Axis::Vertical if along < 0.0 && self.expansion.open => {
-                (self.expansion.at(now).0, 1.0, 1.0)
+            Goal::Expansion if along < 0.0 && self.expansion.open => {
+                [self.expansion.at(now).0, 1.0, 1.0]
             }
-            swipe::Axis::Horizontal
+            Goal::Desktops
                 if self.expansion.dragged.is_none()
                     && self.expansion.app.is_none()
                     && !self.seat.get_pointer().unwrap().is_grabbed() =>
@@ -889,29 +885,41 @@ impl State {
                 self.wake_desktops();
                 let output = self.pointed_output();
                 let last = self.rank(output, self.desktops.len()) - 1;
-                (
+                [
                     self.strip(output, now).0,
                     self.rank(output, self.current_on(output)) as f64,
                     last as f64,
-                )
+                ]
+            }
+            Goal::Ribbon if !self.expansion.open => {
+                let beside = match along > 0.0 {
+                    true => Layout::Right,
+                    false => Layout::Left,
+                };
+                if self.layout_on(&self.active_output()) == SpaceLayout::Ribbon {
+                    self.focus_beside(beside);
+                }
+                return;
             }
             _ => return,
         };
-        swipe.track(axis, progress, cancel, last, time.micros());
-        self.hold_swipe(axis, progress);
+        swipe.track((goal, axis), travel, time.micros());
+        self.hold_swipe(goal, travel[0]);
     }
 
-    fn swipe_held(&self, axis: swipe::Axis) -> bool {
-        match axis {
-            swipe::Axis::Vertical => self.expansion.held,
-            swipe::Axis::Horizontal => self.slide_held(),
+    fn swipe_held(&self, goal: Goal) -> bool {
+        match goal {
+            Goal::Expansion => self.expansion.held,
+            Goal::Desktops => self.slide_held(),
+            Goal::Ribbon => false,
         }
     }
 
-    fn hold_swipe(&mut self, axis: swipe::Axis, progress: f64) {
-        match axis {
-            swipe::Axis::Vertical => self.hold_expansion(progress),
-            swipe::Axis::Horizontal => self.hold_slide(progress),
+    fn hold_swipe(&mut self, goal: Goal, progress: f64) {
+        match goal {
+            Goal::Expansion => self.hold_expansion(progress),
+            Goal::Desktops => self.hold_slide(progress),
+            Goal::Ribbon => {}
         }
     }
 
@@ -919,13 +927,14 @@ impl State {
         let Some(swipe) = self.swipe.take() else {
             return;
         };
-        let Some(axis) = swipe.axis.filter(|axis| self.swipe_held(*axis)) else {
+        let Some(goal) = swipe.goal.filter(|goal| self.swipe_held(*goal)) else {
             return;
         };
         let (target, velocity) = swipe.release(cancelled, time.micros());
-        match axis {
-            swipe::Axis::Vertical => self.release_expansion(target > 0.5, velocity, time),
-            swipe::Axis::Horizontal => self.release_slide(target as usize, velocity, time),
+        match goal {
+            Goal::Expansion => self.release_expansion(target > 0.5, velocity, time),
+            Goal::Desktops => self.release_slide(target as usize, velocity, time),
+            Goal::Ribbon => {}
         }
     }
 

@@ -404,7 +404,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         growth: Vec::new(),
         last_press: None,
         app_double_clicked: false,
-        expansion: Expansion::default(),
+        expansion: Expansion::new(::config::Expansion::load().domains.into()),
         popups: PopupManager::default(),
         needs_redraw: true,
         popovers_unsettled: false,

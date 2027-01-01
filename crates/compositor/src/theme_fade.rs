@@ -6,7 +6,7 @@ use smithay::backend::renderer::gles::GlesTexture;
 use smithay::desktop::layer_map_for_output;
 use smithay::output::Output;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::utils::{Logical, Point, Size, Transform};
+use smithay::utils::{Logical, Physical, Point, Size, Transform};
 
 use crate::capture::transformed_size;
 use crate::layers::GREETINGS_DESKTOP_WAIT;
@@ -66,13 +66,21 @@ impl ThemeFade {
 
     pub fn element(&self, output: &Output, now: Duration) -> Option<Element> {
         let picture = self.pictures.iter().find(|(shown, ..)| shown == output)?;
-        Some(picture_element(picture, 0, self.opacity(now)))
+        Some(picture_element(
+            picture,
+            Point::default(),
+            self.opacity(now),
+        ))
     }
 }
 
-pub fn picture_element((_, picture, area): &Picture, x: i32, opacity: f32) -> Element {
+pub fn picture_element(
+    (_, picture, area): &Picture,
+    offset: Point<i32, Physical>,
+    opacity: f32,
+) -> Element {
     Element::Faded(TextureRenderElement::from_texture_buffer(
-        Point::from((f64::from(x), 0.0)),
+        offset.to_f64(),
         picture,
         Some(opacity),
         None,
