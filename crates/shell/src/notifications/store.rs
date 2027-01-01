@@ -133,6 +133,7 @@ pub struct Store {
     pub notifications: Vec<Notification>,
     pub banners: Vec<u32>,
     pub center_open: bool,
+    pub replying: Option<u32>,
     posts: u64,
 }
 
@@ -144,12 +145,15 @@ impl Store {
         let app_id = notification.app_id.clone();
         self.notifications.retain(|kept| kept.id != id);
         self.notifications.insert(0, notification);
-        let mut seen = 0;
+        let (mut seen, mut total) = (0, 0);
         self.notifications.retain(|kept| {
             seen += usize::from(kept.app_id == app_id);
-            kept.app_id != app_id || seen <= NOTIFICATION_KEPT_PER_APP
+            let newest = total < NOTIFICATION_KEPT
+                && (kept.app_id != app_id || seen <= NOTIFICATION_KEPT_PER_APP);
+            let stays = newest || self.replying == Some(kept.id);
+            total += usize::from(stays);
+            stays
         });
-        self.notifications.truncate(NOTIFICATION_KEPT);
         self.banners.retain(|banner| *banner != id);
         match alert != Alert::None && !self.center_open {
             true => self.banners.insert(0, id),
@@ -158,8 +162,10 @@ impl Store {
         self.forget_missing_banners();
         while self.banners.len() > NOTIFICATION_MAX_BANNERS {
             let Some(oldest) = self.banners.iter().rposition(|banner| {
-                self.find(*banner)
-                    .is_some_and(|kept| kept.alert != Alert::Persistent)
+                self.replying != Some(*banner)
+                    && self
+                        .find(*banner)
+                        .is_some_and(|kept| kept.alert != Alert::Persistent)
             }) else {
                 break;
             };
@@ -495,6 +501,27 @@ mod tests {
         assert_eq!(store.banners, [5, 4, 3, 2]);
         let groups: Vec<usize> = store.banner_groups().iter().map(Vec::len).collect();
         assert_eq!(groups, [4]);
+    }
+
+    #[test]
+    fn the_notification_being_answered_stays_however_many_arrive_until_the_answer_ends() {
+        let mut store = Store::default();
+        store.post(note(1, "chat"));
+        store.replying = Some(1);
+        for id in 2..=NOTIFICATION_KEPT_PER_APP as u32 + 2 {
+            store.post(note(id, "chat"));
+        }
+        assert_eq!(store.banners.len(), NOTIFICATION_MAX_BANNERS);
+        assert_eq!(store.banners.last(), Some(&1));
+        assert_eq!(store.notifications.len(), NOTIFICATION_KEPT_PER_APP + 1);
+        for id in 0..NOTIFICATION_KEPT as u32 {
+            store.post(note(1000 + id, &format!("app-{id}")));
+        }
+        assert_eq!(store.notifications.len(), NOTIFICATION_KEPT + 1);
+        assert!(store.find(1).is_some() && store.banners.contains(&1));
+        store.replying = None;
+        store.post(note(2000, "chat"));
+        assert!(store.find(1).is_none() && !store.banners.contains(&1));
     }
 
     #[test]

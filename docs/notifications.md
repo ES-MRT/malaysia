@@ -15,6 +15,8 @@ in Notification Center until you clear it.
 3. Rest the pointer on it to see its clear button and its actions: one shows as
    a button, more go under Options. The text fades out before them. Reply opens a
    field to answer in place.
+4. Write and press Return, or click Send. Until then that notification stays on
+   screen, whatever else arrives. Escape leaves without answering.
 
 At most three show at a time, and only persistent ones may be more. The word
 Time Sensitive marks an urgent one.

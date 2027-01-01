@@ -86,7 +86,6 @@ struct Session {
     store: State<Store>,
     phase: State<Phase>,
     hovered: State<Option<u32>>,
-    replying: State<Option<u32>>,
     option_held: State<bool>,
     expanded: State<HashSet<String>>,
     replies: Rc<UnboundedSender<Reply>>,
@@ -198,8 +197,10 @@ impl Session {
     }
 
     fn set_replying(&self, id: Option<u32>) {
-        let mut replying = self.replying;
-        replying.set_if_modified(id);
+        let mut store = self.store;
+        if store.peek().replying != id {
+            store.write().replying = id;
+        }
         if *self.phase.peek() == Phase::Closed {
             self.strip.take_keys(id.is_some());
         }
@@ -210,7 +211,7 @@ impl Session {
         spawn_in_window(async move {
             loop {
                 async_io::Timer::after(Duration::from_millis(millis)).await;
-                let held = [*session.hovered.peek(), *session.replying.peek()];
+                let held = [*session.hovered.peek(), session.store.peek().replying];
                 if !held.contains(&Some(id)) {
                     break;
                 }
@@ -234,7 +235,8 @@ impl Session {
                 notification.critical &= settings.urgent;
                 notification.grouped = settings.grouping == Grouping::Automatic;
                 notification.kept &= settings.center;
-                let silenced = silenced(&notification);
+                let answering = store.peek().replying == Some(notification.id);
+                let silenced = !answering && silenced(&notification);
                 notification.alert = match silenced {
                     true => Alert::None,
                     false => alert(
@@ -380,7 +382,6 @@ impl App for Center {
             store: use_state(Store::default),
             phase: use_state(|| Phase::Closed),
             hovered: use_state(|| None),
-            replying: use_state(|| None),
             option_held: use_state(|| false),
             expanded: use_state(HashSet::new),
             replies,
@@ -447,7 +448,7 @@ impl App for Center {
         let mut alive = Vec::new();
         let mut column = Vec::new();
         let banner = phase == Phase::Closed;
-        let replying = *session.replying.read();
+        let replying = store.replying;
         let groups = match banner {
             true => store.banner_groups(),
             false => store.groups(),
@@ -474,7 +475,8 @@ impl App for Center {
         for group in groups {
             let app_id = group[0].app_id.clone();
             let group_ids: Vec<u32> = group.iter().map(|kept| kept.id).collect();
-            let opened = group.len() > 1 && expanded.contains(&app_id);
+            let hides_answered = replying.is_some_and(|id| group_ids[1..].contains(&id));
+            let opened = group.len() > 1 && (hides_answered || expanded.contains(&app_id));
             if opened {
                 let mut collapse = session.expanded;
                 let collapsed = app_id.clone();

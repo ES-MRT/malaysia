@@ -323,7 +323,11 @@ impl Component for ReplyField {
                 TextField::new(draft, placeholder)
                     .width(Size::flex(1.0))
                     .auto_focus(true)
-                    .on_submit(move |answer| on_submit.call(answer)),
+                    .on_submit(move |answer: String| {
+                        if !answer.trim().is_empty() {
+                            on_submit.call(answer);
+                        }
+                    }),
             )
             .child(
                 Button::new(tr!("notifications-send"))
