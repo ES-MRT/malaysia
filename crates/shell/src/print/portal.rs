@@ -7,19 +7,17 @@ use std::process::{ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use config::from_the_portal;
 use services::bus::on_a_thread;
 use services::cups;
 use zbus::fdo;
 use zbus::message::Header;
-use zbus::names::WellKnownName;
 use zbus::zvariant::{OwnedFd, OwnedObjectPath, OwnedValue, Value};
 
 use crate::shared::orders::SYSTEM_MENU;
 
 const NAME: &str = "org.freedesktop.impl.portal.desktop.malaysia.print";
 const PATH: &str = "/org/freedesktop/portal/desktop";
-const FRONTEND: WellKnownName<'static> =
-    WellKnownName::from_static_str_unchecked("org.freedesktop.portal.Desktop");
 const SUCCESS: u32 = 0;
 const FAILED: u32 = 2;
 const MARGIN: f64 = 6.35;
@@ -34,19 +32,6 @@ static PRINTS: AtomicU32 = AtomicU32::new(1);
 struct Portal;
 
 struct Interaction(Dialog);
-
-async fn from_the_frontend(bus: &zbus::Connection, header: &Header<'_>) -> fdo::Result<()> {
-    let frontend = fdo::DBusProxy::new(bus)
-        .await?
-        .get_name_owner(FRONTEND.into())
-        .await?;
-    match header.sender() == Some(frontend.inner()) {
-        true => Ok(()),
-        false => Err(fdo::Error::AccessDenied(
-            "only the desktop portal may ask".to_owned(),
-        )),
-    }
-}
 
 fn told<'a>(
     details: impl IntoIterator<Item = (&'a str, Value<'static>)>,
@@ -126,7 +111,7 @@ impl Interaction {
         #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] bus: &zbus::Connection,
     ) -> fdo::Result<()> {
-        from_the_frontend(bus, &header).await?;
+        from_the_portal(bus, &header).await?;
         self.0.lock().unwrap_or_else(PoisonError::into_inner).take();
         Ok(())
     }
@@ -147,7 +132,7 @@ impl Portal {
         setup: Details,
         _options: Details,
     ) -> fdo::Result<(u32, Details)> {
-        from_the_frontend(bus, &header).await?;
+        from_the_portal(bus, &header).await?;
         let setup = match setup.contains_key("Width") {
             true => setup,
             false => {
@@ -189,7 +174,7 @@ impl Portal {
         document: OwnedFd,
         _options: Details,
     ) -> fdo::Result<(u32, Details)> {
-        from_the_frontend(bus, &header).await?;
+        from_the_portal(bus, &header).await?;
         let dialog = Dialog::default();
         let server = bus.object_server();
         let served = server.at(&handle, Interaction(dialog.clone())).await;

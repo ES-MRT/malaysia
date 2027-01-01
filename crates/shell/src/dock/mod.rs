@@ -30,10 +30,9 @@ use config::{Dock as Settings, Notifications, Orientation, StackDisplay, StackSo
 use ctappearance::{appearance_path, load_appearance, xdg};
 use ctdesign::{BODY, CAPTION, POPOVER, PopoverMetrics};
 use design::{
-    DOCK_ATTENTION_HOPS, DOCK_DOT_CENTER_INSET, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL_ARROW_FILLET,
-    DOCK_LABEL_ARROW_HEIGHT, DOCK_LABEL_ARROW_TIP_RADIUS, DOCK_LABEL_ARROW_WIDTH, DOCK_LABEL_GAP,
-    DOCK_LABEL_PADDING_X, DOCK_LABEL_PADDING_Y, DOCK_LABEL_RADIUS, DOCK_LABEL_SUBTITLE_PADDING_Y,
-    DOCK_MENU_ARROW_FILLET, DOCK_MENU_ARROW_TIP_RADIUS, DOCK_MENU_RADIUS, shell_palette,
+    DOCK_ATTENTION_HOPS, DOCK_DOT_CENTER_INSET, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL,
+    DOCK_LABEL_ARROW_HEIGHT, DOCK_LABEL_GAP, DOCK_LABEL_PADDING_X, DOCK_LABEL_PADDING_Y,
+    DOCK_LABEL_SUBTITLE_PADDING_Y, DOCK_MENU, shell_palette,
 };
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
@@ -62,20 +61,8 @@ use motion::{Bounces, Rise, Slides, Tween};
 
 pub(super) fn popover_metrics(shape: PopoverShape) -> PopoverMetrics {
     match shape {
-        PopoverShape::Menu => PopoverMetrics {
-            radius: DOCK_MENU_RADIUS,
-            arrow_tip_radius: DOCK_MENU_ARROW_TIP_RADIUS,
-            arrow_fillet: DOCK_MENU_ARROW_FILLET,
-            ..POPOVER
-        },
-        PopoverShape::Label => PopoverMetrics {
-            radius: DOCK_LABEL_RADIUS,
-            arrow_width: DOCK_LABEL_ARROW_WIDTH,
-            arrow_height: DOCK_LABEL_ARROW_HEIGHT,
-            arrow_tip_radius: DOCK_LABEL_ARROW_TIP_RADIUS,
-            arrow_fillet: DOCK_LABEL_ARROW_FILLET,
-            ..POPOVER
-        },
+        PopoverShape::Menu => DOCK_MENU,
+        PopoverShape::Label => DOCK_LABEL,
         PopoverShape::Popover => POPOVER,
     }
 }

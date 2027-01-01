@@ -1,9 +1,27 @@
 use ctappearance::{ColorScheme, Resolved};
-use ctdesign::{ACCENTS, BoxShadow, Font, Rgba, SYSTEM_COLORS, SYSTEM_COLORS_DARK};
+use ctdesign::{
+    ACCENTS, BoxShadow, Font, POPOVER, PopoverMetrics, Rgba, SYSTEM_COLORS, SYSTEM_COLORS_DARK,
+};
 
 include!(concat!(env!("OUT_DIR"), "/tokens.rs"));
 
 const SYSTEM_BLUE: usize = 7;
+
+pub const DOCK_MENU: PopoverMetrics = PopoverMetrics {
+    radius: DOCK_MENU_RADIUS,
+    arrow_tip_radius: DOCK_MENU_ARROW_TIP_RADIUS,
+    arrow_fillet: DOCK_MENU_ARROW_FILLET,
+    ..POPOVER
+};
+
+pub const DOCK_LABEL: PopoverMetrics = PopoverMetrics {
+    radius: DOCK_LABEL_RADIUS,
+    arrow_width: DOCK_LABEL_ARROW_WIDTH,
+    arrow_height: DOCK_LABEL_ARROW_HEIGHT,
+    arrow_tip_radius: DOCK_LABEL_ARROW_TIP_RADIUS,
+    arrow_fillet: DOCK_LABEL_ARROW_FILLET,
+    ..POPOVER
+};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ShellPalette {

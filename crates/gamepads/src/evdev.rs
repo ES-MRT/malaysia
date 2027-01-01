@@ -10,11 +10,9 @@ pub const EV_SYN: u16 = 0x00;
 pub const EV_KEY: u16 = 0x01;
 pub const EV_REL: u16 = 0x02;
 pub const EV_ABS: u16 = 0x03;
-pub const EV_MSC: u16 = 0x04;
 pub const EV_FF: u16 = 0x15;
 pub const EV_UINPUT: u16 = 0x0101;
 pub const SYN_REPORT: u16 = 0;
-pub const MSC_TIMESTAMP: u16 = 0x05;
 
 pub const FF_RUMBLE: u16 = 0x50;
 pub const FF_PERIODIC: u16 = 0x51;

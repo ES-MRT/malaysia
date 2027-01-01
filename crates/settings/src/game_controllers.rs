@@ -415,7 +415,7 @@ impl Component for ShareChoice {
     }
 }
 
-fn section_header(title: &'static str, action: impl IntoElement + 'static) -> HStack {
+pub fn section_header(title: &'static str, action: impl IntoElement + 'static) -> HStack {
     HStack::new()
         .width(Size::fill())
         .cross_align(Alignment::Center)

@@ -45,7 +45,7 @@ impl Preferences {
         key: &str,
         value: &str,
     ) -> fdo::Result<()> {
-        ::tools::admits(connection, &header).await?;
+        config::from_outside_a_sandbox(connection, &header).await?;
         let value = parse_value(value).map_err(|_| invalid("value"))?;
         files::write(&config_dir(), domain, key, value).map_err(failed)
     }
@@ -57,7 +57,7 @@ impl Preferences {
         domain: &str,
         key: &str,
     ) -> fdo::Result<()> {
-        ::tools::admits(connection, &header).await?;
+        config::from_outside_a_sandbox(connection, &header).await?;
         files::delete(&config_dir(), domain, key).map_err(failed)
     }
 
@@ -67,7 +67,7 @@ impl Preferences {
         #[zbus(header)] header: Header<'_>,
         shown: bool,
     ) -> fdo::Result<()> {
-        ::tools::admits(connection, &header).await?;
+        config::from_outside_a_sandbox(connection, &header).await?;
         portal::show_window_buttons(connection, shown).await?;
         Ok(())
     }

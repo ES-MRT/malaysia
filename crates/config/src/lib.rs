@@ -2,6 +2,7 @@ mod accessibility;
 mod appearance;
 mod arrangement;
 mod black_hole;
+mod callers;
 mod color_profile;
 mod control_center;
 mod dictation;
@@ -55,6 +56,7 @@ pub use black_hole::{
     BLACK_HOLE, Behind, BlackHole, HOLE_LIGHT, HoleEvent, HoleLook, HolePath, HoleScene,
     HoleSpread, MOST_HOLES, OneHole, hole_light,
 };
+pub use callers::{from_outside_a_sandbox, from_the_portal};
 pub use color_profile::{
     ColorCorrection, ColorProfile, OWN_COLOR_PROFILE, RAMP_STEPS, SRGB_COLOR_PROFILE,
     color_profile_choices, import_color_profile,
@@ -76,7 +78,7 @@ pub use dock::{
     DOCK_ICON_SIZES, Dock, DoubleClickAction, KeptFolder, MinimizeEffect, Orientation,
     StackDisplay, StackSort, StackView,
 };
-pub use energy::{AppliesOn, Energy, EnergyMode, has_battery};
+pub use energy::{AppliesOn, Energy, EnergyMode, has_battery, on_battery, power_changes};
 pub use fluid_ink::{
     CUSTOM_INK_THUMBNAILS, FLUID_INK, FluidInk, INK_SPEEDS, InkCrossing, InkEvent, InkFlow,
     InkPalette, MOST_INKS, fluid_ink_thumbnail,

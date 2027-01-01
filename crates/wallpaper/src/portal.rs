@@ -5,7 +5,6 @@ use std::sync::mpsc;
 use sctk::reexports::calloop::channel::Sender;
 use zbus::fdo;
 use zbus::message::Header;
-use zbus::names::WellKnownName;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 
 pub enum Request {
@@ -19,8 +18,6 @@ const PATH: &str = "/org/freedesktop/portal/desktop";
 const SCENE_PATH: &str = "/org/malaysia/Wallpaper";
 const SETTINGS_APPS: [&str; 1] = ["org.malaysia.Settings"];
 const INTERACTIVE: &str = "interactive";
-const FRONTEND: WellKnownName<'static> =
-    WellKnownName::from_static_str_unchecked("org.freedesktop.portal.Desktop");
 
 struct Portal(Sender<Request>);
 
@@ -38,15 +35,7 @@ impl Portal {
         uri: &str,
         options: HashMap<String, OwnedValue>,
     ) -> fdo::Result<u32> {
-        let frontend = fdo::DBusProxy::new(bus)
-            .await?
-            .get_name_owner(FRONTEND.into())
-            .await?;
-        if header.sender() != Some(frontend.inner()) {
-            return Err(fdo::Error::AccessDenied(
-                "only the desktop portal may ask".to_owned(),
-            ));
-        }
+        config::from_the_portal(bus, &header).await?;
         let non_interactive = options
             .get(INTERACTIVE)
             .and_then(|value| (**value).downcast_ref::<u32>().ok())

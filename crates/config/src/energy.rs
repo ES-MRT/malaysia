@@ -1,5 +1,13 @@
 use ctappearance::preferences::{Setting, ValueKind};
 use serde::{Deserialize, Serialize};
+use zbus::MatchRule;
+use zbus::blocking::{Connection, MessageIterator};
+use zbus::message::Type;
+use zbus::zvariant::OwnedValue;
+
+const UPOWER: &str = "org.freedesktop.UPower";
+const UPOWER_PATH: &str = "/org/freedesktop/UPower";
+const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
 const SOURCES: ValueKind = ValueKind::Choice(&["never", "always", "on-battery", "on-adapter"]);
 
@@ -151,6 +159,31 @@ impl AppliesOn {
             (false, true) => AppliesOn::OnAdapter,
         }
     }
+}
+
+pub fn power_changes(connection: &Connection) -> zbus::Result<MessageIterator> {
+    let changes = MatchRule::builder()
+        .msg_type(Type::Signal)
+        .sender(UPOWER)?
+        .path(UPOWER_PATH)?
+        .interface(PROPERTIES)?
+        .member("PropertiesChanged")?
+        .build();
+    MessageIterator::for_match_rule(changes, connection, None)
+}
+
+pub fn on_battery(connection: &Connection) -> zbus::Result<bool> {
+    let on_battery: OwnedValue = connection
+        .call_method(
+            Some(UPOWER),
+            UPOWER_PATH,
+            Some(PROPERTIES),
+            "Get",
+            &(UPOWER, "OnBattery"),
+        )?
+        .body()
+        .deserialize()?;
+    Ok(bool::try_from(on_battery)?)
 }
 
 pub fn has_battery() -> bool {

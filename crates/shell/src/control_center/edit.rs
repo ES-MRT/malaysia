@@ -25,7 +25,7 @@ use super::tiles::Tile;
 use super::{Feeds, Glasses, OnGlass, Placed, grid_height, pitch, span};
 use crate::localize::tr;
 use crate::shared::edit::gallery::clear_search;
-use crate::shared::edit::hand::{Hand, use_hand};
+use crate::shared::edit::hand::Hand;
 use crate::shared::edit::{BADGE_LAYER, badge};
 use crate::shared::look::colors::scheme;
 use crate::shared::status::menu::well;
@@ -51,7 +51,7 @@ pub(super) struct Edit {
     pub(super) editing: State<bool>,
     page: usize,
     pub(super) query: State<String>,
-    hand: Hand<Drag>,
+    hand: State<Hand<Drag>>,
     grid: State<Area>,
     pointer: State<(f32, f32)>,
 }
@@ -66,7 +66,7 @@ pub(super) fn use_edit(
         editing,
         page,
         query: use_state(String::new),
-        hand: use_hand(),
+        hand: use_state(Hand::default),
         grid: use_state(Area::default),
         pointer: use_state(|| (0.0, 0.0)),
     }
@@ -137,8 +137,8 @@ impl Edit {
             .any(|(placed, ..)| *placed == control)
     }
 
-    fn remove(self, control: Control) {
-        self.hand.cancel();
+    fn remove(mut self, control: Control) {
+        self.hand.write().cancel();
         let mut items = self.items();
         items.retain(|(placed, ..)| *placed != control);
         self.store(items);
@@ -153,16 +153,16 @@ impl Edit {
         self.store(items);
     }
 
-    pub(super) fn hold(self, start: Point, take: impl FnOnce() -> Option<(Held, Point)>) {
+    pub(super) fn hold(mut self, start: Point, take: impl FnOnce() -> Option<(Held, Point)>) {
         let at = *self.pointer.peek();
-        self.hand.hold(start, |drag| {
+        self.hand.write().hold(start, |drag| {
             let (held, grab) = drag.map(|drag| (drag.held, drag.grab)).or_else(take)?;
             Some(Drag { held, at, grab })
         });
     }
 
-    pub(super) fn drop(self) {
-        let drag = self.hand.empty();
+    pub(super) fn drop(mut self) {
+        let drag = self.hand.write().empty();
         if let Some((items, _)) =
             drag.and_then(|drag| preview(&self.items(), drag, *self.grid.peek()))
         {
@@ -170,14 +170,14 @@ impl Edit {
         }
     }
 
-    pub(super) fn escape(self) {
-        if self.hand.cancel().is_none() && !clear_search(self.query) {
+    pub(super) fn escape(mut self) {
+        if self.hand.write().cancel().is_none() && !clear_search(self.query) {
             self.leave();
         }
     }
 
     pub(super) fn leave(mut self) {
-        self.hand.cancel();
+        self.hand.write().cancel();
         clear_search(self.query);
         self.editing.set(false);
         if self.page > 0 && self.items().is_empty() {
@@ -383,7 +383,7 @@ impl Component for Grid {
         let edit = self.edit;
         let editing = *edit.editing.read();
         let items = placed_items(edit.layout.read().page(edit.page));
-        let drag = edit.hand.held();
+        let drag = edit.hand.read().held();
         let area = *edit.grid.read();
         let floating = match drag {
             Some(Drag {

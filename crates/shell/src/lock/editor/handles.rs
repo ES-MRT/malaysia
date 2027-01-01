@@ -253,9 +253,9 @@ impl Stage {
         }
     }
 
-    fn remove(self, piece: Piece) {
+    fn remove(mut self, piece: Piece) {
         if let Piece::Widget(widget) = piece {
-            self.hand.cancel();
+            self.desk.hand.write().cancel();
             self.put_down();
             self.customize(|custom| *custom = plan::removed(custom, &widget));
         }

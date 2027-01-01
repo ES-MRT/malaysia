@@ -305,18 +305,6 @@ impl Kind {
         }
     }
 
-    pub fn has_motion(self) -> bool {
-        matches!(
-            self,
-            Kind::DualShock4
-                | Kind::DualSense
-                | Kind::SwitchPro
-                | Kind::Switch2Pro
-                | Kind::Steam2026
-                | Kind::Steam2015
-        )
-    }
-
     pub fn motors(self) -> &'static [Motor] {
         match self {
             Kind::XboxOne | Kind::Elite => &[Motor::Strong, Motor::Weak, Motor::Triggers],
@@ -325,10 +313,6 @@ impl Kind {
             kind if kind.is_rig() => &[],
             _ => &[Motor::Strong, Motor::Weak],
         }
-    }
-
-    pub fn positional(self) -> bool {
-        matches!(self.family(), Family::PlayStation | Family::Nintendo)
     }
 
     pub fn code_of(self, part: Part) -> Option<u16> {

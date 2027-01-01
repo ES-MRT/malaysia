@@ -1,4 +1,3 @@
-use std::io;
 use std::path::Path;
 
 use base64::Engine;
@@ -6,7 +5,6 @@ use config::Privacy;
 use futures_channel::oneshot;
 use serde_json::{Map, Value, json};
 use zbus::message::Header;
-use zbus::names::BusName;
 use zbus::object_server::SignalEmitter;
 use zbus::{Connection, fdo};
 
@@ -114,7 +112,7 @@ impl Provider {
         name: &str,
         arguments_json: &str,
     ) -> fdo::Result<String> {
-        let pid = admits(connection, &header).await?;
+        let pid = config::from_outside_a_sandbox(connection, &header).await?;
         let Some(tool) = self.tools.iter().find(|tool| tool.name == name) else {
             return Ok(answer(Err(format!("there is no tool named {name}"))).to_string());
         };
@@ -143,13 +141,6 @@ impl Provider {
     async fn tools_changed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
 }
 
-fn sandboxed(pid: u32) -> bool {
-    match std::fs::symlink_metadata(format!("/proc/{pid}/root/.flatpak-info")) {
-        Ok(_) => true,
-        Err(error) => error.kind() != io::ErrorKind::NotFound,
-    }
-}
-
 pub fn own_program(pid: u32) -> Option<String> {
     let program = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
     beside(&program, &std::env::current_exe().ok()?)
@@ -170,22 +161,6 @@ fn permitted(privacy: &Privacy, app_id: &str, effect: Effect) -> Result<(), &'st
         Err("the person is asked before this tool runs, and only malaysia-mcp asks them")
     } else {
         Ok(())
-    }
-}
-
-pub async fn admits(connection: &Connection, header: &Header<'_>) -> fdo::Result<u32> {
-    let sender = header
-        .sender()
-        .ok_or_else(|| fdo::Error::AccessDenied("no sender".into()))?;
-    let credentials = fdo::DBusProxy::new(connection)
-        .await?
-        .get_connection_credentials(BusName::from(sender.to_owned()))
-        .await?;
-    match credentials.process_id() {
-        Some(pid) if !sandboxed(pid) => Ok(pid),
-        _ => Err(fdo::Error::AccessDenied(
-            "only unsandboxed processes may do this".into(),
-        )),
     }
 }
 

@@ -3,18 +3,12 @@ use std::time::Duration;
 use smithay::reexports::calloop::LoopHandle;
 use smithay::reexports::calloop::channel::{self, Event};
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
-use zbus::MatchRule;
-use zbus::blocking::{Connection, MessageIterator};
-use zbus::message::Type;
-use zbus::zvariant::OwnedValue;
+use zbus::blocking::Connection;
 
 use crate::backend::drm::rescan;
 use crate::state::{Backend, State};
 
 pub const UNDOCKED_GRACE: Duration = Duration::from_secs(8);
-const UPOWER: &str = "org.freedesktop.UPower";
-const UPOWER_PATH: &str = "/org/freedesktop/UPower";
-const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
 #[derive(Default)]
 pub struct Lid {
@@ -73,18 +67,8 @@ impl State {
 pub fn watch_power(handle: &LoopHandle<'static, State>, lid: &mut Lid) -> zbus::Result<()> {
     let connection = Connection::system()?;
     lid.has_battery = config::has_battery();
-    lid.on_power = on_power(&connection)?;
-    let signals = MessageIterator::for_match_rule(
-        MatchRule::builder()
-            .msg_type(Type::Signal)
-            .sender(UPOWER)?
-            .path(UPOWER_PATH)?
-            .interface(PROPERTIES)?
-            .member("PropertiesChanged")?
-            .build(),
-        &connection,
-        None,
-    )?;
+    lid.on_power = !config::on_battery(&connection)?;
+    let signals = config::power_changes(&connection)?;
     let (changes, received) = channel::channel();
     handle
         .insert_source(received, |event, _, state| {
@@ -100,25 +84,11 @@ pub fn watch_power(handle: &LoopHandle<'static, State>, lid: &mut Lid) -> zbus::
         .map_err(|error| zbus::Error::Failure(error.to_string()))?;
     std::thread::spawn(move || {
         for _ in signals {
-            match on_power(&connection) {
-                Ok(on_power) => _ = changes.send(on_power),
+            match config::on_battery(&connection) {
+                Ok(on_battery) => _ = changes.send(!on_battery),
                 Err(error) => tracing::warn!(%error, "the power source is no longer followed"),
             }
         }
     });
     Ok(())
-}
-
-fn on_power(connection: &Connection) -> zbus::Result<bool> {
-    let on_battery: OwnedValue = connection
-        .call_method(
-            Some(UPOWER),
-            UPOWER_PATH,
-            Some(PROPERTIES),
-            "Get",
-            &(UPOWER, "OnBattery"),
-        )?
-        .body()
-        .deserialize()?;
-    Ok(!bool::try_from(on_battery)?)
 }

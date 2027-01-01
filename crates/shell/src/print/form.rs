@@ -149,12 +149,12 @@ fn finishing_label(finishing: i32) -> Option<&'static str> {
 }
 
 impl Parts<'_> {
-    fn pick(
+    fn pick<T: Clone + PartialEq + 'static>(
         &self,
         label: &'static str,
-        items: Vec<Named>,
-        shown: &str,
-        field: fn(&mut PrintSettings) -> &mut String,
+        items: Vec<(T, String)>,
+        shown: &T,
+        field: fn(&mut PrintSettings) -> &mut T,
     ) -> Row {
         let mut settings = self.settings;
         let chosen = items
@@ -212,31 +212,6 @@ impl Parts<'_> {
             })
             .collect();
         (items.len() > 1).then(|| self.pick(label, items, &shown, field))
-    }
-
-    fn numbered(
-        &self,
-        label: &'static str,
-        items: Vec<(i32, String)>,
-        shown: i32,
-        field: fn(&mut PrintSettings) -> &mut i32,
-    ) -> Row {
-        let mut settings = self.settings;
-        let chosen = items
-            .iter()
-            .position(|(value, _)| *value == shown)
-            .unwrap_or(0);
-        let (values, names): (Vec<_>, Vec<_>) = items.into_iter().unzip();
-        Row::new(label).control(Choice {
-            label,
-            icon: None,
-            names,
-            actions: Vec::new(),
-            chosen,
-            choose: Callback::new(move |index: usize| {
-                *field(&mut settings.write()) = values[index];
-            }),
-        })
     }
 
     fn toggle(&self, label: &'static str, field: fn(&mut PrintSettings) -> &mut bool) -> Row {
@@ -349,9 +324,12 @@ impl Parts<'_> {
             .filter_map(|paper| Some((paper.clone(), paper_label(&paper)?)))
             .collect();
         if !papers.is_empty() {
-            let row = self.pick(tr!("print-paper-size"), papers, self.paper, |it| {
-                &mut it.paper
-            });
+            let row = self.pick(
+                tr!("print-paper-size"),
+                papers,
+                &self.paper.to_owned(),
+                |it| &mut it.paper,
+            );
             section = section.row(row);
         }
         section.row(Row::new(tr!("print-orientation")).control(Radios {
@@ -382,7 +360,7 @@ impl Parts<'_> {
             quality => quality,
         };
         let quality = (qualities.len() > 1).then(|| {
-            self.numbered(tr!("print-quality"), qualities, quality, |it| {
+            self.pick(tr!("print-quality"), qualities, &quality, |it| {
                 &mut it.quality
             })
         });
@@ -411,10 +389,10 @@ impl Parts<'_> {
             return Vec::new();
         }
         let settings = self.settings.read().clone();
-        let mut rows = vec![self.numbered(
+        let mut rows = vec![self.pick(
             tr!("print-per-sheet"),
             many,
-            settings.pages_per_sheet,
+            &settings.pages_per_sheet,
             |it| &mut it.pages_per_sheet,
         )];
         if per_sheet(&settings) > 1 {
@@ -491,7 +469,7 @@ impl Parts<'_> {
             .collect();
         let chosen = self.settings.read().finishing;
         let finishing = (finishings.len() > 1).then(|| {
-            self.numbered(tr!("print-finishing"), finishings, chosen, |it| {
+            self.pick(tr!("print-finishing"), finishings, &chosen, |it| {
                 &mut it.finishing
             })
         });

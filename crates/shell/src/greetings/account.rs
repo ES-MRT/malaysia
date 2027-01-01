@@ -1,7 +1,7 @@
 use bk::password::PasswordField;
 use bk::prelude::*;
 use bk::styles::TextFieldStyle;
-use ctdesign::{FOOTNOTE, HEADLINE, MONO, SPACE_3};
+use ctdesign::{HEADLINE, MONO, SPACE_3};
 use design::{
     ACCOUNT_PICTURE_LARGE, GREETINGS_ACCOUNT_FACES_TOP, GREETINGS_ACCOUNT_FIELD_GAP,
     GREETINGS_ACCOUNT_FIELD_HEIGHT, GREETINGS_ACCOUNT_FIELD_NOTE_GAP,
@@ -19,7 +19,7 @@ use super::Choices;
 use super::old_disk::System;
 use super::route::Route;
 use super::setup::{self, Setup};
-use crate::greetings::restore::{AccountFile, Restore};
+use crate::greetings::restore::{AccountFile, Restore, note};
 use crate::localize::tr;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -144,13 +144,6 @@ pub fn nixos_of(user: &User, choices: Choices) -> Option<Nixos> {
         }),
         false => nixos::read(user),
     }
-}
-
-fn note(text: &'static str) -> Text {
-    Text::new(text)
-        .font(FOOTNOTE)
-        .foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
-        .width(Size::fill())
 }
 
 fn person(face: Face, picture: Option<Bytes>, name: String, kind: String) -> impl IntoElement {

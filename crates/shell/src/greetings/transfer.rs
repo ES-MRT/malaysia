@@ -26,7 +26,7 @@ use simple::disks::{self, Disk};
 
 use super::list_style;
 use super::old_disk::{self, FOLDERS, Person, System};
-use crate::greetings::restore;
+use crate::greetings::restore::{self, note};
 use crate::localize::tr;
 use crate::shared::base::apps::{App, FUSHI};
 
@@ -573,13 +573,6 @@ pub fn fushi() -> Option<Command> {
     let mut command = Command::new(argv.first()?);
     command.args(&argv[1..]);
     Some(command)
-}
-
-fn note(text: impl Into<std::borrow::Cow<'static, str>>) -> Text {
-    Text::new(text)
-        .font(FOOTNOTE)
-        .foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
-        .width(Size::fill())
 }
 
 pub fn question(transfer: Transfer, nixos: bool, sets_up: bool) -> impl IntoElement {

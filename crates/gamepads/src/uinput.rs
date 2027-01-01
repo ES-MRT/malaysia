@@ -167,10 +167,6 @@ impl Virtual {
         ])
     }
 
-    pub fn move_axis(&self, code: u16, value: i32) -> io::Result<()> {
-        self.emit(&[Event::new(EV_ABS, code, value), Event::new(EV_SYN, 0, 0)])
-    }
-
     pub fn requests(&self, mut answer: impl FnMut(Request) -> i32) -> io::Result<Vec<Request>> {
         let mut events = [Event::default(); 64];
         let mut seen = Vec::new();

@@ -98,7 +98,7 @@ struct Desk {
     same_wallpaper: State<bool>,
     draft: State<LockScreen>,
     failed: State<bool>,
-    hand: Hand<Rc<Held>>,
+    hand: State<Hand<Rc<Held>>>,
     held: State<Option<usize>>,
     chosen: State<Option<Piece>>,
     page: State<Page>,
@@ -122,7 +122,7 @@ impl Desk {
             same_wallpaper: State::create_global(!Wallpaper::has_own_on_lock()),
             draft: State::create_global(draft),
             failed: State::create_global(false),
-            hand: Hand::global(),
+            hand: State::create_global(Hand::Empty),
             held: State::create_global(None),
             chosen: State::create_global(None),
             page: State::create_global(Page::All),
@@ -144,7 +144,7 @@ impl Desk {
     }
 
     fn is_held(self) -> bool {
-        self.hand.held().is_some()
+        self.hand.read().held().is_some()
     }
 
     fn save(mut self) -> bool {
@@ -172,7 +172,8 @@ impl Desk {
     }
 
     fn escape(mut self) {
-        if let Some(held) = self.hand.cancel() {
+        let held = self.hand.write().cancel();
+        if let Some(held) = held {
             self.customize(|custom| *custom = held.custom.clone());
             self.held.set(None);
         } else if !clear_search(self.query) {
@@ -225,7 +226,12 @@ impl Stage {
     ) -> DragGesture {
         let follow = Rc::new(move |value: DragValue| {
             let take = |held: Option<_>| held.or_else(|| Some(Rc::new(self.snapshot())));
-            if let Some(held) = self.hand.hold(value.start_location, take) {
+            let held = self
+                .desk
+                .hand
+                .write_unchecked()
+                .hold(value.start_location, take);
+            if let Some(held) = held {
                 moved(&held, value.translation);
             }
         });
@@ -235,7 +241,8 @@ impl Stage {
             .on_ended(move |value| {
                 last(value);
                 self.put_down();
-                if let Some(held) = self.hand.empty() {
+                let held = self.desk.hand.write_unchecked().empty();
+                if let Some(held) = held {
                     dropped(&held);
                 }
             })
@@ -290,7 +297,7 @@ impl App for Screen {
         let display = self.display.clone();
         use_drop(move || {
             desk.unplugged.write().insert(display);
-            desk.hand.empty();
+            desk.hand.write().empty();
             desk.held.set(None);
         });
         let is_editable = !matches!(shown, LockDisplay::Clock | LockDisplay::Wallpaper);

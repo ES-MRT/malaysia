@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
-use std::io;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -225,26 +224,11 @@ impl QueryObject {
 }
 
 async fn admit(connection: &Connection, header: &Header<'_>) -> fdo::Result<OwnedUniqueName> {
-    let sender = header
-        .sender()
-        .ok_or_else(|| fdo::Error::AccessDenied("no sender".into()))?;
-    let credentials = fdo::DBusProxy::new(connection)
-        .await?
-        .get_connection_credentials(BusName::from(sender.to_owned()))
-        .await?;
-    match credentials.process_id() {
-        Some(pid) if !sandboxed(pid) => Ok(sender.to_owned().into()),
-        _ => Err(fdo::Error::AccessDenied(
-            "sandboxed apps search through the file chooser portal".into(),
-        )),
-    }
-}
-
-fn sandboxed(pid: u32) -> bool {
-    match std::fs::symlink_metadata(format!("/proc/{pid}/root/.flatpak-info")) {
-        Ok(_) => true,
-        Err(error) => error.kind() != io::ErrorKind::NotFound,
-    }
+    config::from_outside_a_sandbox(connection, header).await?;
+    let sender = header.sender();
+    sender
+        .map(|sender| sender.to_owned().into())
+        .ok_or_else(|| fdo::Error::AccessDenied("no sender".into()))
 }
 
 fn folder(bytes: Vec<u8>) -> fdo::Result<PathBuf> {

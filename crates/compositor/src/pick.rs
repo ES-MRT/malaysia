@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use config::from_the_portal;
 use ctappearance::file_uri;
 use design::{LOUPE_CELL, LOUPE_GRID_OPACITY, LOUPE_PIXELS, LOUPE_RIM, LOUPE_RIM_COLOR};
 use futures_channel::oneshot;
@@ -17,7 +18,6 @@ use smithay::reexports::calloop::channel::Sender;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size, Transform};
 use zbus::fdo;
 use zbus::message::Header;
-use zbus::names::WellKnownName;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Structure, Value};
 
 use crate::capture::transformed_size;
@@ -31,9 +31,6 @@ const LOUPE_GRID_COLOR: ctdesign::Rgba = ctdesign::Rgba {
     ..ctdesign::Rgba::TRANSPARENT
 };
 const LOUPE_GRID_LINES: usize = 2 * (LOUPE_PIXELS as usize - 1);
-
-const FRONTEND: WellKnownName<'static> =
-    WellKnownName::from_static_str_unchecked("org.freedesktop.portal.Desktop");
 
 const SUCCESS: u32 = 0;
 const CANCELLED: u32 = 1;
@@ -62,19 +59,6 @@ struct Portal(Sender<Request>);
 
 struct Interaction(Sender<Request>, OwnedObjectPath);
 
-async fn from_the_frontend(bus: &zbus::Connection, header: &Header<'_>) -> fdo::Result<()> {
-    let frontend = fdo::DBusProxy::new(bus)
-        .await?
-        .get_name_owner(FRONTEND.into())
-        .await?;
-    match header.sender() == Some(frontend.inner()) {
-        true => Ok(()),
-        false => Err(fdo::Error::AccessDenied(
-            "only the desktop portal may ask".to_owned(),
-        )),
-    }
-}
-
 #[zbus::interface(name = "org.freedesktop.impl.portal.Request")]
 impl Interaction {
     async fn close(
@@ -82,7 +66,7 @@ impl Interaction {
         #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] bus: &zbus::Connection,
     ) -> fdo::Result<()> {
-        from_the_frontend(bus, &header).await?;
+        from_the_portal(bus, &header).await?;
         let _ = self.0.send(Request::Close(self.1.clone()));
         Ok(())
     }
@@ -99,7 +83,7 @@ impl Portal {
         _parent_window: &str,
         _options: HashMap<String, OwnedValue>,
     ) -> fdo::Result<(u32, HashMap<String, OwnedValue>)> {
-        from_the_frontend(bus, &header).await?;
+        from_the_portal(bus, &header).await?;
         let server = bus.object_server();
         let (reply, picked) = oneshot::channel();
         let served = server
@@ -124,7 +108,7 @@ impl Portal {
         _parent_window: &str,
         options: HashMap<String, OwnedValue>,
     ) -> fdo::Result<(u32, HashMap<String, OwnedValue>)> {
-        from_the_frontend(bus, &header).await?;
+        from_the_portal(bus, &header).await?;
         let server = bus.object_server();
         let served = server
             .at(&handle, Interaction(self.0.clone(), handle.clone()))

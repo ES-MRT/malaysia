@@ -42,7 +42,7 @@ use crate::shared::cards::{
     WidgetView, fits_notification_center, glass_under, points, size_title, title,
 };
 use crate::shared::edit::gallery::clear_search;
-use crate::shared::edit::hand::{Hand, use_hand};
+use crate::shared::edit::hand::Hand;
 use crate::shared::edit::{BADGE_LAYER, inked_badge};
 use crate::shared::feeds::clock::use_clock;
 use crate::shared::look::veil::{pill, veil};
@@ -148,7 +148,7 @@ pub(crate) struct Edit {
     screen: State<Size2D>,
     scrolled: State<f32>,
     pub(crate) query: State<String>,
-    hand: Hand<Drag>,
+    hand: State<Hand<Drag>>,
 }
 
 fn area_of(widget: &Widget) -> Area {
@@ -329,8 +329,8 @@ impl Edit {
         self.widgets.write().on_desktop = true;
     }
 
-    fn remove(self, spot: Spot) {
-        self.hand.cancel();
+    fn remove(mut self, spot: Spot) {
+        self.hand.write().cancel();
         let (Spot::Desktop(index) | Spot::Column(index)) = spot;
         let mut list = match spot {
             Spot::Desktop(_) => self.list(),
@@ -346,9 +346,9 @@ impl Edit {
         }
     }
 
-    pub(crate) fn hold(self, from: Option<Spot>, widget: Widget, value: DragValue) {
+    pub(crate) fn hold(mut self, from: Option<Spot>, widget: Widget, value: DragValue) {
         let (x, y) = value.translation;
-        self.hand.hold(value.start_location, |drag| {
+        self.hand.write().hold(value.start_location, |drag| {
             let start = drag.map_or(widget.at, |drag| drag.start);
             Some(Drag {
                 from,
@@ -362,7 +362,7 @@ impl Edit {
     }
 
     pub(crate) fn drop(mut self) {
-        let drag = self.hand.empty();
+        let drag = self.hand.write().empty();
         let landing = drag.and_then(|drag| Some((drag.from, self.landing(&drag)?)));
         let Some((from, (spot, widget))) = landing else {
             return;
@@ -393,8 +393,8 @@ impl Edit {
             .set_if_modified((scrolled - by).clamp(0.0, hidden.max(0.0)));
     }
 
-    fn escape(self) {
-        if self.hand.cancel().is_none() && !clear_search(self.query) {
+    fn escape(mut self) {
+        if self.hand.write().cancel().is_none() && !clear_search(self.query) {
             self.leave();
         }
     }
@@ -459,14 +459,14 @@ struct Desktop {
 
 impl App for Desktop {
     fn render(&self) -> impl IntoElement {
-        let edit = Edit {
+        let mut edit = Edit {
             widgets: self.widgets,
             editing: self.editing,
             display: use_state(|| display_identity(&self.strip.display)),
             screen: use_state(Size2D::default),
             scrolled: use_state(|| 0.0),
             query: use_state(String::new),
-            hand: use_hand(),
+            hand: use_state(Hand::default),
         };
         let (mut widgets, mut editing) = (self.widgets, self.editing);
         let mut app_activity = use_state(|| ScreenTime::load().app_activity);
@@ -503,7 +503,7 @@ impl App for Desktop {
         });
         use_side_effect(move || match *editing.read() {
             Editing::Off => {
-                edit.hand.cancel();
+                edit.hand.write().cancel();
             }
             _ => {
                 clear_search(edit.query);
@@ -513,7 +513,7 @@ impl App for Desktop {
         let mode = *editing.read();
         let editing = mode != Editing::Off;
         edit.scrolled.read();
-        let drag = edit.hand.held();
+        let drag = edit.hand.read().held();
         let screen = *edit.screen.read();
         let mut measured = use_state(Size2D::default);
         let surface = *measured.read();

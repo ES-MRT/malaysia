@@ -75,7 +75,7 @@ impl Stage {
     }
 
     fn settled_player(self) -> Option<PlacedPlayer> {
-        match self.hand.held() {
+        match self.hand.read().held() {
             Some(held) => held.player.clone(),
             None => self.player.read().clone(),
         }

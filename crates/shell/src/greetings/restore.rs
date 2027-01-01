@@ -105,7 +105,7 @@ pub fn run() -> Result<(), RunError> {
         .run()
 }
 
-fn note(text: impl Into<std::borrow::Cow<'static, str>>) -> Text {
+pub fn note(text: impl Into<std::borrow::Cow<'static, str>>) -> Text {
     Text::new(text)
         .font(FOOTNOTE)
         .foreground_style(ShapeStyle::Role(Role::SecondaryLabel))

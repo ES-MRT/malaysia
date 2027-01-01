@@ -655,13 +655,12 @@ impl Opener {
     }
 }
 
-fn open_back(
+fn surface_below(
     globals: &GlobalList,
     compositor: &WlCompositor,
-    effects: &LimitlessEffectsV1,
     parent: &WlSurface,
     qh: &QueueHandle<Runtime>,
-) -> Option<Back> {
+) -> Option<(WlSurface, WlSubsurface, WpViewport, WlShm)> {
     let subcompositor: WlSubcompositor = globals.bind(qh, 1..=1, Shell).ok()?;
     let viewporter: WpViewporter = globals.bind(qh, 1..=1, Shell).ok()?;
     let shm: WlShm = globals.bind(qh, 1..=1, Shell).ok()?;
@@ -673,6 +672,17 @@ fn open_back(
     surface.set_input_region(Some(&empty));
     empty.destroy();
     let viewport = viewporter.get_viewport(&surface, qh, Shell);
+    Some((surface, subsurface, viewport, shm))
+}
+
+fn open_back(
+    globals: &GlobalList,
+    compositor: &WlCompositor,
+    effects: &LimitlessEffectsV1,
+    parent: &WlSurface,
+    qh: &QueueHandle<Runtime>,
+) -> Option<Back> {
+    let (surface, subsurface, viewport, shm) = surface_below(globals, compositor, parent, qh)?;
     let effect = effects.create_visual_effect(&surface, qh, ());
     effect.set_material(Material::FullScreenUi);
     effect.set_blending_mode(BlendingMode::BehindWindow);
@@ -708,17 +718,7 @@ fn open_under(
     qh: &QueueHandle<Runtime>,
     effect: impl FnOnce(&WlSurface) -> UnderEffect,
 ) -> Option<Under> {
-    let subcompositor: WlSubcompositor = globals.bind(qh, 1..=1, Shell).ok()?;
-    let viewporter: WpViewporter = globals.bind(qh, 1..=1, Shell).ok()?;
-    let shm: WlShm = globals.bind(qh, 1..=1, Shell).ok()?;
-    let surface = compositor.create_surface(qh, Shell);
-    let subsurface = subcompositor.get_subsurface(&surface, parent, qh, Shell);
-    subsurface.place_below(parent);
-    subsurface.set_desync();
-    let empty = compositor.create_region(qh, Shell);
-    surface.set_input_region(Some(&empty));
-    empty.destroy();
-    let viewport = viewporter.get_viewport(&surface, qh, Shell);
+    let (surface, subsurface, viewport, shm) = surface_below(globals, compositor, parent, qh)?;
     let effect = effect(&surface);
     let clear = shm_buffer(&shm, qh, &[0; 4], (1, 1))?;
     Some(Under {

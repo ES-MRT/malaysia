@@ -13,6 +13,7 @@ use services::pointers::{Heard, Hearing, mouse_battery, use_hearing};
 use crate::apps::{app_row, installed_except, named};
 use crate::controller_page::{BackToList, tabs};
 use crate::controls::{GRAY, dotted, saved, secondary, use_synced};
+use crate::game_controllers::section_header;
 use crate::localize::tr;
 use crate::mouse_drawings::{
     GESTURE, MouseDrawing, PRECISION, SPEED_DOWN, SPEED_UP, THUMB_WHEEL, TILT, TOP_BUTTON,
@@ -326,15 +327,6 @@ pub fn mice_section(mice: &[FoundMouse], settings: &Mouse, opened: State<Opened>
                 .with_value(value),
         )
     })
-}
-
-fn section_header(title: &'static str, action: impl IntoElement + 'static) -> HStack {
-    HStack::new()
-        .width(Size::fill())
-        .cross_align(Alignment::Center)
-        .child(Text::new(title).font(FormStyle::tengen().header_font))
-        .child(Spacer::new())
-        .child(action)
 }
 
 #[derive(PartialEq)]
