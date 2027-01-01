@@ -1,20 +1,31 @@
+use std::cell::Cell;
 use std::pin::pin;
+use std::rc::Rc;
 
 use bk::extension::connection;
-use bk::menu::{CheckState, MenuIcon, MenuItem};
+use bk::menu::{CheckState, MenuIcon, MenuItem, MenuView};
+use bk::platform::{
+    PopupAnchor, PopupConstraintAdjustment, PopupGravity, PopupId, PopupSpec, Popups,
+};
+use bk::theme::{over_glass, popover_palette, resolved};
 use config::{ChosenBy, SpaceLayout, Tiling};
+use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_channel::mpsc::UnboundedSender;
 use futures_util::StreamExt;
 use futures_util::future::{Either, select};
-use services::bus::Feed;
+use services::bus::{Feed, Live};
+use torin::prelude::Area;
+use zbus::message::Type;
 use zbus::zvariant::DynamicType;
+use zbus::{MatchRule, MessageStream};
 
 use crate::localize::tr;
 use crate::shared::base::apps::settings_pane;
 use crate::shared::base::bus::{Named, domain_changes};
 use crate::shared::look::glyph::Glyph;
 use crate::shared::orders::SPACES;
+use crate::shared::status::item::{Dismissed, Opened, show};
 use crate::shared::status::menu::{Row, Trailing};
 
 const LAYOUT: &str = "layout:";
@@ -272,6 +283,88 @@ fn ask<B: serde::Serialize + DynamicType + Send + 'static>(member: &'static str,
             eprintln!("the windows stay as they were: {error}");
         }
     });
+}
+
+pub(super) fn use_layout_menu(connector: String, spaces: Live<Spaces>, opened: Opened) {
+    use_hook(move || {
+        spawn(async move {
+            if let Err(error) = follow_layout_menu(&connector, spaces, opened).await {
+                eprintln!("Expansion cannot open the list of layouts: {error}");
+            }
+        })
+    });
+}
+
+async fn follow_layout_menu(
+    connector: &str,
+    spaces: Live<Spaces>,
+    opened: Opened,
+) -> zbus::Result<()> {
+    let wanted = MatchRule::builder()
+        .msg_type(Type::Signal)
+        .sender(SPACES.name)?
+        .path(SPACES.path)?
+        .interface(SPACES.interface)?
+        .member("LayoutMenu")?
+        .arg(0, connector)?
+        .build();
+    let mut wanted = MessageStream::for_match_rule(wanted, &connection().await?, None).await?;
+    while let Some(message) = wanted.next().await {
+        let Ok((_, desktop, x, y)) = message?.body().deserialize::<(String, u32, i32, i32)>()
+        else {
+            continue;
+        };
+        let items = match &*spaces.feed.peek() {
+            Feed::Ready(spaces) => spaces
+                .on(connector)
+                .map(|space| layouts(&spaces.tiling, &space.display, desktop)),
+            _ => None,
+        };
+        if let Some(items) = items {
+            let open = Callback::new(move |(_, dismissed): (Area, Dismissed)| {
+                Some(pop_up_under(items.clone(), (x, y), dismissed))
+            });
+            show(opened, "layout-menu".to_owned(), Area::default(), &open);
+        }
+    }
+    Ok(())
+}
+
+fn pop_up_under(items: Vec<MenuItem>, (x, y): (i32, i32), dismissed: Dismissed) -> PopupId {
+    let (width, height) =
+        MenuView::preferred_size(&items, over_glass(popover_palette(&resolved())));
+    let popups = Popups::get();
+    let opened = Rc::new(Cell::new(None));
+    let close = {
+        let (popups, opened) = (popups.clone(), opened.clone());
+        move || {
+            if let Some(menu) = opened.get() {
+                popups.close(menu);
+            }
+        }
+    };
+    let menu = MenuView::new(items, |id| _ = choose(&id), close)
+        .with_popover_metrics()
+        .style(over_glass);
+    let spec = PopupSpec {
+        anchor_rect: (x, 0, 1, 1),
+        anchor: PopupAnchor::Top,
+        gravity: PopupGravity::Bottom,
+        offset: (0, y),
+        size: (width as u32, height as u32),
+        constraint_adjustment: PopupConstraintAdjustment {
+            slide_x: true,
+            slide_y: true,
+            resize_y: true,
+            ..PopupConstraintAdjustment::default()
+        },
+        grab: true,
+        on_dismissed: Some(dismissed),
+        ..PopupSpec::default()
+    };
+    let menu = popups.open(spec, AppComponent::new(menu));
+    opened.set(Some(menu));
+    menu
 }
 
 #[cfg(test)]

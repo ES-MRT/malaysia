@@ -238,6 +238,7 @@ impl App for Bar {
         let kept = kept_titles(&names, &title_widths.read(), &room.read());
         let opened = use_state(|| None);
         item::use_close_requests(opened);
+        spaces::use_layout_menu(self.strip.display.clone(), spaces, opened);
         let summoned = use_state(|| None);
         let pointer = use_state(Default::default);
         {
