@@ -141,7 +141,7 @@ fn layouts(tiling: &Tiling, display: &str, desktop: u32) -> Vec<MenuItem> {
             .with_icon(MenuIcon::svg(symbol))
             .with_check(CheckState::Checkbox(layout == chosen))
             .with_enabled(desktop > 0);
-        match layout == general {
+        match layout == general && tiling.chosen_by != ChosenBy::General {
             true => item.with_badge(tr!("layout-default")),
             false => item,
         }
