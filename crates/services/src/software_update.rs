@@ -421,16 +421,10 @@ impl Worker {
         };
         let profile = resolved(Path::new(PROFILE)).unwrap_or_default();
         let kept = Kept::read().filter(|kept| kept.profile == profile);
+        if kept.is_none() {
+            forget_build();
+        }
         let built = built().filter(|built| *built != profile);
-        let built = match kept.is_some() {
-            true => built,
-            false => {
-                if built.is_some() {
-                    forget_build();
-                }
-                None
-            }
-        };
         status.checked = kept.as_ref().map(|kept| kept.checked);
         let kept = kept.unwrap_or_default();
         (status.newer, status.unknown, status.date) = (kept.newer, kept.unknown, kept.date);
@@ -501,11 +495,9 @@ impl Worker {
         let revision = installed_revision();
         match &self.status.source {
             Source::Flake { folder, .. } => {
-                let installed = built() == resolved(Path::new(PROFILE));
-                let lock = match installed {
-                    true => cache("flake.lock")?,
-                    false => folder.join("flake.lock"),
-                };
+                let lock = resolved(Path::new(PROFILE))
+                    .and_then(|system| lock_of(&system))
+                    .unwrap_or_else(|| folder.join("flake.lock"));
                 let mut inputs = of_lock(&std::fs::read_to_string(lock).ok()?)?;
                 if let Some(revision) = revision
                     && inputs.followed.iter().all(|input| input.rev != revision)
@@ -570,20 +562,19 @@ impl Worker {
         if newest.is_empty() {
             return Err(Failure::Unanswered);
         }
-        let prepared = cache("flake.lock")
-            .and_then(|lock| std::fs::read_to_string(lock).ok())
+        let prepared = built()
+            .and_then(|built| std::fs::read_to_string(lock_of(&built)?).ok())
             .and_then(|lock| of_lock(&lock));
         let still_newest = prepared.is_some_and(|prepared| {
             newest
                 .iter()
                 .all(|(name, rev)| prepared.rev(name) == Some(rev))
         });
-        let profile = resolved(Path::new(PROFILE)).ok_or(Failure::Unanswered)?;
-        if !still_newest && !self.status.tonight && built().is_some_and(|built| built != profile) {
+        if !still_newest && !self.status.tonight {
             forget_build();
         }
         let kept = Kept {
-            profile,
+            profile: resolved(Path::new(PROFILE)).ok_or(Failure::Unanswered)?,
             checked: now(),
             newer,
             unknown,
@@ -628,6 +619,7 @@ impl Worker {
         if let Some(folder) = lock.parent() {
             std::fs::create_dir_all(folder).map_err(told)?;
         }
+        let _ = std::fs::remove_file(&lock);
         let (lock, link) = (lock.to_string_lossy(), link.to_string_lossy());
         build::begin();
         self.at(Step::Preparing {
@@ -665,8 +657,9 @@ impl Worker {
                 self.at(step);
             }
         })?;
-        let built = built().ok_or(Failure::Unanswered)?;
+        let built = linked().ok_or(Failure::Unanswered)?;
         let profile = resolved(Path::new(PROFILE)).ok_or(Failure::Unanswered)?;
+        keep_lock(Path::new(lock.as_ref()), &built, &profile).map_err(told)?;
         let mut kept = Kept::read()
             .filter(|kept| kept.profile == profile)
             .unwrap_or_default();
@@ -800,7 +793,7 @@ fn keeping_lock(
     if !mine && !belongs_to_root {
         return Ok(install::prepared(system, None));
     }
-    let stored = stored_lock()?;
+    let stored = stored_lock(system)?;
     let mut commands = install::prepared(system, Some((&stored, own)));
     if mine {
         let keeps_lock = commands.pop().map(install::as_me);
@@ -813,15 +806,41 @@ fn writable(file: &Path) -> bool {
     std::fs::OpenOptions::new().write(true).open(file).is_ok()
 }
 
-fn stored_lock() -> Result<PathBuf, Failure> {
-    let kept = cache("flake.lock").ok_or(Failure::Unanswered)?;
+fn stored_lock(system: &Path) -> Result<PathBuf, Failure> {
+    let kept = lock_of(system).ok_or(Failure::Unanswered)?;
     let stored = output("nix-store", &["--add", &kept.to_string_lossy()]).map_err(told)?;
     Ok(stored.trim().into())
 }
 
+fn linked() -> Option<PathBuf> {
+    let system = resolved(&cache("system")?)?;
+    (system.starts_with("/nix/store") && system.join("nixos-version").is_file()).then_some(system)
+}
+
 fn built() -> Option<PathBuf> {
-    let built = resolved(&cache("system")?)?;
-    (built.starts_with("/nix/store") && built.join("nixos-version").is_file()).then_some(built)
+    linked().filter(|system| lock_of(system).is_some())
+}
+
+fn lock_name(system: &Path) -> String {
+    let system = system.file_name().unwrap_or_default();
+    format!("{}.lock", system.to_string_lossy())
+}
+
+fn lock_of(system: &Path) -> Option<PathBuf> {
+    cache(&lock_name(system)).filter(|lock| lock.is_file())
+}
+
+fn keep_lock(lock: &Path, built: &Path, installed: &Path) -> io::Result<()> {
+    let kept = [built, installed].map(|system| lock.with_file_name(lock_name(system)));
+    std::fs::rename(lock, &kept[0])?;
+    let files = lock.parent().map(std::fs::read_dir).transpose()?;
+    for file in files.into_iter().flatten().flatten() {
+        let file = file.path();
+        if file.extension() == Some("lock".as_ref()) && !kept.contains(&file) {
+            let _ = std::fs::remove_file(file);
+        }
+    }
+    Ok(())
 }
 
 fn forget_build() {
@@ -1057,6 +1076,24 @@ mod tests {
         symlink(new.join("kernel-modules"), chosen.join("kernel-modules")).unwrap();
         assert!(!needs_restart(&root));
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_finished_download_names_its_lock_and_leaves_only_it_and_the_installed_one() {
+        let folder = std::env::temp_dir().join(format!("update-locks-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        for name in ["flake.lock", "a-nixos.lock", "b-nixos.lock", "state.json"] {
+            std::fs::write(folder.join(name), name).unwrap();
+        }
+        let system = |name: &str| Path::new("/nix/store").join(name);
+        let new = folder.join("flake.lock");
+        keep_lock(&new, &system("c-nixos"), &system("b-nixos")).unwrap();
+        let read = |name: &str| std::fs::read_to_string(folder.join(name)).ok();
+        assert_eq!(read("c-nixos.lock").as_deref(), Some("flake.lock"));
+        assert_eq!(read("b-nixos.lock").as_deref(), Some("b-nixos.lock"));
+        assert_eq!(read("state.json").as_deref(), Some("state.json"));
+        assert_eq!((read("a-nixos.lock"), read("flake.lock")), (None, None));
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

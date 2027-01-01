@@ -143,10 +143,11 @@ has its own file beside the ones of Nix, in
 ### How it checks
 
 It reads the inputs of `flake.lock` that follow a branch of GitHub and asks
-`api.github.com` for the newest commit of each branch, as Nix does. With
-channels it asks for the branch of the channel. The request carries nothing
-about you or the computer beyond the name of the branch. Other kinds of input
-are named as not checked.
+`api.github.com` for the newest commit of each branch, as Nix does. If the page
+prepared the installed system, the lock is the one it was built with; if not, the
+one in the folder of the configuration. With channels it asks for the branch of
+the channel. The request carries nothing about you or the computer beyond the
+name of the branch. Other kinds of input are named as not checked.
 
 The answer is kept in `~/.cache/malaysia/software-update/state.json`, valid
 until the system profile changes. `update_waiting` reads only that file, so
@@ -160,7 +161,10 @@ Everything here runs as you, with no administrator:
    The one of the configuration is not touched.
 2. `nix build` builds the system with that lock. Its link in the cache folder
    keeps the garbage collector away from it.
-3. `nix store diff-closures` compares it with the installed one.
+3. The lock is renamed after the system it built. Until then it belongs to no
+   system, so a download that fails, is cancelled or ends with the session
+   changes nothing: the page goes on offering the update.
+4. `nix store diff-closures` compares it with the installed one.
 
 A configuration whose Git repository belongs to someone else, such as root, is
 read as `path:`, because Nix refuses the repository to other users.
@@ -246,5 +250,5 @@ Snap app ever installed shows after logging in again.
 - A `-small` channel is taken for the full one of the same version.
 - Sizes are what the disk gains or loses. Nix does not say how much an update
   downloads before preparing it.
-- After going back, a newer Malaysia is not offered again until its branch
+- After going back, a newer Malaysia may not be offered again until its branch
   changes. `sudo nixos-rebuild boot` installs it.
