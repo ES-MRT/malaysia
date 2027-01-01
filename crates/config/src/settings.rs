@@ -4,10 +4,10 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::{
-    Accessibility, ControlCenter, Displays, Dock, Energy, Focuses, GameControllers, GameMode,
-    Haibara, InternetAccounts, Keyboard, LockScreen, Logs, MenuBar, Mouse, Notifications,
-    OtherDesktops, Printing, ScreenTime, Screenshot, SoftwareUpdate, Sound, Trackpad, Wallpaper,
-    Widgets, Wifi,
+    Accessibility, ControlCenter, Displays, Dock, Energy, Expansion, Focuses, GameControllers,
+    GameMode, Haibara, InternetAccounts, Keyboard, LockScreen, Logs, MenuBar, Mouse, Notifications,
+    OtherDesktops, Printing, ScreenFrame, ScreenTime, Screenshot, SoftwareUpdate, Sound, Tiling,
+    Trackpad, Wallpaper, Widgets, Wifi,
 };
 
 pub struct Domain {
@@ -18,7 +18,7 @@ pub struct Domain {
     read: fn(toml::Table) -> toml::Table,
 }
 
-pub const DOMAINS: [Domain; 27] = [
+pub const DOMAINS: [Domain; 30] = [
     Domain {
         read: crate::accessibility::read,
         ..domain::<Accessibility>("accessibility", Accessibility::SETTINGS)
@@ -28,6 +28,7 @@ pub const DOMAINS: [Domain; 27] = [
     domain::<Displays>("displays", Displays::SETTINGS),
     domain::<Dock>("dock", Dock::SETTINGS),
     domain::<Energy>("energy", Energy::SETTINGS),
+    domain::<Expansion>(Expansion::DOMAIN, Expansion::SETTINGS),
     domain::<Focuses>("focus", Focuses::SETTINGS),
     domain::<GameControllers>("game-controllers", GameControllers::SETTINGS),
     domain::<GameMode>("game-mode", GameMode::SETTINGS),
@@ -41,10 +42,12 @@ pub const DOMAINS: [Domain; 27] = [
     domain::<Notifications>("notifications", Notifications::SETTINGS),
     domain::<OtherDesktops>(OtherDesktops::DOMAIN, OtherDesktops::SETTINGS),
     domain::<Printing>(Printing::DOMAIN, Printing::SETTINGS),
+    domain::<ScreenFrame>(ScreenFrame::DOMAIN, ScreenFrame::SETTINGS),
     domain::<ScreenTime>("screen-time", ScreenTime::SETTINGS),
     domain::<Screenshot>(Screenshot::DOMAIN, Screenshot::SETTINGS),
     domain::<SoftwareUpdate>(SoftwareUpdate::DOMAIN, SoftwareUpdate::SETTINGS),
     domain::<Sound>("sound", Sound::SETTINGS),
+    domain::<Tiling>(Tiling::DOMAIN, Tiling::SETTINGS),
     domain::<Trackpad>("trackpad", Trackpad::SETTINGS),
     domain::<Wallpaper>("wallpaper", Wallpaper::SETTINGS),
     domain::<Widgets>("widgets", Widgets::SETTINGS),

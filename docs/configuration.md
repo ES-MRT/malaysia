@@ -160,6 +160,15 @@ The compositor publishes what each display offers in
 | `profile-before-low-power` | the power profile to restore when Low Power Mode or High Power ends; the desktop keeps it | none |
 | `brightness-before-battery`, `charging-to-full` | the brightness to restore on the adapter, and whether the charge limit is lifted until the battery is full; the desktop keeps them | none, `false` |
 
+### `expansion`
+
+[Expansion](windows.md#see-everything-expansion)'s own look.
+
+| Key | Values | Default |
+|---|---|---|
+| `domains` | `horizontal`, `vertical`: domains are beside each other, or one under another | `horizontal` |
+| `color`, `custom-color`, `background` | as in [`screen-frame`](#screen-frame), for the bar with the domains | `automatic`, unset, `blurred` |
+
 ### `focus`
 
 | Key | Values | Default |
@@ -246,7 +255,7 @@ Its keys, values and defaults are in [Change Keyboard settings](settings/keyboar
 
 | Key | Values | Default |
 |---|---|---|
-| `wifi`; `battery`, `haibara`, `wallpaper` | `true`, `false` | `false`; `true` |
+| `wifi`, `tiling`; `battery`, `haibara`, `wallpaper` | `true`, `false` | `false`; `true` |
 | `bluetooth`, `vpn`, `graphics`, `keyboard-brightness`, `fast-user-switching`, `battery-percentage` | `true`, `false` | `false` |
 | `graphics-card` | `busiest`, or the PCI address of the card that Graphics shows | `busiest` |
 | `focus`, `display`, `sound`, `now-playing`, `timer` | `when-active`, `always`, `never` | `when-active` |
@@ -329,6 +338,16 @@ The tools AI apps use leave this domain out.
 | `agent-apps.<id>` | `name`, `icon`, `comment` (its `.desktop` entry's); `allowed`. `malaysia-mcp` adds an app the first time it lists its tools | `allowed` `false` |
 | `input-control-apps` | the programs that may move the pointer and type for an AI app | `[]` |
 
+### `screen-frame`
+
+| Key | Values | Default |
+|---|---|---|
+| `shown` | `true`, `false`: a frame with round inner corners goes around each display | `false` |
+| `dock` | `part-of-frame`, `independent`: the Dock joins the frame, or keeps its own glass a little further in | `part-of-frame` |
+| `color` | `automatic` (a neutral gray), `light`, `dark`, `accent`, `wallpaper`, `custom` | `automatic` |
+| `custom-color` | `[r, g, b]`, for `custom` | unset |
+| `background` | `blurred`, `solid` | `blurred` |
+
 ### `screen-time`
 
 | Key | Values | Default |
@@ -372,6 +391,29 @@ The tools AI apps use leave this domain out.
 | `enhancements.equalizer` | the filters of the `custom` preset, at most 64: tables of `type` (`peaking`, `low-shelf`, `high-shelf`), `frequency` (20 to 20000 Hz), `gain` (−12 to 12 dB) and `q` (0.1 to 10) | ten flat `peaking` bands |
 | `enhancements.boost`, `enhancements.clarity`, `enhancements.ambience` | 0 to 150, 0 to 100 and 0 to 100, in percent | `100`, `0`, `0` |
 | `enhancements.night`, `enhancements.surround` | `true`, `false` | `false` |
+
+### `tiling`
+
+A domain is one Desktop on one display.
+
+| Key | Values | Default |
+|---|---|---|
+| `automatic` | `true`, `false`: domains start with `layout`; off, they start as `floating` | `false` |
+| `layout` | `main-and-stack`, `columns`, `grid`, `spiral`, `ribbon`, `tabs`, `floating-tabs`, `one-at-a-time` | `main-and-stack` |
+| `main-width` | 0.3 to 0.75 of the width, in `main-and-stack` and `tabs` | `0.55` |
+| `main-beside-tabs` | `true`, `false`: in `tabs`, a main window stays beside them | `true` |
+| `new-windows` | `at-the-end`, `as-main`, `after-active` | `at-the-end` |
+| `chosen-by` | `general`, `individual`, `rules`: who chooses a domain's layout | `individual` |
+| `own-layouts` | with `individual`, the domains with a layout of their own: `display` (its id), `desktop` (its number) and `layout`, also `floating`; the desktop keeps it as domains move | `[]` |
+| `rules` | with `rules`, the same three; without `display` or `desktop` a rule covers them all, and the most precise one wins | `[]` |
+| `window-gap`, `edge-gap` | 0 to 40 points between windows, and to the edges | `10` |
+| `lone-window-without-gaps` | `true`, `false` | `true` |
+| `border`, `border-width`, `border-color` | `true`, `false`; 1 to 8 points; `[r, g, b]`, unset: the accent's | `true`, `3`, unset |
+| `dim-inactive`, `focus-follows-pointer` | `true`, `false` | `false` |
+| `title-bars`, `window-buttons` | `true`, `false`: tiled windows keep the title bar that Malaysia draws, and its buttons | `true` |
+| `tab-bar` | `above`, `below` | `above` |
+| `tab-buttons` | `fixed` (at the left end of the bar, for the group), `active-tab` (for its window) | `fixed` |
+| `loose-apps` | apps that never tile, by app id or by the program or file of their command | `["org.malaysia.Settings", "org.gnome.Calculator", "org.kde.kcalc"]` |
 
 ### `wallpaper`
 

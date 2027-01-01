@@ -9,6 +9,7 @@ mod dictation;
 mod displays;
 mod dock;
 mod energy;
+mod expansion;
 mod fluid_ink;
 mod focus;
 mod game_controllers;
@@ -30,6 +31,7 @@ mod printing;
 mod privacy;
 mod ratbag;
 mod saving;
+mod screen_frame;
 mod screen_time;
 mod screenshot;
 mod settings;
@@ -38,6 +40,7 @@ mod software_update;
 mod solar_system;
 mod sound;
 mod sun;
+mod tiling;
 mod time_limits;
 mod touch_bar;
 mod trackpad;
@@ -80,6 +83,7 @@ pub use dock::{
     StackDisplay, StackSort, StackView,
 };
 pub use energy::{AppliesOn, Energy, EnergyMode, has_battery, on_battery, power_changes};
+pub use expansion::{DomainsAxis, Expansion};
 pub use fluid_ink::{
     CUSTOM_INK_THUMBNAILS, FLUID_INK, FluidInk, INK_SPEEDS, InkCrossing, InkEvent, InkFlow,
     InkPalette, MOST_INKS, fluid_ink_thumbnail,
@@ -129,6 +133,7 @@ pub use printing::{JobRows, PrintSettings, Printing};
 pub use privacy::{AgentApp, Privacy, store_agent_app};
 pub use ratbag::watch_ratbag;
 pub use saving::{Moment, create_named, user_folder};
+pub use screen_frame::{EdgeBackground, EdgeColor, EdgeSurface, FrameDock, ScreenFrame};
 pub use screen_time::{
     Day, Notice, ScreenTime, day_of, delete_usage, kept_days, record_screen_on, record_usage,
     today, week_of_screen_on, week_of_usage,
@@ -145,6 +150,10 @@ pub use solar_system::{
 pub use sound::{
     BOOST, EFFECT_AMOUNT, EQUALIZER_BANDS, EQUALIZER_GAIN, Enhancements, EqualizerPreset, Filter,
     FilterKind, Sound,
+};
+pub use tiling::{
+    BORDER_WIDTHS, ChosenBy, LayoutRule, MAIN_WIDTHS, NewWindows, SpaceLayout, TabBarPlace,
+    TabButtons, Tiling, WINDOW_GAPS, opened_by,
 };
 pub use time_limits::{TimeLimits, minutes_left, spend};
 pub use toml::Value as StoredValue;
@@ -342,6 +351,18 @@ where
     Ok(entries
         .into_iter()
         .filter_map(|(key, value)| Some((key, value.try_into().ok()?)))
+        .collect())
+}
+
+fn valid_items<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned,
+{
+    let items = Vec::<toml::Value>::deserialize(deserializer)?;
+    Ok(items
+        .into_iter()
+        .filter_map(|item| item.try_into().ok())
         .collect())
 }
 
