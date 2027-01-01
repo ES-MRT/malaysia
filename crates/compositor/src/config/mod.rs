@@ -224,6 +224,7 @@ impl State {
         drop(layers);
         self.arrange_outputs();
         if *output != self.output {
+            self.fit_to_work_area();
             self.needs_redraw = true;
             return;
         }

@@ -160,10 +160,10 @@ fn allowed(window: &Window, target: Rectangle<i32, Logical>) -> Rectangle<i32, L
 }
 
 fn renumbered(rules: &[LayoutRule], before: &[usize], now: &[usize]) -> Vec<LayoutRule> {
-    let moved = |number: u32| {
-        let space = before.get(number.checked_sub(1)? as usize)?;
-        let at = now.iter().position(|other| other == space)?;
-        Some(at as u32 + 1)
+    let removed = before.iter().filter(|space| !now.contains(space)).count() as u32;
+    let moved = |number: u32| match before.get(number.checked_sub(1)? as usize) {
+        Some(space) => Some(now.iter().position(|other| other == space)? as u32 + 1),
+        None => Some(number - removed),
     };
     let followed = |rule: &LayoutRule| {
         let desktop = match rule.desktop {
@@ -560,7 +560,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_layout_follows_its_desktop_when_it_moves_and_goes_away_with_it() {
+    fn a_layout_follows_its_desktop_goes_away_with_it_and_waits_for_one_that_is_not_there_yet() {
         let rule = |desktop, layout| LayoutRule {
             display: Some("one".to_owned()),
             desktop: Some(desktop),
@@ -574,12 +574,16 @@ mod tests {
         let followed = |before: &[usize], now: &[usize]| renumbered(&rules, before, now);
         assert_eq!(
             followed(&[7, 8, 9], &[8, 9, 7]),
-            [rule(3, SpaceLayout::Grid), rule(1, SpaceLayout::Ribbon)]
+            [
+                rule(3, SpaceLayout::Grid),
+                rule(1, SpaceLayout::Ribbon),
+                rule(5, SpaceLayout::Columns)
+            ]
         );
-        assert_eq!(followed(&[7, 8], &[8]), [rule(1, SpaceLayout::Ribbon)]);
         assert_eq!(
-            followed(&[7, 8], &[7, 8, 9]),
-            [rule(1, SpaceLayout::Grid), rule(2, SpaceLayout::Ribbon)]
+            followed(&[7, 8], &[8]),
+            [rule(1, SpaceLayout::Ribbon), rule(4, SpaceLayout::Columns)]
         );
+        assert_eq!(followed(&[7], &[7, 8]), rules);
     }
 }

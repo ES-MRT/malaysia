@@ -518,7 +518,6 @@ impl State {
         for layer in placed {
             self.rehome_layer(layer);
         }
-        self.fitted_work_area = None;
         self.fit_to_work_area();
         self.needs_redraw = true;
     }

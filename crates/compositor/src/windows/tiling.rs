@@ -1,11 +1,13 @@
 use std::cell::Cell;
 
 use smithay::backend::input::InputTime;
+use smithay::output::Output;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as ToplevelState;
 use smithay::utils::{FrameExtents, IsAlive, Logical, Point, Rectangle, Serial, Size};
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::xdg::{SurfaceCachedState, ToplevelSurface};
 
+use crate::displays::output_geometry;
 use crate::state::State;
 use crate::windows::frame::Window;
 use crate::windows::mosaic::arranged;
@@ -44,6 +46,9 @@ pub const QUARTERS: &[Tile] = &[
 
 type SavedFrame = Cell<Option<(Rectangle<i32, Logical>, Tile)>>;
 type PendingMove = Cell<Option<(Serial, Point<i32, Logical>)>>;
+
+#[derive(Default)]
+struct FittedArea(Cell<Option<Rectangle<i32, Logical>>>);
 
 fn tiled_frame(
     free: Rectangle<i32, Logical>,
@@ -419,26 +424,27 @@ impl State {
     }
 
     pub fn fit_to_work_area(&mut self) {
-        let Some(after) = self.work_area() else {
-            return;
-        };
-        let Some(before) = self
-            .fitted_work_area
-            .replace(after)
-            .or(self.output_geometry())
-        else {
-            return;
-        };
+        let displays: Vec<Output> = self
+            .outputs()
+            .filter(|output| self.mirror_source(output).is_none())
+            .cloned()
+            .collect();
+        for display in displays {
+            self.fit_to_work_area_of(&display);
+        }
+    }
+
+    fn fit_to_work_area_of(&mut self, display: &Output) {
+        let screen = output_geometry(display);
+        let after = self.work_area_of(display).unwrap_or(screen);
+        let fitted = display.user_data().get_or_insert(FittedArea::default);
+        let from_corner = Rectangle::new(after.loc - screen.loc, after.size);
+        let before = fitted.0.replace(Some(from_corner)).map_or(screen, |area| {
+            Rectangle::new(area.loc + screen.loc, area.size)
+        });
         if before == after {
             return;
         }
-        let Some(screen) = self.output_geometry() else {
-            return;
-        };
-        let on_main = |frame: &Option<Rectangle<i32, Logical>>| {
-            frame
-                .is_none_or(|frame| screen.contains(frame.loc + frame.size.downscale(2).to_point()))
-        };
         let windows: Vec<_> = self
             .desktops
             .iter()
@@ -447,7 +453,7 @@ impl State {
                     .elements()
                     .map(move |window| (window.clone(), desktop.element_geometry(window)))
             })
-            .filter(|(_, frame)| on_main(frame))
+            .filter(|(window, _)| self.window_output(window) == *display)
             .collect();
         for (window, frame) in windows {
             let toplevel = window.toplevel().unwrap();

@@ -241,7 +241,10 @@ pub fn show_own_bar(window: &Window, shown: bool) {
     toplevel.with_pending_state(|state| {
         if state.states.contains(ToplevelState::TiledTop) {
             match shown {
-                true => state.states.unset(ToplevelState::Fullscreen),
+                true => {
+                    state.states.unset(ToplevelState::Fullscreen);
+                    state.states.set(ToplevelState::Maximized)
+                }
                 false => state.states.set(ToplevelState::Fullscreen),
             };
         }
