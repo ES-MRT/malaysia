@@ -203,6 +203,7 @@ STAGE_DAMPING f64 stage-manager.damping
 STAGE_STRIP_OMEGA f64 stage-manager.strip-omega
 STAGE_STRIP_DAMPING f64 stage-manager.strip-damping
 STAGE_FADE_MS u64 stage-manager.fade-ms
+STAGE_REVEAL_EDGE f64 stage-manager.reveal-edge
 STAGE_REVEAL_DELAY_MS u64 stage-manager.reveal-delay-ms
 STAGE_REFRESH_MS u64 stage-manager.refresh-ms
 SPACES_STRIP_HEIGHT i32 spaces-strip.height

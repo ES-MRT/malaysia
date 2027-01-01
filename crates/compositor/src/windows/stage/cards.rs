@@ -15,7 +15,7 @@ use smithay::utils::{Buffer, IsAlive, Logical, Physical, Point, Rectangle, Size}
 
 use super::icons::MOST_ICONS;
 use super::strip::Place;
-use super::{Glide, Pile, Scene, Stage, cast, off_stage, unseen};
+use super::{Glide, Pile, Scene, Sight, Stage, cast, off_stage, unseen};
 use crate::effects::{CardLook, Effects, round_edges};
 use crate::spring::{REDUCED_MOTION, rests, spring};
 use crate::state::{Element, State};
@@ -25,6 +25,7 @@ use crate::windows::sheet::modal_child;
 use crate::windows::tiling::requested_frame;
 use crate::workspaces::desktops::{dismiss_popups_of, send_changed_state};
 use crate::workspaces::expansion::start_from;
+use crate::workspaces::full_screen::full_screen_window;
 
 const FADE: Duration = Duration::from_millis(STAGE_FADE_MS);
 const SHARPNESS: f64 = 2.0;
@@ -207,8 +208,14 @@ impl Stage {
                 && card.flight.is_some()
                 && card.to_stage == (layer == Layer::OverWindows)
         };
+        let here_behind = |scene: &&Scene| {
+            scene.sight == Sight::Behind
+                && scene.display == *face.display
+                && full_screen_window(face.desktop).is_some()
+        };
         let scene = self.scene(face.desktop.id(), face.display);
         let scene = scene.map(|at| &self.scenes[at]);
+        let scene = scene.or_else(|| self.scenes.iter().find(here_behind));
         let flying = |pile: &&Pile| {
             let front = pile.windows.first().and_then(|front| self.card(front));
             front.is_some_and(|card| card.flight.is_some())
@@ -370,7 +377,7 @@ impl State {
         });
     }
 
-    pub(super) fn bring_on(&mut self, window: &Window, flies: bool) {
+    pub fn bring_on(&mut self, window: &Window, flies: bool) {
         let now = self.start_time.elapsed();
         let from = self.current_place(window, now).filter(|_| flies);
         let picture = from

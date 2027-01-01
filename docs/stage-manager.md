@@ -54,11 +54,18 @@ opening or saving a file moves nothing.
 
 ### See the strip when a window covers it
 
-The strip leaves when a window is over it, and comes back when you move the
-window away. To see it before, move the pointer to that edge of the screen and
-wait a moment.
+The strip leaves when a window is over it, when a window fills the screen and in
+full screen. Move the pointer to that edge of the screen and wait a moment: it
+comes back over the window, as a hidden Dock does, and leaves again with the
+pointer.
+
+![A window that fills the screen, with the strip back over it](images/stage-manager-edge.webp)
 
 The strip is at the left, or at the right when the Dock is at the left.
+
+In full screen, a thumbnail you click takes you to its Desktop, with its windows
+in the center. The one in full screen stays as it is, and you go back to it as
+always.
 
 ### See the desktop
 
@@ -84,11 +91,13 @@ In Settings › Desktop & Dock:
   strip. A window you take to another Desktop comes to the center there.
 - **With a [layout](tiling/layouts.md)** that places the windows, only those in
   the center are placed, and they leave the strip its room, so it is never
-  covered. Shift+click a second thumbnail and both sit side by side.
+  covered. Shift+click a second thumbnail and both sit side by side. [One at a
+  Time](tiling/layouts.md#one-at-a-time) fills the screen, so there the strip
+  waits at the edge.
 - **In [Floating Tabs](tiling/tabs.md#floating-tabs)** a group of tabs goes to the
   strip as one thumbnail.
 - **With [the frame](tiling/frame.md)** the strip is inside it.
-- **In full screen** there is no strip.
+- **In full screen** the strip is that of the Desktop the window came from.
 - **A display you unplug** sends its groups to the strip of the one that stays.
 
 ## How it is built
@@ -133,6 +142,13 @@ in `stage-manager` of `crates/design/tokens.json`.
   that. It also waits while a window is dragged.
 - **The order of the strip.** What leaves the center takes the row of what comes
   to it, so the other thumbnails stay still.
+- **Full screen.** A window in full screen is a Desktop of its own, with no group.
+  While it shows, the Desktop it came from puts its center in the strip, and the
+  strip is drawn there only when the pointer calls it. Going back without a
+  choice returns the last group used.
+- **The edge.** The strip comes after 160 ms at 6 points or less from the edge of
+  the work area. With a window in hand it asks for the last pixel, so that moving
+  a window near the edge does not call it.
 - **Pictures.** A window that waits is drawn from a picture of its size in the
   strip. It is told `suspended`, as a minimized one is. If it draws again all the
   same, its picture is renewed at most twice a second, and only while the strip

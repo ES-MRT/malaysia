@@ -18,6 +18,7 @@ use crate::spring::{REDUCED_MOTION, rests, spring};
 use crate::state::State;
 use crate::windows::frame::{Window, shown};
 use crate::windows::minimize::Minimized;
+use crate::windows::stage::off_stage;
 use crate::workspaces::full_screen::is_full_screen;
 
 const ALERTS: [&str; 5] = [
@@ -252,7 +253,7 @@ pub fn main_window(desktop: &Space<Window>) -> Option<&Window> {
     let main = desktop
         .elements()
         .rev()
-        .find(|window| window.panel().is_none())?;
+        .find(|window| window.panel().is_none() && !off_stage(window))?;
     Some(sheet_root(desktop, main))
 }
 

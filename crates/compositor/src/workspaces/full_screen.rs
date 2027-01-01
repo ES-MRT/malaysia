@@ -19,6 +19,7 @@ use crate::windows::frame::Window;
 use crate::windows::mosaic::{concealed, seated};
 use crate::windows::placement::placed;
 use crate::windows::sheet::{center_sheets, sheet_root};
+use crate::windows::stage::off_stage;
 use crate::windows::tiling::{filled, fits, fixed_width, forget_size, size_limits};
 use crate::windows::window_grab::{Drag, send_if_all_acked};
 use crate::workspaces::desktops::{Direction, Slide, after_insertion, move_window, suspend};
@@ -483,7 +484,7 @@ impl State {
         nearest_desktop(index, self.desktops.len(), |other| self.is_desktop(other))
     }
 
-    fn origin_of(&self, entry: usize) -> usize {
+    pub fn origin_of(&self, entry: usize) -> usize {
         full_screen_window(&self.desktops[entry])
             .map_or(entry, |window| marker(window).origin.get())
     }
@@ -616,7 +617,8 @@ impl State {
         let (left_window, right_window) = side.left_right(front.clone(), other.clone());
         let halves = (output.size.w - design::SPLIT_DIVIDER_WIDTH) / 2;
         let Some(tiles) = split_tiles(&left_window, &right_window, halves, output.size)
-            .filter(|_| self.is_desktop(entry) && self.desktops.len() < MAX_DESKTOPS)
+            .filter(|_| !off_stage(front) && self.is_desktop(entry))
+            .filter(|_| self.desktops.len() < MAX_DESKTOPS)
         else {
             return;
         };
@@ -732,7 +734,9 @@ impl State {
         let Some(window) = desktop
             .elements()
             .rev()
-            .find(|window| window.panel().is_none() && self.on_display(window, &active))
+            .find(|window| {
+                window.panel().is_none() && !off_stage(window) && self.on_display(window, &active)
+            })
             .map(|main| sheet_root(desktop, main))
             .cloned()
         else {
@@ -946,6 +950,7 @@ impl State {
         let mut entry = Space::default();
         let origin = self.origin_of(own);
         for window in windows {
+            self.bring_on(window, false);
             marker(window).entered.set(true);
             self.toplevels_changed = true;
             marker(window).origin.set(origin);

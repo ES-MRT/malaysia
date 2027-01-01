@@ -290,6 +290,13 @@ impl Mosaic {
         }
     }
 
+    pub fn layout_in(&self, space: usize, display: &Output) -> SpaceLayout {
+        self.layouts
+            .iter()
+            .find(|(known, output, _)| *known == space && output == display)
+            .map_or(SpaceLayout::Floating, |(.., layout)| *layout)
+    }
+
     pub fn rearrange(&mut self) {
         self.stale = true;
     }

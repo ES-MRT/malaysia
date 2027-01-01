@@ -2189,8 +2189,9 @@ scale, on a rotated output, or in the NixOS machine check.
 
 - Seen nested, on llvmpipe, with Fushi, Settings, foot, Firefox, mousepad and
   kcalc, on one and two displays, with every kind of layout, in light and dark and
-  with Reduce Motion. Not tried: a video in the strip, a window that changes its
-  picture all the time, an X11 app, a game.
+  with Reduce Motion, under a window that fills the screen, in full screen and in
+  Split View. Not tried: a video in the strip, a window that changes its picture
+  all the time, an X11 app, a game, where a pointer at the edge calls the strip.
 - On a real GPU: the cost of a flight with six thumbnails.
 - With a screen reader: the welcome window and the menu of a thumbnail.
 

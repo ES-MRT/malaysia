@@ -7,7 +7,7 @@ use std::cell::Cell;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::time::Duration;
 
-use config::{AppWindows, Orientation, StageManager, WallpaperClick};
+use config::{AppWindows, Orientation, SpaceLayout, StageManager, WallpaperClick};
 use design::{STAGE_COVERED, STAGE_STRIP_DAMPING, STAGE_STRIP_OMEGA};
 use smithay::desktop::Space;
 use smithay::output::Output;
@@ -65,9 +65,17 @@ pub struct Stage {
     refreshing: bool,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Sight {
+    Own,
+    Leaving,
+    Behind,
+}
+
 struct Scene {
     space: usize,
     display: Output,
+    sight: Sight,
     active: Option<u32>,
     recent: Vec<u32>,
     strip: Strip,
@@ -138,6 +146,7 @@ impl Scene {
         Scene {
             space,
             display: display.clone(),
+            sight: Sight::Own,
             active: None,
             recent: Vec::new(),
             strip,
@@ -264,6 +273,8 @@ impl State {
             let work = self.work_area_of(output).unwrap_or_default();
             (work.loc.x, work.loc.y, work.size.w, work.size.h).hash(&mut seen);
             (self.dock.orientation == Orientation::Left).hash(&mut seen);
+            let view = self.view(output);
+            (view.current, view.slide.is_some()).hash(&mut seen);
         }
         for desktop in &self.desktops {
             (desktop.id(), desktop.elements().len()).hash(&mut seen);
@@ -274,6 +285,15 @@ impl State {
             }
         }
         seen.finish()
+    }
+
+    fn sight_of(&self, entry: usize, display: &Output) -> Sight {
+        let view = self.view(display);
+        match view.current != entry && self.origin_of(view.current) == entry {
+            false => Sight::Own,
+            true if view.slide.is_some() => Sight::Leaving,
+            true => Sight::Behind,
+        }
     }
 
     fn players(&self, entry: usize, display: &Output) -> Vec<Window> {
@@ -320,12 +340,18 @@ impl State {
                     }
                 };
                 self.stage.scenes[at].strip = strip;
-                let active = self.cast_scene(at, &windows, &before);
-                let scene = &self.stage.scenes[at];
-                let left = scene.active.is_some_and(|set| !scene.recent.contains(&set));
+                let sight = self.sight_of(entry, display);
+                let active = self.cast_scene(at, &windows, &before, sight);
+                let scene = &mut self.stage.scenes[at];
+                if sight == Sight::Behind && scene.sight != sight {
+                    scene.shown = Glide::resting(0.0);
+                    scene.revealed = false;
+                }
+                scene.sight = sight;
+                let left = scene.active.is_none_or(|set| !scene.recent.contains(&set));
                 self.enter(at, entry, active);
                 let keyboard = self.seat.get_keyboard().unwrap();
-                if left && keyboard.current_focus().is_none() {
+                if left && active.is_some() && keyboard.current_focus().is_none() {
                     self.focus_top_window_on(display, SERIAL_COUNTER.next_serial());
                 }
             }
@@ -335,14 +361,24 @@ impl State {
             .retain(|scene| kept.contains(&(scene.space, scene.display.clone())));
     }
 
-    fn cast_scene(&mut self, at: usize, windows: &[Window], before: &[(u32, bool)]) -> Option<u32> {
+    fn cast_scene(
+        &mut self,
+        at: usize,
+        windows: &[Window],
+        before: &[(u32, bool)],
+        sight: Sight,
+    ) -> Option<u32> {
         let fresh = self.stage.scenes[at].recent.is_empty();
         let together = self.stage.settings.app_windows == AppWindows::AllAtOnce;
         let mut entered = None;
         let mut moved: Vec<(u32, u32)> = Vec::new();
         for window in windows {
             let set = set_of(window);
-            if self.stage.scenes[at].recent.contains(&set) {
+            let scene = &self.stage.scenes[at];
+            if scene.recent.contains(&set) {
+                if scene.active != Some(set) && !off_stage(window) && stands_alone(window) {
+                    entered = Some(set);
+                }
                 continue;
             }
             let came = before.iter().find(|(known, _)| *known == set);
@@ -381,6 +417,9 @@ impl State {
         let scene = &mut self.stage.scenes[at];
         let present = |set: &u32| windows.iter().any(|window| set_of(window) == *set);
         scene.recent.retain(present);
+        if sight == Sight::Behind {
+            return None;
+        }
         if fresh {
             let mut fronted = windows.iter().rev();
             let on_stage = fronted.find(|window| !off_stage(window));
@@ -388,7 +427,11 @@ impl State {
         }
         match scene.active {
             _ if entered.is_some() => entered,
-            Some(set) if !present(&set) => scene.recent.first().copied(),
+            Some(set) if !present(&set) => {
+                let next = scene.recent.first().copied();
+                next.filter(|_| sight == Sight::Own)
+            }
+            None if sight == Sight::Own && scene.sight != sight => scene.recent.first().copied(),
             active => active,
         }
     }
@@ -401,7 +444,7 @@ impl State {
         }
         let (space, display) = (scene.space, scene.display.clone());
         let flies =
-            self.shown(entry) && !self.expansion.open && self.expansion.progress.value <= 0.0;
+            self.at_rest(entry) && !self.expansion.open && self.expansion.progress.value <= 0.0;
         for window in self.players(entry, &display) {
             self.stage.move_card(&window, space, &display);
             match (active == Some(set_of(&window)), off_stage(&window)) {
@@ -414,6 +457,11 @@ impl State {
         self.pile_up(at, entry);
         self.mosaic.rearrange();
         self.needs_redraw = true;
+    }
+
+    fn at_rest(&self, entry: usize) -> bool {
+        let mut views = self.views();
+        views.any(|view| view.current == entry && view.slide.is_none())
     }
 
     fn follow_mains(&self, entry: usize) {
@@ -532,8 +580,8 @@ impl State {
     }
 
     fn scene_on(&self, display: &Output) -> Option<usize> {
-        let space = self.desktops[self.current_on(display)].id();
-        self.stage.scene(space, display)
+        let entry = self.origin_of(self.current_on(display));
+        self.stage.scene(self.desktops[entry].id(), display)
     }
 
     fn cover_strips(&mut self) {
@@ -564,7 +612,9 @@ impl State {
         let dragging = self.stage.press.as_ref().is_some_and(|press| press.moved);
         scene.revealed
             || dragging
-            || self.stage.settings.recent_apps && !self.strip_covered(scene, self.moved_window())
+            || self.stage.settings.recent_apps
+                && scene.sight != Sight::Behind
+                && !self.strip_covered(scene, self.moved_window())
     }
 
     fn strip_covered(&self, scene: &Scene, except: Option<Window>) -> bool {
@@ -602,9 +652,11 @@ impl State {
     }
 
     pub fn tiled_area_of(&self, entry: usize, display: &Output) -> Option<Rectangle<i32, Logical>> {
-        let scene = self.stage.scene(self.desktops[entry].id(), display);
+        let space = self.desktops[entry].id();
+        let scene = self.stage.scene(space, display);
         let held = scene.is_some_and(|at| !self.stage.scenes[at].piles.is_empty());
-        match held && self.stage.settings.recent_apps {
+        let fills = self.mosaic.layout_in(space, display) == SpaceLayout::OneAtATime;
+        match held && self.stage.settings.recent_apps && !fills {
             true => self.strip_on(display).map(|strip| strip.beside()),
             false => self.work_area_of(display),
         }

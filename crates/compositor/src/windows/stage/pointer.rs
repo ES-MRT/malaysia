@@ -1,8 +1,11 @@
 use std::time::Duration;
 
 use ctdesign::DRAG;
-use design::{STAGE_CARD_GROWS, STAGE_CARD_PRESSES, STAGE_CARRIED_GROWS, STAGE_REVEAL_DELAY_MS};
-use smithay::backend::input::MouseButton;
+use design::{
+    STAGE_CARD_GROWS, STAGE_CARD_PRESSES, STAGE_CARRIED_GROWS, STAGE_REVEAL_DELAY_MS,
+    STAGE_REVEAL_EDGE,
+};
+use smithay::backend::input::{InputTime, MouseButton};
 use smithay::output::Output;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
@@ -140,16 +143,17 @@ impl State {
             scene.revealed &= held || inside || scene.strip.beyond(location);
         }
         let screen = output_geometry(&display).to_f64();
+        let free = !self.seat.get_pointer().unwrap().is_grabbed();
         let at_edge = here.is_some_and(|at| {
             let scene = &self.stage.scenes[at];
-            let touches = match scene.strip.at_right {
-                true => location.x >= screen.loc.x + screen.size.w - 1.0,
+            let touches = match free {
+                true => scene.strip.at_edge(location, STAGE_REVEAL_EDGE),
+                false if scene.strip.at_right => location.x >= screen.loc.x + screen.size.w - 1.0,
                 false => location.x < screen.loc.x + 1.0,
             };
             touches && !scene.piles.is_empty() && !scene.shown.at_least(1.0)
         });
         let dragging = || self.moved_window().is_some();
-        let free = !self.seat.get_pointer().unwrap().is_grabbed();
         if !at_edge || !(free || dragging()) {
             self.stage.edge = None;
         } else if self.stage.edge.is_none() {
@@ -227,7 +231,7 @@ impl State {
             Deed::Join => {
                 if let Some(entry) = self.entry_of(space) {
                     self.join_stage(at, entry, &windows);
-                    self.focus_window(&windows[0], SERIAL_COUNTER.next_serial());
+                    self.go_to_stage(&windows[0], entry);
                 }
             }
         }
@@ -269,10 +273,19 @@ impl State {
                 false => self.choose(at, entry, set_of(front)),
             }
             if !super::off_stage(front) {
-                self.focus_window(front, SERIAL_COUNTER.next_serial());
+                self.go_to_stage(front, entry);
             }
         }
         self.track_strip(location);
+    }
+
+    fn go_to_stage(&mut self, front: &Window, entry: usize) {
+        if self.shown(entry) {
+            self.focus_window(front, SERIAL_COUNTER.next_serial());
+            return;
+        }
+        self.desktops[entry].raise_element(front, false);
+        self.go_to_desktop_on(&self.window_output(front), entry, InputTime::now());
     }
 
     fn release_from_hand(&mut self, windows: &[Window]) {

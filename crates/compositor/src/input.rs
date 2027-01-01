@@ -592,6 +592,7 @@ impl State {
                     None if self.editing() => {}
                     None if button == Some(MouseButton::Left)
                         && self.stage.enabled()
+                        && self.is_desktop(self.pointed_current())
                         && self
                             .desktop_under(pointer.current_location(), WindowSurfaceType::ALL)
                             .is_none() =>

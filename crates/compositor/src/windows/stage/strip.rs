@@ -92,9 +92,13 @@ impl Strip {
     }
 
     pub fn beyond(&self, at: Point<f64, Logical>) -> bool {
+        self.at_edge(at, 0.0)
+    }
+
+    pub fn at_edge(&self, at: Point<f64, Logical>, reach: f64) -> bool {
         match self.at_right {
-            true => at.x >= self.work.loc.x + self.work.size.w,
-            false => at.x < self.work.loc.x,
+            true => at.x >= self.work.loc.x + self.work.size.w - reach,
+            false => at.x < self.work.loc.x + reach,
         }
     }
 

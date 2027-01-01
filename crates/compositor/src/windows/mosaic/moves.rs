@@ -21,10 +21,7 @@ fn swap_seats(one: &Window, other: &Window) {
 impl State {
     pub fn layout_on(&self, display: &Output) -> SpaceLayout {
         let space = self.desktops[self.current_on(display)].id();
-        let mut known = self.mosaic.layouts.iter();
-        known
-            .find(|(known, output, _)| *known == space && output == display)
-            .map_or(SpaceLayout::Floating, |(.., layout)| *layout)
+        self.mosaic.layout_in(space, display)
     }
 
     pub(super) fn seats_on(
