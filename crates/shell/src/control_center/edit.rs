@@ -138,7 +138,7 @@ impl Edit {
     }
 
     fn remove(mut self, control: Control) {
-        self.hand.write().cancel();
+        self.hand.write().empty();
         let mut items = self.items();
         items.retain(|(placed, ..)| *placed != control);
         self.store(items);
@@ -250,21 +250,6 @@ fn preview(items: &[Item], drag: Drag, grid: Area) -> Option<(Vec<Item>, Option<
             Some((items, Some(control)))
         }
     }
-}
-
-fn grabbed(items: &[Item], (x, y): (f32, f32)) -> Option<(Held, (f32, f32))> {
-    items
-        .iter()
-        .zip(packed(items))
-        .find_map(|(&(control, size, _), (column, row))| {
-            let (left, top) = (pitch(column), pitch(row));
-            let (columns, rows) = size.cells();
-            let (right, bottom) = (left + span(columns as f32), top + span(rows as f32));
-            if !((left..right).contains(&x) && (top..bottom).contains(&y)) {
-                return None;
-            }
-            Some((Held::Module(control), (x - left, y - top)))
-        })
 }
 
 fn lifted_at(drag: Drag, grid: Area) -> (f32, f32) {
@@ -456,15 +441,6 @@ impl Component for Grid {
             true => rows + SPARE_ROWS,
             false => rows,
         };
-        let drag = DragGesture::new()
-            .on_changed(move |value: DragValue| {
-                let start = value.start_location;
-                edit.hold(start, || {
-                    let editing = *edit.editing.peek();
-                    editing.then(|| grabbed(&edit.items(), start)).flatten()
-                });
-            })
-            .on_ended(move |_| edit.drop());
         rect()
             .width(Size::fill())
             .on_global_pointer_move(move |event: Event<PointerEventData>| {
@@ -476,7 +452,6 @@ impl Component for Grid {
                     .width(Size::fill())
                     .height(Size::px(grid_height(shown_rows)))
                     .on_sized(move |event: Event<SizedEventData>| grid.set_if_modified(event.area))
-                    .gesture(drag)
                     .children(placeholders)
                     .children(slots),
             )
@@ -541,6 +516,16 @@ impl Component for Slot {
             Key::Character(typed) if typed == " " => context_menu(edit, control, menu_at()),
             _ => {}
         };
+        let drag = DragGesture::new()
+            .on_changed(move |value: DragValue| {
+                let start = value.start_location;
+                edit.hold(start, || {
+                    edit.editing
+                        .peek()
+                        .then_some((Held::Module(control), start))
+                });
+            })
+            .on_ended(move |_| edit.drop());
         let radius = module_radius(self.tile.size);
         let overlay = rect()
             .position(Position::new_absolute().left(0.0).top(0.0))
@@ -584,11 +569,13 @@ impl Component for Slot {
                     .shadows(lift())
             })
             .child(
-                rect()
-                    .width(Size::px(width))
-                    .height(Size::px(height))
-                    .interactive(!self.editing)
-                    .child(self.tile.clone()),
+                rect().gesture(drag).child(
+                    rect()
+                        .width(Size::px(width))
+                        .height(Size::px(height))
+                        .interactive(!self.editing)
+                        .child(self.tile.clone()),
+                ),
             )
             .maybe_child((badges > 0.0).then_some(overlay));
         interaction.focus_ring(slot, radius)
@@ -657,18 +644,5 @@ mod tests {
         let lowered = nudged(&items, Control::Camera, (0, 1)).unwrap();
         assert_eq!(packed(&lowered), [(1, 1), (0, 0), (2, 0)]);
         assert_eq!(nudged(&items, Control::Home, (1, 0)), None);
-    }
-
-    #[test]
-    fn a_press_grabs_the_module_under_it_and_a_press_between_modules_grabs_nothing() {
-        let items = [
-            (Control::DarkMode, ModuleSize::Small, None),
-            (Control::Wifi, ModuleSize::Medium, None),
-        ];
-        assert_eq!(
-            grabbed(&items, (80.0, 10.0)),
-            Some((Held::Module(Control::Wifi), (4.0, 10.0)))
-        );
-        assert_eq!(grabbed(&items, (70.0, 30.0)), None);
     }
 }
