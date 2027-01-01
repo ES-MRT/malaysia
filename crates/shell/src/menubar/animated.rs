@@ -1,6 +1,5 @@
 use std::path::PathBuf;
 
-use bk::prelude::Bytes;
 use config::{
     FluidInk, INK_SPEEDS, InkEvent, InkPalette, SOLAR_SPEEDS, SolarCamera, SolarEvent, SolarPlace,
     SolarSystem, Wallpaper, WallpaperShader, WallpaperSpot, display_identity, offers,
@@ -9,10 +8,7 @@ use freya_core::prelude::*;
 
 use crate::localize::tr;
 use crate::shared::base::apps::settings_pane;
-use crate::shared::look::glyph::Glyph;
 use crate::shared::status::menu::{Row, Trailing};
-
-const ICON: &[u8] = include_bytes!("symbols/bar-animated-wallpaper.svg");
 
 #[derive(Clone, PartialEq)]
 pub(super) struct Animated {
@@ -30,10 +26,6 @@ pub(super) enum Part {
 }
 
 pub(super) type Open = State<Option<Part>>;
-
-pub(super) fn glyph() -> Glyph {
-    Glyph::Bar(Bytes::from_static(ICON))
-}
 
 pub(super) fn folders() -> Vec<PathBuf> {
     let settings = config::domain_path("wallpaper");

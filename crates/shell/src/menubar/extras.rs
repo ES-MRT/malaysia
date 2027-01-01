@@ -566,7 +566,7 @@ impl Component for Extras {
             });
             items.push(item(
                 "wallpaper",
-                Some(animated::glyph()),
+                Some(Glyph::Symbol(Symbol::Photo)),
                 None,
                 tr!("animated-wallpaper"),
                 Callback::new(move |at| {
