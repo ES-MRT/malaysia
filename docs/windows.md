@@ -56,6 +56,9 @@ The menu bar's Window menu has the same as items: Minimize, Zoom, Fill, Center,
 Move & Resize (halves, quarters, the pairs, Quarters for four windows, and
 Return to Previous Size) and Full Screen Tile.
 
+Malaysia can also place every window by itself, or keep several in one with tabs:
+see [Tiling](tiling/README.md).
+
 ### Fill the screen with one window
 
 1. Press the green button, or Ctrl+Alt+F. The window gets a Space of its own,
@@ -110,6 +113,7 @@ full-screen Spaces in the row.
 | Give a window its own Space | Drop it on the bar, between two thumbnails. |
 | Reorder them | Drag the thumbnails. |
 | Remove one | Point at its thumbnail and press ✕. Its windows go to a neighbour. |
+| Change how it places its windows | Press the button under its thumbnail. It shows once [tiling](tiling/domains.md#in-expansion) is in use. |
 
 Outside Expansion, Ctrl+Left and Ctrl+Right, or three fingers sideways, slide to
 the next one. A window held by its bar comes along. With several displays only

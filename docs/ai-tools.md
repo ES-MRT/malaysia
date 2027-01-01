@@ -226,7 +226,7 @@ code is `crates/compositor/src/tools.rs`.
   the Dock, out of a hidden app, onto its Space) before it is zoomed, tiled or
   put in full screen.
 - Window ids are the compositor's and last while the window is open. Space
-  indexes follow Mission Control's strip and shift when Spaces come and go.
+  indexes follow Expansion's strip and shift when Spaces come and go.
 - While the screen is locked or [a system
   alert](system-windows.md#the-alert-window) shows, it answers every call with
   an error. App Control asks it before it reads or presses anything, so AT-SPI

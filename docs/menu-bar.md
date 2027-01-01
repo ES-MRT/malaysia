@@ -60,6 +60,7 @@ at that pane.
 | Game Mode | Only while it is on. |
 | Timer | [Its capsule](#timer) while it runs. Set to always show, a symbol the rest of the time, and a click starts it. |
 | Graphics | How much the [graphics card](graphics.md) is used; with several, the busiest one or [the one you choose](graphics.md#show-it-in-the-menu-bar). Its menu has, for each card, the temperature, the power, the fan and the memory; the three programs that use them most; Show in Games, which turns on the figures over a game; and Graphics Settings…. |
+| Tiling | The layout of the Desktop you are in. Its menu changes it: see [Tiling](tiling/controls.md#menu-bar). It comes turned off. |
 | Animated wallpaper | Only while one moves on a display, the main one first. Its menu is that of the wallpaper: with [Fluid Ink](wallpaper.md#fluid-ink), Drop Ink, Clear, the palette and the speed; with the [Solar System](wallpaper.md#explore-space), Explore Space, the place, the camera, the speed and the events. All have Play, [Save to Desktop](wallpaper.md#keep-a-scene-you-like) and Customize…. |
 | Fast User Switching | The full name, account name or an icon. Its menu has your picture, large, over your name, then the other accounts that can sign in, and Login Window…, which locks the session. |
 | Haibara, Control Center | Open or close [Haibara](haibara.md) and [Control Center](control-center.md). |
@@ -299,8 +300,8 @@ An app can be slow, and the bar must not wait for it.
   while the Dock stays in place.
 - While windows cover the whole width under the bar (tiled side by side, or one
   that fills the screen), the compositor darkens the whole wallpaper by half, as
-  macOS 27.3 does, and a clear bar shows it. Mission Control and Show Desktop
-  lift the darkening, also on the Desktop that slides away while Mission Control is
+  macOS 27.3 does, and a clear bar shows it. Expansion and Show Desktop
+  lift the darkening, also on the Desktop that slides away while Expansion is
   open.
 
 ### Status items

@@ -1,7 +1,7 @@
 # Change Desktop & Dock settings
 
-Change how the Dock looks and behaves, and choose what widgets, windows and
-Mission Control do.
+Change how the Dock looks and behaves, and choose what widgets, windows, tiling,
+the frame around the screen and Expansion do.
 
 To open it, choose System Settings… in the system menu, then click Desktop & Dock
 in the sidebar.
@@ -38,18 +38,49 @@ in the sidebar.
 | Drag windows to menu bar to fill screen | The window takes the whole space under the menu bar. |
 | Hold Alt key while dragging windows to tile | The window tiles before it reaches the edge. An Apple keyboard says ⌥. |
 
-## Mission Control
+With automatic tiling on, these three rest: each window already has its place.
+
+## Tiling
+
+[Tiling](../tiling/README.md) explains each layout, with pictures.
 
 | Option | What it does |
 |---|---|
-| Automatically rearrange Spaces based on most recent use | The Desktops you use last come first. |
-| When switching to an application, switch to a Space with open windows for the application | Takes you to the Desktop where the app is. |
-| Drag windows to top of screen to enter Mission Control | Hold a window at the top to see every Desktop. |
-| Displays have separate Spaces | Each display switches Desktops and full-screen Spaces on its own. Off, every display moves together. It applies at once, without logging out. |
+| Automatic tiling | Every Domain starts with the layout you choose below. Off, they start as Floating, the usual way. |
+| Show in menu bar | An icon with the list of layouts. |
+| Layout | [Main and Stack, Columns, Grid, Spiral, Ribbon](../tiling/layouts.md), [Tabs, Floating Tabs](../tiling/tabs.md) or One at a Time. |
+| Keep a main window at the side | In Tabs, a window stays beside them. |
+| Main window width | From 30 to 75 %, in Main and Stack and in Tabs. |
+| Put new windows | At the end, as the main one, or next to the active one. |
+| Layout of the Domains | [General, Individual or By rules](../tiling/domains.md): who says the layout of each one. |
+| More Tiling Options | Gaps, the border of the active window, the tab bar, title bars and the apps that stay loose. |
+
+![Settings, More Tiling Options](../images/settings-desktop-dock-tiling-options.webp)
+
+- [What each of them does](../tiling/layouts.md#options-for-all-of-them)
+- [Windows that stay loose](../tiling/controls.md#windows-that-stay-loose)
+
+## Frame
+
+| Option | What it does |
+|---|---|
+| Show a frame around the screen | The menu bar joins it. |
+| Color, Background and Dock | They show with the frame on. [The frame](../tiling/frame.md) says what each one does. |
+
+## Expansion
+
+| Option | What it does |
+|---|---|
+| Color, Background | Of the bar with the Domains. [They are apart from the frame's](../tiling/frame.md#expansion-has-its-own). |
+| Arrange Domains | [Horizontally or Vertically](../tiling/domains.md#one-under-another). |
+| Automatically rearrange Domains based on most recent use | The Desktops you use last come first. |
+| When switching to an application, switch to a Domain with open windows for the application | Takes you to the Desktop where the app is. |
+| Drag windows to top of screen to enter Expansion | Hold a window at the top to see every Desktop. |
+| Displays have separate Domains | Each display switches Desktops and full-screen Spaces on its own. Off, every display moves together. It applies at once, without logging out. |
 
 ## See also
 
 - [Use the Dock](../dock.md)
-- [Tile windows](../windows.md#tile-windows)
+- [Tile windows by hand](../windows.md#tile-windows)
 - [Add a widget](../widgets.md#add-a-widget)
 - On a Mac: [Change Desktop & Dock settings](https://support.apple.com/guide/mac-help/mchlp1119/mac)

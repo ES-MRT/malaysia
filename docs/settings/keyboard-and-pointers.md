@@ -44,7 +44,7 @@ count. It has three tabs.
 | More Gestures | What it does |
 |---|---|
 | Swipe between full-screen applications | Slides to the Desktop or full-screen app beside this one: left or right with three fingers (the default), with four, or Off. |
-| Mission Control | Opens it with a swipe up, and closes it with one down: three fingers (the default), four, or Off. |
+| Expansion | Opens it with a swipe up, and closes it with one down: three fingers (the default), four, or Off. |
 
 ## Game Controllers
 

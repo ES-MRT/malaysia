@@ -5,7 +5,7 @@ or one Smithay feature and one visible result. A step is done when it passes
 the checks in [Development](docs/development.md#check), is shown working and is pushed to
 `the-culling-branch`.
 
-Last update: 2026-12-31.
+Last update: 2027-01-01.
 
 ## Status
 
@@ -37,7 +37,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
    3. Glass containers that merge, about 9 points apart, once BarrierKit
       groups its toolbar.
    4. The toolbar place in light and at scale 2.
-3. Settings › Desktop & Dock, Mission Control: Group windows by application.
+3. Settings › Desktop & Dock, Expansion: Group windows by application.
 4. `bk` components: the screen capture portal.
 5. On the real second monitor: the menu bar on every display, Expansion on
    every display, the Dock and menu bar sliding in, the active display and
@@ -444,6 +444,17 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   systemd, or an X11 app, never naps.
 - That Ctrl+arrow carries a held window comes from macOS users, not Apple or a
   measurement. No «Assign To». A window on another Desktop is not activated.
+
+### Automatic tiling
+
+- [What it does not do](docs/tiling/how-it-is-built.md#what-it-does-not-do) is in
+  its page.
+- The border and the dimming of the other windows change with no fade.
+- In Tabs, only the floating groups move by the free part of their bar.
+- A thumbnail of Expansion shows a group with its tab bar, while the large
+  picture shows its windows apart.
+- The gallery of Control Center counts the Dock at its usual distance from the
+  edge: with the frame on and the Dock independent, it is 8 points short.
 
 ### Desktops and the slide
 
@@ -2153,6 +2164,19 @@ scale, on a rotated output, or in the NixOS machine check.
   button, GTK 4 and Qt windows.
 - Full-screen title bar (step 75): the box's VNC drops plain moves, so hovering
   the lights was checked with clicks.
+
+### Automatic tiling
+
+- Seen nested, on llvmpipe, with foot, Fushi, Settings, GTK 3, libadwaita,
+  Firefox, mousepad, kcalc, xterm through X11 and a made-up client that refuses
+  sizes, answers late or gives no name. Not tried: a Chromium app, a Qt app with
+  a bar of its own, an app from Flatpak.
+- Trackpad: every swipe with Domains one under another. Only its arithmetic has
+  tests.
+- Two displays: a window or a tab dragged from one to the other, because the
+  nested pointer never leaves the first. Rules, unplugging and plugging back were
+  seen.
+- On a real GPU: the cost of the frame, and a video under it.
 
 ### Expansion
 

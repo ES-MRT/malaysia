@@ -131,7 +131,7 @@ in Displays… opens Settings › Displays with the same one chosen.
 
 ### Give a Desktop its own
 
-Go to the Desktop, open Settings › Wallpaper there and turn off Show on all Spaces.
+Go to the Desktop, open Settings › Wallpaper there and turn off Show on all Domains.
 What you choose then stays on that Desktop. Turn it on again to share the
 wallpaper; its own is forgotten.
 
@@ -359,7 +359,7 @@ has another universe.
 | Kind of snow | Dry snow has small flakes that fly in the wind and piles up little. Wet snow has large ones that the wind hardly moves, and piles up higher. Normal is between them. |
 | Melting | How the piles melt: Fast, Slow or Never. |
 | Settle on windows and the Dock | Snow piles up on them, not only at the bottom. |
-| Draw the snow with each window | The snow on a window stays with it: over the widgets and the windows behind, and along with it in a slide and in Mission Control. Off, that snow is part of the wallpaper. It needs Settle on windows and the Dock. |
+| Draw the snow with each window | The snow on a window stays with it: over the widgets and the windows behind, and along with it in a slide and in Expansion. Off, that snow is part of the wallpaper. It needs Settle on windows and the Dock. |
 | React to the pointer | The pointer pushes flakes away and sweeps the snow it touches. |
 
 A pile slumps, melts and drifts in a strong wind. It falls when you move

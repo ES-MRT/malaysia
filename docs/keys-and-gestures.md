@@ -7,27 +7,27 @@ keyboard Super is the Command key and Alt is Option.
 
 ## Use it
 
-### Desktops and Mission Control
+### Desktops and Expansion
 
-Mission Control shows every window and Desktop at once. The code calls it
-Expansion.
+Expansion shows every window and Desktop at once: it is Malaysia's Mission
+Control.
 
 | Input | What happens |
 |---|---|
 | Ctrl+Left, Ctrl+Right | Slide to the previous or next Desktop or Space. While you hold a window by its bar, it comes along. |
-| Ctrl+Up, Mission Control key | Open or close Mission Control. |
-| Ctrl+Down, Ctrl+Mission Control key | App Exposé: the front app's windows. In Mission Control, close it. |
+| Ctrl+Up, Mission Control key | Open or close Expansion. |
+| Ctrl+Down, Ctrl+Mission Control key | App Exposé: the front app's windows. In Expansion, close it. |
 | Super+F11, Alt+Mission Control key, a click on the wallpaper | Show Desktop: every window moves off the display, or comes back. Meanwhile a dim, rounded frame goes around the wallpaper. |
-| Escape | Close Mission Control or App Exposé, or cancel a drag. |
-| Ctrl+digit, Alt+click a thumbnail | In Mission Control, go to that Desktop and stay. |
+| Escape | Close Expansion or App Exposé, or cancel a drag. |
+| Ctrl+digit, Alt+click a thumbnail | In Expansion, go to that Desktop and stay. |
 | Ctrl+1, Ctrl+2, Ctrl+3 | Go to that Desktop. Off until you turn them on in Keyboard Shortcuts. |
-| Space | In Mission Control, enlarge the window under the pointer, or return it. |
+| Space | In Expansion, enlarge the window under the pointer, or return it. |
 
 ### Apps
 
 | Input | What happens |
 |---|---|
-| Super+Space, search key | Open or close [Haibara](haibara.md), also over Mission Control. |
+| Super+Space, search key | Open or close [Haibara](haibara.md), also over Expansion. |
 | Super+Tab, Shift+Super+Tab | Open the [app switcher](dock.md#app-switcher) and go on, or back. |
 | Super+key above Tab, with Shift | The next or previous window of the front app on this Desktop. |
 | Super+M | Minimize into the Dock. |
@@ -58,8 +58,8 @@ or Qt app, Ctrl+F6 with no floating window.
 | Input | What happens |
 |---|---|
 | Ctrl+Super+F, C, R | Fill the display, centre, return to the previous size. |
-| Ctrl+Super+arrow | Tile the window to that half. |
-| Ctrl+Shift+Super+arrow | Tile the window to that half and the one below to the other. |
+| Ctrl+Super+arrow | Tile the window to that half. In a Domain that [tiles by itself](tiling/controls.md#keys), go to the window on that side. |
+| Ctrl+Shift+Super+arrow | Tile the window to that half and the one below to the other. In a Domain that tiles by itself, move the window to that side. |
 | Ctrl+Alt+F | Enter or leave full screen. |
 | Ctrl+Alt+Left, Ctrl+Alt+Right | Make a Split View with the window below. |
 | Ctrl+Super+drag inside a window | Move it from any point. |
@@ -103,9 +103,9 @@ Center icon turns into the speaker with its level for that time.
 
 | Input | What happens |
 |---|---|
-| Three fingers up, down, sideways | Open Mission Control, close it, slide the Desktops. Only directly on a display. |
+| Three fingers up, down, sideways | Open Expansion, close it, slide the Desktops. With Domains [one under another](tiling/domains.md#one-under-another) up and down slide them, and a fourth finger opens Expansion. Only directly on a display. |
 | Pointer at the top edge, in full screen | Shows the menu bar, with the window's title bar right under it as one piece. |
-| A window held at the top edge | After 180 ms, opens Mission Control. |
+| A window held at the top edge | After 180 ms, opens Expansion. |
 
 Settings › Trackpad changes the three fingers to four, or turns each gesture
 off.
@@ -175,7 +175,7 @@ who left that shortcut alone.
   with the table. Digits and the key above Tab go by their place on the
   keyboard, so Shift+Super+3 works on layouts where Shift+3 types something
   else. Other keys go by what they type.
-- `input.rs` decides whether the action may run now: locked, in Mission Control,
+- `input.rs` decides whether the action may run now: locked, in Expansion,
   or with a panel that holds the keyboard.
 - The compositor does windows, Spaces and quick screenshots itself. For the rest
   it sends one D-Bus call and never waits for the answer, so a slow program

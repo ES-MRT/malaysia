@@ -50,7 +50,7 @@ numbers, addresses of web and mail, and terminals never replace.
 
 ## Keyboard Shortcuts
 
-A sheet with fourteen categories at the left: Dock, Display, Mission Control,
+A sheet with fourteen categories at the left: Dock, Display, Expansion,
 Windows, Keyboard, Input Sources, Screenshots, Presenter Overlay, Services,
 Haibara, Accessibility, App Shortcuts, Function Keys and Modifier Keys.
 
@@ -81,11 +81,11 @@ picture for each part.
 
 ![Keyboard Shortcuts, Display](../images/settings-keyboard-shortcuts-display.webp)
 
-#### Mission Control shortcuts
+#### Expansion shortcuts
 
-![Keyboard Shortcuts, Mission Control](../images/settings-keyboard-shortcuts-mission-control.webp)
+![Keyboard Shortcuts, Expansion](../images/settings-keyboard-shortcuts-mission-control.webp)
 
-![Keyboard Shortcuts, Mission Control, part 2](../images/settings-keyboard-shortcuts-mission-control-2.webp)
+![Keyboard Shortcuts, Expansion, part 2](../images/settings-keyboard-shortcuts-mission-control-2.webp)
 
 #### Windows shortcuts
 
