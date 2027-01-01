@@ -449,6 +449,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         hidden: Vec::new(),
         dock: ::config::Dock::load(),
         screen_frame: ::config::ScreenFrame::load(),
+        frame_shown: spring::Spring::new(0.0, 0.0, Duration::ZERO),
         layouts_in_bar: ::config::MenuBar::load().tiling,
         keys,
         keyboard,

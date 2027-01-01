@@ -1,6 +1,6 @@
 use ctappearance::preferences::{Setting, ValueKind};
 use ctdesign::Rgba;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
@@ -18,7 +18,11 @@ pub struct EdgeSurface {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_color: Option<[f32; 3]>,
     pub background: EdgeBackground,
+    #[serde(deserialize_with = "transparency")]
+    pub transparency: f32,
 }
+
+pub const EDGE_TRANSPARENCIES: std::ops::RangeInclusive<f32> = 0.0..=0.9;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -57,6 +61,14 @@ pub(crate) const EDGE_COLORS: ValueKind = ValueKind::Choice(&[
     "custom",
 ]);
 pub(crate) const EDGE_BACKGROUNDS: ValueKind = ValueKind::Choice(&["blurred", "solid"]);
+pub(crate) const EDGE_TRANSPARENCY: ValueKind = ValueKind::Number(
+    *EDGE_TRANSPARENCIES.start() as f64,
+    *EDGE_TRANSPARENCIES.end() as f64,
+);
+
+fn transparency<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+    crate::clamped(deserializer, EDGE_TRANSPARENCIES)
+}
 
 impl ScreenFrame {
     pub const DOMAIN: &str = "screen-frame";
@@ -86,6 +98,11 @@ impl ScreenFrame {
             "background",
             EDGE_BACKGROUNDS,
             "The frame shows what is behind it blurred, or is solid.",
+        ),
+        Setting::new(
+            "transparency",
+            EDGE_TRANSPARENCY,
+            "How much of what is behind shows through the frame while background is solid, from 0 to 0.9.",
         ),
     ];
 
@@ -134,9 +151,24 @@ impl EdgeSurface {
                     a: design::SCREEN_FRAME_OPACITY,
                     ..color
                 });
-        match transparency_reduced || self.background == EdgeBackground::Solid {
-            true => Rgba { a: 1.0, ..tint },
-            false => tint,
+        let a = match self.background {
+            _ if transparency_reduced => 1.0,
+            EdgeBackground::Solid => 1.0 - self.transparency,
+            EdgeBackground::Blurred => tint.a,
+        };
+        Rgba { a, ..tint }
+    }
+
+    pub fn in_use(self) -> EdgeSurface {
+        EdgeSurface {
+            custom_color: self
+                .custom_color
+                .filter(|_| self.color == EdgeColor::Custom),
+            transparency: match self.background {
+                EdgeBackground::Blurred => 0.0,
+                EdgeBackground::Solid => self.transparency,
+            },
+            ..self
         }
     }
 }
@@ -177,5 +209,39 @@ mod tests {
             ..accent
         };
         assert_eq!(solid.tint(ACCENT, None, false), ACCENT);
+    }
+
+    #[test]
+    fn only_a_solid_edge_is_see_through_by_its_transparency_and_not_while_it_is_reduced() {
+        let blurred = EdgeSurface {
+            transparency: 0.4,
+            ..surface(EdgeColor::Accent)
+        };
+        assert_eq!(
+            blurred.tint(ACCENT, None, false).a,
+            design::SCREEN_FRAME_OPACITY
+        );
+        let solid = EdgeSurface {
+            background: EdgeBackground::Solid,
+            ..blurred
+        };
+        assert!((solid.tint(ACCENT, None, false).a - 0.6).abs() < 1e-6);
+        assert_eq!(solid.tint(ACCENT, None, true).a, 1.0);
+    }
+
+    #[test]
+    fn two_edges_look_alike_when_only_what_they_do_not_use_differs() {
+        let usual = surface(EdgeColor::Accent);
+        let with_leftovers = EdgeSurface {
+            custom_color: Some([1.0, 0.0, 0.0]),
+            transparency: 0.4,
+            ..usual
+        };
+        assert_eq!(with_leftovers.in_use(), usual);
+        let solid = EdgeSurface {
+            background: EdgeBackground::Solid,
+            ..with_leftovers
+        };
+        assert_ne!(solid.in_use(), usual);
     }
 }

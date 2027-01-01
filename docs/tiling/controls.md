@@ -47,12 +47,27 @@ them:
 
 - Dialogs, sheets and panels.
 - Windows of a fixed size.
-- The apps in Settings › Desktop & Dock › More Tiling Options › Loose Windows.
-  Settings and the calculators come in the list.
+- The apps with that rule. Settings and the calculators come with it.
 
-If an app is not in the list, press Add App… and write its command, as in a
-terminal, or its internal name. Settings says whether an open window matches. A
-window that gives no name is in the list too, with its title and its command:
-turn on its switch.
+## Rules for one app
+
+![The rules of foot](../images/settings-desktop-dock-app-rule.webp)
+
+Settings › Desktop & Dock › Rules has one list for the apps: each has its place
+and its look together. Press Add App…, choose it, and press it in the list.
+
+| Option | What it does |
+|---|---|
+| Stays loose | Its windows open over the others, where you leave them. |
+| Border while it is active, Border color | Always, never, or as in the others; and a color only for it. |
+| Close, minimize and zoom buttons | Always, never, or as in the others. |
+| Title bar | The same, for the one that Malaysia draws. |
+
+What you do not change stays as in the other apps. The rules work in the Domains
+that tile.
+
+If an app is not in the list, press By Its Command… and write its command, as in
+a terminal, or its internal name. Settings says whether an open window matches. A
+window that gives no name is in the list too, with its title and its command.
 
 Apps of X11, the old system, go only by their internal name.

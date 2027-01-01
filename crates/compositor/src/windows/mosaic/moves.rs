@@ -308,7 +308,7 @@ impl State {
         let main = self
             .seats_on(display, arranged)
             .find(|tile| order(tile) == Some(0))?;
-        let gap = self.mosaic.measures().window_gap;
+        let gap = self.measures().window_gap;
         let reach = gap.max(design::TILE_HANDLE_REACH);
         let area = target(main);
         let strip = Rectangle::new(
@@ -352,7 +352,7 @@ impl State {
 
     pub fn main_edge(&self, main: &Window) -> f64 {
         let area = target(main);
-        f64::from(area.loc.x + area.size.w) + f64::from(self.mosaic.measures().window_gap) / 2.0
+        f64::from(area.loc.x + area.size.w) + f64::from(self.measures().window_gap) / 2.0
     }
 
     pub fn drag_main_edge(&mut self, main: &Window, edge: f64) {
@@ -360,10 +360,7 @@ impl State {
         let Some(work) = self.work_area_of(&display) else {
             return;
         };
-        let (count, measures) = (
-            self.seats_on(&display, arranged).count(),
-            self.mosaic.measures(),
-        );
+        let (count, measures) = (self.seats_on(&display, arranged).count(), self.measures());
         self.mosaic.settings.main_width = main_width_at(work, count, measures, edge);
         self.mosaic.resizing = true;
         self.mosaic.stale = true;

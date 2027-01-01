@@ -60,12 +60,13 @@ pub fn custom_accent(stored: Option<[f32; 3]>) -> Option<Rgba> {
         .map(|[r, g, b]| Rgba { r, g, b, a: 1.0 })
 }
 
-pub fn accent_row(
+pub fn accent_circles(
+    (title, multicolor): (&'static str, &'static str),
     stored: Option<[f32; 3]>,
     chosen: State<Option<usize>>,
     disabled: bool,
     after: Option<Rect>,
-) -> Row {
+) -> Rect {
     let resolved = resolved();
     let mut swatches: Vec<_> = ACCENTS
         .iter()
@@ -75,21 +76,29 @@ pub fn accent_row(
         })
         .collect();
     swatches.extend(custom_accent(stored).map(|color| (tr!("custom-accent"), color)));
-    Row::new(tr!("color")).control(
-        rect()
-            .direction(Direction::Horizontal)
-            .spacing(ACCENT_GAP)
-            .child(
-                PalettePicker::new(tr!("color"), &swatches, chosen)
-                    .multicolor(tr!("multicolor"))
-                    .style(|style| PalettePickerStyle {
-                        spacing: ACCENT_GAP,
-                        ..style
-                    })
-                    .disabled(disabled),
-            )
-            .maybe_child(after),
-    )
+    rect()
+        .direction(Direction::Horizontal)
+        .spacing(ACCENT_GAP)
+        .child(
+            PalettePicker::new(title, &swatches, chosen)
+                .multicolor(multicolor)
+                .style(|style| PalettePickerStyle {
+                    spacing: ACCENT_GAP,
+                    ..style
+                })
+                .disabled(disabled),
+        )
+        .maybe_child(after)
+}
+
+pub fn accent_row(
+    stored: Option<[f32; 3]>,
+    chosen: State<Option<usize>>,
+    disabled: bool,
+    after: Option<Rect>,
+) -> Row {
+    let titles = (tr!("color"), tr!("multicolor"));
+    Row::new(tr!("color")).control(accent_circles(titles, stored, chosen, disabled, after))
 }
 
 pub fn tones(style: IconStyle) -> &'static [(IconTone, &'static str)] {

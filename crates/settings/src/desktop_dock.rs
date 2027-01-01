@@ -14,8 +14,8 @@ use crate::controls::{
 };
 use crate::localize::tr;
 
+mod apps;
 mod edges;
-mod loose;
 mod more;
 mod rules;
 mod tiling;
@@ -23,6 +23,7 @@ mod tiling;
 const DOMAIN: &str = "dock";
 const WIDGETS: &str = "widgets";
 const TILING_PAGE: &str = "desktop-dock-tiling";
+const RULES_PAGE: &str = "desktop-dock-tiling-rules";
 
 fn switch(domain: &'static str, key: &'static str, label: &'static str, on: bool) -> Row {
     switch_unless(false, domain, key, label, on)
@@ -268,6 +269,14 @@ pub fn pane(offered: &BTreeMap<String, Offer>) -> Pane {
         BLACK,
         more::form(&tiling),
     ));
+    let rules = Pane::new(
+        RULES_PAGE,
+        tr!("tiling-rules"),
+        Symbol::MenubarDockRectangle,
+        BLACK,
+        rules::form(&tiling, &displays),
+    );
+    let pane = pane.page(apps::pages(rules, &tiling));
     tiling::hidden_topics(&tiling)
         .into_iter()
         .fold(pane, Pane::topic)

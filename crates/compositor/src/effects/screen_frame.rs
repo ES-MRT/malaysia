@@ -1,6 +1,8 @@
+use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Duration;
 
-use ::config::{EdgeSurface, Expansion, ScreenFrame};
+use ::config::{EdgeBackground, EdgeSurface, Expansion, FrameDock, ScreenFrame};
 use ctdesign::Rgba;
 use smithay::backend::renderer::gles::{GlesError, GlesRenderer, GlesTexProgram};
 use smithay::output::Output;
@@ -13,11 +15,13 @@ use super::{Effects, pixels, placed};
 use crate::capture::transformed_size;
 use crate::layers::{drawn_at, shell_layer};
 use crate::protocols::effects::committed;
-use crate::state::{Element, Row};
+use crate::state::{Element, Row, State};
 use crate::workspaces::axis::Axis;
 use crate::workspaces::desktops::stride;
 
 pub const GROUNDS: usize = 7;
+const OMEGA: f64 = design::TILE_OMEGA as f64;
+const DAMPING: f64 = design::TILE_DAMPING as f64;
 const NO_COPY: f32 = f32::MAX;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -41,7 +45,8 @@ pub struct Outline {
 
 pub struct Edges {
     program: GlesTexProgram,
-    pub frame: ScreenFrame,
+    frame: ScreenFrame,
+    pub shown: Cell<f64>,
     expansion: EdgeSurface,
     material: Material,
     pub strip: Material,
@@ -69,6 +74,7 @@ impl Edges {
         Ok(Edges {
             program: ring::compile(renderer)?,
             frame: ScreenFrame::default(),
+            shown: Cell::default(),
             expansion: EdgeSurface::default(),
             material: blur::STRIP,
             strip: blur::STRIP,
@@ -78,20 +84,18 @@ impl Edges {
 
     pub fn restyle(&mut self, appearance: &ctappearance::Resolved) {
         self.frame = ScreenFrame::load();
-        self.expansion = Expansion::load().surface;
+        self.frame.surface = self.frame.surface.in_use();
+        self.expansion = Expansion::load().surface.in_use();
         let wallpaper = ctappearance::load_dominant();
         let material = |surface: &EdgeSurface| {
             blur::edge(
                 surface.tint(appearance.accent, wallpaper, appearance.reduce_transparency),
                 surface.chosen_color(appearance.accent, wallpaper).is_some(),
+                surface.background == EdgeBackground::Blurred,
             )
         };
         self.material = material(&self.frame.surface);
-        let usual = EdgeSurface {
-            custom_color: self.expansion.custom_color,
-            ..EdgeSurface::default()
-        };
-        let plain = !self.frame.shown && self.expansion == usual;
+        let plain = !self.frame.shown && self.expansion == EdgeSurface::default();
         self.strip = match plain {
             true => blur::STRIP,
             false => material(&self.expansion),
@@ -111,6 +115,37 @@ impl Edges {
             },
             false => INKS_OVER_DARK,
         };
+    }
+
+    pub fn joins_dock(&self) -> bool {
+        self.frame.dock == FrameDock::PartOfFrame
+    }
+}
+
+fn whole(shown: bool) -> f64 {
+    f64::from(u8::from(shown))
+}
+
+impl State {
+    pub fn reload_screen_frame(&mut self) {
+        let was = whole(self.screen_frame.shown);
+        self.screen_frame = ScreenFrame::load();
+        if whole(self.screen_frame.shown) != was {
+            let now = self.start_time.elapsed();
+            self.frame_shown.retarget(OMEGA, DAMPING, was, now);
+        }
+        self.restyle(false);
+        self.fit_to_work_area();
+        self.rearrange_expansion();
+    }
+
+    pub fn advance_screen_frame(&mut self, now: Duration) {
+        let target = whole(self.screen_frame.shown);
+        let shades = f64::from(u8::MAX);
+        let moving = self
+            .frame_shown
+            .advance(OMEGA, DAMPING, target, now, shades);
+        self.needs_redraw |= moving.is_some();
     }
 }
 
@@ -284,9 +319,11 @@ impl Effects {
         if copies.iter().all(Option::is_none) {
             return None;
         }
+        let shown = self.edges.shown.get().clamp(0.0, 1.0);
+        let reveal = reveal * shown;
         let width = f64::from(design::SCREEN_FRAME_WIDTH) * reveal;
         let side = pixels(width, scale);
-        let bar = f64::from(row.layers.non_exclusive_zone().loc.y).max(width);
+        let bar = (f64::from(row.layers.non_exclusive_zone().loc.y) * shown).max(width);
         let joined = self.edges.frame.surface == self.edges.expansion;
         let covered = strip.map_or(0, |strip| far_edge(axis, strip));
         let covering: Point<i32, Physical> = axis.point(0, if joined { covered } else { 0 });
@@ -311,7 +348,7 @@ impl Effects {
             strip: strip.filter(|_| !joined && covered > axis.across(hollow.loc)),
             axis,
         };
-        if self.edges.frame.holds_dock()
+        if self.edges.joins_dock()
             && let Some(dock) = shell_layer(row.layers, Layer::Top, "dock")
             && let Some(at) = drawn_at(dock, row.layers, shell)
         {
@@ -346,7 +383,7 @@ impl Effects {
             && row.expansion.strip_shift().is_some();
         let scale = output.current_scale().fractional_scale();
         let outline = transformed_size(output)
-            .filter(|_| self.edges.frame.shown && !waits_for_the_strip)
+            .filter(|_| self.edges.shown.get() > 0.0 && !waits_for_the_strip)
             .and_then(|screen| self.screen_outline(row, screen, strip, scale));
         if let Some(outline) = outline {
             self.push_outline(outline, output, scale, frame);
@@ -382,9 +419,14 @@ impl Effects {
         }
         let grounds = outline.grounds();
         let pass = self.backdrop.as_ref().map(|programs| &programs.gathered);
-        let see_through = |material: &Material| material.veil.a < 1.0;
+        let shown = self.edges.shown.get().clamp(0.0, 1.0) as f32;
         let ring = |piece: usize, hollow, bump, copies: [Option<i32>; 2], material: Material| {
-            let gathered = pass.filter(|_| see_through(&material)).cloned();
+            let gathered = pass.filter(|_| material.blurs()).cloned();
+            let seen = if material.blur > 0.0 {
+                1.0
+            } else {
+                material.veil.a
+            };
             let veil = Rgba {
                 a: gathered.as_ref().map_or(1.0, |_| material.veil.a),
                 ..material.veil
@@ -404,6 +446,7 @@ impl Effects {
                 grounds,
                 corner: outline.corner,
                 material: Material { veil, ..material },
+                opacity: shown * seen,
                 scale,
                 kept: kept.clone(),
                 program: self.edges.program.clone(),
@@ -426,8 +469,7 @@ impl Effects {
             let hollow = outline.hollow + FrameExtents::new(past.x, 0, past.y, 0);
             frame.push(ring(1, hollow, None, outline.copies, self.edges.strip));
         }
-        let blurred =
-            see_through(&material) || outline.strip.is_some() && see_through(&self.edges.strip);
+        let blurred = material.blurs() || outline.strip.is_some() && self.edges.strip.blurs();
         if let Some(programs) = self.backdrop.as_ref().filter(|_| blurred) {
             frame.extend(
                 grounds
@@ -616,6 +658,7 @@ mod tests {
         let edge = blur::edge(
             EdgeSurface::default().tint(Rgba::TRANSPARENT, None, false),
             false,
+            true,
         );
         assert_eq!(
             (edge.veil, edge.cap, edge.blur, edge.saturation),

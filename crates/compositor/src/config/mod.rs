@@ -103,12 +103,7 @@ impl State {
             Reader::Accessibility => self.apply_accessibility(),
             Reader::Game => self.reload_game(),
             Reader::Tiling => self.reload_tiling(),
-            Reader::ScreenFrame => {
-                self.screen_frame = config::ScreenFrame::load();
-                self.restyle(false);
-                self.fit_to_work_area();
-                self.rearrange_expansion();
-            }
+            Reader::ScreenFrame => self.reload_screen_frame(),
             Reader::MenuBar => self.layouts_in_bar = config::MenuBar::load().tiling,
             Reader::Expansion => {
                 self.expansion.strip.axis = config::Expansion::load().domains.into();

@@ -83,7 +83,7 @@ use crate::windows::mosaic::{Mosaic, concealed, front_to_back};
 use crate::windows::sheet::{asks_the_person, main_window};
 use crate::windows::tile_drag::TileDrag;
 use crate::workspaces::desktops::{Sight, Slide, desktop_start, gap, gap_start, stride};
-use crate::workspaces::expansion::strip::{Hit, close_centre, split_shares, under_the_name};
+use crate::workspaces::expansion::strip::{Hit, close_centre, split_shares};
 use crate::workspaces::expansion::{Expansion, Lifted, of_app};
 use crate::workspaces::full_screen::{
     Growth, Pace, cover, desktop_number, desktop_of, divider, full_screen_window, in_view,
@@ -701,22 +701,23 @@ fn push_strip(
             .unwrap_or_else(|| Name::Desktop(desktop_number(index, is_desktop)));
         (index, cell(index), name, 1.0)
     });
+    let layouts = strip.shows_layouts(count, output);
     effects.push_desktop_names(
         renderer,
         ghost.into_iter().chain(slot_name).chain(cells),
-        strip.grown,
+        (strip.grown, layouts),
         bar,
         scale,
         frame,
     );
-    if strip.shows_layouts(count, output) {
+    if layouts {
         let buttons = (0..count).filter_map(|index| {
             let desktop = desktop_of(row.desktops, index)?;
             let display = &row.expansion.display;
             let own = row.tiling.own_layout(display, desktop);
             Some(LayoutButton {
                 index,
-                area: on_screen(under_the_name(placed(index))),
+                area: on_screen(strip.beside_the_name(index, placed(index))),
                 layout: own.unwrap_or_else(|| row.tiling.general()),
                 own: own.is_some(),
             })
@@ -896,6 +897,7 @@ pub struct State {
     pub hidden: Vec<Hidden>,
     pub dock: Dock,
     pub screen_frame: ::config::ScreenFrame,
+    pub frame_shown: Spring,
     pub layouts_in_bar: bool,
     pub keyboard: config::Keyboard,
     pub keys: crate::keys::Keys,
@@ -1008,6 +1010,7 @@ impl State {
             self.advance_growth(now);
             self.advance_expansion(now);
             self.advance_bar(now);
+            self.advance_screen_frame(now);
             self.advance_arrivals(now);
             self.advance_edit_space(now);
             self.advance_tile_drag(now);
@@ -1226,8 +1229,14 @@ impl State {
         let tiled = self.mosaic.look(self.expansion.progress.value);
         let (renderer, effects) = self.backend.renderer_and_effects();
         effects.tiled.set(tiled);
+        effects.edges.shown.set(self.frame_shown.value);
         elements(renderer, effects, row, output, &mut self.frame_elements);
         effects.tiled.take();
+        let strip = &mut self.expansion.strip;
+        if primary && strip.grown {
+            let names = effects.desktop_name_widths(output.current_scale().fractional_scale());
+            self.needs_redraw |= std::mem::replace(&mut strip.names, names) != names;
+        }
     }
 
     pub fn frame_done(&mut self, index: usize) {

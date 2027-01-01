@@ -40,8 +40,11 @@ They sit at the left end of the bar, as in a browser, and act on the whole group
 To close one tab, point at it and press its ×.
 
 Settings › Desktop & Dock › More Tiling Options › Tabs can put the buttons in the
-active tab instead. There red closes only that window. The same place puts the
-bar below the windows and not above.
+active tab instead. There red closes only that window, and the tabs fill the
+whole bar: drag the active one to move the window. The same place puts the bar
+below the windows and not above.
+
+![The tabs fill the bar, and the active one has the three buttons](../images/tiling-tabs-own-buttons.webp)
 
 ## Apps that draw their own bar
 

@@ -97,7 +97,11 @@ fn choose_color(key: &'static str, shown: Rgba) {
     });
 }
 
-fn accent_row(stored: Option<[f32; 3]>, chosen: State<Option<usize>>, disabled: bool) -> Row {
+pub fn own_color_circle(
+    stored: Option<[f32; 3]>,
+    disabled: bool,
+    keep: impl Fn(Rgba) + Clone + 'static,
+) -> Rect {
     let size = SETTINGS.swatch_size as f32;
     let custom = look::custom_accent(stored);
     let shown = custom.unwrap_or(resolved().control_accent);
@@ -111,20 +115,26 @@ fn accent_row(stored: Option<[f32; 3]>, chosen: State<Option<usize>>, disabled: 
             )
             .width(Size::px(size))
             .height(Size::px(size)),
-        None => swatch(size, ShapeStyle::Role(Role::SystemFill), None, false).child(
-            Image::system(Symbol::Plus)
-                .size(size / 2.0)
-                .color(Palette::current().secondary_label),
-        ),
+        None => swatch(size, ShapeStyle::Role(Role::SystemFill), None, false)
+            .border(
+                Border::new()
+                    .width(HAIRLINE)
+                    .alignment(BorderAlignment::Inner)
+                    .fill(color(Palette::current().outline)),
+            )
+            .child(
+                Image::system(Symbol::Plus)
+                    .size(size / 2.0)
+                    .color(Palette::current().secondary_label),
+            ),
     };
-    let choose = choose
+    choose
         .a11y_role(AccessibilityRole::Button)
         .a11y_alt(tr!("choose-color"))
         .map(disabled.then_some(SWITCH.disabled_opacity), Rect::opacity)
         .maybe(!disabled, |circle| {
-            circle.on_press(move |_| choose_color("accent_color", shown))
-        });
-    look::accent_row(stored, chosen, disabled, Some(choose))
+            circle.on_press(move |_| ColorPanel::show(shown, keep.clone()))
+        })
 }
 
 fn named_color(name: &str) -> Option<Rgba> {
@@ -371,10 +381,17 @@ pub fn pane() -> Pane {
         )
         .section(
             Section::titled(tr!("theme"))
-                .row(accent_row(
+                .row(look::accent_row(
                     config.accent_color,
                     accent,
                     *wallpaper_accent.read(),
+                    Some(own_color_circle(
+                        config.accent_color,
+                        *wallpaper_accent.read(),
+                        |color| {
+                            let _ = save("accent_color", channels(color));
+                        },
+                    )),
                 ))
                 .row(Row::new(tr!("text-highlight-color")).control(color_popup(
                     tr!("text-highlight-color"),

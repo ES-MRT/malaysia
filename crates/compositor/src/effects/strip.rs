@@ -20,7 +20,6 @@ use super::{
     Backdrop, Badge, Clipped, Effects, Lines, Lining, Placement, Shadow, blur, material_area,
     pixels, round_edges, shadow, solid,
 };
-use crate::localize::tr;
 use crate::protocols::color;
 use crate::protocols::effects::{MAX_RECTS, committed};
 use crate::state::Element;
@@ -54,20 +53,6 @@ pub struct LayoutButton {
     pub area: Rectangle<i32, Physical>,
     pub layout: SpaceLayout,
     pub own: bool,
-}
-
-fn name_of(layout: SpaceLayout) -> &'static str {
-    match layout {
-        SpaceLayout::Floating => tr!("layout-floating"),
-        SpaceLayout::MainAndStack => tr!("layout-main-and-stack"),
-        SpaceLayout::Columns => tr!("layout-columns"),
-        SpaceLayout::Grid => tr!("layout-grid"),
-        SpaceLayout::Spiral => tr!("layout-spiral"),
-        SpaceLayout::Ribbon => tr!("layout-ribbon"),
-        SpaceLayout::Tabs => tr!("layout-tabs"),
-        SpaceLayout::FloatingTabs => tr!("layout-floating-tabs"),
-        SpaceLayout::OneAtATime => tr!("layout-one-at-a-time"),
-    }
 }
 
 impl Chrome {
@@ -222,16 +207,20 @@ impl Effects {
         &self,
         renderer: &mut GlesRenderer,
         cells: impl Iterator<Item = (usize, Rectangle<i32, Physical>, Name<'a>, f32)>,
-        grown: bool,
+        (grown, layouts): (bool, bool),
         bar: Rectangle<i32, Physical>,
         scale: f64,
         frame: &mut Vec<Element>,
     ) {
         let gap = pixels(f64::from(design::SPACES_LABEL_GAP), scale);
+        let button = design::SPACES_LAYOUT_BUTTON_GAP + design::SPACES_LAYOUT_BUTTON_WIDTH;
+        let button = pixels(f64::from(button), scale);
+        let button_height = pixels(f64::from(design::SPACES_LAYOUT_BUTTON_HEIGHT), scale);
         let inset = pixels(f64::from(design::SPACES_LABEL_PILL_RADIUS), scale);
         let mut labels = self.labels.borrow_mut();
         for (slot, cell, name, opacity) in cells {
             let limit = cell.size.w - 2 * inset;
+            let has_button = layouts && matches!(name, Name::Desktop(_));
             let Some(text) = labels.desktop_name(
                 renderer,
                 slot,
@@ -246,8 +235,18 @@ impl Effects {
             if grown {
                 location.y = cell.loc.y + cell.size.h + gap;
             }
+            if layouts {
+                location.y += (button_height - text.pixels.h) / 2;
+            }
+            if has_button {
+                location.x -= button / 2;
+            }
             frame.extend(text.element(location, bar, opacity, scale));
         }
+    }
+
+    pub fn desktop_name_widths(&self, scale: f64) -> [f64; MAX_DESKTOPS] {
+        self.labels.borrow().desktop_name_widths(scale)
     }
 
     pub fn push_layout_buttons(
@@ -271,9 +270,8 @@ impl Effects {
                 ),
                 false => (self.edges.strip_inks.label, self.edges.strip_inks.pill),
             };
-            let limit = button.area.size.w - 2 * radius.round() as i32;
-            let name = (name_of(button.layout), ink);
-            if let Some(text) = labels.layout_name(renderer, button.index, name, limit, scale) {
+            let look = (button.layout, button.own);
+            if let Some(text) = labels.layout_symbol(renderer, look, ink, scale) {
                 let location = centred(text.pixels, button.area);
                 frame.extend(text.element(location, clip, 1.0, scale));
             }
@@ -481,27 +479,25 @@ impl Effects {
             ));
         }
         let material = self.edges.strip;
-        frame.push(
-            match self.backdrop.as_ref().filter(|_| material.veil.a < 1.0) {
-                Some(programs) => Element::Backdrop(Backdrop {
-                    id: self.strip.bar.clone(),
-                    commit: self.style,
-                    area: strip,
-                    shape: self.shape(strip, 0.0),
-                    material,
-                    trim: blur::NO_TRIM,
-                    scale,
-                    opacity: 1.0,
-                    programs: programs.clone(),
-                    probe: None,
-                }),
-                None => solid(
-                    &self.strip.bar,
-                    strip,
-                    material.flat(self.transparency_reduced),
-                ),
-            },
-        );
+        frame.push(match self.backdrop.as_ref().filter(|_| material.blurs()) {
+            Some(programs) => Element::Backdrop(Backdrop {
+                id: self.strip.bar.clone(),
+                commit: self.style,
+                area: strip,
+                shape: self.shape(strip, 0.0),
+                material,
+                trim: blur::NO_TRIM,
+                scale,
+                opacity: 1.0,
+                programs: programs.clone(),
+                probe: None,
+            }),
+            None => solid(
+                &self.strip.bar,
+                strip,
+                material.flat(self.transparency_reduced),
+            ),
+        });
         if !open {
             return;
         }

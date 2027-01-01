@@ -235,6 +235,8 @@ SETTINGS_SHORTCUTS_HEIGHT f32 settings-general.shortcuts-height
 SETTINGS_SHORTCUT_GROUPS_WIDTH f32 settings-general.shortcut-groups-width
 SETTINGS_LAYOUT_CARD [f32;2] settings-general.layout-card
 SETTINGS_TILING_SHEET [f32;2] settings-general.tiling-sheet
+SETTINGS_RULE_HEIGHT f32 settings-general.rule-height
+SETTINGS_RULE_TAG_OPACITY f32 settings-general.rule-tag-opacity
 SETTINGS_SHORTCUT_RADIUS f32 settings-general.shortcut-radius
 SETTINGS_STORAGE_BAR_HEIGHT f32 settings-general.storage-bar-height
 SETTINGS_STORAGE_BAR_RADIUS f32 settings-general.storage-bar-radius
@@ -266,8 +268,10 @@ SPACES_LABEL_PILL_LIFT f32 spaces-strip.label-pill-lift
 SPACES_LABEL_FONT Font spaces-strip.label-font
 SPACES_EXPANDED_LABEL_FONT Font spaces-strip.expanded-label-font
 SPACES_LABEL_GAP i32 spaces-strip.label-gap
+SPACES_LAYOUT_BUTTON_WIDTH i32 spaces-strip.layout-button-width
 SPACES_LAYOUT_BUTTON_HEIGHT i32 spaces-strip.layout-button-height
 SPACES_LAYOUT_BUTTON_GAP i32 spaces-strip.layout-button-gap
+SPACES_LAYOUT_SYMBOL_SIZE i32 spaces-strip.layout-symbol-size
 SPACES_LAYOUT_BUTTON_OWN_INK Rgba spaces-strip.layout-button-own-ink
 SPACES_LABEL_COLOR Rgba spaces-strip.label-color
 SPACES_RING_WIDTH i32 spaces-strip.ring-width
@@ -353,6 +357,14 @@ MENUBAR_BATTERY_BADGE_SCALE f32 shell.menubar.battery.badge-scale
 MENUBAR_BATTERY_BADGE_RING f32 shell.menubar.battery.badge-ring
 MENUBAR_CLOCK_TRACKING f32 shell.menubar.clock.tracking
 MENUBAR_CLOCK_LIFT f32 shell.menubar.clock.lift
+MENUBAR_LAYOUT_CARD_TILE [f32;2] shell.menubar.layout-card.tile
+MENUBAR_LAYOUT_CARD_GAP f32 shell.menubar.layout-card.gap
+MENUBAR_LAYOUT_CARD_PADDING f32 shell.menubar.layout-card.padding
+MENUBAR_LAYOUT_CARD_TITLE f32 shell.menubar.layout-card.title
+MENUBAR_LAYOUT_CARD_GENERAL f32 shell.menubar.layout-card.general
+MENUBAR_LAYOUT_CARD_SYMBOL f32 shell.menubar.layout-card.symbol
+MENUBAR_LAYOUT_CARD_HOVER f32 shell.menubar.layout-card.hover
+MENUBAR_LAYOUT_CARD_PREVIEW_MS u64 shell.menubar.layout-card.preview-ms
 MENUBAR_STATUS_MENU_WIDTH f32 shell.menubar.status-menu.width
 MENUBAR_STATUS_MENU_INSET f32 shell.menubar.status-menu.inset
 MENUBAR_STATUS_MENU_ROW f32 shell.menubar.status-menu.row

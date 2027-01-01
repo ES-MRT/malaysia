@@ -8,7 +8,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
-use config::{LayoutRule, NewWindows, OtherDesktops, SpaceLayout, TabBarPlace, Tiling};
+use config::{AppRule, LayoutRule, NewWindows, OtherDesktops, SpaceLayout, TabBarPlace, Tiling};
 use ctdesign::Rgba;
 use smithay::desktop::Space;
 use smithay::output::Output;
@@ -42,6 +42,7 @@ use tabs::{Tab, tab_of};
 
 pub struct Mosaic {
     settings: Tiling,
+    preview: Option<Tiling>,
     firefox_styled: bool,
     stale: bool,
     seen: u64,
@@ -67,10 +68,13 @@ struct Piece {
     bare: Cell<bool>,
     tabbed: Cell<bool>,
     plain: Cell<bool>,
+    beside_tiles: Cell<bool>,
     edged: Cell<bool>,
     served: Cell<bool>,
     target: Cell<Rectangle<i32, Logical>>,
-    loose: Cell<Option<(u32, bool)>>,
+    rule: Cell<Option<(u32, Option<usize>)>>,
+    border: Cell<Option<bool>>,
+    border_color: Cell<Option<Rgba>>,
 }
 
 struct Seat {
@@ -120,6 +124,21 @@ pub fn arranged(window: &Window) -> bool {
 
 pub fn seated(window: &Window) -> bool {
     arranged(window) || floats(window)
+}
+
+pub fn in_tiled_domain(window: &Window) -> bool {
+    seated(window) || piece(window).beside_tiles.get()
+}
+
+pub fn border(window: &Window, general: TiledLook) -> Option<(u8, Option<Rgba>)> {
+    let piece = piece(window);
+    let shown = in_tiled_domain(window) && piece.border.get().unwrap_or(general.border);
+    let color = || piece.border_color.get().or(general.border_color);
+    shown.then(|| (general.border_width, color()))
+}
+
+fn opaque([r, g, b]: [f32; 3]) -> Rgba {
+    Rgba { r, g, b, a: 1.0 }
 }
 
 fn floats(window: &Window) -> bool {
@@ -172,7 +191,7 @@ pub fn front_to_back(desktop: &Space<Window>) -> impl Iterator<Item = &Window> {
     free.chain(desktop.elements().rev().filter(|window| arranged(window)))
 }
 
-fn tiles_by_nature(window: &Window) -> bool {
+fn stands_alone(window: &Window) -> bool {
     window.alive()
         && placed(window)
         && !is_full_screen(window)
@@ -180,8 +199,10 @@ fn tiles_by_nature(window: &Window) -> bool {
         && !attached(window)
         && window.panel().is_none()
         && !system_window(window)
-        && window.resizable()
-        && !fixed_width(window)
+}
+
+fn tiles_by_nature(window: &Window) -> bool {
+    stands_alone(window) && window.resizable() && !fixed_width(window)
 }
 
 fn allowed(window: &Window, target: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
@@ -222,6 +243,7 @@ impl Mosaic {
     pub fn load() -> Mosaic {
         Mosaic {
             settings: Tiling::load(),
+            preview: None,
             firefox_styled: OtherDesktops::load().firefox_traffic_lights,
             stale: true,
             seen: 0,
@@ -245,27 +267,19 @@ impl Mosaic {
 
     fn in_use(&self) -> bool {
         let chosen = [&self.settings.own_layouts, &self.settings.rules];
-        self.seated || self.settings.automatic || chosen.iter().any(|rules| !rules.is_empty())
-    }
-
-    fn measures(&self) -> Measures {
-        Measures {
-            window_gap: self.settings.window_gap.into(),
-            edge_gap: self.settings.edge_gap.into(),
-            lone_without_gaps: self.settings.lone_window_without_gaps,
-            main_width: self.settings.main_width,
-            main_beside_tabs: self.settings.main_beside_tabs,
-        }
+        self.seated
+            || self.preview.is_some()
+            || self.settings.automatic
+            || chosen.iter().any(|rules| !rules.is_empty())
     }
 
     pub fn look(&self, unfolded: f64) -> TiledLook {
         let settings = &self.settings;
-        let color = settings
-            .border_color
-            .map(|[r, g, b]| Rgba { r, g, b, a: 1.0 });
         let dim = f64::from(u8::from(settings.dim_inactive)) * (1.0 - unfolded.clamp(0.0, 1.0));
         TiledLook {
-            border: settings.border.then_some((settings.border_width, color)),
+            border: settings.border,
+            border_width: settings.border_width,
+            border_color: settings.border_color.map(opaque),
             dim: dim as f32,
             unfolded,
         }
@@ -280,10 +294,41 @@ impl Mosaic {
 impl State {
     pub fn reload_tiling(&mut self) {
         self.mosaic.settings = Tiling::load();
+        self.mosaic.preview = None;
         self.mosaic.firefox_styled = OtherDesktops::load().firefox_traffic_lights;
         self.mosaic.desktops = self.desktops_in_order();
         self.mosaic.layouts.clear();
         self.mosaic.reread_apps();
+    }
+
+    pub fn preview_layout(&mut self, wanted: Option<(String, u32, SpaceLayout)>) {
+        let mosaic = &self.mosaic;
+        let preview =
+            wanted
+                .filter(|_| self.layout_menu_open())
+                .map(|(display, desktop, layout)| {
+                    mosaic.settings.with_layout(&display, desktop, layout)
+                });
+        if preview != self.mosaic.preview {
+            self.mosaic.preview = preview;
+            self.mosaic.stale = true;
+        }
+    }
+
+    pub fn tiled_edge_gap(&self) -> i32 {
+        let from_screen = i32::from(self.mosaic.settings.edge_gap);
+        (from_screen - self.screen_frame.width()).max(0)
+    }
+
+    fn measures(&self) -> Measures {
+        let settings = &self.mosaic.settings;
+        Measures {
+            window_gap: settings.window_gap.into(),
+            edge_gap: self.tiled_edge_gap(),
+            lone_without_gaps: settings.lone_window_without_gaps,
+            main_width: settings.main_width,
+            main_beside_tabs: settings.main_beside_tabs,
+        }
     }
 
     pub fn unpin(&mut self, window: &Window) {
@@ -306,6 +351,9 @@ impl State {
     }
 
     pub fn settle_mosaic(&mut self) {
+        if self.mosaic.preview.is_some() && !self.layout_menu_open() {
+            self.preview_layout(None);
+        }
         if !self.mosaic.in_use() {
             return;
         }
@@ -330,8 +378,9 @@ impl State {
         for desktop in &self.desktops {
             (desktop.id(), desktop.elements().len()).hash(&mut seen);
             for window in desktop.elements() {
-                let nature = (tiles_by_nature(window), window.draws_own_bar());
-                (window.id(), nature, entering_full_screen(window)).hash(&mut seen);
+                let nature = (stands_alone(window), tiles_by_nature(window));
+                (window.id(), nature, window.draws_own_bar()).hash(&mut seen);
+                entering_full_screen(window).hash(&mut seen);
                 let leads = floats(window) && tabs::leads(window);
                 let still = || !resizing(window) && requested_frame(window).is_none();
                 if let Some(frame) = desktop
@@ -373,8 +422,13 @@ impl State {
         for entry in 0..self.desktops.len() {
             let number = desktop_of(&self.desktops, entry);
             for (display, name) in &displays {
+                let tiling = self
+                    .mosaic
+                    .preview
+                    .as_ref()
+                    .unwrap_or(&self.mosaic.settings);
                 let layout = number.map_or(SpaceLayout::Floating, |number| {
-                    self.mosaic.settings.layout_of(name, number)
+                    tiling.layout_of(name, number)
                 });
                 let space = self.desktops[entry].id();
                 self.mosaic.layouts.push((space, display.clone(), layout));
@@ -392,13 +446,13 @@ impl State {
         let mut seated = false;
         for window in away {
             let piece = piece(window);
-            seated |= piece.seat.borrow().is_some();
+            seated |= piece.seat.borrow().is_some() || piece.beside_tiles.get();
             piece.arranged.set(false);
             piece.floats.set(false);
             piece.concealed.set(false);
         }
         for window in self.desktops.iter().flat_map(Space::elements) {
-            seated |= piece(window).seat.borrow().is_some();
+            seated |= piece(window).seat.borrow().is_some() || piece(window).beside_tiles.get();
         }
         self.mosaic.seated = seated;
         self.needs_redraw = true;
@@ -408,6 +462,7 @@ impl State {
     fn arrange_space(&mut self, entry: usize, display: &Output, layout: SpaceLayout) {
         let space = self.desktops[entry].id();
         let (mut row, mut new, mut leaving) = (Vec::new(), Vec::new(), Vec::new());
+        let mut loose = Vec::new();
         for window in self.desktops[entry].elements() {
             if self.window_output(window) != *display {
                 continue;
@@ -419,12 +474,22 @@ impl State {
                 Some(_) if tiles => row.push(window.clone()),
                 _ if piece(window).carried.get() || entering_full_screen(window) => {}
                 _ if tiles => new.push(window.clone()),
-                _ if piece(window).seat.borrow().is_some() => leaving.push(window.clone()),
-                _ => {}
+                _ => {
+                    if piece(window).seat.borrow().is_some() {
+                        leaving.push(window.clone());
+                    }
+                    loose.push(window.clone());
+                }
             }
+        }
+        for window in row.iter().chain(&new) {
+            piece(window).beside_tiles.set(false);
         }
         for window in leaving {
             self.leave_seat(&window, display);
+        }
+        for window in loose {
+            self.put_beside_tiles(&window, layout != SpaceLayout::Floating);
         }
         let mut active = row.last().cloned();
         row.sort_by_key(|window| (seated_in(window, space, display), arranged(window)));
@@ -456,7 +521,7 @@ impl State {
             .as_ref()
             .filter(|_| layout == SpaceLayout::Tabs)
             .and_then(|shown| self.tie(group, shown, false));
-        let frames = layout::frames(layout, work, row.len(), front, self.mosaic.measures());
+        let frames = layout::frames(layout, work, row.len(), front, self.measures());
         for (order, (window, frame)) in row.iter().zip(frames).enumerate() {
             let piece = piece(window);
             if piece.floats.replace(false) {
@@ -509,20 +574,24 @@ impl State {
         })
     }
 
+    fn app_rule(&self, window: &Window) -> Option<&AppRule> {
+        let Tiling { apps, .. } = &self.mosaic.settings;
+        if apps.is_empty() {
+            return None;
+        }
+        let known = &piece(window).rule;
+        let read = known.get().filter(|(at, _)| *at == self.mosaic.readings);
+        let (_, rule) = read.unwrap_or_else(|| {
+            let app_id = app_id_of(window).unwrap_or_default();
+            let rule = self.mosaic.settings.rule_of(&app_id, &command_of(window));
+            (self.mosaic.readings, rule)
+        });
+        known.set(Some((self.mosaic.readings, rule)));
+        apps.get(rule?)
+    }
+
     fn stays_loose(&self, window: &Window) -> bool {
-        let settings = &self.mosaic.settings;
-        if settings.loose_apps.is_empty() {
-            return false;
-        }
-        let known = &piece(window).loose;
-        if let Some((_, loose)) = known.get().filter(|(at, _)| *at == self.mosaic.readings) {
-            return loose;
-        }
-        let app_id = app_id_of(window).unwrap_or_default();
-        let command = command_of(window);
-        let loose = settings.leaves_loose(&app_id, command.iter().map(String::as_str));
-        known.set(Some((self.mosaic.readings, loose)));
-        loose
+        self.app_rule(window).is_some_and(|rule| rule.loose)
     }
 
     fn free_now(&self, window: &Window, display: &Output) -> Free {
@@ -604,10 +673,36 @@ impl State {
         }
     }
 
-    fn dress(&self, window: &Window, bare: bool) -> bool {
+    fn put_beside_tiles(&self, window: &Window, in_tiled_domain: bool) {
+        let beside = in_tiled_domain && stands_alone(window);
+        let was = piece(window).beside_tiles.replace(beside);
+        let changed = match (was, beside) {
+            (_, true) => self.dress(window, true),
+            (true, false) if is_full_screen(window) || waiting(window) => {
+                undress_in_full_screen(window)
+            }
+            (true, false) => {
+                undress(window);
+                true
+            }
+            (false, false) => false,
+        };
+        if changed {
+            send_changed_state(window);
+        }
+    }
+
+    fn dress(&self, window: &Window, title_bar: bool) -> bool {
+        let rule = self.app_rule(window);
+        let chosen = |own: fn(&AppRule) -> Option<bool>| rule.and_then(own);
+        let window_buttons = self.mosaic.settings.window_buttons;
+        let piece = piece(window);
+        piece.border.set(chosen(|rule| rule.border));
+        let color = rule.and_then(|rule| rule.border_color);
+        piece.border_color.set(color.map(opaque));
         let with = Dress {
-            bare,
-            buttons: self.mosaic.settings.window_buttons,
+            bare: !chosen(|rule| rule.title_bar).unwrap_or(title_bar),
+            buttons: chosen(|rule| rule.window_buttons).unwrap_or(window_buttons),
             firefox_styled: self.mosaic.firefox_styled,
         };
         dress(window, with)
@@ -623,7 +718,7 @@ impl State {
         }
         let piece = piece(window);
         let fresh = !piece.arranged.replace(true);
-        let dressed = self.dress(window, !self.mosaic.settings.title_bars);
+        let dressed = self.dress(window, self.mosaic.settings.title_bars);
         if fresh {
             mark_maximized(window.toplevel().unwrap(), false);
         }

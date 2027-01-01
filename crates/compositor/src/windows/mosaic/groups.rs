@@ -122,7 +122,7 @@ impl State {
             share_tile(&leader, window);
             let zoomed = tied.is_none() && filled(window);
             let dressed =
-                self.dress(window, false) | mark_maximized(window.toplevel().unwrap(), zoomed);
+                self.dress(window, true) | mark_maximized(window.toplevel().unwrap(), zoomed);
             self.conceal(entry, window, *window != shown);
             let leads = *window == leader && !tiled;
             let target = match leads {

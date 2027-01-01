@@ -35,7 +35,8 @@ pub struct Tiling {
     pub window_buttons: bool,
     pub tab_bar: TabBarPlace,
     pub tab_buttons: TabButtons,
-    pub loose_apps: Vec<String>,
+    #[serde(deserialize_with = "crate::valid_items")]
+    pub apps: Vec<AppRule>,
 }
 
 pub const MAIN_WIDTHS: std::ops::RangeInclusive<f32> = 0.3..=0.75;
@@ -102,7 +103,37 @@ pub struct LayoutRule {
     pub layout: SpaceLayout,
 }
 
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub struct AppRule {
+    pub app: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub loose: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border_color: Option<[f32; 3]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_buttons: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_bar: Option<bool>,
+}
+
 impl SpaceLayout {
+    pub const fn symbol(self) -> &'static str {
+        match self {
+            SpaceLayout::Floating => include_str!("symbols/layout-floating.svg"),
+            SpaceLayout::MainAndStack => include_str!("symbols/layout-main-and-stack.svg"),
+            SpaceLayout::Columns => include_str!("symbols/layout-columns.svg"),
+            SpaceLayout::Grid => include_str!("symbols/layout-grid.svg"),
+            SpaceLayout::Spiral => include_str!("symbols/layout-spiral.svg"),
+            SpaceLayout::Ribbon => include_str!("symbols/layout-ribbon.svg"),
+            SpaceLayout::Tabs => include_str!("symbols/layout-tabs.svg"),
+            SpaceLayout::FloatingTabs => include_str!("symbols/layout-floating-tabs.svg"),
+            SpaceLayout::OneAtATime => include_str!("symbols/layout-one-at-a-time.svg"),
+        }
+    }
+
     pub const ALL: [SpaceLayout; 9] = [
         SpaceLayout::Floating,
         SpaceLayout::MainAndStack,
@@ -222,7 +253,7 @@ impl Tiling {
         Setting::new(
             "edge-gap",
             ValueKind::Integer(*WINDOW_GAPS.start() as i64, *WINDOW_GAPS.end() as i64),
-            "Points between the tiled windows and the edges of the display.",
+            "Points between the tiled windows and the edges of the display, the frame included.",
         ),
         Setting::new(
             "lone-window-without-gaps",
@@ -232,7 +263,7 @@ impl Tiling {
         Setting::new(
             "border",
             ValueKind::Switch,
-            "A colored border goes around the active tiled window.",
+            "A colored border goes around the active window of a domain that tiles, loose windows too.",
         ),
         Setting::new(
             "border-width",
@@ -247,7 +278,7 @@ impl Tiling {
         Setting::new(
             "dim-inactive",
             ValueKind::Switch,
-            "Tiled windows that are not active are darker.",
+            "The windows of a domain that tiles are darker while they are not active.",
         ),
         Setting::new(
             "focus-follows-pointer",
@@ -262,7 +293,7 @@ impl Tiling {
         Setting::new(
             "window-buttons",
             ValueKind::Switch,
-            "Tiled windows keep their close, minimize and zoom buttons.",
+            "The windows of a domain that tiles, loose ones too, keep their close, minimize and zoom buttons.",
         ),
         Setting::new(
             "tab-bar",
@@ -275,9 +306,9 @@ impl Tiling {
             "Where a group of tabs has its window buttons: at the left end of the bar, for the whole group, or inside the active tab, for its window.",
         ),
         Setting::new(
-            "loose-apps",
+            "apps",
             ValueKind::List,
-            "Apps whose windows never tile, each by app id or by the program or the file that its command opens.",
+            "Rules for one app in the domains that tile, each {app, loose, border, border-color, window-buttons, title-bar}; app is its id, or the program or the file that its command opens; loose, its windows never tile; the rest, when missing, are as in the other apps.",
         ),
     ];
 
@@ -305,7 +336,7 @@ impl Tiling {
             .unwrap_or_else(|| self.general())
     }
 
-    fn with_layout(&self, display: &str, desktop: u32, layout: SpaceLayout) -> Tiling {
+    pub fn with_layout(&self, display: &str, desktop: u32, layout: SpaceLayout) -> Tiling {
         let own = LayoutRule {
             display: Some(display.to_owned()),
             desktop: Some(desktop),
@@ -362,12 +393,22 @@ impl Tiling {
         self.chosen_by == ChosenBy::Rules && self.rules.iter().any(|rule| rule.desktop.is_some())
     }
 
-    pub fn leaves_loose<'a>(&self, app_id: &str, command: impl Iterator<Item = &'a str>) -> bool {
-        let listed = |same: &dyn Fn(&str) -> bool| self.loose_apps.iter().any(|app| same(app));
-        let opens = |opened: &str| {
-            listed(&|app| [opened, file_name(opened)].contains(&app) || file_name(app) == opened)
-        };
-        !app_id.is_empty() && listed(&|app| app == app_id) || opened_by(command).any(opens)
+    pub fn rule_of(&self, app_id: &str, command: &[String]) -> Option<usize> {
+        let by_id = |rule: &AppRule| !app_id.is_empty() && rule.app == app_id;
+        let named = self.apps.iter().position(by_id);
+        named.or_else(|| self.apps.iter().position(|rule| rule.opens(command)))
+    }
+
+    pub fn store_apps(apps: &[AppRule]) -> io::Result<()> {
+        store_rules("apps", apps)
+    }
+}
+
+impl AppRule {
+    fn opens(&self, command: &[String]) -> bool {
+        let app = self.app.as_str();
+        opened_by(command.iter().map(String::as_str))
+            .any(|opened| [opened, file_name(opened)].contains(&app) || file_name(app) == opened)
     }
 }
 
@@ -385,7 +426,7 @@ pub fn opened_by<'a>(command: impl Iterator<Item = &'a str>) -> impl Iterator<It
     program.into_iter().chain(file)
 }
 
-fn store_rules(key: &str, rules: &[LayoutRule]) -> io::Result<()> {
+fn store_rules(key: &str, rules: &[impl Serialize]) -> io::Result<()> {
     let rules = toml::Value::try_from(rules).map_err(io::Error::other)?;
     crate::store(Tiling::DOMAIN, key, rules)
 }
@@ -422,7 +463,7 @@ impl Default for Tiling {
             own_layouts: Vec::new(),
             rules: Vec::new(),
             window_gap: 10,
-            edge_gap: 10,
+            edge_gap: 18,
             lone_window_without_gaps: true,
             border: true,
             border_width: 3,
@@ -433,12 +474,16 @@ impl Default for Tiling {
             window_buttons: true,
             tab_bar: TabBarPlace::Above,
             tab_buttons: TabButtons::Fixed,
-            loose_apps: [
+            apps: [
                 "org.malaysia.Settings",
                 "org.gnome.Calculator",
                 "org.kde.kcalc",
             ]
-            .map(str::to_owned)
+            .map(|app| AppRule {
+                app: app.to_owned(),
+                loose: true,
+                ..AppRule::default()
+            })
             .into(),
         }
     }
@@ -543,23 +588,27 @@ mod tests {
     }
 
     #[test]
-    fn a_loose_app_is_known_by_its_id_by_its_program_or_by_the_file_it_opens() {
-        let loose = |name: &str, app_id: &str, command: &[&str]| {
+    fn an_app_is_known_by_its_id_by_its_program_or_by_the_file_it_opens() {
+        let known = |name: &str, app_id: &str, command: &[&str]| {
             let tiling = Tiling {
-                loose_apps: vec![name.to_owned()],
+                apps: vec![AppRule {
+                    app: name.to_owned(),
+                    ..AppRule::default()
+                }],
                 ..Tiling::default()
             };
-            tiling.leaves_loose(app_id, command.iter().copied())
+            let command: Vec<String> = command.iter().map(|part| (*part).to_owned()).collect();
+            tiling.rule_of(app_id, &command).is_some()
         };
         let camera = ["/usr/bin/python3", "-u", "/home/ana/visor.py", "patio"];
-        assert!(loose("org.kde.kcalc", "org.kde.kcalc", &["kcalc"]));
-        assert!(loose("visor.py", "", &camera));
-        assert!(loose("/home/ana/visor.py", "", &camera));
-        assert!(loose("python3", "", &camera));
-        assert!(!loose("patio", "", &camera));
-        assert!(!loose("visor.py", "", &["python3", "otro.py"]));
-        assert!(loose("/usr/bin/visor", "", &["visor"]));
-        assert!(!loose("/usr/bin/visor", "", &["/opt/visor"]));
-        assert!(!loose("", "", &[]));
+        assert!(known("org.kde.kcalc", "org.kde.kcalc", &["kcalc"]));
+        assert!(known("visor.py", "", &camera));
+        assert!(known("/home/ana/visor.py", "", &camera));
+        assert!(known("python3", "", &camera));
+        assert!(!known("patio", "", &camera));
+        assert!(!known("visor.py", "", &["python3", "otro.py"]));
+        assert!(known("/usr/bin/visor", "", &["visor"]));
+        assert!(!known("/usr/bin/visor", "", &["/opt/visor"]));
+        assert!(!known("", "", &[]));
     }
 }

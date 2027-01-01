@@ -449,7 +449,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 - [What it does not do](docs/tiling/how-it-is-built.md#what-it-does-not-do) is in
   its page.
-- The border and the dimming of the other windows change with no fade.
+- The dimming of the other windows changes with no fade.
 - In Tabs, only the floating groups move by the free part of their bar.
 - A thumbnail of Expansion shows a group with its tab bar, while the large
   picture shows its windows apart.

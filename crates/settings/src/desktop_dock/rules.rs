@@ -1,15 +1,15 @@
 use std::collections::BTreeMap;
 
-use bk::app::use_watched;
+use bk::menu::MenuIcon;
 use bk::prelude::*;
 use bk::styles::IconButtonStyle;
-use config::{LayoutRule, MAX_DESKTOPS, Offer, SpaceLayout, Tiling};
+use config::{ChosenBy, LayoutRule, MAX_DESKTOPS, Offer, SpaceLayout, Tiling};
 use ctdesign::SPACE_2;
 use torin::prelude::Content;
 
-use super::list_sheet;
+use super::apps;
 use super::tiling::layout_name;
-use crate::controls::{choice_popup, saved, secondary, use_synced};
+use crate::controls::{keep, saved, secondary, use_synced};
 use crate::displays::display_name;
 use crate::localize::tr;
 use crate::notifications::SectionHeader;
@@ -47,25 +47,6 @@ pub fn own_layouts(own: &[LayoutRule], displays: &[Display]) -> String {
     own.collect::<Vec<_>>().join(", ")
 }
 
-pub fn summary(rules: &[LayoutRule], displays: &[Display]) -> String {
-    let rules = rules.iter().map(|rule| {
-        let display = match &rule.display {
-            Some(identity) => name_of(identity, displays),
-            None => tr!("tiling-rule-any-display").to_owned(),
-        };
-        let desktop = match rule.desktop {
-            Some(desktop) => tr!("tiling-desktop", desktop = desktop),
-            None => tr!("tiling-rule-all-domains").to_owned(),
-        };
-        let layout = layout_name(rule.layout);
-        format!("{display}, {desktop}: {layout}")
-    });
-    match rules.len() {
-        0 => tr!("tiling-rules-none").to_owned(),
-        _ => rules.collect::<Vec<_>>().join(" · "),
-    }
-}
-
 fn change(edit: impl FnOnce(&mut Vec<LayoutRule>)) -> std::io::Result<()> {
     let mut rules = Tiling::load().rules;
     edit(&mut rules);
@@ -80,68 +61,73 @@ fn change_one(index: usize, edit: impl FnOnce(&mut LayoutRule)) -> std::io::Resu
     })
 }
 
-#[derive(PartialEq)]
-pub struct Rules {
-    pub displays: Vec<Display>,
-    pub open: State<bool>,
+pub fn form(tiling: &Tiling, displays: &[Display]) -> Form {
+    let form = Form::new().section(domains(tiling, displays));
+    let form = match tiling.chosen_by {
+        ChosenBy::Rules => form.section(under_the_card(
+            Button::new(tr!("tiling-rules-add")).on_press(|_| {
+                let _ = change(|rules| {
+                    rules.push(LayoutRule {
+                        display: None,
+                        desktop: None,
+                        layout: SpaceLayout::MainAndStack,
+                    });
+                });
+            }),
+        )),
+        _ => form,
+    };
+    form.section(apps::section(tiling))
+        .section(under_the_card(apps::add_button()))
 }
 
-impl Component for Rules {
-    fn render(&self) -> impl IntoElement {
-        let tiling = use_watched(|| vec![config::domain_path(Tiling::DOMAIN)], Tiling::load);
-        let tiling = tiling.read();
-        let mut displays = self.displays.clone();
-        for identity in tiling.rules.iter().filter_map(|rule| rule.display.clone()) {
-            if !displays.iter().any(|display| display.identity == identity) {
-                let name = identity.clone();
-                displays.push(Display { identity, name });
-            }
+fn under_the_card(button: impl IntoElement + 'static) -> Section {
+    Section::new().header(HStack::new().child(button).child(Spacer::new()))
+}
+
+fn domains(tiling: &Tiling, displays: &[Display]) -> Section {
+    let section = Section::new().header(SectionHeader {
+        title: tr!("tiling-rules-domains"),
+        description: tr!(
+            "tiling-rules-detail",
+            layout = layout_name(tiling.general())
+        )
+        .into(),
+    });
+    if tiling.chosen_by != ChosenBy::Rules {
+        let use_rules = Button::new(tr!("tiling-rules-use")).on_press(|_| {
+            let _ = keep(Tiling::DOMAIN, "chosen-by", "rules");
+        });
+        return section.row(Row::new(tr!("tiling-rules-not-used")).control(use_rules));
+    }
+    if tiling.rules.is_empty() {
+        return section.row(Row::new(tr!("tiling-rules-empty")));
+    }
+    let mut displays = displays.to_vec();
+    for identity in tiling.rules.iter().filter_map(|rule| rule.display.clone()) {
+        if !displays.iter().any(|display| display.identity == identity) {
+            let name = identity.clone();
+            displays.push(Display { identity, name });
         }
-        let section = Section::new().header(SectionHeader {
-            title: tr!("tiling-rules"),
-            description: tr!(
-                "tiling-rules-detail",
-                layout = layout_name(tiling.general())
-            )
-            .into(),
-        });
-        let section = match tiling.rules.is_empty() {
-            true => section.row(Row::new(tr!("tiling-rules-empty"))),
-            false => section.child(line(
-                [
-                    tr!("tiling-rule-display"),
-                    tr!("tiling-rule-domain"),
-                    tr!("tiling-layout"),
-                ]
-                .map(|title| secondary(title).font(CAPTION).into_element()),
-                rect().width(Size::px(IconButtonStyle::tengen().size.0)),
-            )),
-        };
-        let section = tiling
-            .rules
-            .iter()
-            .enumerate()
-            .fold(section, |section, (index, rule)| {
-                section.child(RuleLine {
-                    index,
-                    rule: rule.clone(),
-                    displays: displays.clone(),
-                })
-            });
-        let section = match tiling.desktops_are_numbered_by_rule() {
-            true => section.footer(tr!("tiling-rules-keep-order")),
-            false => section,
-        };
-        let add = Button::new(tr!("tiling-rules-add")).on_press(|_| {
-            let _ = change(|rules| {
-                rules.push(LayoutRule {
-                    display: None,
-                    desktop: None,
-                    layout: SpaceLayout::MainAndStack,
-                });
-            });
-        });
-        list_sheet(section, add, self.open)
+    }
+    let titles = [
+        tr!("tiling-rule-display"),
+        tr!("tiling-rule-domain"),
+        tr!("tiling-layout"),
+    ];
+    let section = section.child(line(
+        titles.map(|title| secondary(title).font(CAPTION).into_element()),
+        rect().width(Size::px(IconButtonStyle::tengen().size.0)),
+    ));
+    let rules = tiling.rules.iter().enumerate();
+    let section = section.children(rules.map(|(index, rule)| RuleLine {
+        index,
+        rule: rule.clone(),
+        displays: displays.clone(),
+    }));
+    match tiling.desktops_are_numbered_by_rule() {
+        true => section.footer(tr!("tiling-rules-keep-order")),
+        false => section,
     }
 }
 
@@ -185,11 +171,16 @@ impl Component for RuleLine {
                 rule.desktop = (chosen > 0).then_some(chosen as u32)
             })
         });
-        let layout = choice_popup(
-            tr!("tiling-layout"),
-            SpaceLayout::ALL.map(|layout| (layout, layout_name(layout))),
-            self.rule.layout,
-            move |layout| change_one(index, |rule| rule.layout = layout),
+        let layout = use_synced(self.rule.layout as usize, move |chosen: usize| {
+            change_one(index, |rule| rule.layout = SpaceLayout::ALL[chosen])
+        });
+        let ink = bk::theme::resolved().menu.fg.to_hex();
+        let layout = SpaceLayout::ALL.into_iter().fold(
+            PopUpButton::new(tr!("tiling-layout"), layout),
+            |popup, layout| {
+                let drawing = layout.symbol().replace("currentColor", &ink);
+                popup.icon_item(layout_name(layout), MenuIcon::svg(drawing))
+            },
         );
         let any_display =
             PopUpButton::new(tr!("tiling-rule-display"), display).item(tr!("tiling-rule-any"));

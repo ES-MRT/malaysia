@@ -1,11 +1,11 @@
-use bk::choices::PalettePicker;
 use bk::prelude::*;
 use config::{BORDER_WIDTHS, SpaceLayout, TabBarPlace, TabButtons, Tiling, WINDOW_GAPS};
-use people::look::{channels, swatch_color, swatch_index};
+use people::look::{accent_circles, channels, swatch_color, swatch_index};
 
-use super::loose;
+use super::apps;
 use super::tiling::in_use;
 use super::{choice, switch};
+use crate::appearance::own_color_circle;
 use crate::controls::{keep, saved, use_synced, with_value};
 use crate::localize::tr;
 
@@ -58,7 +58,6 @@ pub fn form(tiling: &Tiling) -> Form {
                 tiling.window_buttons,
             )),
     )
-    .section(Section::titled(tr!("tiling-loose")).row(loose::row(tiling)))
 }
 
 fn active_window(tiling: &Tiling) -> Section {
@@ -77,6 +76,7 @@ fn active_window(tiling: &Tiling) -> Section {
                 BORDER_WIDTHS,
             ))
             .row(Row::new(tr!("tiling-border-color")).control(BorderColor {
+                app: None,
                 stored: tiling.border_color,
             })),
         false => section,
@@ -166,20 +166,40 @@ impl Component for Points {
 }
 
 #[derive(PartialEq)]
-struct BorderColor {
-    stored: Option<[f32; 3]>,
+pub struct BorderColor {
+    pub app: Option<String>,
+    pub stored: Option<[f32; 3]>,
+}
+
+fn store_border_color(app: Option<&str>, color: Option<Rgba>) -> std::io::Result<()> {
+    const KEY: &str = "border-color";
+    match (app, color) {
+        (Some(app), color) => apps::change(app, |rule| {
+            rule.border_color = color.map(|color| [color.r, color.g, color.b]);
+        }),
+        (None, Some(color)) => keep(DOMAIN, KEY, channels(color)),
+        (None, None) => saved(KEY, config::unset(DOMAIN, KEY)),
+    }
 }
 
 impl Component for BorderColor {
     fn render(&self) -> impl IntoElement {
-        const KEY: &str = "border-color";
-        let chosen = use_synced(swatch_index(self.stored), |index| {
-            match index.and_then(swatch_color) {
-                Some(color) => keep(DOMAIN, KEY, channels(color)),
-                None => saved(KEY, config::unset(DOMAIN, KEY)),
-            }
+        let app = self.app.clone();
+        let chosen = use_synced(swatch_index(self.stored), move |index| match index {
+            Some(0) => store_border_color(app.as_deref(), None),
+            _ => index.and_then(swatch_color).map_or(Ok(()), |color| {
+                store_border_color(app.as_deref(), Some(color))
+            }),
         });
-        PalettePicker::accents(tr!("tiling-border-color"), chosen)
-            .multicolor(tr!("tiling-theme-color"))
+        let general = match self.app {
+            Some(_) => tr!("tiling-app-as-the-rest"),
+            None => tr!("tiling-theme-color"),
+        };
+        let app = self.app.clone();
+        let own = own_color_circle(self.stored, false, move |color| {
+            let _ = store_border_color(app.as_deref(), Some(color));
+        });
+        let titles = (tr!("tiling-border-color"), general);
+        accent_circles(titles, self.stored, chosen, false, Some(own))
     }
 }

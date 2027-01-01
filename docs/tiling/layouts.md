@@ -71,13 +71,17 @@ Automatic tiling is on or a Domain has a layout.
 
 | Option | What it does |
 |---|---|
-| Between windows, To the edge of the screen | The free space, from 0 to 40 points. |
+| Between windows, To the edge of the screen | The free space, from 0 to 40 points. To the edge it is 18, what a window has with the [frame](frame.md) on. The frame counts in it, so at the sides the windows stay where they are when it comes or goes. |
 | Remove gaps when there is only one window | A window on its own fills the whole place. |
-| Show a border around it | A line around the active window, 1 to 8 points wide, in the theme color or another. |
+| Show a border around it | A line around the active window, 1 to 8 points wide, in the theme color, another or your own. It fades in and out as you change window. |
 | Darken the other windows | The active one stands out. |
 | Activate a window when the pointer moves over it | The window under the pointer is the active one, with no click. |
 | Show title bars | The bar that Malaysia draws. Apps that draw their own keep it. |
-| Show the close, minimize and zoom buttons | The red, yellow and green buttons of tiled windows. |
+| Show the close, minimize and zoom buttons | The red, yellow and green buttons. |
+
+The border, the darkening and the buttons reach the loose windows of a Domain
+that tiles too, Settings among them. In a Domain in Floating every window stays
+as always. One app can have [its own look](controls.md#rules-for-one-app).
 
 Where a new window goes is in Desktop & Dock › Tiling › Put new windows: at the
 end, as the main one, or next to the active one.

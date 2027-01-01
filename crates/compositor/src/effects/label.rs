@@ -5,7 +5,7 @@ use std::ops::Range;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 
-use config::MAX_DESKTOPS;
+use config::{MAX_DESKTOPS, SpaceLayout};
 use cosmic_text::{
     Align, Attrs, Buffer, Color, Ellipsize, EllipsizeHeightLimit, Family, FontSystem, Metrics,
     Shaping, SwashCache, Weight, Wrap,
@@ -27,6 +27,7 @@ use smithay::wayland::shell::xdg::{XdgToplevelSurfaceData, XdgToplevelSurfaceRol
 
 use super::{Badge, Cut, Effects, pixels};
 use crate::localize::tr;
+use crate::raster::{Canvas, symbol};
 use crate::state::{Element, State};
 use crate::windows::frame::{Window, buttons};
 
@@ -80,7 +81,7 @@ struct AppNames {
 pub struct Labels {
     fonts: Fonts,
     names: [[Label; MAX_DESKTOPS + 2]; 2],
-    layouts: [Label; MAX_DESKTOPS],
+    layouts: [[Option<(f64, Rgba, Text)>; SpaceLayout::ALL.len()]; 2],
     app_names: AppNames,
     title: Label,
     empty: Label,
@@ -294,23 +295,12 @@ impl Fonts {
             Color::rgb(r, g, b),
             |x, y, _, _, color| blend(&mut pixels, pixel_w, pixel_h, (x + offset, y), color),
         );
-        let texture = TextureBuffer::from_memory(
+        Text::upload(
             renderer,
             &pixels,
-            Fourcc::Abgr8888,
-            (pixel_w, pixel_h),
-            false,
-            1,
-            Transform::Normal,
-            None,
+            (logical_w, logical_h).into(),
+            (pixel_w, pixel_h).into(),
         )
-        .inspect_err(|error| tracing::warn!(%error, "label upload failed"))
-        .ok()?;
-        Some(Text {
-            texture,
-            size: (logical_w, logical_h).into(),
-            pixels: (pixel_w, pixel_h).into(),
-        })
     }
 
     fn refresh<'a>(
@@ -464,23 +454,63 @@ impl Labels {
             .refresh(label, renderer, font, color, limit, scale)
     }
 
-    pub fn layout_name(
+    pub fn layout_symbol(
         &mut self,
         renderer: &mut GlesRenderer,
-        index: usize,
-        (name, color): (&str, Rgba),
-        limit: i32,
+        (layout, own): (SpaceLayout, bool),
+        ink: Rgba,
         scale: f64,
     ) -> Option<&Text> {
-        let font = design::SPACES_EXPANDED_LABEL_FONT;
-        let label = &mut self.layouts[index];
-        set_text(label, name);
-        self.fonts
-            .refresh(label, renderer, font, color, limit, scale)
+        let kept = &mut self.layouts[usize::from(own)][layout as usize];
+        if !matches!(kept, Some((at, made_in, _)) if *at == scale && *made_in == ink) {
+            let side = design::SPACES_LAYOUT_SYMBOL_SIZE;
+            let across = pixels(f64::from(side), scale);
+            let canvas = Canvas {
+                width: across as usize,
+                height: across as usize,
+                scale: scale as f32,
+            };
+            let drawn = symbol(layout.symbol(), ink, &canvas);
+            let sizes = ((side, side).into(), (across, across).into());
+            *kept = Text::upload(renderer, &drawn, sizes.0, sizes.1).map(|text| (scale, ink, text));
+        }
+        kept.as_ref().map(|(.., text)| text)
+    }
+
+    pub fn desktop_name_widths(&self, scale: f64) -> [f64; MAX_DESKTOPS] {
+        std::array::from_fn(|index| {
+            let drawn = self.names[1][index].drawn.as_ref();
+            drawn.map_or(0.0, |text| f64::from(text.pixels.w) / scale)
+        })
     }
 }
 
 impl Text {
+    fn upload(
+        renderer: &mut GlesRenderer,
+        drawn: &[u8],
+        size: Size<i32, Logical>,
+        pixels: Size<i32, Physical>,
+    ) -> Option<Text> {
+        let texture = TextureBuffer::from_memory(
+            renderer,
+            drawn,
+            Fourcc::Abgr8888,
+            (pixels.w, pixels.h),
+            false,
+            1,
+            Transform::Normal,
+            None,
+        )
+        .inspect_err(|error| tracing::warn!(%error, "label upload failed"))
+        .ok()?;
+        Some(Text {
+            texture,
+            size,
+            pixels,
+        })
+    }
+
     pub fn element(
         &self,
         location: Point<i32, Physical>,

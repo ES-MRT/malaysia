@@ -1,7 +1,7 @@
 use ctappearance::preferences::{Setting, ValueKind};
 use serde::{Deserialize, Serialize};
 
-use crate::screen_frame::{EDGE_BACKGROUNDS, EDGE_COLORS, EdgeSurface};
+use crate::screen_frame::{EDGE_BACKGROUNDS, EDGE_COLORS, EDGE_TRANSPARENCY, EdgeSurface};
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
@@ -42,6 +42,11 @@ impl Expansion {
             "background",
             EDGE_BACKGROUNDS,
             "That bar shows what is behind it blurred, or is solid.",
+        ),
+        Setting::new(
+            "transparency",
+            EDGE_TRANSPARENCY,
+            "How much of what is behind shows through that bar while background is solid, from 0 to 0.9.",
         ),
     ];
 

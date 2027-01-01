@@ -29,6 +29,8 @@ pub enum Request {
     Windows(oneshot::Sender<Vec<Open>>),
     SeparateTab(oneshot::Sender<()>),
     MergeWindows(oneshot::Sender<()>),
+    Reload(oneshot::Sender<()>),
+    Preview(Option<(String, u32, SpaceLayout)>, oneshot::Sender<()>),
 }
 
 #[derive(Default)]
@@ -91,7 +93,21 @@ impl Service {
             })?;
         Tiling::load()
             .choose(&display, desktop, layout)
-            .map_err(|error| fdo::Error::IOError(error.to_string()))
+            .map_err(|error| fdo::Error::IOError(error.to_string()))?;
+        self.ask(Request::Reload, header, bus).await
+    }
+
+    async fn preview_layout(
+        &self,
+        display: String,
+        desktop: u32,
+        layout: String,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] bus: &zbus::Connection,
+    ) -> fdo::Result<()> {
+        let layout = SpaceLayout::from_key(&layout).map(|layout| (display, desktop, layout));
+        self.ask(|reply| Request::Preview(layout, reply), header, bus)
+            .await
     }
 
     async fn windows(
@@ -158,6 +174,14 @@ impl State {
             }
             Request::MergeWindows(reply) => {
                 self.merge_windows();
+                let _ = reply.send(());
+            }
+            Request::Reload(reply) => {
+                self.reload_tiling();
+                let _ = reply.send(());
+            }
+            Request::Preview(layout, reply) => {
+                self.preview_layout(layout);
                 let _ = reply.send(());
             }
         }

@@ -106,14 +106,13 @@ impl Effects {
                 ink.seen = seen;
                 ink.commit.increment();
             }
-            let clear = Rgba::TRANSPARENT;
             let close = tabs.close_at(index, band.width, band.layout);
             if let Some(left) = close.filter(|_| pointed != Pointed::Away) {
                 let side = f64::from(TAB_BAR.close);
                 let fill = match pointed {
                     Pointed::Pressed => look.ring,
                     Pointed::Close => look.tab_hover,
-                    _ => clear,
+                    _ => Rgba::TRANSPARENT,
                 };
                 let (shape, cross) = (placed(left, side, side), look.title(cut.main));
                 frame.extend(badge(&ink.close, ink.commit, shape, fill, cross));
@@ -136,13 +135,13 @@ impl Effects {
                 false if pointed == Pointed::Away => continue,
                 false => look.tab_hover,
             };
-            frame.extend(badge(&ink.pill, ink.commit, pill, fill, clear));
+            frame.extend(badge(&ink.pill, ink.commit, pill, fill, fill));
             if shown {
                 let line = pixels(f64::from(HAIRLINE), point_size);
                 let around = pill.bounds + FrameExtents::new(line, line, line, line);
                 let ring = self.shape(around, around.size.h as f32 / 2.0);
                 let fill = look.ring;
-                frame.extend(badge(&ink.ring, ink.commit, ring, fill, clear));
+                frame.extend(badge(&ink.ring, ink.commit, ring, fill, fill));
             }
         }
     }

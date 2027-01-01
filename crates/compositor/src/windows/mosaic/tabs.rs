@@ -59,6 +59,8 @@ pub fn tab_of(window: &Window) -> Rc<Tab> {
     tab.clone()
 }
 
+const WIDEST: f64 = design::TILING_TAB_WIDTH as f64;
+
 #[derive(Clone, Copy)]
 pub struct Row {
     left: f64,
@@ -68,11 +70,10 @@ pub struct Row {
 }
 
 impl Row {
-    fn new((left, right): (f64, f64), count: usize) -> Row {
+    fn new((left, right): (f64, f64), count: usize, widest: f64) -> Row {
         let (room, parts) = ((right - left).max(0.0), count as f64);
         let gap = f64::from(TAB_BAR.gap).min(room / parts / 2.0);
-        let widest = f64::from(design::TILING_TAB_WIDTH) + gap;
-        let step = ((room + gap) / parts).min(widest);
+        let step = ((room + gap) / parts).min(widest + gap);
         Row {
             left,
             width: step - gap,
@@ -116,11 +117,12 @@ impl Tabs {
             Some((_, lights)) => (lights + margin, width - margin),
             None => (margin, width - margin),
         };
-        let grip = match self.floating {
-            true => f64::from(design::TILING_TAB_GRIP),
-            false => 0.0,
+        let (grip, widest) = match (self.buttons, self.floating) {
+            (TabButtons::ActiveTab, _) => (0.0, f64::INFINITY),
+            (TabButtons::Fixed, true) => (f64::from(design::TILING_TAB_GRIP), WIDEST),
+            (TabButtons::Fixed, false) => (0.0, WIDEST),
         };
-        Row::new((left, right - grip), self.list.len())
+        Row::new((left, right - grip), self.list.len(), widest)
     }
 
     pub fn lights_in(&self, width: f64, layout: &ButtonLayout) -> Option<(f64, f64)> {
@@ -172,21 +174,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tabs_are_equal_never_pass_their_room_and_stop_at_their_widest() {
+    fn tabs_are_equal_and_stop_at_their_widest_or_fill_their_room_when_they_have_none() {
         for count in 1..=60 {
             for room in [(8.0, 300.0), (80.0, 1900.0), (10.0, 10.0)] {
-                let row = Row::new(room, count);
+                let row = Row::new(room, count, WIDEST);
                 let (left, width) = row.tab(count - 1);
                 assert!(width >= 0.0 && left + width <= room.1 + 0.001, "{count}");
-                assert!(width <= f64::from(design::TILING_TAB_WIDTH), "{count}");
+                assert!(width <= WIDEST, "{count}");
                 assert_eq!(row.tab(0).0, room.0);
+                let (left, width) = Row::new(room, count, f64::INFINITY).tab(count - 1);
+                assert!((left + width - room.1).abs() < 0.001, "{count}");
             }
         }
     }
 
     #[test]
     fn a_point_is_on_a_tab_between_two_or_past_the_last_one() {
-        let row = Row::new((10.0, 318.0), 3);
+        let row = Row::new((10.0, 318.0), 3, WIDEST);
         let (second, width) = row.tab(1);
         assert_eq!(row.tab_at(second), Some(1));
         assert_eq!(row.tab_at(second + width + 1.0), None);

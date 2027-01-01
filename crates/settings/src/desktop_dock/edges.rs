@@ -2,13 +2,14 @@ use bk::app::use_watched;
 use bk::color_picker::ColorPicker;
 use bk::prelude::*;
 use config::{
-    Dock, DomainsAxis, EdgeBackground, EdgeColor, EdgeSurface, Expansion, FrameDock, ScreenFrame,
+    Dock, DomainsAxis, EDGE_TRANSPARENCIES, EdgeBackground, EdgeColor, EdgeSurface, Expansion,
+    FrameDock, ScreenFrame,
 };
 use ctdesign::Rgba;
 use people::look::channels;
 
 use super::{DOMAIN, choice, switch, switch_unless};
-use crate::controls::{keep, use_synced};
+use crate::controls::{keep, use_synced, with_value};
 use crate::localize::tr;
 
 pub fn frame_section() -> Section {
@@ -132,7 +133,7 @@ fn surface_rows(section: Section, domain: &'static str, surface: EdgeSurface) ->
         })),
         _ => section,
     };
-    section.row(choice(
+    let section = section.row(choice(
         domain,
         "background",
         tr!("edge-background"),
@@ -145,7 +146,36 @@ fn surface_rows(section: Section, domain: &'static str, surface: EdgeSurface) ->
             ),
             (EdgeBackground::Solid, "solid", tr!("edge-background-solid")),
         ],
-    ))
+    ));
+    match surface.background {
+        EdgeBackground::Solid => section.row(Row::new(tr!("edge-transparency")).control(
+            EdgeTransparency {
+                domain,
+                transparency: surface.transparency,
+            },
+        )),
+        EdgeBackground::Blurred => section,
+    }
+}
+
+#[derive(PartialEq)]
+struct EdgeTransparency {
+    domain: &'static str,
+    transparency: f32,
+}
+
+impl Component for EdgeTransparency {
+    fn render(&self) -> impl IntoElement {
+        let domain = self.domain;
+        let percent = use_synced((self.transparency * 100.0).round(), move |percent: f32| {
+            keep(domain, "transparency", f64::from(percent.round()) / 100.0)
+        });
+        let shown = tr!("percent", value = format!("{:.0}", *percent.read()));
+        let (least, most) = EDGE_TRANSPARENCIES.into_inner();
+        let slider =
+            Slider::new(tr!("edge-transparency"), percent).range(least * 100.0..=most * 100.0);
+        with_value(slider, shown)
+    }
 }
 
 #[derive(PartialEq)]

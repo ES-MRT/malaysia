@@ -167,7 +167,7 @@ The compositor publishes what each display offers in
 | Key | Values | Default |
 |---|---|---|
 | `domains` | `horizontal`, `vertical`: domains are beside each other, or one under another | `horizontal` |
-| `color`, `custom-color`, `background` | as in [`screen-frame`](#screen-frame), for the bar with the domains | `automatic`, unset, `blurred` |
+| `color`, `custom-color`, `background`, `transparency` | as in [`screen-frame`](#screen-frame), for the bar with the domains | `automatic`, unset, `blurred`, `0` |
 
 ### `focus`
 
@@ -347,6 +347,7 @@ The tools AI apps use leave this domain out.
 | `color` | `automatic` (a neutral gray), `light`, `dark`, `accent`, `wallpaper`, `custom` | `automatic` |
 | `custom-color` | `[r, g, b]`, for `custom`; unset: the accent's | unset |
 | `background` | `blurred`, `solid` | `blurred` |
+| `transparency` | `0`–`0.9`, for `solid`: how much of what is behind shows through | `0` |
 
 ### `screen-time`
 
@@ -406,14 +407,14 @@ A domain is one Desktop on one display.
 | `chosen-by` | `general`, `individual`, `rules`: who chooses a domain's layout | `individual` |
 | `own-layouts` | with `individual`, the domains with a layout of their own: `display` (its id), `desktop` (its number) and `layout`, also `floating`; the desktop keeps it as domains move | `[]` |
 | `rules` | with `rules`, the same three; without `display` or `desktop` a rule covers them all, and the most precise one wins | `[]` |
-| `window-gap`, `edge-gap` | 0 to 40 points between windows, and to the edges | `10` |
+| `window-gap`, `edge-gap` | 0 to 40 points between windows, and to the edges, the frame included | `10`, `18` |
 | `lone-window-without-gaps` | `true`, `false` | `true` |
 | `border`, `border-width`, `border-color` | `true`, `false`; 1 to 8 points; `[r, g, b]`, unset: the accent's | `true`, `3`, unset |
 | `dim-inactive`, `focus-follows-pointer` | `true`, `false` | `false` |
-| `title-bars`, `window-buttons` | `true`, `false`: tiled windows keep the title bar that Malaysia draws, and its buttons | `true` |
+| `title-bars`, `window-buttons` | `true`, `false`: tiled windows keep the title bar that Malaysia draws; the windows of a domain that tiles, loose ones too, keep their buttons | `true` |
 | `tab-bar` | `above`, `below` | `above` |
 | `tab-buttons` | `fixed` (at the left end of the bar, for the group), `active-tab` (for its window) | `fixed` |
-| `loose-apps` | apps that never tile, by app id or by the program or file of their command | `["org.malaysia.Settings", "org.gnome.Calculator", "org.kde.kcalc"]` |
+| `apps` | rules for one app, each with `app`, its id or the program or file of its command, and any of `loose` (it never tiles), `border`, `border-color`, `window-buttons` and `title-bar`; what is missing is as in the others | Settings, `org.gnome.Calculator` and `org.kde.kcalc`, `loose` |
 
 ### `wallpaper`
 

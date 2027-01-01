@@ -1424,7 +1424,7 @@ impl State {
             }))
             .flatten()
             .collect();
-        let edge = f64::from(self.mosaic.settings().edge_gap);
+        let edge = f64::from(self.tiled_edge_gap());
         let expansion = &mut self.expansion;
         expansion.ribbons.clear();
         let homes: Vec<usize> = laid_out(desktop, expansion.app.as_ref(), &expansion.elsewhere)

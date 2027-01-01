@@ -11,6 +11,7 @@ mod graphics;
 mod gtk;
 mod help;
 mod items;
+mod layout_card;
 mod power_source;
 pub(crate) mod printing;
 mod recents;

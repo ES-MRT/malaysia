@@ -115,10 +115,16 @@ pub const STRIP: Material = Material {
     fade: UNFADED,
 };
 
-pub const fn edge(tint: Rgba, chosen: bool) -> Material {
+pub const fn edge(tint: Rgba, chosen: bool, blurred: bool) -> Material {
+    let (blur, saturation) = match blurred {
+        true => (STRIP.blur, STRIP.saturation),
+        false => (0.0, 1.0),
+    };
     Material {
+        blur,
+        saturation,
         veil: tint,
-        cap: if chosen { 1.0 } else { STRIP.cap },
+        cap: if chosen || !blurred { 1.0 } else { STRIP.cap },
         solid: tint,
         reduced: tint,
         ..STRIP
@@ -488,6 +494,10 @@ impl Material {
         } else {
             self.solid
         }
+    }
+
+    pub fn blurs(&self) -> bool {
+        self.veil.a < 1.0 && self.blur > 0.0
     }
 
     pub fn luma_over(&self, backdrop: Rgba) -> f32 {

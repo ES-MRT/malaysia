@@ -133,7 +133,9 @@ pub use printing::{JobRows, PrintSettings, Printing};
 pub use privacy::{AgentApp, Privacy, store_agent_app};
 pub use ratbag::watch_ratbag;
 pub use saving::{Moment, create_named, user_folder};
-pub use screen_frame::{EdgeBackground, EdgeColor, EdgeSurface, FrameDock, ScreenFrame};
+pub use screen_frame::{
+    EDGE_TRANSPARENCIES, EdgeBackground, EdgeColor, EdgeSurface, FrameDock, ScreenFrame,
+};
 pub use screen_time::{
     Day, Notice, ScreenTime, day_of, delete_usage, kept_days, record_screen_on, record_usage,
     today, week_of_screen_on, week_of_usage,
@@ -152,8 +154,8 @@ pub use sound::{
     FilterKind, Sound,
 };
 pub use tiling::{
-    BORDER_WIDTHS, ChosenBy, LayoutRule, MAIN_WIDTHS, MAX_DESKTOPS, NewWindows, SpaceLayout,
-    TabBarPlace, TabButtons, Tiling, WINDOW_GAPS, opened_by,
+    AppRule, BORDER_WIDTHS, ChosenBy, LayoutRule, MAIN_WIDTHS, MAX_DESKTOPS, NewWindows,
+    SpaceLayout, TabBarPlace, TabButtons, Tiling, WINDOW_GAPS, opened_by,
 };
 pub use time_limits::{TimeLimits, minutes_left, spend};
 pub use toml::Value as StoredValue;

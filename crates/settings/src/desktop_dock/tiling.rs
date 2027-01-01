@@ -7,8 +7,8 @@ use design::SETTINGS_LAYOUT_CARD;
 use torin::prelude::Position;
 
 use super::rules::{self, Display};
-use super::{TILING_PAGE, choice, switch};
-use crate::controls::{keep, sheet_button, use_synced, with_value};
+use super::{RULES_PAGE, TILING_PAGE, choice, switch};
+use crate::controls::{keep, use_synced, with_value};
 use crate::localize::tr;
 
 const DOMAIN: &str = Tiling::DOMAIN;
@@ -194,35 +194,9 @@ fn domains(tiling: &Tiling, displays: &[Display]) -> Section {
         ],
     );
     let section = Section::new().row(chosen_by.detail(detail));
-    let section = match tiling.chosen_by {
-        ChosenBy::Rules => section.row(
-            Row::new(tr!("tiling-rules"))
-                .detail(rules::summary(&tiling.rules, displays))
-                .control(EditRules {
-                    displays: displays.to_vec(),
-                }),
-        ),
-        _ => section,
-    };
-    section.row(Row::page(tr!("tiling-more"), TILING_PAGE).detail(tr!("tiling-more-detail")))
-}
-
-#[derive(PartialEq)]
-struct EditRules {
-    displays: Vec<Display>,
-}
-
-impl Component for EditRules {
-    fn render(&self) -> impl IntoElement {
-        let displays = self.displays.clone();
-        sheet_button(tr!("tiling-rules-edit"), move |open| {
-            rules::Rules {
-                displays: displays.clone(),
-                open,
-            }
-            .into_element()
-        })
-    }
+    section
+        .row(Row::page(tr!("tiling-rules"), RULES_PAGE).detail(tr!("tiling-rules-about")))
+        .row(Row::page(tr!("tiling-more"), TILING_PAGE).detail(tr!("tiling-more-detail")))
 }
 
 #[derive(PartialEq)]

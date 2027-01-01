@@ -29,7 +29,7 @@ flowchart LR
 | `effects/screen_frame.rs` | The frame, and the bar of Expansion in the same piece. |
 | `workspaces/axis.rs` | Which way the Desktops go. Expansion and the swipes are written once, along it. |
 | `crates/shell/src/menubar/spaces.rs` | The icon and its list, and the one that Expansion opens. |
-| `crates/settings/src/desktop_dock/` | The sections Tiling, Frame and Expansion, the rules and the loose apps. |
+| `crates/settings/src/desktop_dock/` | The sections Tiling, Frame and Expansion, and the rules of Domains and apps. |
 
 Paths without a crate are in `crates/compositor/src`.
 
@@ -80,11 +80,12 @@ may call it: it shows the titles and the commands of the open windows.
 | Member | What it does |
 |---|---|
 | `Current()` | For each display: its connector, its id, the number of the Desktop it shows (0 in full screen), its layout, the general one and whether this one is its own. |
-| `SetLayout(display, desktop, layout)` | Writes the choice where `chosen-by` says: the general layout, the Domain's own, or its rule. |
-| `Windows()` | The title, the app id and the command of each open window, for the list of loose apps. |
+| `SetLayout(display, desktop, layout)` | Writes the choice where `chosen-by` says: the general layout, the Domain's own, or its rule. It answers once the windows follow it. |
+| `PreviewLayout(display, desktop, layout)` | Arranges the Domain as `SetLayout` would and writes nothing; an empty layout, or the card closing, puts it back. |
+| `Windows()` | The title, the app id and the command of each open window, for the list of apps without a rule. |
 | `SeparateTab()`, `MergeWindows()` | Window › Move Tab to New Window and Window › Merge All Windows. |
 | `Changed` | Something in `Current` changed. |
-| `LayoutMenu(connector, desktop, x, y)` | The button under a thumbnail of Expansion was pressed: the menu bar opens the list there. |
+| `LayoutMenu(connector, desktop, x, y)` | The button beside the name of a Domain in Expansion was pressed: the menu bar opens the card there (`crates/shell/src/menubar/layout_card.rs`). |
 
 Every choice ends in a configuration file, and the compositor reads it again when
 it changes. So the menu, Settings and an editor are the same path.
@@ -100,6 +101,8 @@ it changes. So the menu, Settings and an editor are the same path.
   background.
 - The menu bar reads the frame's color to choose white or black text, as it does
   with the wallpaper.
+- A solid frame with transparency captures nothing: it is drawn as one flat
+  color.
 - In full screen there is no frame. Reduce Transparency and Increase Contrast
   make it solid.
 

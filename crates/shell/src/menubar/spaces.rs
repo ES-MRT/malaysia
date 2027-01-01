@@ -1,15 +1,8 @@
-use std::cell::Cell;
 use std::pin::pin;
-use std::rc::Rc;
 
 use bk::extension::connection;
-use bk::menu::{CheckState, MenuIcon, MenuItem, MenuView};
-use bk::platform::{
-    PopupAnchor, PopupConstraintAdjustment, PopupGravity, PopupId, PopupSpec, Popups,
-};
-use bk::theme::{over_glass, popover_palette, resolved};
+use bk::menu::{CheckState, MenuIcon, MenuItem};
 use config::{ChosenBy, SpaceLayout, Tiling};
-use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
 use futures_channel::mpsc::UnboundedSender;
 use futures_util::StreamExt;
@@ -20,6 +13,7 @@ use zbus::message::Type;
 use zbus::zvariant::DynamicType;
 use zbus::{MatchRule, MessageStream};
 
+use super::layout_card::LayoutCard;
 use crate::localize::tr;
 use crate::shared::base::apps::settings_pane;
 use crate::shared::base::bus::{Named, domain_changes};
@@ -90,49 +84,32 @@ async fn read(bus: &zbus::Connection) -> Option<Spaces> {
     })
 }
 
-fn shown(layout: SpaceLayout) -> (&'static str, &'static str) {
-    match layout {
-        SpaceLayout::Floating => (
-            tr!("layout-floating"),
-            include_str!("symbols/layout-floating.svg"),
-        ),
-        SpaceLayout::MainAndStack => (
-            tr!("layout-main-and-stack"),
-            include_str!("symbols/layout-main-and-stack.svg"),
-        ),
-        SpaceLayout::Columns => (
-            tr!("layout-columns"),
-            include_str!("symbols/layout-columns.svg"),
-        ),
-        SpaceLayout::Grid => (tr!("layout-grid"), include_str!("symbols/layout-grid.svg")),
-        SpaceLayout::Spiral => (
-            tr!("layout-spiral"),
-            include_str!("symbols/layout-spiral.svg"),
-        ),
-        SpaceLayout::Ribbon => (
-            tr!("layout-ribbon"),
-            include_str!("symbols/layout-ribbon.svg"),
-        ),
-        SpaceLayout::Tabs => (tr!("layout-tabs"), include_str!("symbols/layout-tabs.svg")),
-        SpaceLayout::FloatingTabs => (
-            tr!("layout-floating-tabs"),
-            include_str!("symbols/layout-floating-tabs.svg"),
-        ),
-        SpaceLayout::OneAtATime => (
-            tr!("layout-one-at-a-time"),
-            include_str!("symbols/layout-one-at-a-time.svg"),
-        ),
-    }
+pub(super) fn shown(layout: SpaceLayout) -> (&'static str, &'static str) {
+    let name = match layout {
+        SpaceLayout::Floating => tr!("layout-floating"),
+        SpaceLayout::MainAndStack => tr!("layout-main-and-stack"),
+        SpaceLayout::Columns => tr!("layout-columns"),
+        SpaceLayout::Grid => tr!("layout-grid"),
+        SpaceLayout::Spiral => tr!("layout-spiral"),
+        SpaceLayout::Ribbon => tr!("layout-ribbon"),
+        SpaceLayout::Tabs => tr!("layout-tabs"),
+        SpaceLayout::FloatingTabs => tr!("layout-floating-tabs"),
+        SpaceLayout::OneAtATime => tr!("layout-one-at-a-time"),
+    };
+    (name, layout.symbol())
 }
 
-fn layouts(tiling: &Tiling, display: &str, desktop: u32) -> Vec<MenuItem> {
+fn changed(tiling: &Tiling, desktop: u32) -> String {
     let number = desktop.to_string();
-    let changed = match tiling.chosen_by {
+    match tiling.chosen_by {
         _ if desktop == 0 => tr!("layout-not-in-full-screen").to_owned(),
         ChosenBy::General => tr!("layout-for-every-domain").to_owned(),
         ChosenBy::Individual => tr!("layout-only-for-desktop", desktop = number),
         ChosenBy::Rules => tr!("layout-rule-for-desktop", desktop = number),
-    };
+    }
+}
+
+fn layouts(tiling: &Tiling, display: &str, desktop: u32) -> Vec<MenuItem> {
     let (chosen, general) = (tiling.layout_of(display, desktop), tiling.general());
     let choice = |layout: SpaceLayout| {
         let (name, symbol) = shown(layout);
@@ -148,7 +125,7 @@ fn layouts(tiling: &Tiling, display: &str, desktop: u32) -> Vec<MenuItem> {
     };
     let [floating, tiled @ ..] = SpaceLayout::ALL.map(choice);
     [
-        MenuItem::header(changed),
+        MenuItem::header(changed(tiling, desktop)),
         floating,
         MenuItem::Separator,
         MenuItem::header(tr!("tiling")),
@@ -163,6 +140,18 @@ impl Spaces {
         self.in_view
             .iter()
             .find(|space| space.connector == connector)
+    }
+
+    fn card(&self, connector: &str, desktop: u32) -> Option<LayoutCard> {
+        let display = self.on(connector)?.display.clone();
+        let general = self.tiling.chosen_by != ChosenBy::General;
+        Some(LayoutCard {
+            title: changed(&self.tiling, desktop),
+            chosen: self.tiling.layout_of(&display, desktop),
+            general: general.then(|| self.tiling.general()),
+            display,
+            desktop,
+        })
     }
 
     pub(super) fn symbol(&self, connector: &str) -> Option<(Glyph, String)> {
@@ -315,57 +304,18 @@ async fn follow_layout_menu(
         else {
             continue;
         };
-        let items = match &*spaces.feed.peek() {
-            Feed::Ready(spaces) => spaces
-                .on(connector)
-                .map(|space| layouts(&spaces.tiling, &space.display, desktop)),
+        let card = match &*spaces.feed.peek() {
+            Feed::Ready(spaces) => spaces.card(connector, desktop),
             _ => None,
         };
-        if let Some(items) = items {
+        if let Some(card) = card {
             let open = Callback::new(move |(_, dismissed): (Area, Dismissed)| {
-                Some(pop_up_under(items.clone(), (x, y), dismissed))
+                Some(card.clone().open((x, y), dismissed))
             });
             show(opened, "layout-menu".to_owned(), Area::default(), &open);
         }
     }
     Ok(())
-}
-
-fn pop_up_under(items: Vec<MenuItem>, (x, y): (i32, i32), dismissed: Dismissed) -> PopupId {
-    let (width, height) =
-        MenuView::preferred_size(&items, over_glass(popover_palette(&resolved())));
-    let popups = Popups::get();
-    let opened = Rc::new(Cell::new(None));
-    let close = {
-        let (popups, opened) = (popups.clone(), opened.clone());
-        move || {
-            if let Some(menu) = opened.get() {
-                popups.close(menu);
-            }
-        }
-    };
-    let menu = MenuView::new(items, |id| _ = choose(&id), close)
-        .with_popover_metrics()
-        .style(over_glass);
-    let spec = PopupSpec {
-        anchor_rect: (x, 0, 1, 1),
-        anchor: PopupAnchor::Top,
-        gravity: PopupGravity::Bottom,
-        offset: (0, y),
-        size: (width as u32, height as u32),
-        constraint_adjustment: PopupConstraintAdjustment {
-            slide_x: true,
-            slide_y: true,
-            resize_y: true,
-            ..PopupConstraintAdjustment::default()
-        },
-        grab: true,
-        on_dismissed: Some(dismissed),
-        ..PopupSpec::default()
-    };
-    let menu = popups.open(spec, AppComponent::new(menu));
-    opened.set(Some(menu));
-    menu
 }
 
 #[cfg(test)]

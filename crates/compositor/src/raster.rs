@@ -94,6 +94,27 @@ pub fn draw(
         .collect()
 }
 
+pub fn symbol(svg: &str, ink: Rgba, canvas: &Canvas) -> Vec<u8> {
+    let scaled = Transform::scale(canvas.scale, canvas.scale);
+    let mut cover = vec![0.0_f32; canvas.width * canvas.height];
+    for path in svg.split("<path ").skip(1) {
+        let mut values = path.split('"').skip(1).step_by(2);
+        let opacity: Option<f32> = values.next().and_then(|opacity| opacity.parse().ok());
+        let Some((opacity, drawn)) = opacity.zip(values.next()) else {
+            continue;
+        };
+        let mask = canvas.cover(drawn, Fill::NonZero.into(), scaled);
+        for (under, over) in cover.iter_mut().zip(mask) {
+            *under += (1.0 - *under) * opacity * f32::from(over) / 255.0;
+        }
+    }
+    cover
+        .into_iter()
+        .flat_map(|alpha| [ink.r, ink.g, ink.b, 1.0].map(|channel| channel * alpha))
+        .map(|channel| (channel * 255.0).round() as u8)
+        .collect()
+}
+
 impl Canvas {
     fn cover(&self, path: &str, style: Style, transform: Transform) -> Vec<u8> {
         Mask::new(path)

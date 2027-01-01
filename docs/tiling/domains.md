@@ -19,9 +19,12 @@ the list. Choose it, and the Domain follows the general layout again.
 
 ### Rules
 
-![The list of rules, with two of them](../images/settings-desktop-dock-rules.webp)
+![The page Rules: the Domains above, the apps below](../images/settings-desktop-dock-rules.webp)
 
-1. Choose By rules, press Edit… beside Rules, and then Add Rule.
+Settings › Desktop & Dock › Rules has the rules of the Domains and, below, [those
+of each app](controls.md#rules-for-one-app).
+
+1. Press Use Rules, or choose By rules, and then Add Rule.
 2. Say on which display, on which Desktop and with which layout. Any and All
    leave one open.
 
@@ -37,8 +40,14 @@ themselves by use: if they did, the rule would change Desktop.
 
 ![Expansion with four Domains, each with its layout under it](../images/tiling-expansion.webp)
 
-Each thumbnail shows its windows as they are. The button under it says the
-layout of that Domain; press it to choose another without going there.
+Each thumbnail shows its windows as they are. The button beside its name has the
+drawing of that Domain's layout, in blue when it has one of its own. Press it and
+a card opens with the nine drawings. Hold the pointer over one and the Domain
+arranges itself to show how it looks; press it to keep it, or move away and it
+goes back. The arrows, Return and Esc work too. The button at the bottom of the
+card gives the Domain the general layout again.
+
+![The card with the nine drawings, and the Domain shown in Columns](../images/tiling-expansion-card.webp)
 
 A hidden window, such as a tab that is not the active one, shows apart, so you
 find it at a glance. A [ribbon](layouts.md#ribbon) is seen whole, and a white

@@ -50,7 +50,7 @@ and choose the layout they start with.
 | [Layouts](layouts.md) | What each one does, with a picture, and its options |
 | [Tabs](tabs.md) | Tabs beside a main window and floating windows with tabs |
 | [Domains](domains.md) | One layout for all, one for each, or rules; Expansion and several displays |
-| [Controls](controls.md) | Keys, mouse, menus and the windows that stay loose |
+| [Controls](controls.md) | Keys, mouse, menus, the windows that stay loose and the rules for one app |
 | [Frame](frame.md) | The frame around the screen, and the colors of Expansion |
 | [How it is built](how-it-is-built.md) | The code behind all of it |
 

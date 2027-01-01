@@ -78,7 +78,7 @@ use crate::protocols::window_style::{self, corner_radius};
 use crate::state::{Element, State};
 use crate::windows::closing;
 use crate::windows::frame::{self, BAR, Window, shown};
-use crate::windows::mosaic::{seated, tab_bar_below};
+use crate::windows::mosaic::{self, in_tiled_domain, tab_bar_below};
 use crate::windows::popover::appearing;
 use crate::windows::sheet::{
     Presented, has_alert_corners, panel_effect, presenting, sheet_parent, veiled,
@@ -102,7 +102,9 @@ pub struct Placement {
 
 #[derive(Clone, Copy, Default)]
 pub struct TiledLook {
-    pub border: Option<(u8, Option<ctdesign::Rgba>)>,
+    pub border: bool,
+    pub border_width: u8,
+    pub border_color: Option<ctdesign::Rgba>,
     pub dim: f32,
     pub unfolded: f64,
 }
@@ -152,7 +154,7 @@ pub struct Effects {
     sticky_keys: [[Id; 2]; 4],
     tile_drag: [Id; 4],
     strip: Chrome,
-    edges: Edges,
+    pub edges: Edges,
     labels: RefCell<Labels>,
     lines_scheme: ctdesign::FrameLines,
     shadow_scheme: ctdesign::WindowShadow,
@@ -265,6 +267,8 @@ struct Look {
 
 struct Drawn {
     border: Id,
+    border_look: Option<(i32, ctdesign::Rgba)>,
+    border_fade: FocusFade,
     dim: Id,
     lines: Id,
     shadow: Id,
@@ -456,6 +460,8 @@ fn drawn(data: &UserDataMap, look: Look) -> RefMut<'_, Drawn> {
         .get_or_insert(|| {
             RefCell::new(Drawn {
                 border: Id::new(),
+                border_look: None,
+                border_fade: FocusFade::resting(false, Instant::now()),
                 dim: Id::new(),
                 lines: Id::new(),
                 shadow: Id::new(),
@@ -841,16 +847,17 @@ impl Effects {
             (_, _, true) => self.shadow_scheme.main,
             _ => self.shadow_scheme.inactive,
         };
-        let tiled = match seated(window) {
+        let tiled = match in_tiled_domain(window) {
             true => self.tiled.get(),
             false => TiledLook::default(),
         };
         let accent = self.appearance.map(|appearance| appearance.accent);
-        let border = tiled.border.filter(|_| main).and_then(|(width, color)| {
+        let border = main.then(|| mosaic::border(window, tiled)).flatten();
+        let border = border.and_then(|(width, color)| {
             let width = pixels(f64::from(width), scale * expansion);
             Some((width, color.or(accent)?))
         });
-        let drawn = drawn(
+        let mut drawn = drawn(
             window.user_data(),
             Look {
                 size: shape.bounds.size,
@@ -864,6 +871,10 @@ impl Effects {
                 tab_bar,
             },
         );
+        let bordered = drawn.border_fade.toward(border.is_some(), Instant::now());
+        self.regions_fading
+            .set(self.regions_fading.get() || bordered != f32::from(u8::from(border.is_some())));
+        drawn.border_look = border.or(drawn.border_look).filter(|_| bordered > 0.0);
         let base = Cut {
             window: None,
             expansion: 1.0,
@@ -915,7 +926,7 @@ impl Effects {
                 self.lines.clone(),
             )));
         }
-        if let Some((width, color)) = border {
+        if let Some((width, color)) = drawn.border_look {
             let mut lines = Lines::new(
                 drawn.border.clone(),
                 drawn.commit,
@@ -924,7 +935,7 @@ impl Effects {
                 Lining::plain(color, ctdesign::Rgba::TRANSPARENT),
                 self.lines.clone(),
             );
-            lines.opacity = opacity;
+            lines.opacity = opacity * bordered;
             frame.push(Element::Lines(lines));
         }
         if roundness > 0.0 && blurred {
@@ -1195,11 +1206,12 @@ impl Effects {
         scale: f64,
         frame: &mut Vec<Element>,
     ) {
-        let Some(programs) = self
-            .blur
-            .as_ref()
-            .filter(|_| !(dock && self.edges.frame.holds_dock()))
-        else {
+        let own = match dock && self.edges.joins_dock() {
+            true => 1.0 - self.edges.shown.get() as f32,
+            false => 1.0,
+        };
+        let opacity = opacity * own;
+        let Some(programs) = self.blur.as_ref().filter(|_| own > 0.0) else {
             return;
         };
         with_states(layer.wl_surface(), |states| {

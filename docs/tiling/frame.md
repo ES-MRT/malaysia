@@ -12,11 +12,13 @@ Turn it on in Settings › Desktop & Dock › Frame.
 |---|---|
 | Color | Automatic, a soft gray; Light; Dark; the accent color; the wallpaper's color; or your own. |
 | Background | Blurred, so the wallpaper shows through, or solid. |
+| Transparency | With a solid background: how much of the wallpaper shows, sharp, from 0 to 90 %. |
 | Dock | Part of the frame, or independent. |
 
 The text of the menu bar turns white or black to stay readable on the color.
 Windows leave the width of the frame free, and it goes away while a window
-fills the screen.
+fills the screen. Turn it on or off and it grows from the edges, or goes back to
+them.
 
 ![The Dock apart, with its own glass](../images/frame-dock.webp)
 
@@ -26,6 +28,6 @@ An independent Dock keeps its own glass and sits a little further in.
 
 ![Expansion in the same piece as the frame](../images/frame-expansion.webp)
 
-Settings › Desktop & Dock › Expansion has the same two options, Color and
-Background, for the bar with the Domains. With the same choice as the frame, the
-two are one piece. With another, the bar goes inside the frame.
+Settings › Desktop & Dock › Expansion has the same options, Color, Background
+and Transparency, for the bar with the Domains. With the same choice as the
+frame, the two are one piece. With another, the bar goes inside the frame.

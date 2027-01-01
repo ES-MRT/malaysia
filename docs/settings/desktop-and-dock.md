@@ -43,8 +43,8 @@ While every Domain tiles, these three rest: each window already has its place.
 ## Tiling
 
 [Tiling](../tiling/README.md) explains each layout, with pictures. The layouts
-show with Automatic tiling on; the last two rows, also once a Domain has a layout
-of its own.
+show with Automatic tiling on; the last three rows, also once a Domain has a
+layout of its own.
 
 | Option | What it does |
 |---|---|
@@ -55,19 +55,20 @@ of its own.
 | Main window width | From 30 to 75 %, in Main and Stack and in Tabs. |
 | Put new windows | At the end, as the main one, or next to the active one. |
 | Layout of the Domains | [General, Individual or By rules](../tiling/domains.md): who says the layout of each one. |
-| More Tiling Options | Gaps, the border of the active window, the tab bar, title bars and the apps that stay loose. |
+| Rules | The layout of each Domain, and the place and look of each app. |
+| More Tiling Options | Gaps, the border of the active window, the tab bar and title bars. |
 
 ![Settings, More Tiling Options](../images/settings-desktop-dock-tiling-options.webp)
 
 - [What each of them does](../tiling/layouts.md#options-for-all-of-them)
-- [Windows that stay loose](../tiling/controls.md#windows-that-stay-loose)
+- [Rules for one app](../tiling/controls.md#rules-for-one-app)
 
 ## Frame
 
 | Option | What it does |
 |---|---|
 | Show a frame around the screen | The menu bar joins it. |
-| Color, Background and Dock | They show with the frame on. [The frame](../tiling/frame.md) says what each one does. |
+| Color, Background, Transparency and Dock | They show with the frame on. [The frame](../tiling/frame.md) says what each one does. |
 
 ## Expansion
 

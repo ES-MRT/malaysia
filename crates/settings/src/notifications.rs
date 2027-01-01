@@ -98,7 +98,7 @@ fn page_id(app_id: &str) -> &'static str {
     kept(format!("notifications-{app_id}"))
 }
 
-fn kept(id: String) -> &'static str {
+pub fn kept(id: String) -> &'static str {
     thread_local! {
         static KEPT: RefCell<BTreeSet<&'static str>> = const { RefCell::new(BTreeSet::new()) };
     }

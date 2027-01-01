@@ -86,6 +86,7 @@ pub struct Ring {
     pub(in crate::effects) grounds: [Rectangle<i32, Physical>; GROUNDS],
     pub(in crate::effects) corner: i32,
     pub(in crate::effects) material: Material,
+    pub(in crate::effects) opacity: f32,
     pub(in crate::effects) scale: f64,
     pub(in crate::effects) kept: Rc<Kept>,
     pub(in crate::effects) program: GlesTexProgram,
@@ -338,6 +339,10 @@ impl Element for Ring {
             _ => DamageSet::from_slice(&[self.screen]),
         }
     }
+
+    fn alpha(&self) -> f32 {
+        self.opacity
+    }
 }
 
 impl RenderElement<GlesRenderer> for Ring {
@@ -409,7 +414,7 @@ impl RenderElement<GlesRenderer> for Ring {
                 drawn,
                 &[],
                 transform,
-                1.0,
+                self.opacity,
                 Some(&self.program),
                 &[
                     Uniform::new("texel", texel(&picture.blurred)),
