@@ -208,7 +208,6 @@ impl State {
         self.spaces.seen = seen;
     }
 
-    #[allow(dead_code)]
     pub fn ask_layout_menu(&self, output: &Output, desktop: u32, at: Point<i32, Logical>) {
         let Some(bus) = &self.spaces.bus else {
             return;

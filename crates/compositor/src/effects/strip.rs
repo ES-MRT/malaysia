@@ -1,5 +1,6 @@
 use std::f32::consts::FRAC_1_SQRT_2;
 
+use config::SpaceLayout;
 use ctdesign::{BoxShadow, Rgba};
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
 use smithay::backend::renderer::element::surface::{
@@ -19,6 +20,7 @@ use super::{
     Backdrop, Badge, Clipped, Effects, Lines, Lining, Placement, Shadow, blur, material_area,
     pixels, round_edges, shadow, solid,
 };
+use crate::localize::tr;
 use crate::protocols::color;
 use crate::protocols::effects::{MAX_RECTS, committed};
 use crate::state::Element;
@@ -43,8 +45,30 @@ pub struct Chrome {
     shades: [Id; MAX_DESKTOPS],
     reveal_frame: Id,
     seen_frame: [Id; 2],
+    layouts: [[Id; MAX_DESKTOPS]; 2],
     placeholders: [Id; 2],
     placeholder_plus: [[Id; 2]; 2],
+}
+
+pub struct LayoutButton {
+    pub index: usize,
+    pub area: Rectangle<i32, Physical>,
+    pub layout: SpaceLayout,
+    pub own: bool,
+}
+
+fn name_of(layout: SpaceLayout) -> &'static str {
+    match layout {
+        SpaceLayout::Floating => tr!("layout-floating"),
+        SpaceLayout::MainAndStack => tr!("layout-main-and-stack"),
+        SpaceLayout::Columns => tr!("layout-columns"),
+        SpaceLayout::Grid => tr!("layout-grid"),
+        SpaceLayout::Spiral => tr!("layout-spiral"),
+        SpaceLayout::Ribbon => tr!("layout-ribbon"),
+        SpaceLayout::Tabs => tr!("layout-tabs"),
+        SpaceLayout::FloatingTabs => tr!("layout-floating-tabs"),
+        SpaceLayout::OneAtATime => tr!("layout-one-at-a-time"),
+    }
 }
 
 impl Chrome {
@@ -63,6 +87,7 @@ impl Chrome {
             shades: std::array::from_fn(|_| Id::new()),
             reveal_frame: Id::new(),
             seen_frame: [Id::new(), Id::new()],
+            layouts: std::array::from_fn(|_| std::array::from_fn(|_| Id::new())),
             placeholders: [Id::new(), Id::new()],
             placeholder_plus: std::array::from_fn(|_| [Id::new(), Id::new()]),
         }
@@ -223,6 +248,47 @@ impl Effects {
                 location.y = cell.loc.y + cell.size.h + gap;
             }
             frame.extend(text.element(location, bar, opacity, scale));
+        }
+    }
+
+    pub fn push_layout_buttons(
+        &self,
+        renderer: &mut GlesRenderer,
+        buttons: impl Iterator<Item = LayoutButton>,
+        bar: Rectangle<i32, Physical>,
+        scale: f64,
+        frame: &mut Vec<Element>,
+    ) {
+        let radius = design::SPACES_LABEL_PILL_RADIUS * scale as f32;
+        let mut labels = self.labels.borrow_mut();
+        for button in buttons {
+            let Some(clip) = button.area.intersection(bar) else {
+                continue;
+            };
+            let (ink, fill) = match button.own {
+                true => (
+                    design::SPACES_LAYOUT_BUTTON_OWN_INK,
+                    self.strip.ring_color.premultiplied(),
+                ),
+                false => (self.edges.strip_inks.label, self.edges.strip_inks.pill),
+            };
+            let limit = button.area.size.w - 2 * radius.round() as i32;
+            let name = (name_of(button.layout), ink);
+            if let Some(text) = labels.layout_name(renderer, button.index, name, limit, scale) {
+                let location = centred(text.pixels, button.area);
+                frame.extend(text.element(location, clip, 1.0, scale));
+            }
+            let mut pill = Badge::new(
+                self.strip.layouts[usize::from(button.own)][button.index].clone(),
+                self.shape(clip, radius),
+                fill,
+                Rgba::TRANSPARENT.premultiplied(),
+                0.0,
+                0.0,
+                self.badge.clone(),
+            );
+            pill.commit = self.style;
+            frame.push(Element::Badge(pill));
         }
     }
 

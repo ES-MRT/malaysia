@@ -55,12 +55,13 @@ use crate::cursor::Cursors;
 use crate::display_filter::{DisplayFilter, Filtered};
 use crate::displays::{output_geometry, secondary_elements};
 use crate::effects::{
-    Backdrop, Badge, Clipped, Effects, Genie, Glass, Ground, Light, Lines, Magnified, Name, Pile,
-    Placement, Played, Ring, Shadow, Title, Water, round_edges, wet,
+    Backdrop, Badge, Clipped, Effects, Genie, Glass, Ground, LayoutButton, Light, Lines, Magnified,
+    Name, Pile, Placement, Played, Ring, Shadow, Title, Water, round_edges, wet,
 };
 use crate::frames::{Frames, mapped_windows, monotonic_now, scanout};
 use crate::layers::{
-    BarReveal, LOCK_EDITOR, ShellShown, push_desktop, push_shell, shell_layer, wallpaper_shaded,
+    BarReveal, LOCK_EDITOR, ShellShown, layout_menu, push_desktop, push_shell, shell_layer,
+    wallpaper_shaded,
 };
 use crate::mouse_keys::MouseKeys;
 use crate::pacing::Pacing;
@@ -84,7 +85,7 @@ use crate::windows::tile_drag::TileDrag;
 use crate::workspaces::desktops::{
     MAX_DESKTOPS, Sight, Slide, desktop_start, gap, gap_start, stride,
 };
-use crate::workspaces::expansion::strip::{Hit, close_centre, split_shares};
+use crate::workspaces::expansion::strip::{Hit, close_centre, split_shares, under_the_name};
 use crate::workspaces::expansion::{Expansion, Lifted, of_app};
 use crate::workspaces::full_screen::{
     Growth, Pace, cover, desktop_number, desktop_of, divider, full_screen_window, in_view,
@@ -135,6 +136,7 @@ pub struct Row<'a> {
     pub backdrop_pictures: &'a [(u32, Picture)],
     pub growth: &'a [Growth],
     pub expansion: &'a Expansion,
+    pub tiling: &'a ::config::Tiling,
     pub tile_drag: &'a TileDrag,
     pub pointer: Point<f64, Logical>,
     pub layers: &'a LayerMap,
@@ -174,7 +176,8 @@ pub fn hovered<'a>(row: &Row<'a>) -> Option<&'a Window> {
         && expansion.progress.value >= 1.0
         && row.slide.is_none()
         && expansion.dragged.is_none()
-        && !expansion.flying())
+        && !expansion.flying()
+        && layout_menu(row.layers, expansion).is_none())
     .then(|| expansion.window_at(row.desktops, row.pointer))
     .flatten()
     .map(|(window, ..)| window)
@@ -708,6 +711,20 @@ fn push_strip(
         scale,
         frame,
     );
+    if strip.shows_layouts(count, output) {
+        let buttons = (0..count).filter_map(|index| {
+            let desktop = desktop_of(row.desktops, index)?;
+            let display = &row.expansion.display;
+            let own = row.tiling.own_layout(display, desktop);
+            Some(LayoutButton {
+                index,
+                area: on_screen(under_the_name(placed(index))),
+                layout: own.unwrap_or_else(|| row.tiling.general()),
+                own: own.is_some(),
+            })
+        });
+        effects.push_layout_buttons(renderer, buttons, bar, scale, frame);
+    }
     if strip.grown {
         let moving = strip.moving.map(|(from, _)| from);
         let others = (0..count).filter(|&index| Some(index) != moving);
@@ -881,6 +898,7 @@ pub struct State {
     pub hidden: Vec<Hidden>,
     pub dock: Dock,
     pub screen_frame: ::config::ScreenFrame,
+    pub layouts_in_bar: bool,
     pub keyboard: config::Keyboard,
     pub keys: crate::keys::Keys,
     pub mouse: config::Mouse,
@@ -1170,6 +1188,7 @@ impl State {
             backdrop_pictures: &self.backdrop_pictures,
             growth: &self.growth,
             expansion: &self.expansion,
+            tiling: self.mosaic.settings(),
             tile_drag: &self.tile_drag,
             pointer,
             layers: &layers,

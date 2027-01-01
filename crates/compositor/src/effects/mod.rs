@@ -67,6 +67,7 @@ pub use lines::Lines;
 pub use pile::{Pile, drop_pile, keep_pile, shed_piles};
 pub use play::{GameLook, Played};
 pub use shadow::Shadow;
+pub use strip::LayoutButton;
 pub use tabs::TabInk;
 
 use crate::layers::is_haibara;

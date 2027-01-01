@@ -8,15 +8,16 @@ use std::time::Duration;
 
 use ::config::SpaceLayout;
 use smithay::backend::input::InputTime;
-use smithay::desktop::Space;
+use smithay::desktop::{Space, layer_map_for_output};
 use smithay::output::Output;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::wayland_server::Resource;
 use smithay::utils::{FrameExtents, IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Size};
 use smithay::wayland::shell::xdg::ToplevelSurface;
 
-use crate::displays::output_geometry;
+use crate::displays::{identity, output_geometry};
 use crate::effects::{app_id, with_text};
+use crate::layers::layout_menu;
 use crate::shell_call::{CLOSE_EXPANSION, OPEN_EXPANSION};
 use crate::spring::{Motion, Spring};
 use crate::state::State;
@@ -25,9 +26,9 @@ use crate::windows::mosaic::{arranged, screen_of};
 use crate::windows::sheet::{sheet_parent, system_window};
 use crate::windows::window_grab::{Drag, WindowGrab};
 use crate::workspaces::axis::Axis;
-use crate::workspaces::desktops::{Direction, move_window, send_changed_state};
+use crate::workspaces::desktops::{Direction, dismiss_popups_of, move_window, send_changed_state};
 use crate::workspaces::full_screen::{
-    asks_full_screen, full_screen_window, is_full_screen, waiting,
+    asks_full_screen, desktop_of, full_screen_window, is_full_screen, waiting,
 };
 use layout::{arrange, drawn_with, grid, preview, ribbon, to_scale};
 use strip::{Hit, Strip, fitted, miniature, split_shares};
@@ -52,6 +53,8 @@ const STRIP_EXIT: (f64, f64) = (
 #[derive(Default)]
 pub struct Expansion {
     pub open: bool,
+    pub menu_asked: bool,
+    pub display: String,
     pub pressed: bool,
     pub drag_origin: Option<Point<f64, Logical>>,
     pub dragged: Option<Dragged>,
@@ -859,6 +862,7 @@ impl State {
         if self.exclusive_surface().is_none() {
             self.focus_keys(None, serial);
         }
+        self.expansion.strip.layouts = self.offers_layouts();
         self.aim_expansion(true);
         self.rearrange_expansion();
         self.move_pointer(pointer.current_location(), time);
@@ -951,9 +955,42 @@ impl State {
     }
 
     fn strip_hit(&self, location: Point<f64, Logical>) -> Option<Hit> {
-        self.on_strip(location).and_then(|(point, output)| {
-            self.expansion.strip.hit(point, self.desktops.len(), output)
+        let (point, output) = self.on_strip(location)?;
+        let hit = self
+            .expansion
+            .strip
+            .hit(point, self.desktops.len(), output)?;
+        Some(match hit {
+            Hit::Layout(index) if !self.is_desktop(index) => Hit::Bar,
+            hit => hit,
         })
+    }
+
+    fn offers_layouts(&self) -> bool {
+        let tiling = self.mosaic.settings();
+        let chosen = !tiling.own_layouts.is_empty() || !tiling.rules.is_empty();
+        tiling.automatic || chosen || self.layouts_in_bar
+    }
+
+    fn open_layout_menu(&mut self, index: usize) {
+        let under = self
+            .output_geometry()
+            .zip(self.expansion.strip_shift())
+            .and_then(|(output, shift)| {
+                let count = self.desktops.len();
+                let strip = &self.expansion.strip;
+                let button = strip.layout_button(index, count, output.size.to_f64())?;
+                let under = Point::from((button.size.w / 2.0, button.size.h));
+                Some(button.loc + shift + under)
+            });
+        if let Some((under, desktop)) = under.zip(desktop_of(&self.desktops, index)) {
+            self.expansion.menu_asked = true;
+            self.ask_layout_menu(&self.output, desktop, under.to_i32_round());
+        }
+    }
+
+    pub fn layout_menu_open(&self) -> bool {
+        layout_menu(&layer_map_for_output(&self.output), &self.expansion).is_some()
     }
 
     fn drag_in_expansion(&mut self, location: Point<f64, Logical>) {
@@ -1019,6 +1056,9 @@ impl State {
         self.expansion
             .dragged
             .take_if(|dragged| !dragged.window.alive());
+        if self.layout_menu_open() {
+            return;
+        }
         self.drag_in_expansion(location);
         let now = self.start_time.elapsed();
         let split = self
@@ -1103,6 +1143,7 @@ impl State {
     }
 
     pub fn rearrange_expansion(&mut self) {
+        self.expansion.display = identity(&self.output);
         self.expansion.clear_preview();
         self.expansion.frames.clear();
         self.arrange_expansion();
@@ -1119,6 +1160,10 @@ impl State {
             self.expansion.flight = Some(flight);
         }
         self.land_flight();
+        if let Some(menu) = layout_menu(&layer_map_for_output(&self.output), &self.expansion) {
+            dismiss_popups_of(menu.wl_surface());
+        }
+        self.expansion.menu_asked = false;
         self.expansion.ghost = None;
         self.expansion.pressed = false;
         self.expansion.drag_origin = None;
@@ -1209,6 +1254,7 @@ impl State {
                     self.close_expansion(None, time);
                 }
             }
+            Some(Hit::Layout(index)) => self.open_layout_menu(index),
             Some(Hit::Add) => {
                 self.add_desktop();
                 self.needs_redraw = true;
@@ -1252,7 +1298,7 @@ impl State {
             Landing::Split(self.desktops[index].id(), side, left)
         } else {
             match hit {
-                Some(Hit::Thumbnail(index))
+                Some(Hit::Thumbnail(index) | Hit::Layout(index))
                     if index != self.expansion.desktop && self.is_desktop(index) =>
                 {
                     Landing::Desktop(self.desktops[index].id())

@@ -29,6 +29,7 @@ enum Reader {
     Tiling,
     ScreenFrame,
     Expansion,
+    MenuBar,
 }
 
 fn readers(domain: &str) -> &'static [Reader] {
@@ -44,6 +45,7 @@ fn readers(domain: &str) -> &'static [Reader] {
         "tiling" | "other-desktops" => &[Reader::Tiling],
         "screen-frame" => &[Reader::ScreenFrame],
         "expansion" => &[Reader::Expansion],
+        "menubar" => &[Reader::MenuBar],
         _ => &[],
     }
 }
@@ -107,6 +109,7 @@ impl State {
                 self.fit_to_work_area();
                 self.rearrange_expansion();
             }
+            Reader::MenuBar => self.layouts_in_bar = config::MenuBar::load().tiling,
             Reader::Expansion => {
                 self.expansion.strip.axis = config::Expansion::load().domains.into();
                 self.restyle(false);
@@ -287,6 +290,7 @@ mod tests {
         assert_eq!(readers("tiling"), [Reader::Tiling]);
         assert_eq!(readers("screen-frame"), [Reader::ScreenFrame]);
         assert_eq!(readers("expansion"), [Reader::Expansion]);
+        assert_eq!(readers("menubar"), [Reader::MenuBar]);
         assert!(readers("sound").is_empty());
         assert!(readers("wallpaper").is_empty());
     }

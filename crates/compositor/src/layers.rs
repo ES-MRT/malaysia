@@ -322,6 +322,14 @@ pub fn push_desktop(
     }
 }
 
+pub fn layout_menu<'l>(layers: &'l LayerMap, expansion: &Expansion) -> Option<&'l LayerSurface> {
+    let bar = expansion
+        .menu_asked
+        .then(|| shell_layer(layers, Layer::Top, "menubar"))??;
+    let mut popups = PopupManager::popups_for_surface(bar.wl_surface());
+    popups.next().map(|_| bar)
+}
+
 fn bar_menu_open(layers: &LayerMap) -> bool {
     layers.layers_on(Layer::Top).any(|surface| {
         PopupManager::popups_for_surface(surface.wl_surface())
@@ -340,7 +348,16 @@ pub fn push_shell(
     frame: &mut Vec<Element>,
 ) -> Option<usize> {
     let mut under_dock = None;
-    for (surface, alpha) in shown(layers, expansion, shell) {
+    let menu = layout_menu(layers, expansion);
+    if let Some(menu) = menu
+        && let Some(bar) = layers.layer_geometry(menu)
+    {
+        let location = bar.loc.to_physical_precise_round(scale);
+        effects.push_layer_popups(renderer, menu, location, 1.0, scale, frame);
+    }
+    for (surface, alpha) in
+        shown(layers, expansion, shell).filter(|(shown, _)| Some(*shown) != menu)
+    {
         let copies = match is_dock(surface) || surface.layer() != Layer::Top {
             true => [(0.0, 1.0), (0.0, 0.0)],
             false => shell.per_desktop,
@@ -408,6 +425,12 @@ impl State {
         let edits_lock = self.edits_lock();
         let layers = layer_map_for_output(screen);
         let shell = self.shell_shown(screen);
+        if let Some(menu) = layout_menu(&layers, &self.expansion) {
+            let bar = output + layers.layer_geometry(menu)?.loc.to_f64();
+            if let Some((hit, at)) = menu.surface_under(location - bar, WindowSurfaceType::POPUP) {
+                return Some((menu.clone(), hit, at.to_f64() + bar));
+            }
+        }
         shown(&layers, &self.expansion, shell)
             .map(|(surface, _)| surface)
             .filter(|surface| !edits_lock || surface.namespace() == LOCK_EDITOR)

@@ -191,6 +191,7 @@ SPACES_THUMBNAIL_GAP i32 spaces-strip.thumbnail-gap
 SPACES_SIDE_WIDTH i32 spaces-strip.side-width
 SPACES_SIDE_INSET i32 spaces-strip.side-inset
 SPACES_SIDE_GAP i32 spaces-strip.side-gap
+SPACES_SIDE_THUMBNAIL_MIN i32 spaces-strip.side-thumbnail-min
 SPACES_LABEL_CELL i32 spaces-strip.label-cell
 SPACES_LABEL_PILL_HEIGHT i32 spaces-strip.label-pill-height
 TEXT_HIGHLIGHT_AUTOMATIC [Rgba;2] settings-general.text-highlight-automatic
@@ -265,6 +266,9 @@ SPACES_LABEL_PILL_LIFT f32 spaces-strip.label-pill-lift
 SPACES_LABEL_FONT Font spaces-strip.label-font
 SPACES_EXPANDED_LABEL_FONT Font spaces-strip.expanded-label-font
 SPACES_LABEL_GAP i32 spaces-strip.label-gap
+SPACES_LAYOUT_BUTTON_HEIGHT i32 spaces-strip.layout-button-height
+SPACES_LAYOUT_BUTTON_GAP i32 spaces-strip.layout-button-gap
+SPACES_LAYOUT_BUTTON_OWN_INK Rgba spaces-strip.layout-button-own-ink
 SPACES_LABEL_COLOR Rgba spaces-strip.label-color
 SPACES_RING_WIDTH i32 spaces-strip.ring-width
 SPACES_RING_GAP i32 spaces-strip.ring-gap

@@ -439,6 +439,7 @@ impl State {
                         return FilterResult::Intercept(call.map(KeyAction::SwitchApp));
                     }
                     let escape = keysym.raw() == keysyms::KEY_Escape;
+                    let menu_open = state.layout_menu_open();
                     let action = if escape && state.pick.is_some() {
                         Some(KeyAction::CancelPick)
                     } else if escape && state.is_listening() {
@@ -454,8 +455,8 @@ impl State {
                             modifiers,
                             keysym,
                             keycode.raw(),
-                            bound,
-                            state.expansion.open,
+                            bound.filter(|(action, _)| !menu_open || works_over_expansion(*action)),
+                            state.expansion.open && !menu_open,
                         )
                         .filter(|action| state.may_run(action))
                     };
@@ -543,6 +544,7 @@ impl State {
         }
         let serial = SERIAL_COUNTER.next_serial();
         let expansion_open = self.expansion.open;
+        let menu_open = self.layout_menu_open();
         if state == ButtonState::Pressed
             && !expansion_open
             && !pointer.is_grabbed()
@@ -615,7 +617,8 @@ impl State {
             let on_overlay = self
                 .shell_under(pointer.current_location())
                 .is_some_and(|(layer, ..)| layer.layer() == Layer::Overlay);
-            self.expansion.pressed = expansion_open && state == ButtonState::Pressed && !on_overlay;
+            self.expansion.pressed =
+                expansion_open && state == ButtonState::Pressed && !on_overlay && !menu_open;
             self.needs_redraw |= expansion_open;
             self.expansion.drag_origin = self.expansion.pressed.then(|| pointer.current_location());
             if picking {

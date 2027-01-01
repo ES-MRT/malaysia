@@ -17,7 +17,12 @@ const ADD_SIZE: f64 = design::SPACES_ADD_SIZE as f64;
 const ADD_INSET: f64 = design::SPACES_ADD_INSET as f64;
 const SIDE_WIDTH: f64 = design::SPACES_SIDE_WIDTH as f64;
 const SIDE_INSET: f64 = design::SPACES_SIDE_INSET as f64;
+const NAME: f64 =
+    (design::SPACES_LABEL_GAP + design::SPACES_EXPANDED_LABEL_FONT.line_height as i32) as f64;
+const LAYOUT_GAP: f64 = design::SPACES_LAYOUT_BUTTON_GAP as f64;
+const LAYOUT_HEIGHT: f64 = design::SPACES_LAYOUT_BUTTON_HEIGHT as f64;
 const CLOSE_RADIUS: f64 = design::SPACES_CLOSE_SIZE as f64 / 2.0;
+const SMALLEST: f64 = design::SPACES_SIDE_THUMBNAIL_MIN as f64;
 const ADD_PREVIEW_REACH: f64 = design::SPACES_ADD_PREVIEW_REACH as f64;
 
 struct Measures {
@@ -52,8 +57,7 @@ const DOWN_THE_SIDE: Measures = Measures {
     thumbnail_at: SIDE_INSET,
     slack: 0.5,
     gap: design::SPACES_SIDE_GAP as f64,
-    caption: (design::SPACES_LABEL_GAP + design::SPACES_EXPANDED_LABEL_FONT.line_height as i32)
-        as f64,
+    caption: NAME,
     add_at: SIDE_WIDTH / 2.0,
 };
 
@@ -62,12 +66,15 @@ struct Cells {
     slot: f64,
     end: f64,
     size: Size<f64, Logical>,
+    caption: f64,
+    layouts: bool,
 }
 
 #[derive(Default)]
 pub struct Strip {
     pub axis: Axis,
     pub behind: f64,
+    pub layouts: bool,
     pub grown: bool,
     pub growth: Spring,
     pub hovered: Option<usize>,
@@ -116,6 +123,7 @@ impl Opening {
 pub enum Hit {
     Close(usize),
     Thumbnail(usize),
+    Layout(usize),
     Add,
     Bar,
 }
@@ -156,6 +164,15 @@ impl Strip {
         }
     }
 
+    fn layout_row(&self) -> Point<f64, Logical> {
+        let row = LAYOUT_GAP + LAYOUT_HEIGHT;
+        Point::from((0.0, if self.layouts { row } else { 0.0 }))
+    }
+
+    fn expanded_breadth(&self) -> f64 {
+        self.measures().expanded_breadth + self.axis.across(self.layout_row())
+    }
+
     pub fn closed(&self) -> Strip {
         Strip {
             axis: self.axis,
@@ -171,16 +188,12 @@ impl Strip {
     }
 
     pub fn breadth(&self) -> f64 {
-        let Measures {
-            breadth,
-            expanded_breadth,
-            ..
-        } = self.measures();
-        breadth + (expanded_breadth - breadth) * self.growth.value
+        let breadth = self.measures().breadth;
+        breadth + (self.expanded_breadth() - breadth) * self.growth.value
     }
 
     pub fn expanded_edge(&self) -> f64 {
-        self.inset() + self.measures().expanded_breadth
+        self.inset() + self.expanded_breadth()
     }
 
     pub fn room(&self) -> Size<i32, Logical> {
@@ -205,7 +218,7 @@ impl Strip {
     }
 
     pub fn within(&self, point: Point<f64, Logical>) -> bool {
-        self.axis.across(point) < self.breadth()
+        (0.0..self.breadth()).contains(&self.axis.across(point))
     }
 
     fn cells(&self, others: usize, presence: f64, output: Size<f64, Logical>) -> Cells {
@@ -220,6 +233,12 @@ impl Strip {
         let slots = (others as f64 + presence).max(1.0);
         let room = span - 2.0 * (ADD_INSET + ADD_SIZE / 2.0 + gap);
         let fitting = (room - (slots - 1.0) * gap) / slots - caption;
+        let row = self.axis.along(self.layout_row());
+        let layouts = self.layouts && (row == 0.0 || fitting - row >= SMALLEST);
+        let (fitting, caption) = match layouts {
+            true => (fitting - row, caption + row),
+            false => (fitting, *caption),
+        };
         let length = (span * factor).min(fitting).max(1.0);
         let slot = length + caption + gap;
         let row = others as f64 * slot - gap + presence * slot;
@@ -229,6 +248,8 @@ impl Strip {
             slot,
             end: first + row,
             size: self.axis.size(length, length * breadth / span),
+            caption,
+            layouts,
         }
     }
 
@@ -359,6 +380,12 @@ impl Strip {
                 (0..count).find(|&index| self.thumbnail(index, count, output).contains(point))
         {
             return Some(Hit::Thumbnail(index));
+        }
+        if let Some(index) = (0..count).find(|&index| {
+            self.layout_button(index, count, output)
+                .is_some_and(|button| button.contains(point))
+        }) {
+            return Some(Hit::Layout(index));
         }
         Some(if self.peeking() { Hit::Add } else { Hit::Bar })
     }
@@ -501,7 +528,21 @@ impl Strip {
     pub fn span(&self, index: usize, count: usize, output: Size<f64, Logical>) -> Range<f64> {
         let thumbnail = self.thumbnail(index, count, output);
         let start = self.axis.along(thumbnail.loc);
-        start..start + self.axis.length(thumbnail.size) + self.measures().caption
+        start..start + self.axis.length(thumbnail.size) + self.row(count, output).caption
+    }
+
+    pub fn shows_layouts(&self, count: usize, output: Size<f64, Logical>) -> bool {
+        self.grown && self.row(count, output).layouts
+    }
+
+    pub fn layout_button(
+        &self,
+        index: usize,
+        count: usize,
+        output: Size<f64, Logical>,
+    ) -> Option<Rectangle<f64, Logical>> {
+        self.shows_layouts(count, output)
+            .then(|| under_the_name(self.thumbnail(index, count, output)))
     }
 
     pub fn hold_gap(&mut self, at: Option<usize>, now: Duration) {
@@ -573,6 +614,14 @@ impl Strip {
                 .as_ref()
                 .is_none_or(|opening| !opening.progress.moving())
     }
+}
+
+pub fn under_the_name(thumbnail: Rectangle<f64, Logical>) -> Rectangle<f64, Logical> {
+    let below = thumbnail.size.h + NAME + LAYOUT_GAP;
+    Rectangle::new(
+        thumbnail.loc + Point::from((0.0, below)),
+        Size::from((thumbnail.size.w, LAYOUT_HEIGHT)),
+    )
 }
 
 pub fn split_shares(
@@ -951,6 +1000,20 @@ mod tests {
     }
 
     #[test]
+    fn down_the_side_the_bar_starts_past_a_dock_on_that_side_which_keeps_its_clicks() {
+        let strip = Strip {
+            behind: 84.0,
+            ..down_the_side(grown())
+        };
+        assert_eq!(strip.shift(1.0), Point::from((84.0, 0.0)));
+        assert_eq!(strip.shift(0.0), Point::from((-200.0, 0.0)));
+        assert_eq!(strip.room(), Size::from((284, 0)));
+        let bar = strip.bar(display());
+        assert_eq!((bar.loc.x, bar.size.w, bar.size.h), (-84.0, 284.0, 1440.0));
+        assert_eq!(strip.hit(Point::from((-10.0, 700.0)), 3, display()), None);
+    }
+
+    #[test]
     fn down_the_side_a_window_opens_its_slot_between_the_names_and_not_beside_the_plus() {
         let strip = down_the_side(grown());
         let at = |y: f64| strip.gap_at(Point::from((60.0, y)), 3, display());
@@ -979,6 +1042,42 @@ mod tests {
                 down_the_side(grown()).thumbnail(index, 4, display())
             );
         }
+    }
+
+    #[test]
+    fn each_desktop_has_the_button_of_its_layout_under_its_name_and_only_while_they_are_wanted() {
+        let under = |index: usize, strip: &Strip| {
+            let thumbnail = strip.thumbnail(index, 3, display());
+            let middle = thumbnail.loc.x + thumbnail.size.w / 2.0;
+            let button = thumbnail.loc.y + thumbnail.size.h + NAME + LAYOUT_GAP + 1.0;
+            strip.hit(Point::from((middle, button)), 3, display())
+        };
+        assert_eq!(under(1, &grown()), Some(Hit::Bar));
+        for strip in [grown(), down_the_side(grown())] {
+            let edge = strip.expanded_edge();
+            let strip = Strip {
+                layouts: true,
+                ..strip
+            };
+            assert_eq!(under(0, &strip), Some(Hit::Layout(0)));
+            assert_eq!(under(2, &strip), Some(Hit::Layout(2)));
+            let row = strip.axis.across(strip.layout_row());
+            assert_eq!(strip.expanded_edge() - edge, row);
+            let button = strip.layout_button(2, 3, display()).unwrap();
+            assert!(strip.axis.across(button.loc) + strip.axis.breadth(button.size) < edge + row);
+            assert!(strip.add_centre(3, display()).y - ADD_SIZE / 2.0 > button.loc.y || row > 0.0);
+            let collapsed = Strip {
+                layouts: true,
+                ..strip.closed()
+            };
+            assert!(collapsed.layout_button(0, 3, display()).is_none());
+        }
+        let small = Size::from((1280.0, 800.0));
+        let crowded = Strip {
+            layouts: true,
+            ..down_the_side(grown())
+        };
+        assert!(crowded.shows_layouts(8, small) && !crowded.shows_layouts(9, small));
     }
 
     #[test]

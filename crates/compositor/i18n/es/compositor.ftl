@@ -1,6 +1,15 @@
 desktop = Escritorio
 joined = {" "}y{" "}
 no-windows = No hay ventanas disponibles
+layout-floating = Flotante
+layout-main-and-stack = Principal y pila
+layout-columns = Columnas
+layout-grid = Cuadrícula
+layout-spiral = Espiral
+layout-ribbon = Cinta
+layout-tabs = Pestañas
+layout-floating-tabs = Pestañas flotantes
+layout-one-at-a-time = Una a la vez
 screenshot = Captura de pantalla { $date } a las { $time }{ $evening ->
         [yes] {" "}pm
         [no] {" "}am

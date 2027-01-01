@@ -80,6 +80,7 @@ struct AppNames {
 pub struct Labels {
     fonts: Fonts,
     names: [[Label; MAX_DESKTOPS + 2]; 2],
+    layouts: [Label; MAX_DESKTOPS],
     app_names: AppNames,
     title: Label,
     empty: Label,
@@ -366,6 +367,7 @@ impl Labels {
                 cache: SwashCache::new(),
             },
             names: Default::default(),
+            layouts: Default::default(),
             app_names: AppNames {
                 known: HashMap::new(),
                 found,
@@ -458,6 +460,21 @@ impl Labels {
                 }
             }
         }
+        self.fonts
+            .refresh(label, renderer, font, color, limit, scale)
+    }
+
+    pub fn layout_name(
+        &mut self,
+        renderer: &mut GlesRenderer,
+        index: usize,
+        (name, color): (&str, Rgba),
+        limit: i32,
+        scale: f64,
+    ) -> Option<&Text> {
+        let font = design::SPACES_EXPANDED_LABEL_FONT;
+        let label = &mut self.layouts[index];
+        set_text(label, name);
         self.fonts
             .refresh(label, renderer, font, color, limit, scale)
     }
