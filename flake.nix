@@ -271,7 +271,10 @@
             ++ fushiPackages
             ++ lib.optional (cfg.iconTheme.package != null) cfg.iconTheme.package
             ++ lib.optional (cfg.dictation.package != null) cfg.dictation.package;
-            environment.pathsToLink = [ "/share/wallpapers" ];
+            environment.pathsToLink = [
+              "/share/malaysia"
+              "/share/wallpapers"
+            ];
             services.dbus.packages = [ malaysia ] ++ fushiPackages;
             systemd.packages = [ malaysia ] ++ fushiPackages;
             services.udev.packages = [ malaysia ];
@@ -823,6 +826,7 @@
                   machine.succeed("su - alice -c 'XDG_RUNTIME_DIR=/run/user/1000 malaysia-prefsd write logs keep true'")
                   machine.succeed("test -f /run/current-system/sw/share/icons/Malaysia/index.theme")
                   machine.succeed("test -f /run/current-system/sw/share/wallpapers/Collapse.heic")
+                  machine.succeed("cd /run/current-system/sw/share/malaysia && test -d characters -a -d surround -a -d tool-providers")
                   machine.wait_until_succeeds("su - alice -c 'test -w /run/usbmuxd'", timeout=60)
                   machine.succeed("busctl get-property org.freedesktop.UPower /org/freedesktop/UPower org.freedesktop.UPower OnBattery")
                   machine.sleep(10)
