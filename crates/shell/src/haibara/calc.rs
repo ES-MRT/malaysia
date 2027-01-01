@@ -122,12 +122,18 @@ fn decimal(digits: &str) -> Option<f64> {
     let plain = match (digits.rfind(','), digits.rfind('.')) {
         (Some(comma), Some(dot)) if comma < dot => digits.replace(',', ""),
         (Some(_), Some(_)) => digits.replace('.', "").replace(',', "."),
-        (Some(_), None) if digits.split(',').skip(1).all(|group| group.len() == 3) => {
-            digits.replace(',', "")
-        }
+        (Some(_), None) if groups_thousands(digits) => digits.replace(',', ""),
         _ => digits.replace(',', "."),
     };
     plain.parse().ok()
+}
+
+fn groups_thousands(digits: &str) -> bool {
+    let mut groups = digits.trim_start_matches('-').split(',');
+    let first = groups.next().unwrap_or_default();
+    (1..=3).contains(&first.len())
+        && !first.starts_with('0')
+        && groups.all(|group| group.len() == 3)
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -365,6 +371,14 @@ mod tests {
         assert_eq!(answer("1.000,5+1").as_deref(), Some("1001.5"));
         assert_eq!(answer("1,5*2").as_deref(), Some("3"));
         assert_eq!(answer("1,000 km").as_deref(), Some("621.371192 mi"));
+        assert_eq!(
+            answer("-1,000,000 m").as_deref(),
+            Some("-3280839.895013 ft")
+        );
+        assert_eq!(answer("0,125*8").as_deref(), Some("1"));
+        assert_eq!(answer(",125*8").as_deref(), Some("1"));
+        assert_eq!(answer("-0,125 km").as_deref(), Some("-0.077671 mi"));
+        assert_eq!(answer("1234,567*1").as_deref(), Some("1234.567"));
         assert_eq!(answer("1,2,3+1"), None);
     }
 

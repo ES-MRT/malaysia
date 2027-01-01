@@ -36,8 +36,12 @@ Type it and read the answer. Return or Super+C copies it.
 | `32 ft to m` | `9.7536 m` |
 | `25 lbs` | `11.339809 kg`: without a second unit it takes the usual one |
 | `98.6F` | `37 °C` |
+| `1,000*3`, `0,125*8` | `3000`, `1`: a comma groups thousands or marks the decimals |
 
-It knows units of length, mass, volume and temperature.
+It knows units of length, mass, volume and temperature. A comma groups thousands
+only when one to three digits that do not start with 0 stand before it and three
+after it, as in 1,000,000; otherwise it marks the decimals. In a number with commas
+and dots, the last of them marks the decimals.
 
 ### Keys on a result
 
