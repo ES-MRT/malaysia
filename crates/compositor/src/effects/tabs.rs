@@ -122,7 +122,7 @@ impl Effects {
                 surface: &tab.surface,
                 style: match shown {
                     true => (TITLEBAR.font, look.title(cut.main)),
-                    false => (BODY, look.title(false)),
+                    false => (BODY, look.tab_title(cut.main)),
                 },
                 room: text_room(tabs, index, (left, width), &band),
                 centred: true,

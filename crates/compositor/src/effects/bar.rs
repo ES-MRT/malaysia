@@ -42,6 +42,7 @@ pub struct Look {
     pub(super) ring: Rgba,
     pub(super) tab: Rgba,
     pub(super) tab_hover: Rgba,
+    tab_title: Rgba,
     title: FocusPair,
     lights: TrafficLooks,
     pub(super) layout: ButtonLayout,
@@ -114,6 +115,7 @@ impl Look {
         let surfaces = &appearance.surfaces;
         let line = surfaces.toolbar_line;
         let dark = appearance.scheme.is_dark();
+        let muted = appearance.palette().ink_muted;
         let (band, lift, tab_hover) = match dark {
             true => (
                 surfaces.toolbar,
@@ -133,10 +135,18 @@ impl Look {
             ring: surfaces.line,
             tab: band.mix(lift, lift.a),
             tab_hover,
+            tab_title: band.mix(muted, muted.a),
             title: appearance.palette().row_title,
             lights: appearance.traffic_lights,
             layout: appearance.button_layout,
             glyphs_always_shown: appearance.differentiate_without_color,
+        }
+    }
+
+    pub(super) fn tab_title(&self, focused: bool) -> Rgba {
+        match focused {
+            true => self.tab_title,
+            false => self.title.unfocused,
         }
     }
 
