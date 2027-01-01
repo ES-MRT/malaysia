@@ -1,65 +1,54 @@
 use std::sync::Mutex;
+use std::time::Instant;
 
+use config::Accessibility;
+use ctdesign::Rgba;
+use design::pointers::{self, Pointer};
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::memory::{
     MemoryRenderBuffer, MemoryRenderBufferRenderElement,
 };
-use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRenderElement};
 use smithay::backend::renderer::element::surface::render_elements_from_surface_tree;
+use smithay::backend::renderer::element::utils::RescaleRenderElement;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::input::pointer::{CursorIcon, CursorImageAttributes, CursorImageStatus};
 use smithay::output::Output;
 use smithay::utils::{IsAlive, Logical, Point, Rectangle, Size, Transform};
 use smithay::wayland::compositor::with_states;
-use xcursor::CursorTheme;
-use xcursor::parser::{Image, parse_xcursor};
 
+use crate::raster::{Canvas, draw};
+use crate::shake::Shake;
 use crate::state::Element;
 
-const DEFAULT_SIZE: u32 = 24;
-const FALLBACK_THEME: &str = "Adwaita";
-
 pub struct Cursors {
-    themes: Vec<CursorTheme>,
-    size: u32,
-    icons: Vec<(CursorIcon, Vec<Frame>)>,
-    fallback: SolidColorBuffer,
+    recolored: Option<[Rgba; 2]>,
+    pictures: Vec<Picture>,
+    started: Instant,
 }
 
-pub struct Frame {
-    nominal: u32,
-    width: u32,
-    height: u32,
-    hotspot: (u32, u32),
-    pub buffer: MemoryRenderBuffer,
+struct Picture {
+    pointer: &'static Pointer,
+    step: u32,
+    detail: f64,
+    scale: f64,
+    size: Size<f64, Logical>,
+    whole: Rectangle<f64, Logical>,
+    buffer: MemoryRenderBuffer,
 }
 
 impl Cursors {
-    pub fn load() -> Cursors {
-        let mut names: Vec<String> = std::env::var("XCURSOR_THEME")
-            .ok()
-            .filter(|name| !name.is_empty())
-            .into_iter()
-            .collect();
-        if !names.iter().any(|name| name == FALLBACK_THEME) {
-            names.push(FALLBACK_THEME.into());
-        }
-        let size = std::env::var("XCURSOR_SIZE")
-            .ok()
-            .and_then(|size| size.parse().ok())
-            .filter(|size| *size > 0)
-            .unwrap_or(DEFAULT_SIZE);
-        tracing::info!(?names, size, "cursor theme");
+    pub fn new(accessibility: &Accessibility) -> Cursors {
         Cursors {
-            themes: names.iter().map(|name| CursorTheme::load(name)).collect(),
-            size,
-            icons: Vec::new(),
-            fallback: SolidColorBuffer::new(
-                (design::CURSOR_FALLBACK_SIZE, design::CURSOR_FALLBACK_SIZE),
-                design::CURSOR_FALLBACK_COLOR.premultiplied(),
-            ),
+            recolored: recolored(accessibility),
+            pictures: Vec::new(),
+            started: Instant::now(),
         }
+    }
+
+    pub fn follow(&mut self, accessibility: &Accessibility) {
+        self.recolored = recolored(accessibility);
+        self.pictures.clear();
     }
 
     pub fn push(
@@ -67,14 +56,14 @@ impl Cursors {
         renderer: &mut GlesRenderer,
         output: &Output,
         cursor: &CursorImageStatus,
-        pointer: Point<f64, Logical>,
-        boost: f64,
+        at: Point<f64, Logical>,
+        shake: &Shake,
         frame: &mut Vec<Element>,
-    ) {
-        let scale = output.current_scale().fractional_scale();
-        let icon = match cursor {
-            CursorImageStatus::Hidden => return,
+    ) -> bool {
+        let pointer = match cursor {
+            CursorImageStatus::Hidden => return false,
             CursorImageStatus::Surface(surface) if surface.alive() => {
+                let scale = output.current_scale().fractional_scale();
                 let hotspot = with_states(surface, |states| {
                     states
                         .data_map
@@ -84,130 +73,143 @@ impl Cursors {
                         .unwrap()
                         .hotspot
                 });
-                let location = (pointer - hotspot.to_f64().upscale(boost))
-                    .to_physical(scale)
-                    .to_i32_round();
-                frame.extend(render_elements_from_surface_tree::<_, Element>(
+                let at = at.to_physical(scale);
+                let location = (at - hotspot.to_f64().to_physical(scale)).to_i32_round();
+                let elements = render_elements_from_surface_tree(
                     renderer,
                     surface,
                     location,
-                    scale * boost,
+                    scale,
                     1.0,
                     Kind::Cursor,
-                ));
-                return;
+                );
+                frame.extend(elements.into_iter().map(|element| {
+                    Element::Rescaled(RescaleRenderElement::from_element(
+                        element,
+                        at.to_i32_round(),
+                        shake.scale(),
+                    ))
+                }));
+                return false;
             }
-            CursorImageStatus::Named(icon) => *icon,
-            CursorImageStatus::Surface(_) => CursorIcon::Default,
+            CursorImageStatus::Named(icon) => named(*icon),
+            CursorImageStatus::Surface(_) => &pointers::ARROW,
         };
-        let Some((image, factor)) = self.frame(icon, scale * boost) else {
-            frame.push(Element::Solid(SolidColorRenderElement::from_buffer(
-                &self.fallback,
-                pointer.to_physical(scale).to_i32_round(),
-                scale,
-                1.0,
-                Kind::Cursor,
-            )));
-            return;
-        };
+        self.push_drawn(renderer, output, pointer, at, shake, frame)
+    }
+
+    pub fn push_drawn(
+        &mut self,
+        renderer: &mut GlesRenderer,
+        output: &Output,
+        pointer: &'static Pointer,
+        at: Point<f64, Logical>,
+        shake: &Shake,
+        frame: &mut Vec<Element>,
+    ) -> bool {
+        let scale = output.current_scale().fractional_scale();
+        let (boost, detail) = (shake.scale(), shake.detail());
+        self.pictures.retain(|picture| picture.detail <= detail);
+        let picture = self.picture(pointer, detail, scale);
+        let hotspot = Point::from(pointer.hotspot).upscale(boost);
         match MemoryRenderBufferRenderElement::from_buffer(
             renderer,
-            (pointer - image.hotspot(factor * boost)).to_physical(scale),
-            &image.buffer,
+            (at - hotspot)
+                .to_physical(scale)
+                .to_i32_round::<i32>()
+                .to_f64(),
+            &picture.buffer,
             None,
-            Some(Rectangle::from_size(image.size(1.0).to_f64())),
-            Some(image.size(factor * boost)),
+            Some(picture.whole),
+            Some(picture.size.upscale(boost / detail).to_i32_round()),
             Kind::Cursor,
         ) {
             Ok(element) => frame.push(Element::Cursor(element)),
-            Err(error) => tracing::warn!(%error, "cursor image not uploaded"),
+            Err(error) => tracing::warn!(%error, "pointer not uploaded"),
         }
+        pointer.turn.is_some()
     }
 
-    fn frame(&mut self, icon: CursorIcon, scale: f64) -> Option<(&Frame, f64)> {
-        let target = f64::from(self.size) * scale;
-        let index = match self.loaded(icon) {
-            Some(index) => index,
-            None => self.loaded(CursorIcon::Default)?,
-        };
-        let frame = nearest(&self.icons[index].1, target)?;
-        Some((frame, f64::from(self.size) / f64::from(frame.nominal)))
-    }
-
-    fn loaded(&mut self, icon: CursorIcon) -> Option<usize> {
-        let index = match self.icons.iter().position(|(loaded, _)| *loaded == icon) {
-            Some(index) => index,
-            None => {
-                let frames = self.read(icon);
-                if frames.is_empty() {
-                    tracing::warn!(icon = icon.name(), "no cursor image in the theme");
-                }
-                self.icons.push((icon, frames));
-                self.icons.len() - 1
-            }
-        };
-        (!self.icons[index].1.is_empty()).then_some(index)
-    }
-
-    fn read(&self, icon: CursorIcon) -> Vec<Frame> {
-        std::iter::once(icon.name())
-            .chain(icon.alt_names().iter().copied())
-            .flat_map(|name| {
-                self.themes
-                    .iter()
-                    .filter_map(move |theme| theme.load_icon(name))
-            })
-            .find_map(|path| parse_xcursor(&std::fs::read(path).ok()?))
-            .map(frames)
-            .unwrap_or_default()
-    }
-}
-
-impl Frame {
-    pub fn size(&self, factor: f64) -> Size<i32, Logical> {
-        Size::from((self.width, self.height))
-            .to_f64()
-            .upscale(factor)
-            .to_i32_round()
-    }
-
-    pub fn hotspot(&self, factor: f64) -> Point<f64, Logical> {
-        Point::from((self.hotspot.0, self.hotspot.1))
-            .to_f64()
-            .upscale(factor)
-    }
-}
-
-fn frames(images: Vec<Image>) -> Vec<Frame> {
-    let mut frames: Vec<Frame> = Vec::new();
-    for image in images {
-        if frames.iter().any(|frame| frame.nominal == image.size) {
-            continue;
-        }
-        frames.push(Frame {
-            nominal: image.size,
-            width: image.width,
-            height: image.height,
-            hotspot: (image.xhot, image.yhot),
-            buffer: MemoryRenderBuffer::from_slice(
-                &image.pixels_rgba,
-                Fourcc::Argb8888,
-                (image.width as i32, image.height as i32),
-                1,
-                Transform::Normal,
-                None,
-            ),
+    fn picture(&mut self, pointer: &'static Pointer, detail: f64, scale: f64) -> &Picture {
+        let step = pointer.turn.as_ref().map_or(0, |turn| {
+            let steps = self.started.elapsed().as_micros() / turn.every.as_micros();
+            (steps % u128::from(turn.steps)) as u32
         });
+        let drawn = self.pictures.iter().position(|picture| {
+            std::ptr::eq(picture.pointer, pointer)
+                && (picture.step, picture.detail, picture.scale) == (step, detail, scale)
+        });
+        let index = drawn.unwrap_or_else(|| {
+            let size = Size::<f64, Logical>::from(pointer.size)
+                .upscale(detail)
+                .to_i32_ceil::<i32>();
+            let pixels = size.to_f64().to_physical(scale).to_i32_round::<i32>();
+            let canvas = Canvas {
+                width: pixels.w as usize,
+                height: pixels.h as usize,
+                scale: (detail * scale) as f32,
+            };
+            self.pictures.push(Picture {
+                pointer,
+                step,
+                detail,
+                scale,
+                size: size.to_f64(),
+                whole: Rectangle::from_size((f64::from(pixels.w), f64::from(pixels.h)).into()),
+                buffer: MemoryRenderBuffer::from_slice(
+                    &draw(pointer, self.recolored, step, &canvas),
+                    Fourcc::Argb8888,
+                    (pixels.w, pixels.h),
+                    1,
+                    Transform::Normal,
+                    None,
+                ),
+            });
+            self.pictures.len() - 1
+        });
+        &self.pictures[index]
     }
-    frames
 }
 
-fn nearest(frames: &[Frame], target: f64) -> Option<&Frame> {
-    frames
-        .iter()
-        .min_by(|a, b| distance(a, target).total_cmp(&distance(b, target)))
+fn recolored(accessibility: &Accessibility) -> Option<[Rgba; 2]> {
+    accessibility
+        .pointer_colors()
+        .map(|colors| colors.map(|[r, g, b]| Rgba { r, g, b, a: 1.0 }))
 }
 
-fn distance(frame: &Frame, target: f64) -> f64 {
-    (f64::from(frame.nominal) - target).abs()
+fn named(icon: CursorIcon) -> &'static Pointer {
+    match icon {
+        CursorIcon::ContextMenu | CursorIcon::DndAsk => &pointers::CONTEXT_MENU,
+        CursorIcon::Help => &pointers::HELP,
+        CursorIcon::Pointer => &pointers::POINTING_HAND,
+        CursorIcon::Progress => &pointers::PROGRESS,
+        CursorIcon::Wait => &pointers::WAIT,
+        CursorIcon::Cell => &pointers::CELL,
+        CursorIcon::Crosshair => &pointers::CROSSHAIR,
+        CursorIcon::Text => &pointers::TEXT,
+        CursorIcon::VerticalText => &pointers::VERTICAL_TEXT,
+        CursorIcon::Alias => &pointers::ALIAS,
+        CursorIcon::Copy => &pointers::COPY,
+        CursorIcon::Move | CursorIcon::AllScroll | CursorIcon::AllResize => &pointers::MOVE,
+        CursorIcon::NoDrop | CursorIcon::NotAllowed => &pointers::NOT_ALLOWED,
+        CursorIcon::Grab => &pointers::OPEN_HAND,
+        CursorIcon::Grabbing => &pointers::CLOSED_HAND,
+        CursorIcon::EResize => &pointers::RESIZE_EAST,
+        CursorIcon::NResize => &pointers::RESIZE_NORTH,
+        CursorIcon::NeResize => &pointers::RESIZE_NORTH_EAST,
+        CursorIcon::NwResize => &pointers::RESIZE_NORTH_WEST,
+        CursorIcon::SResize => &pointers::RESIZE_SOUTH,
+        CursorIcon::SeResize => &pointers::RESIZE_SOUTH_EAST,
+        CursorIcon::SwResize => &pointers::RESIZE_SOUTH_WEST,
+        CursorIcon::WResize => &pointers::RESIZE_WEST,
+        CursorIcon::EwResize => &pointers::RESIZE_EAST_WEST,
+        CursorIcon::NsResize => &pointers::RESIZE_NORTH_SOUTH,
+        CursorIcon::NeswResize => &pointers::RESIZE_NORTH_EAST_SOUTH_WEST,
+        CursorIcon::NwseResize => &pointers::RESIZE_NORTH_WEST_SOUTH_EAST,
+        CursorIcon::ColResize => &pointers::COLUMN_RESIZE,
+        CursorIcon::RowResize => &pointers::ROW_RESIZE,
+        CursorIcon::ZoomIn => &pointers::ZOOM_IN,
+        CursorIcon::ZoomOut => &pointers::ZOOM_OUT,
+        _ => &pointers::ARROW,
+    }
 }

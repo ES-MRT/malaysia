@@ -9,6 +9,8 @@ use crate::{AppearanceConfig, Keyboard, store};
 pub const DISPLAY_CONTRAST: RangeInclusive<f32> = 1.0..=2.0;
 pub const COLOR_FILTER_INTENSITY: RangeInclusive<f32> = 0.15..=1.0;
 pub const POINTER_SIZE: RangeInclusive<f32> = 1.0..=4.0;
+pub const POINTER_OUTLINE: [f32; 3] = [1.0; 3];
+pub const POINTER_FILL: [f32; 3] = [0.0; 3];
 pub const ZOOM: RangeInclusive<f32> = 1.0..=20.0;
 pub const SLOW_KEYS_DELAY: RangeInclusive<f32> = 0.1..=2.0;
 pub const MOUSE_KEYS_DELAY: RangeInclusive<f32> = 0.1..=2.0;
@@ -30,6 +32,10 @@ pub struct Accessibility {
     pub shake_to_locate: bool,
     #[serde(deserialize_with = "pointer_size")]
     pub pointer_size: f32,
+    #[serde(deserialize_with = "color")]
+    pub pointer_outline_color: [f32; 3],
+    #[serde(deserialize_with = "color")]
+    pub pointer_fill_color: [f32; 3],
     pub invert_colors: bool,
     #[serde(deserialize_with = "display_contrast")]
     pub display_contrast: f32,
@@ -70,6 +76,16 @@ impl Accessibility {
             "pointer-size",
             ValueKind::Number(*POINTER_SIZE.start() as f64, *POINTER_SIZE.end() as f64),
             "Size of the pointer, from 1 (normal) to 4 times as large.",
+        ),
+        Setting::new(
+            "pointer-outline-color",
+            ValueKind::Color,
+            "Color of the pointer's outline as [red, green, blue] from 0 to 1; white is the normal one.",
+        ),
+        Setting::new(
+            "pointer-fill-color",
+            ValueKind::Color,
+            "Color inside the pointer as [red, green, blue] from 0 to 1; black is the normal one.",
         ),
         Setting::new(
             "invert-colors",
@@ -316,6 +332,8 @@ impl Default for Accessibility {
         Accessibility {
             shake_to_locate: true,
             pointer_size: *POINTER_SIZE.start(),
+            pointer_outline_color: POINTER_OUTLINE,
+            pointer_fill_color: POINTER_FILL,
             invert_colors: false,
             display_contrast: *DISPLAY_CONTRAST.start(),
             color_filters: false,
@@ -376,6 +394,11 @@ fn color<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[f32; 3], D::Erro
 }
 
 impl Accessibility {
+    pub fn pointer_colors(&self) -> Option<[[f32; 3]; 2]> {
+        let colors = [self.pointer_fill_color, self.pointer_outline_color];
+        (colors != [POINTER_FILL, POINTER_OUTLINE]).then_some(colors)
+    }
+
     pub fn load() -> Accessibility {
         crate::tolerant(with_moved_keys(
             crate::table("accessibility"),

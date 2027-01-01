@@ -41,6 +41,7 @@ other programs do the same.
 |---|---|---|
 | `shake-to-locate` | `true`, `false`: the pointer grows while shaken | `true` |
 | `pointer-size` | 1 to 4 | `1` |
+| `pointer-outline-color`, `pointer-fill-color` | `[r, g, b]` | `[1, 1, 1]`, `[0, 0, 0]` |
 | `invert-colors`, `color-filters` | `true`, `false` | `false` |
 | `color-filter` | `grayscale`, `red-green`, `green-red`, `blue-yellow`, `color-tint` | `grayscale` |
 | `color-tint` | `[r, g, b]` | `[1, 0, 0]` |
@@ -505,7 +506,6 @@ The Solar System wins over everything. Without it, Fluid Ink shows when
 | `XKB_DEFAULT_LAYOUT`, `XKB_DEFAULT_VARIANT` | Keyboard layout, for example `es`, and its variant. When the layout is unset, `malaysia-session` and `dev.sh` take localed's X11 layout. |
 | `MALAYSIA_DISABLE_TRIPLE_BUFFERING` | When set, a display keeps one frame in flight even when rendering takes longer than a refresh. |
 | `MALAYSIA_GPU_DRIVER` | The name of a DRM driver to treat the GPU as, for example `nvidia-drm` to try the NVIDIA path on another GPU. Not read when nested. |
-| `XCURSOR_THEME`, `XCURSOR_SIZE` | The cursor theme, then Adwaita for the shapes it lacks, and the cursor size in points (24 when unset), drawn at the display's scale. |
 | `RUST_LOG` | Log level per module, for example `smithay=debug`. While it is set, the logs are written even with [Keep Logs](graphics.md#keep-malaysias-logs) off. `malaysia_compositor::frames=debug` logs, once a second while frames are drawn, how many were drawn, their mean and longest render time and how many took a whole refresh or more. |
 | `XDG_CURRENT_DESKTOP=malaysia:X-Malaysia` | Set by `malaysia-session`. `malaysia` makes xdg-desktop-portal read `malaysia-portals.conf`; `X-Malaysia` shows the entries marked `OnlyShowIn=X-Malaysia`. |
 | `MALAYSIA_WALLPAPER` | The picture or video that `malaysia-wallpaper` and the lock screen show while no wallpaper is chosen in Settings. |

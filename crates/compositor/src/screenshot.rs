@@ -4,12 +4,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 use config::{Moment, Screenshot, create_named, user_folder};
+use design::pointers::{CAPTURE_AREA, CAPTURE_WINDOW, Pointer};
 use futures_channel::oneshot;
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
 use smithay::backend::renderer::element::{Id, Kind};
 use smithay::backend::renderer::utils::CommitCounter;
 use smithay::input::Seat;
-use smithay::input::pointer::{CursorIcon, CursorImageStatus};
 use smithay::output::Output;
 use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::utils::{Buffer, Logical, Physical, Point, Rectangle, Size};
@@ -24,7 +24,6 @@ use crate::state::{Element, State};
 use crate::windows::sheet::{frame_with_sheets, sheet_root};
 
 pub const PNG: &str = "image/png";
-pub const CROSSHAIR: CursorImageStatus = CursorImageStatus::Named(CursorIcon::Crosshair);
 
 pub struct Shot {
     pub destination: Destination,
@@ -68,6 +67,13 @@ impl Picture {
 }
 
 impl Selection {
+    pub fn pointer(&self) -> &'static Pointer {
+        match self.windows {
+            true => &CAPTURE_WINDOW,
+            false => &CAPTURE_AREA,
+        }
+    }
+
     pub fn push(
         &self,
         output: &Output,

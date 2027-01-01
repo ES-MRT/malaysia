@@ -62,6 +62,10 @@ impl Shake {
     pub fn scale(&self) -> f64 {
         self.size * self.growth.value
     }
+
+    pub fn detail(&self) -> f64 {
+        self.size * self.growth.value.ceil()
+    }
 }
 
 impl State {
@@ -78,7 +82,7 @@ impl State {
                 tracing::info!("pointer enlarged: shake to locate");
             }
         }
-        let stride = f64::from(design::CURSOR_FALLBACK_SIZE)
+        let stride = design::pointers::ARROW.size.1
             * shake.size
             * SCALE
             * self.output.current_scale().fractional_scale();

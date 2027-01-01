@@ -160,7 +160,7 @@ flowchart LR
 | OpenGL ES (through Mesa or the GPU's driver) | Smithay's renderer uses it, and every GPU driver on Linux has it. | Custom shaders and the wallpaper. |
 | `cosmic-text` | The few texts the compositor draws, such as a title bar or the name of a Desktop (`effects/label.rs`). | Any other text; apps use Skia. |
 | `calloop` | One loop that waits for the display, the keys and the clients at once. | |
-| `xcursor` | Reads the pointer theme. | |
+| `zeno` | Turns the outlines of the pointers into pixels at the exact size. `cosmic-text` already brings it. | Any other drawing. |
 
 GNOME's mutter and KDE's KWin are the references for behavior. They are GPL and
 Malaysia is MIT, so their code is read to learn and never copied.

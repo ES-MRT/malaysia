@@ -48,7 +48,8 @@ mod wifi;
 
 pub use accessibility::{
     Accessibility, AccessibilityFeature, COLOR_FILTER_INTENSITY, ColorFilter, DISPLAY_CONTRAST,
-    MOUSE_KEYS_DELAY, MOUSE_KEYS_SPEED, POINTER_SIZE, SLOW_KEYS_DELAY, ZOOM,
+    MOUSE_KEYS_DELAY, MOUSE_KEYS_SPEED, POINTER_FILL, POINTER_OUTLINE, POINTER_SIZE,
+    SLOW_KEYS_DELAY, ZOOM,
 };
 pub use appearance::{appearance, store_dark_tint, store_scheme};
 pub use arrangement::{Place, joined, overlaps, snapped};

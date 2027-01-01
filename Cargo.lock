@@ -788,8 +788,8 @@ dependencies = [
  "wayland-client",
  "wayland-protocols-plasma",
  "wayland-scanner",
- "xcursor",
  "zbus",
+ "zeno",
 ]
 
 [[package]]

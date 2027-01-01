@@ -67,7 +67,7 @@ use crate::pacing::Pacing;
 use crate::pick::Pick;
 use crate::protocols::focus::GlobalMenu;
 use crate::protocols::toplevels::Follower;
-use crate::screenshot::{CROSSHAIR, Destination, Selection, Shot};
+use crate::screenshot::{Destination, Selection, Shot};
 use crate::shake::Shake;
 use crate::spring::Spring;
 use crate::theme_fade::{Picture, ThemeFade, picture_element};
@@ -995,17 +995,18 @@ impl State {
         let pointed = self.output_at(pointer) == Some(scene);
         let chosen = self.chosen_area(pointer);
         if !(primary && self.pick.is_some()) && pointed {
-            self.cursors.push(
-                self.backend.renderer(),
-                &output,
-                match self.selection {
-                    Some(_) => &CROSSHAIR,
-                    None => &self.cursor_status,
-                },
-                pointer - origin,
-                self.shake.scale(),
-                &mut self.frame_elements,
-            );
+            let (renderer, at) = (self.backend.renderer(), pointer - origin);
+            let (shake, frame) = (&self.shake, &mut self.frame_elements);
+            self.frames[index].needs_redraw |= match &self.selection {
+                Some(selection) => {
+                    let drawn = selection.pointer();
+                    self.cursors
+                        .push_drawn(renderer, &output, drawn, at, shake, frame)
+                }
+                None => self
+                    .cursors
+                    .push(renderer, &output, &self.cursor_status, at, shake, frame),
+            };
         }
         if let Some(at) = self.agent.at.filter(|_| pointed) {
             let scale = output.current_scale().fractional_scale();

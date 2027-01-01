@@ -6,7 +6,8 @@ use bk::prelude::*;
 use config::{
     Accessibility, AccessibilityFeature, Action, AppearanceConfig, COLOR_FILTER_INTENSITY,
     ColorFilter, DISPLAY_CONTRAST, Keyboard, MOUSE_KEYS_DELAY, MOUSE_KEYS_SPEED, MenuBar,
-    POINTER_SIZE, SLOW_KEYS_DELAY, StoredValue, ZOOM, domain_path, load_appearance,
+    POINTER_FILL, POINTER_OUTLINE, POINTER_SIZE, SLOW_KEYS_DELAY, StoredValue, ZOOM, domain_path,
+    load_appearance,
 };
 use ctdesign::{Rgba, TEXT_SIZES};
 
@@ -17,6 +18,8 @@ use crate::localize::{LOADER, tr};
 const COLOR_PENCILS: &[u8] = include_bytes!("symbols/color-pencils.svg");
 const COLOR_PENCILS_WIDTH: f32 = 349.0;
 const COLOR_PENCILS_HEIGHT: f32 = 130.0;
+
+const POINTER_SIZE_MARKS: usize = 7;
 
 const ZOOM_PAGE: &str = "accessibility-zoom";
 pub const DISPLAY_PAGE: &str = "accessibility-display";
@@ -114,6 +117,16 @@ impl Component for DisplayContrast {
     }
 }
 
+fn opaque([r, g, b]: [f32; 3]) -> Rgba {
+    Rgba { r, g, b, a: 1.0 }
+}
+
+fn use_color(key: &'static str, channels: [f32; 3]) -> State<Rgba> {
+    use_synced(opaque(channels), move |color: Rgba| {
+        keep("accessibility", key, vec![color.r, color.g, color.b])
+    })
+}
+
 fn toggle(title: &'static str, on: State<bool>) -> Row {
     Row::new(title).control(Switch::new(title, on).size(ControlSize::Mini))
 }
@@ -202,6 +215,9 @@ fn display_page(
         accessibility.pointer_size,
         kept("accessibility", "pointer-size"),
     );
+    let mut pointer_outline =
+        use_color("pointer-outline-color", accessibility.pointer_outline_color);
+    let mut pointer_fill = use_color("pointer-fill-color", accessibility.pointer_fill_color);
     let filtered = use_synced(
         accessibility.color_filters,
         kept_feature(AccessibilityFeature::ColorFilters),
@@ -221,10 +237,7 @@ fn display_page(
             false => Ok(()),
         }
     });
-    let [r, g, b] = accessibility.color_tint;
-    let tint = use_synced(Rgba { r, g, b, a: 1.0 }, |tint: Rgba| {
-        keep("accessibility", "color-tint", vec![tint.r, tint.g, tint.b])
-    });
+    let tint = use_color("color-tint", accessibility.color_tint);
     let intensity = use_synced(
         accessibility.color_filter_intensity,
         kept("accessibility", "color-filter-intensity"),
@@ -281,14 +294,36 @@ fn display_page(
         )
         .section(
             Section::titled(tr!("pointer"))
-                .row(toggle(tr!("shake-to-locate"), shake))
+                .row(toggle(tr!("shake-to-locate"), shake).detail(tr!("shake-to-locate-note")))
                 .row(
                     Row::new(tr!("pointer-size")).control(
                         Slider::new(tr!("pointer-size"), pointer_size)
                             .range(POINTER_SIZE)
                             .labels(&[tr!("pointer-size-normal"), tr!("pointer-size-large")])
+                            .number_of_tick_marks(POINTER_SIZE_MARKS)
                             .continuous(false),
                     ),
+                ),
+        )
+        .section(
+            Section::new()
+                .row(
+                    Row::new(tr!("pointer-outline-color")).control(ColorPicker::new(
+                        tr!("pointer-outline-color"),
+                        pointer_outline,
+                    )),
+                )
+                .row(
+                    Row::new(tr!("pointer-fill-color"))
+                        .control(ColorPicker::new(tr!("pointer-fill-color"), pointer_fill)),
+                )
+                .row(
+                    Row::new("").control(Button::new(tr!("pointer-reset-colors")).on_press(
+                        move |_| {
+                            pointer_outline.set(opaque(POINTER_OUTLINE));
+                            pointer_fill.set(opaque(POINTER_FILL));
+                        },
+                    )),
                 ),
         )
         .section(

@@ -35,6 +35,7 @@ mod pacing;
 mod pick;
 mod pointer_constraints;
 mod protocols;
+mod raster;
 mod screensaver;
 mod screenshot;
 mod security;
@@ -412,7 +413,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         suppressed_keys: Vec::new(),
         app_switcher: Default::default(),
         cursor_status: CursorImageStatus::default_named(),
-        cursors: Cursors::load(),
+        cursors: Cursors::new(&accessibility),
         shake: Shake::new(
             accessibility.shake_to_locate,
             f64::from(accessibility.pointer_size),

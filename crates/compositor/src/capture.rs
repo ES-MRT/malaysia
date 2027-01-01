@@ -542,7 +542,7 @@ impl State {
                 output,
                 &self.cursor_status,
                 pointer - frame.loc.to_f64(),
-                self.shake.scale(),
+                &self.shake,
                 &mut elements,
             );
         }

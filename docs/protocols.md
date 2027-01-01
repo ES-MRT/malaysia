@@ -57,7 +57,7 @@ flowchart LR
 
 | Protocol | Notes |
 |---|---|
-| `wp_cursor_shape_v1` | Directly on a display the compositor draws the shape from the Xcursor theme; nested, the host does. |
+| `wp_cursor_shape_v1` | The compositor draws [its own pointer](accessibility.md#find-the-pointer) for each of the 36 shapes, nested too. |
 | `zwp_primary_selection_device_manager_v1` | Middle-click paste. |
 | `zwp_pointer_constraints_v1`, `zwp_relative_pointer_manager_v1` | Pointer lock and confinement for games and remote desktops, only for the window with the keyboard: another window that takes the keys frees the pointer. Relative motion, accelerated and raw. |
 | `zwp_pointer_gestures_v1` (3) | Pinches, holds, and the swipes with a number of fingers that no desktop gesture uses go to the app under the pointer. Only directly on a display. |

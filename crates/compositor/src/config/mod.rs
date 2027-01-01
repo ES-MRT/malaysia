@@ -100,6 +100,7 @@ impl State {
         let accessibility = Accessibility::load();
         self.shake.enabled = accessibility.shake_to_locate;
         self.shake.size = f64::from(accessibility.pointer_size);
+        self.cursors.follow(&accessibility);
         self.choose_display_filter(&accessibility);
         self.zoom.follow(&accessibility, self.start_time.elapsed());
         self.assist_keys(&accessibility);

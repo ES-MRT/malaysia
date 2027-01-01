@@ -129,6 +129,10 @@ Under Motion are two more:
 These are in Settings › Accessibility › Display too.
 
 - **Pointer size** goes from 1 to 4 times.
+- **Pointer outline color** and **Pointer fill color** change every pointer but
+  the wait ball, the arrow with the ball, help, zoom, the context menu and the
+  crosshair of a screenshot. Reset Colors goes back to black with a white
+  outline. An app that draws its own pointer keeps its colors.
 - **Shake mouse pointer to locate:** move the pointer quickly from side to side
   and it grows until you stop.
 

@@ -301,14 +301,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 
 - Clients are not told which display the cursor is on, so some toolkits draw
   a soft cursor above scale 1. foot and GTK are right.
-- Cursors come from the Xcursor theme, the image nearest to the size at the
-  display's scale, scaled to it; animated cursors show their first frame. With
-  no theme found the cursor is a white square.
+- The compositor draws its own pointers, in `crates/design/src/pointers.rs`,
+  and reads no cursor theme. An app that brings its own picture, as X11 apps
+  do, keeps it: its size changes, its colors do not.
 - The pointer starts at the top left corner.
 - Shake to locate and Pointer size grow the drawn pointer, nested too; a
   shake by absolute motion (a tablet or a nested pointer) counts as well. Its
-  thresholds are not measured on macOS, and the pointer's outline and fill
-  colors are not offered: a client's cursor surface could not be recolored.
+  thresholds are not measured on macOS.
 - Letters in key bindings are matched by keysym, so a non-Latin layout has no
   F, C, R, M or Q; digits are matched by key position.
 - Ctrl+Left, Ctrl+Right, Ctrl+Up, Ctrl+Down and Ctrl+Alt+F are taken from
@@ -960,9 +959,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Loupe's and Nautilus's, is refused; `lockscreen` fails and `both` sets only the
   background. The question itself was not seen on a screen.
 - Color picking: the loupe samples one display.
-- Screenshots: Shift+Super+4 keeps the compositor's own selection, with no
-  camera pointer, no size readout and no constrained drag (Shift, Option); the
-  toolbar's selection has them. A selection ends at the edge of the display it
+- Screenshots: Shift+Super+4 keeps the compositor's own selection, with no size
+  readout and no constrained drag (Shift, Option); the toolbar's selection has
+  them. A selection ends at the edge of the display it
   started on, in both. A window is always taken with its sheets: macOS takes a
   sheet alone, or the window without it, with Command held.
 - Screenshot toolbar: with several displays, what macOS takes with the Capture
