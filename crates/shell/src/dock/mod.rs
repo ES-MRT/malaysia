@@ -56,7 +56,7 @@ use crate::shared::base::layer::{self, Followed, Strip, StripHandle};
 use crate::shared::base::thumbnails::use_made;
 use crate::shared::base::toplevels::Toplevel;
 use crate::shared::look::ink::{
-    ink_over_wallpaper, screen_frame_luma, use_bar_luma, use_screen_frame,
+    ink_over_screen_frame, screen_frame_luma, use_bar_luma, use_screen_frame,
 };
 use arrange::{Landing, Load};
 use badges::Badges;
@@ -577,7 +577,7 @@ impl App for Dock {
         let (separator_fill, indicator_fill) = match screen_frame.holds_dock() {
             true => {
                 let luma = screen_frame_luma(&screen_frame, &resolved, *bar_luma.read());
-                let ink = ink_over_wallpaper(Some(luma)).map_or(palette.text, |(ink, _)| ink);
+                let ink = ink_over_screen_frame(luma).0;
                 let faded = |opacity: f32| ctdesign::Rgba {
                     a: ink.a * opacity,
                     ..ink

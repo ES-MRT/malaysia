@@ -282,6 +282,7 @@ SCREEN_FRAME_WIDTH i32 screen-frame.width
 SCREEN_FRAME_RADIUS f32 screen-frame.radius
 SCREEN_FRAME_DOCK_JOINT_RADIUS f32 screen-frame.dock-joint-radius
 SCREEN_FRAME_OPACITY f32 screen-frame.opacity
+SCREEN_FRAME_DARK_INK_ABOVE f32 screen-frame.dark-ink-above
 SCREEN_FRAME_LIGHT Rgba screen-frame.light
 SCREEN_FRAME_DARK Rgba screen-frame.dark
 SCREEN_FRAME_SEPARATOR_OPACITY f32 screen-frame.separator-opacity

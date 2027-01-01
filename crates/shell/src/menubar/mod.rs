@@ -71,7 +71,7 @@ use crate::shared::base::toplevels::{Toplevel, app_windows, hide_app, hide_other
 use crate::shared::base::{keys, layer};
 use crate::shared::feeds::clock::{self, use_clock};
 use crate::shared::look::ink::{
-    ink_over_wallpaper, screen_frame_luma, use_bar_luma, use_screen_frame,
+    ink_over_screen_frame, ink_over_wallpaper, screen_frame_luma, use_bar_luma, use_screen_frame,
 };
 use crate::shared::orders::NOTIFICATIONS;
 use crate::shared::status::greeting::{Greeting, Minimal};
@@ -190,9 +190,9 @@ impl App for Bar {
             let (fill, ink) = (palette.full_screen_bar, palette.full_screen_text);
             (fill, ink, MENUBAR_TITLE_OPEN_OVER_DARK, Some(fill.luma()))
         } else if screen_frame.read().shown {
-            let luma = Some(screen_frame_luma(&screen_frame.read(), &resolved(), behind));
-            let (ink, pill) = ink_over_wallpaper(luma).unwrap_or((palette.text, solid_pill));
-            (Rgba::TRANSPARENT, ink, pill, luma)
+            let luma = screen_frame_luma(&screen_frame.read(), &resolved(), behind);
+            let (ink, pill) = ink_over_screen_frame(luma);
+            (Rgba::TRANSPARENT, ink, pill, Some(luma))
         } else if palette.bar.a == 0.0 {
             let (ink, pill) = ink_over_wallpaper(behind).unwrap_or((palette.text, solid_pill));
             (palette.bar, ink, pill, behind)

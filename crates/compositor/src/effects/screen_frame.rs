@@ -85,7 +85,8 @@ impl Edges {
             )
         };
         self.material = material(&self.frame.surface);
-        self.strip = match !self.frame.shown && self.expansion == EdgeSurface::default() {
+        let plain = !self.frame.shown && self.expansion == EdgeSurface::default();
+        self.strip = match plain {
             true => blur::STRIP,
             false => material(&self.expansion),
         };
@@ -96,7 +97,11 @@ impl Edges {
             b: level,
             a: 1.0,
         });
-        self.strip_inks = match seen > design::MENUBAR_DARK_INK_ABOVE {
+        let dark_ink_above = match plain {
+            true => design::MENUBAR_DARK_INK_ABOVE,
+            false => design::SCREEN_FRAME_DARK_INK_ABOVE,
+        };
+        self.strip_inks = match seen > dark_ink_above {
             true => StripInks {
                 label: design::MENUBAR_INK_OVER_LIGHT,
                 add: design::MENUBAR_INK_OVER_LIGHT,

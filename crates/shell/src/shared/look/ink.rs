@@ -3,7 +3,7 @@ use ctappearance::Resolved;
 use ctdesign::Rgba;
 use design::{
     MENUBAR_DARK_INK_ABOVE, MENUBAR_INK_OVER_DARK, MENUBAR_INK_OVER_LIGHT,
-    MENUBAR_TITLE_OPEN_OVER_DARK, MENUBAR_TITLE_OPEN_OVER_LIGHT,
+    MENUBAR_TITLE_OPEN_OVER_DARK, MENUBAR_TITLE_OPEN_OVER_LIGHT, SCREEN_FRAME_DARK_INK_ABOVE,
 };
 use freya_core::prelude::*;
 use futures_channel::mpsc::unbounded;
@@ -12,10 +12,18 @@ use futures_util::StreamExt;
 use crate::shared::base::bus::domain_changes;
 
 pub(crate) fn ink_over_wallpaper(luma: Option<f32>) -> Option<(Rgba, Rgba)> {
-    luma.map(|luma| match luma > MENUBAR_DARK_INK_ABOVE {
+    luma.map(|luma| inks(luma > MENUBAR_DARK_INK_ABOVE))
+}
+
+pub(crate) fn ink_over_screen_frame(luma: f32) -> (Rgba, Rgba) {
+    inks(luma > SCREEN_FRAME_DARK_INK_ABOVE)
+}
+
+fn inks(over_light: bool) -> (Rgba, Rgba) {
+    match over_light {
         true => (MENUBAR_INK_OVER_LIGHT, MENUBAR_TITLE_OPEN_OVER_LIGHT),
         false => (MENUBAR_INK_OVER_DARK, MENUBAR_TITLE_OPEN_OVER_DARK),
-    })
+    }
 }
 
 pub(crate) fn luma_over_wallpaper(tint: Rgba, wallpaper: Option<f32>) -> f32 {
@@ -91,17 +99,15 @@ mod ink_tests {
 
     #[test]
     fn the_ink_over_the_frame_follows_the_frame_mixed_with_the_wallpaper_behind_it() {
-        let ink = |tint, luma| ink_over_wallpaper(Some(luma_over_wallpaper(tint, luma)));
+        let ink = |tint, luma| ink_over_screen_frame(luma_over_wallpaper(tint, luma));
         let light = Rgba {
             a: SCREEN_FRAME_OPACITY,
             ..SCREEN_FRAME_LIGHT
         };
-        let over_light = Some((MENUBAR_INK_OVER_LIGHT, MENUBAR_TITLE_OPEN_OVER_LIGHT));
-        let over_dark = Some((MENUBAR_INK_OVER_DARK, MENUBAR_TITLE_OPEN_OVER_DARK));
-        assert_eq!(ink(light, Some(0.5)), over_light);
-        assert_eq!(ink(light, Some(0.1)), over_dark);
+        let (over_light, over_dark) = (inks(true), inks(false));
+        assert_eq!(ink(light, Some(0.1)), over_light);
         assert_eq!(ink(light, None), over_light);
         assert_eq!(ink(SCREEN_FRAME_LIGHT, Some(0.1)), over_light);
-        assert_eq!(ink(SPACES_STRIP_TINT, Some(1.0)), over_dark);
+        assert_eq!(ink(SPACES_STRIP_TINT, Some(0.5)), over_dark);
     }
 }
