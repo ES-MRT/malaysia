@@ -16,6 +16,7 @@ const NIGHT: &str = "*-*-* 02,03:00/30";
 const WAIT_FOR_NIGHT: &str = include_str!("wait-for-night.sh");
 const INSTALLED: &str = "MALAYSIA_INSTALLED_SYSTEM=";
 const SERVICE: &str = "org.freedesktop.systemd1.Service";
+const ANY_UNIT: &str = "org.freedesktop.systemd1.Unit";
 const LOG: &str = "/run/malaysia-software-update.log";
 const TOLD_LINES: usize = 6;
 const TOOLS: &str = "/run/current-system/sw/bin";
@@ -75,7 +76,7 @@ pub(super) fn generation(number: u32) -> Commands {
 pub(super) fn as_me(command: Vec<String>) -> Vec<String> {
     let (user, group) = unsafe { (libc::getuid(), libc::getgid()) };
     let (user, group) = (format!("--reuid={user}"), format!("--regid={group}"));
-    let mut words = self::command(&[&tool("setpriv"), &user, &group, "--clear-groups"]);
+    let mut words = self::command(&[&tool("setpriv"), &user, &group, "--init-groups"]);
     words.extend(command);
     words
 }
@@ -97,7 +98,11 @@ fn loaded(unit: &str) -> Option<OwnedObjectPath> {
 }
 
 pub(super) fn running() -> bool {
-    loaded(UNIT).is_some()
+    loaded(UNIT).is_some() || night_is("activating")
+}
+
+pub(super) fn pending() -> bool {
+    running() || loaded(TONIGHT).is_some()
 }
 
 fn night<T: TryFrom<OwnedValue>>(interface: &str, property: &str) -> Option<T> {
@@ -115,18 +120,42 @@ pub(super) fn waits_for_night_over() -> Option<PathBuf> {
     Some(installed.unwrap_or_default().into())
 }
 
-fn then_restart(mut commands: Commands) -> Commands {
-    commands.push(command(&[&tool("systemctl"), "stop", TIMER]));
-    commands.push(command(&[
-        &tool("systemctl"),
-        "--check-inhibitors=yes",
-        "reboot",
-    ]));
-    commands
+fn night_is(state: &str) -> bool {
+    night::<String>(ANY_UNIT, "ActiveState").as_deref() == Some(state)
+}
+
+pub(super) fn failed_night() -> Option<String> {
+    night_is("failed").then(end_of_log)
+}
+
+fn forget_failed_night(bus: &Connection) -> zbus::Result<()> {
+    match failed_night() {
+        Some(_) => call_authorized(
+            bus,
+            SYSTEMD,
+            SYSTEMD_PATH,
+            MANAGER,
+            "ResetFailedUnit",
+            &(TONIGHT,),
+        ),
+        None => Ok(()),
+    }
+}
+
+fn only_once(commands: Commands) -> Exec {
+    let systemctl = tool("systemctl");
+    let cancel = command(&[&systemctl, "stop", TIMER]);
+    let restart = command(&[&systemctl, "--check-inhibitors=yes", "reboot"]);
+    let mut steps = exec([vec![cancel], commands, vec![restart]].concat());
+    if let Some((.., restart)) = steps.last_mut() {
+        restart.push("ignore-failure".to_owned());
+    }
+    steps
 }
 
 pub(super) fn tonight(installed: &Path, commands: Commands) -> Result<(), Failure> {
-    let mut service = unit(then_restart(commands));
+    let mut service = unit(only_once(commands));
+    service.push(("CollectMode", "inactive".into()));
     let wait = command(&["/bin/sh", "-c", WAIT_FOR_NIGHT, TONIGHT, PROFILE, TIMER]);
     service.push(("ExecConditionEx", exec(vec![wait]).into()));
     let installed = format!("{INSTALLED}{}", installed.display());
@@ -141,6 +170,7 @@ pub(super) fn tonight(installed: &Path, commands: Commands) -> Result<(), Failur
         ("WakeSystem", true.into()),
     ];
     let bus = Connection::system().map_err(refused)?;
+    forget_failed_night(&bus).map_err(refused)?;
     call_authorized::<_, OwnedObjectPath>(
         &bus,
         SYSTEMD,
@@ -185,10 +215,12 @@ pub(super) fn run(commands: Commands) -> Result<(), Failure> {
         .map_err(refused)?;
     match finished {
         true => Ok(()),
-        false => Err(Failure::Told(last_lines(
-            &std::fs::read_to_string(LOG).unwrap_or_default(),
-        ))),
+        false => Err(Failure::Told(end_of_log())),
     }
+}
+
+fn end_of_log() -> String {
+    last_lines(&std::fs::read_to_string(LOG).unwrap_or_default())
 }
 
 fn last_lines(log: &str) -> String {
@@ -203,7 +235,7 @@ fn exec(commands: Commands) -> Exec {
         .collect()
 }
 
-fn unit(commands: Commands) -> Unit {
+fn unit(steps: Exec) -> Unit {
     let environment = vec![
         "HOME=/root".to_owned(),
         "LC_ALL=C.UTF-8".to_owned(),
@@ -218,7 +250,7 @@ fn unit(commands: Commands) -> Unit {
         ("CollectMode", "inactive-or-failed".into()),
         ("Environment", environment.into()),
         ("StandardOutputFileToTruncate", LOG.into()),
-        ("ExecStartEx", exec(commands).into()),
+        ("ExecStartEx", steps.into()),
     ]
 }
 
@@ -231,6 +263,7 @@ fn watch(bus: &Connection, commands: Commands) -> zbus::Result<bool> {
         .build();
     let ended = MessageIterator::for_match_rule(rule, bus, None)?;
     bus.call_method(Some(SYSTEMD), SYSTEMD_PATH, Some(MANAGER), "Subscribe", &())?;
+    forget_failed_night(bus)?;
     let auxiliary: Vec<(&str, Unit)> = Vec::new();
     let job: OwnedObjectPath = call_authorized(
         bus,
@@ -238,7 +271,7 @@ fn watch(bus: &Connection, commands: Commands) -> zbus::Result<bool> {
         SYSTEMD_PATH,
         MANAGER,
         "StartTransientUnit",
-        &(UNIT, "fail", unit(commands), auxiliary),
+        &(UNIT, "fail", unit(exec(commands)), auxiliary),
     )?;
     let result = |message: Message| {
         let (_, path, _, result): (u32, OwnedObjectPath, String, String) =
@@ -301,15 +334,18 @@ mod tests {
     }
 
     #[test]
-    fn a_night_whose_install_fails_keeps_its_timer_and_tries_again() {
-        let commands = then_restart(vec![command(&["install", "boot"])]);
-        let words: Vec<String> = commands.iter().map(|words| words[1..].join(" ")).collect();
+    fn a_night_cancels_itself_before_installing_and_may_be_left_without_its_restart() {
+        let steps = only_once(vec![command(&["install", "boot"])]);
+        let steps: Vec<(String, bool)> = steps
+            .iter()
+            .map(|(_, words, flags)| (words[1..].join(" "), flags.len() > 1))
+            .collect();
         assert_eq!(
-            words,
+            steps,
             [
-                "boot",
-                "stop malaysia-software-update-tonight.timer",
-                "--check-inhibitors=yes reboot"
+                (format!("stop {TIMER}"), false),
+                ("boot".to_owned(), false),
+                ("--check-inhibitors=yes reboot".to_owned(), true),
             ]
         );
     }

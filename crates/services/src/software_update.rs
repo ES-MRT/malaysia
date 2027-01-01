@@ -48,6 +48,8 @@ const NO_SPACE: [&str; 5] = [
 ];
 const NO_NETWORK: [&str; 3] = ["resolve host", "Could not resolve", "failure resolving"];
 const ARCH_NEWS: &str = "https://archlinux.org/news/";
+const INSTALLING: &str = "installing";
+const INSTALLING_LOCK: &str = "installing-lock";
 const CHECK_AGAIN: i64 = 60 * 60;
 const WATCH: Duration = Duration::from_secs(2);
 
@@ -160,6 +162,7 @@ pub struct Status {
     pub installs_itself: bool,
     pub tonight: bool,
     pub outdated_night: bool,
+    pub failed_night: Option<String>,
     pub flatpaks: Updates,
     pub snaps: Updates,
     pub snaps_update_themselves: Option<bool>,
@@ -324,6 +327,7 @@ impl Worker {
 
     fn obey(&mut self, order: Order) {
         self.status.failure = None;
+        self.wait_for_install();
         let done = match order {
             Order::Open => self.open(),
             Order::Check => self.check(),
@@ -345,14 +349,17 @@ impl Worker {
         self.at(Step::Idle);
     }
 
-    fn open(&mut self) -> Result<(), Failure> {
-        self.refresh();
+    fn wait_for_install(&mut self) {
         while install::running() {
             if self.status.step != Step::Installing {
+                self.refresh();
                 self.at(Step::Installing);
             }
             std::thread::sleep(WATCH);
         }
+    }
+
+    fn open(&mut self) -> Result<(), Failure> {
         self.refresh();
         self.at(Step::Idle);
         self.name_configuration();
@@ -423,9 +430,13 @@ impl Worker {
         let night = install::waits_for_night_over();
         status.tonight = night.as_ref() == Some(&profile);
         status.outdated_night = night.is_some() && !status.tonight;
+        status.failed_night = install::failed_night();
+        if !install::pending() {
+            [INSTALLING, INSTALLING_LOCK].into_iter().for_each(forget);
+        }
         let kept = Kept::read().filter(|kept| kept.profile == profile);
         if kept.is_none() && !status.tonight {
-            forget_build();
+            forget("system");
         }
         let built = built().filter(|built| *built != profile);
         status.checked = kept.as_ref().map(|kept| kept.checked);
@@ -574,7 +585,7 @@ impl Worker {
                 .all(|(name, rev)| prepared.rev(name) == Some(rev))
         });
         if !still_newest && !self.status.tonight {
-            forget_build();
+            forget("system");
         }
         let kept = Kept {
             profile: resolved(Path::new(PROFILE)).ok_or(Failure::Unanswered)?,
@@ -794,6 +805,7 @@ fn keeping_lock(
     belongs_to_root: bool,
 ) -> Result<install::Commands, Failure> {
     let mine = writable(own);
+    protect(system, INSTALLING)?;
     if !mine && !belongs_to_root {
         return Ok(install::prepared(system, None));
     }
@@ -813,7 +825,16 @@ fn writable(file: &Path) -> bool {
 fn stored_lock(system: &Path) -> Result<PathBuf, Failure> {
     let kept = lock_of(system).ok_or(Failure::Unanswered)?;
     let stored = output("nix-store", &["--add", &kept.to_string_lossy()]).map_err(told)?;
-    Ok(stored.trim().into())
+    let stored = PathBuf::from(stored.trim());
+    protect(&stored, INSTALLING_LOCK)?;
+    Ok(stored)
+}
+
+fn protect(path: &Path, link: &str) -> Result<(), Failure> {
+    let link = cache(link).ok_or(Failure::Unanswered)?;
+    let (path, link) = (path.to_string_lossy(), link.to_string_lossy());
+    let kept = output("nix-store", &["--realise", &path, "--add-root", &link]);
+    kept.map(drop).map_err(told)
 }
 
 fn linked() -> Option<PathBuf> {
@@ -847,8 +868,8 @@ fn keep_lock(lock: &Path, built: &Path, installed: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn forget_build() {
-    if let Some(link) = cache("system") {
+fn forget(link: &str) {
+    if let Some(link) = cache(link) {
         let _ = std::fs::remove_file(link);
     }
 }

@@ -50,10 +50,15 @@ Update Tonight and type your password.
 Between 2 and 4 AM the computer installs it and restarts, if it is plugged in and
 the screen is locked. It wakes from sleep for that. Open apps close, so save your
 work first. If another program asks not to restart, the update is installed and
-waits for you to restart. If installing fails, the update stays scheduled and is
-tried again every half hour of those two hours, that night and the next ones,
-until it works or you press Cancel. Turning the computer off before then cancels
-it, and so does Cancel.
+waits for you to restart. A night when the computer is in use or not plugged in
+leaves it for the next one. Turning the computer off before then cancels it, and
+so does Cancel.
+
+It is tried once. If it fails, the computer does not restart and this page says
+why until you restart; press Update Now or Schedule… to try again. If the page
+asks for a restart as well, the system is installed and only its `flake.lock`
+could not be copied: it waits in `~/.cache/malaysia/software-update/`, with the
+name of the system.
 
 It installs over the system you had when you scheduled it, and over no other. If
 you rebuild it or go back before the night, the row says that it will not be
@@ -183,7 +188,9 @@ lasts only for that, so closing Settings does not stop it. Its polkit action is
   what is installed is what was shown. Only when that worked, the same unit
   copies the new lock to the folder of the configuration, so closing Settings
   meanwhile cannot leave a lock that is ahead of the system. A lock file that
-  is yours is written as you, not as root.
+  you can write is written as you and with your groups, not as root. Until the
+  unit ends, the links `installing` and `installing-lock` of the cache folder keep
+  the garbage collector away from the system and its lock.
 - Channels: `nixos-rebuild boot --upgrade`.
 - Going back: `nix-env --switch-generation` and that system's
   `switch-to-configuration boot`.
@@ -200,10 +207,15 @@ half hour from 2 to 4. `ConditionACPower` and `wait-for-night.sh`, which reads
 the locked state of each session from logind, decide whether to go on. The unit
 carries the system that was installed when it was scheduled, in
 `MALAYSIA_INSTALLED_SYSTEM`. If `/nix/var/nix/profiles/system` is another one,
-the script stops the timer and nothing runs; the page compares both too. The unit
-installs, then stops its timer and asks for a restart that respects inhibitors;
-an install that fails leaves the timer running for the next half hour. Both
-units live in `/run`, so they end with the computer.
+the script stops the timer and nothing runs; the page compares both too.
+
+The unit stops its timer before it installs, as
+[systemd advises](https://www.freedesktop.org/software/systemd/man/latest/systemd.offline-updates.html),
+so that a failure cannot repeat itself night after night. It then installs and
+asks for a restart that respects inhibitors. A unit that failed stays loaded, and
+that is what the page reads, with the last lines of its log, until the next
+install or the next restart. Both units live in `/run`, so they end with the
+computer.
 
 It then writes `restart.json` in the cache folder with the boot in which it was
 installed. At the next login `malaysia-shell notifications` reads it, checks that
@@ -252,8 +264,9 @@ Snap app ever installed shows after logging in again.
   tested with recorded answers and stand-in commands. On Debian, Fedora and Arch
   only the reading of what their tools print was tested.
 - Update Tonight needs a flake: with channels, or on another distribution, what
-  would be installed is not known beforehand. Its units were not run by a real
-  systemd yet.
+  would be installed is not known beforehand. Its units ran on a real systemd in
+  a container, with stand-ins for the locked session, the boot menu and the
+  restart; not on a real NixOS yet.
 - A `-small` channel is taken for the full one of the same version.
 - Sizes are what the disk gains or loses. Nix does not say how much an update
   downloads before preparing it.

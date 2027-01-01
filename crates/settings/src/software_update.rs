@@ -496,16 +496,29 @@ fn main_section(status: &Status, details: State<bool>, tonight: State<bool>) -> 
         )),
         None => section,
     };
-    let section = match &status.failure {
-        Some(failure) if !no_space && !unchecked => section.child(
-            Text::new(told(failure))
-                .font(SUBHEADLINE)
-                .foreground_style(ShapeStyle::System(SystemColor::Red))
-                .text_selection(true)
-                .width(Size::fill()),
-        ),
-        _ => section,
-    };
+    let failures = [
+        status
+            .failed_night
+            .as_ref()
+            .map(|why| format!("{}\n{why}", tr!("update-tonight-failed"))),
+        status
+            .failure
+            .as_ref()
+            .filter(|_| !no_space && !unchecked)
+            .map(told),
+    ];
+    let section = failures
+        .into_iter()
+        .flatten()
+        .fold(section, |section, failure| {
+            section.child(
+                Text::new(failure)
+                    .font(SUBHEADLINE)
+                    .foreground_style(ShapeStyle::System(SystemColor::Red))
+                    .text_selection(true)
+                    .width(Size::fill()),
+            )
+        });
     match status.unknown.is_empty() {
         true => section,
         false => section.footer(tr!(
