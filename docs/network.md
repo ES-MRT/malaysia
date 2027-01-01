@@ -393,6 +393,9 @@ keeps no copy.
   the freedesktop specification; its `-symbolic` drawing comes from the icon
   theme in the text's color. A speaker, which BlueZ calls a sound card, has the
   speaker's, and a device of no known kind has Bluetooth's mark.
+- **Bursts** (`bus.rs`): a service can tell hundreds of changes at once. Up to
+  4096 wait in line while Malaysia reads the new state. With a full line zbus also
+  stops the answers, and the page would show nothing new for 25 seconds.
 - **Services** (`nm.rs`): one per card plus one per extra profile, in the order
   of `route-metric`.
 - **Profiles** (`nm_profile.rs`): a change reads the whole profile, edits

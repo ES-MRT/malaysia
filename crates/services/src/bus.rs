@@ -24,6 +24,7 @@ pub const SETTLE: Duration = Duration::from_millis(120);
 const RETRY: Duration = Duration::from_secs(1);
 const METHOD_TIMEOUT: Duration = Duration::from_secs(25);
 const PROMPT_TIMEOUT: Duration = Duration::from_secs(120);
+const QUEUED: usize = 4096;
 
 #[derive(Clone, PartialEq)]
 pub enum Feed<T> {
@@ -250,7 +251,8 @@ pub(crate) fn follow_on<T>(
                     .msg_type(Type::Signal)
                     .sender(owner.as_str())?
                     .build();
-                let mut signals = MessageStream::for_match_rule(rule, bus.inner(), None).await?;
+                let mut signals =
+                    MessageStream::for_match_rule(rule, bus.inner(), Some(QUEUED)).await?;
                 let mut batch = Vec::new();
                 loop {
                     if !send(Feed::Ready(read(&bus, &batch)?)) {
