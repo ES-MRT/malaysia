@@ -35,7 +35,7 @@ pub struct Dictation {
 fn run(orders: PipeReader, words: &Sender<String>, socket: OsString) -> io::Result<()> {
     let mut program = Command::new(PROGRAM);
     program.stdin(orders).stdout(Stdio::piped());
-    unsafe { program.pre_exec(crate::xwayland::hear_every_signal) };
+    unsafe { program.pre_exec(crate::xwayland::start_afresh) };
     let mut program = program.spawn()?;
     for piece in BufReader::new(program.stdout.take().unwrap()).lines() {
         let _ = words.send(piece?);

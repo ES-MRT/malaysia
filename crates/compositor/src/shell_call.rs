@@ -4,7 +4,7 @@ use std::process::Command;
 use std::sync::mpsc::{Sender, channel};
 
 use crate::protocols::sibling::INSTALL_DIR;
-use crate::xwayland::hear_every_signal;
+use crate::xwayland::start_afresh;
 
 #[derive(Debug, PartialEq)]
 pub struct ShellCall {
@@ -158,7 +158,7 @@ pub fn shell_program(socket: &OsStr, args: ShellProgram) -> Option<Command> {
         .args(args)
         .env("WAYLAND_DISPLAY", socket)
         .env_remove("DISPLAY");
-    unsafe { program.pre_exec(hear_every_signal) };
+    unsafe { program.pre_exec(start_afresh) };
     Some(program)
 }
 

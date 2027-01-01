@@ -30,6 +30,7 @@ mod mouse_feed;
 mod mouse_hardware;
 mod mouse_keys;
 mod nap;
+mod open_files;
 mod pacing;
 mod pick;
 mod pointer_constraints;
@@ -185,6 +186,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with(fmt::layer())
         .with(filter)
         .init();
+    open_files::raise_limit();
     LazyLock::force(&protocols::sibling::INSTALL_DIR);
     let device = std::env::args_os().nth(1).map(PathBuf::from);
     let nested = std::env::var_os("WAYLAND_DISPLAY").is_some();

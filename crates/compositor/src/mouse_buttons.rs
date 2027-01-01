@@ -1,5 +1,6 @@
 use std::any::Any;
 use std::collections::HashMap;
+use std::os::unix::process::CommandExt;
 use std::time::Duration;
 
 use config::{
@@ -19,6 +20,7 @@ use crate::localize::tr;
 use crate::mouse_feed;
 use crate::shell_call::OPEN_APP;
 use crate::state::State;
+use crate::xwayland::start_afresh;
 
 const FUSHI: &str = "org.malaysia.Fushi";
 const SENT_KEYS: KeyboardSource = KeyboardSource::Auxiliary(u64::MAX);
@@ -472,10 +474,10 @@ impl State {
     fn run_command(&self, command: OwnCommand) {
         let socket = self.lock.socket.clone();
         std::thread::spawn(move || {
-            let outcome = command
-                .process()
-                .env("WAYLAND_DISPLAY", socket)
-                .env_remove("DISPLAY")
+            let mut program = command.process();
+            program.env("WAYLAND_DISPLAY", socket).env_remove("DISPLAY");
+            unsafe { program.pre_exec(start_afresh) };
+            let outcome = program
                 .spawn()
                 .map_err(|error| error.to_string())
                 .and_then(finished);

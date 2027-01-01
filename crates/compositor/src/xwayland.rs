@@ -12,6 +12,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use crate::open_files::restore_limit;
+
 const DISPLAYS: Range<u32> = 0..33;
 const STEADY: Duration = Duration::from_secs(5);
 
@@ -119,7 +121,12 @@ fn await_client(listeners: &[UnixListener; 2]) -> io::Result<()> {
     }
 }
 
-pub fn hear_every_signal() -> io::Result<()> {
+pub fn start_afresh() -> io::Result<()> {
+    hear_every_signal()?;
+    restore_limit()
+}
+
+fn hear_every_signal() -> io::Result<()> {
     let unblocked = unsafe {
         let mut none = std::mem::zeroed();
         libc::sigemptyset(&mut none);
@@ -147,7 +154,7 @@ fn spawn(
     }
     unsafe {
         command.pre_exec(move || {
-            hear_every_signal()?;
+            start_afresh()?;
             for fd in fds {
                 if libc::fcntl(fd, libc::F_SETFD, 0) == -1 {
                     return Err(io::Error::last_os_error());
