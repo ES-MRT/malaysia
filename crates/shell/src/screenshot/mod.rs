@@ -44,6 +44,7 @@ use freya_engine::prelude::{
     SamplingOptions, SkData, SkImage, SkRect, raster_n32_premul,
 };
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+use futures_channel::oneshot;
 use futures_util::StreamExt;
 use torin::prelude::{Alignment, Area as Bounds, Direction, Gaps, Position, Size};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -166,7 +167,7 @@ struct Open {
 }
 
 enum Call {
-    Open,
+    Open(oneshot::Sender<()>),
     Record,
     Saved(PathBuf),
     Unplugged,
@@ -200,8 +201,10 @@ struct Calls;
 
 #[zbus::interface(name = "org.malaysia.Screenshot", spawn = false)]
 impl Calls {
-    fn open(&self) {
-        call(Call::Open);
+    async fn open(&self) -> bool {
+        let (shown, opened) = oneshot::channel();
+        call(Call::Open(shown));
+        opened.await.is_ok()
     }
 
     fn play_shutter(&self) {
@@ -419,12 +422,12 @@ impl Open {
 }
 
 impl Session {
-    fn show(&self) {
+    fn show(&self, shown: oneshot::Sender<()>) {
         let (mut open, mut options) = (self.open, self.options);
-        if open.peek().is_some() {
-            return;
-        }
         spawn_in_window(async move {
+            if let Err(error) = capture("Cancel", &()).await {
+                return eprintln!("the compositor did not answer Cancel: {error}");
+            }
             let (display, (width, height), windows) = match listing(String::new()).await {
                 Ok(listed) => listed,
                 Err(error) => return eprintln!("the display to capture is not known: {error}"),
@@ -447,6 +450,7 @@ impl Session {
                 seconds_left: None,
             }));
             options.set(loaded);
+            let _ = shown.send(());
         });
     }
 
@@ -1227,7 +1231,7 @@ impl App for Toolbar {
             spawn_in_window(async move {
                 while let Some(call) = called.next().await {
                     match call {
-                        Call::Open => serving.show(),
+                        Call::Open(shown) => serving.show(shown),
                         Call::Record => serving.record_screen(),
                         Call::Saved(path) => serving.float(path),
                         Call::Unplugged => {

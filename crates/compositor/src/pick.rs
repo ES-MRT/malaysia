@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use config::from_the_portal;
 use ctappearance::file_uri;
@@ -35,6 +36,7 @@ const LOUPE_GRID_LINES: usize = 2 * (LOUPE_PIXELS as usize - 1);
 const SUCCESS: u32 = 0;
 const CANCELLED: u32 = 1;
 const ASKS_THE_PERMISSION_STORE: u32 = 2;
+const ANSWERS_WITHIN: Duration = Duration::from_secs(5);
 
 pub type Reply = oneshot::Sender<Option<[u8; 3]>>;
 
@@ -67,6 +69,7 @@ impl Interaction {
         #[zbus(connection)] bus: &zbus::Connection,
     ) -> fdo::Result<()> {
         from_the_portal(bus, &header).await?;
+        let _ = bus.object_server().remove::<Self, _>(&self.1).await;
         let _ = self.0.send(Request::Close(self.1.clone()));
         Ok(())
     }
@@ -121,9 +124,11 @@ impl Portal {
         let asks = option("interactive") || !option("permission_store_checked");
         let (reply, saved) = oneshot::channel();
         let asked = Request::Screenshot(handle.clone(), reply, asks);
-        let saved = match self.0.send(asked) {
-            Ok(()) => saved.await.ok().flatten(),
-            Err(_) => None,
+        let opened = !asks || OPEN_SCREENSHOT.accepted(bus).await;
+        let waits = server.interface::<_, Interaction>(&handle).await.is_ok();
+        let saved = match (opened && waits).then(|| self.0.send(asked)) {
+            Some(Ok(())) => saved.await.ok().flatten(),
+            _ => None,
         };
         if let Ok(true) = served {
             let _ = server.remove::<Interaction, _>(&handle).await;
@@ -156,6 +161,7 @@ pub fn serve(requests: Sender<Request>) -> zbus::Result<zbus::blocking::Connecti
     zbus::blocking::connection::Builder::session()?
         .name("org.freedesktop.impl.portal.desktop.malaysia.compositor")?
         .replace_existing_names(true)
+        .method_timeout(ANSWERS_WITHIN)
         .serve_at("/org/freedesktop/portal/desktop", Portal(requests))?
         .build()
 }
@@ -319,7 +325,6 @@ impl State {
             Request::Screenshot(..) if self.lock.locked() => {}
             Request::Screenshot(handle, reply, true) => {
                 self.portal_shot = Some((handle, Destination::Portal(reply)));
-                let _ = self.shell_calls.send((&OPEN_SCREENSHOT, None));
             }
             Request::Screenshot(_, reply, false) => {
                 self.take_screenshot(Destination::Portal(reply), None)

@@ -285,6 +285,9 @@ any other caller gets `AccessDenied`.
   middle one and Escape cancels.
 - `Screenshot` opens the [Screenshot toolbar](screenshots.md), whose next
   picture answers the request and whose closing cancels it.
+- The app is told that the request was cancelled if you already had the toolbar
+  open, if you press its keys while the app waits, or if it does not open within
+  five seconds. The picture you take then is yours.
 - A request that has `permission_store_checked` and is not `interactive` takes
   the display under the pointer instead. The picture is saved in
   `$XDG_RUNTIME_DIR/malaysia` and answered as a `file://` URI.

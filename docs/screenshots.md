@@ -162,7 +162,9 @@ take a window alone even when another covers it.
 - The toolbar opens through `Open` on `org.malaysia.Screenshot`, which
   `malaysia-shell screenshot --open` calls. Other apps ask for a picture through
   [the portal](portals.md#screenshot), and one that asks to choose opens the
-  toolbar too.
+  toolbar too. `Open` ends the request of an app that waits, and answers whether
+  it opened the toolbar: it says no when the toolbar was already open or the
+  compositor does not list the windows.
 - The choices are kept in [`screenshot.domain`](configuration.md#screenshot).
   AI apps' tools cannot turn the microphone on, and can set Save to only to
   Desktop, Documents or Clipboard, never to a folder by its path.

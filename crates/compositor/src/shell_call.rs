@@ -13,6 +13,22 @@ pub struct ShellCall {
     member: &'static str,
 }
 
+impl ShellCall {
+    pub async fn accepted(&self, bus: &zbus::Connection) -> bool {
+        bus.call_method(
+            Some(self.name),
+            self.path,
+            Some(self.name),
+            self.member,
+            &(),
+        )
+        .await
+        .and_then(|reply| reply.body().deserialize())
+        .inspect_err(|error| tracing::warn!(%error, self.member, "the shell did not answer"))
+        .unwrap_or(false)
+    }
+}
+
 pub const TOGGLE_SEARCH: ShellCall = ShellCall {
     name: "org.malaysia.Haibara",
     path: "/org/malaysia/Haibara",
