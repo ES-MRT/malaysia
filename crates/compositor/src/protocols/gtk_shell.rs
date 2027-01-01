@@ -1,7 +1,6 @@
 use std::cell::RefCell;
 use std::sync::atomic::Ordering;
 
-use smithay::reexports::wayland_server::backend::ObjectId;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Client, DataInit, DisplayHandle, New, Resource};
 use smithay::wayland::compositor::with_states;
@@ -9,7 +8,7 @@ use smithay::wayland::{Dispatch2, GlobalDispatch2};
 
 use crate::state::{ClientState, State};
 use generated::gtk_shell1::{self, Capability, GtkShell1};
-use generated::gtk_surface1::{self, GtkSurface1};
+use generated::gtk_surface1::{self, EdgeConstraint, GtkSurface1};
 
 pub mod generated {
     pub mod __interfaces {
@@ -25,10 +24,17 @@ pub mod generated {
 
 pub const VERSION: u32 = 4;
 
+const FREE_EDGES: [EdgeConstraint; 4] = [
+    EdgeConstraint::ResizableTop,
+    EdgeConstraint::ResizableRight,
+    EdgeConstraint::ResizableBottom,
+    EdgeConstraint::ResizableLeft,
+];
+
 #[derive(Default)]
 pub struct GtkMenus {
     pub address: RefCell<[String; 5]>,
-    owner: RefCell<Option<ObjectId>>,
+    owner: RefCell<Option<GtkSurface1>>,
 }
 
 pub struct GtkShell;
@@ -40,7 +46,7 @@ fn owns(surface: &WlSurface, gtk_surface: &GtkSurface1) -> bool {
         states
             .data_map
             .get::<GtkMenus>()
-            .is_some_and(|menus| *menus.owner.borrow() == Some(gtk_surface.id()))
+            .is_some_and(|menus| menus.owner.borrow().as_ref() == Some(gtk_surface))
     })
 }
 
@@ -61,6 +67,21 @@ pub fn is_gtk(surface: &WlSurface) -> bool {
             .get_data::<ClientState>()
             .is_some_and(|data| data.gtk.load(Ordering::Relaxed))
     })
+}
+
+pub fn free_edges(surface: &WlSurface) {
+    let gtk_surface = with_states(surface, |states| {
+        states
+            .data_map
+            .get::<GtkMenus>()
+            .and_then(|menus| menus.owner.borrow().clone())
+    });
+    if let Some(gtk_surface) = gtk_surface
+        && gtk_surface.version() >= gtk_surface1::EVT_CONFIGURE_EDGES_SINCE
+    {
+        let edges = FREE_EDGES.map(|edge| (edge as u32).to_ne_bytes());
+        gtk_surface.configure_edges(edges.concat());
+    }
 }
 
 impl GlobalDispatch2<GtkShell1, State> for GtkShell {
@@ -100,7 +121,7 @@ impl Dispatch2<GtkShell1, State> for GtkShell {
             let gtk_surface = data_init.init(gtk_surface, GtkSurface(surface.clone()));
             with_states(&surface, |states| {
                 let menus = states.data_map.get_or_insert(GtkMenus::default);
-                menus.owner.replace(Some(gtk_surface.id()));
+                menus.owner.replace(Some(gtk_surface));
             });
         }
     }

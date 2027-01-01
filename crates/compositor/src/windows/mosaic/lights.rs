@@ -3,7 +3,7 @@ use smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_to
 use super::piece;
 use crate::effects::{app_id, with_text};
 use crate::protocols::focus::follows_focus;
-use crate::protocols::gtk_shell::is_gtk;
+use crate::protocols::gtk_shell::{free_edges, is_gtk};
 use crate::windows::frame::Window;
 use crate::workspaces::full_screen::{is_browser, set_tiled};
 
@@ -30,9 +30,9 @@ fn hidden_by(window: &Window, firefox_styled: bool) -> HiddenBy {
     };
     match window {
         _ if !window.draws_own_bar() => HiddenBy::MalaysiasBar,
-        _ if follows_focus(surface) => HiddenBy::ServerSideFrame,
         _ if is_browser(window) && !styled() => HiddenBy::Nothing,
         _ if is_gtk(surface) || is_browser(window) => HiddenBy::TiledEdges,
+        _ if follows_focus(surface) => HiddenBy::ServerSideFrame,
         _ => HiddenBy::Nothing,
     }
 }
@@ -80,7 +80,11 @@ pub fn served(window: &Window) -> bool {
 fn tile_edges(window: &Window, tiled: bool) -> bool {
     piece(window).edged.set(tiled);
     let toplevel = window.toplevel().unwrap();
-    toplevel.with_pending_state(|state| set_tiled(&mut state.states, tiled))
+    let changed = toplevel.with_pending_state(|state| set_tiled(&mut state.states, tiled));
+    if changed && !tiled {
+        free_edges(toplevel.wl_surface());
+    }
+    changed
 }
 
 fn serve(window: &Window, serve: bool) -> bool {
