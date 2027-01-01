@@ -938,7 +938,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   and nothing restarts it. An animated `.frag` wallpaper draws about
   thirty frames a second and has no texture inputs (`iChannel`) or `iMouse`;
   it was seen moving only on llvmpipe in the box, and its cost on a real GPU is
-  not measured. The repo ships no system wallpapers yet, Tide included.
+  not measured. The repo ships one system wallpaper, Collapse, the default; Tide is not back.
   Fluid Ink's first frame waits
   for 260 warm-up steps (about 6 s on llvmpipe), with the last wallpaper or
   black on screen meanwhile. Its tile, the Appearance cards,

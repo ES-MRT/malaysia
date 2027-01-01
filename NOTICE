@@ -66,6 +66,12 @@ their modified versions are under the SIL Open Font License, Version 1.1, in
 `data/characters/OFL.txt`.
 
 
+The default wallpaper
+
+`data/wallpapers/Collapse.heic` is made by H. Blanqueto, Copyright (c) 2026, and is
+under the license of Malaysia.
+
+
 The Earth of the Solar System wallpaper
 
 `earth-day.jpg` and `earth-night.jpg` of `crates/shaders/src/solar` are made from

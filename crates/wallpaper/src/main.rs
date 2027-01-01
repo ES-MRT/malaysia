@@ -567,7 +567,7 @@ impl App {
         if self.spot.chosen() != self.spot {
             return;
         }
-        let selection = config::Wallpaper::load_on(&self.spot);
+        let selection = config::Wallpaper::load_with_default(&self.spot, None);
         let previous = selection.choice();
         let seed = RandomState::new().hash_one(SystemTime::now());
         if let Some(pool) = selection.shuffle.as_deref()
@@ -1015,12 +1015,13 @@ struct Chosen {
 }
 
 fn chosen(fallback: Option<&Path>, spot: &WallpaperSpot) -> Chosen {
-    let selection = config::Wallpaper::load_on(spot);
+    let default = fallback.map(Path::to_owned);
+    let selection = config::Wallpaper::load_with_default(spot, default.clone());
     let path = selection
         .picture
         .clone()
         .filter(|picture| picture.is_file())
-        .or_else(|| fallback.map(Path::to_owned));
+        .or(default);
     let scheme_dark = config::appearance().scheme.is_dark();
     let dark = match selection.solar().is_some() || selection.ink().is_some() {
         true => scheme_dark,
@@ -1034,11 +1035,7 @@ fn chosen(fallback: Option<&Path>, spot: &WallpaperSpot) -> Chosen {
         drawn: selection
             .solar()
             .map(|solar| Drawn::Solar(Box::new(solar.clone())))
-            .or_else(|| {
-                let ink = selection.ink();
-                ink.filter(|ink| ink.shown || fallback.is_none())
-                    .map(|ink| Drawn::Ink(ink.clone()))
-            }),
+            .or_else(|| selection.ink().map(|ink| Drawn::Ink(ink.clone()))),
         dark,
         scale: selection.scale,
         crop: selection.crop,
@@ -1485,8 +1482,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     );
     let fallback = std::env::args_os()
         .nth(1)
-        .or_else(|| std::env::var_os("MALAYSIA_WALLPAPER"))
-        .map(PathBuf::from);
+        .map(PathBuf::from)
+        .or_else(config::default_wallpaper);
     let (finished, finishing) = channel::channel();
     let gpu = Gpu::new(Picture::Still(&rgba_plane(&[0, 0, 0, 255], 1, 1)), finished)?;
     let spot = own_spot();

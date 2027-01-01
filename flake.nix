@@ -183,6 +183,7 @@
               install -Dm644 crates/shell/org.malaysia.Apps.desktop crates/shell/org.malaysia.About.desktop crates/shell/org.malaysia.AccessibilityShortcuts.desktop crates/shell/org.malaysia.ForceQuit.desktop crates/shell/org.malaysia.Haibara.desktop crates/shell/org.malaysia.Print.desktop crates/shell/org.malaysia.PrintCenter.desktop crates/shell/org.malaysia.Restore.desktop crates/shell/org.malaysia.Screenshot.desktop crates/shell/org.malaysia.Shell.desktop crates/shell/org.malaysia.System.desktop crates/settings/org.malaysia.Settings.desktop crates/tools/org.malaysia.Accessibility.desktop -t $out/share/applications
               cp -r data/icons $out/share/icons
               install -Dm644 data/pixmaps/faces/* -t $out/share/pixmaps/faces
+              install -Dm644 data/wallpapers/* -t $out/share/wallpapers
               install -Dm644 data/portal/malaysia.portal data/portal/malaysia-compositor.portal data/portal/malaysia-prefsd.portal data/portal/malaysia-print.portal -t $out/share/xdg-desktop-portal/portals
               install -Dm644 data/portal/malaysia-portals.conf -t $out/share/xdg-desktop-portal
               install -Dm644 data/dbus-1/services/* -t $out/share/dbus-1/services
@@ -270,6 +271,7 @@
             ++ fushiPackages
             ++ lib.optional (cfg.iconTheme.package != null) cfg.iconTheme.package
             ++ lib.optional (cfg.dictation.package != null) cfg.dictation.package;
+            environment.pathsToLink = [ "/share/wallpapers" ];
             services.dbus.packages = [ malaysia ] ++ fushiPackages;
             systemd.packages = [ malaysia ] ++ fushiPackages;
             services.udev.packages = [ malaysia ];
@@ -820,6 +822,7 @@
                   machine.wait_until_succeeds("test ! -s /run/user/1000/malaysia/session.log", timeout=60)
                   machine.succeed("su - alice -c 'XDG_RUNTIME_DIR=/run/user/1000 malaysia-prefsd write logs keep true'")
                   machine.succeed("test -f /run/current-system/sw/share/icons/Malaysia/index.theme")
+                  machine.succeed("test -f /run/current-system/sw/share/wallpapers/Collapse.heic")
                   machine.wait_until_succeeds("su - alice -c 'test -w /run/usbmuxd'", timeout=60)
                   machine.succeed("busctl get-property org.freedesktop.UPower /org/freedesktop/UPower org.freedesktop.UPower OnBattery")
                   machine.sleep(10)

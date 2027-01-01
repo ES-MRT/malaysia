@@ -163,9 +163,8 @@ If you are back at the login screen, or the screen stays black:
 | `programs.malaysia.dictation.package` | The program that recognizes speech for [Dictation](settings/keyboard.md#dictation), about 300 MB with its libraries, or `null` for none. The speech model is not in it: Settings downloads it when Dictation is turned on. | Dictation |
 | `programs.malaysia.iconTheme.package` | The [icon theme](https://github.com/ES-MRT/malaysia-icon-theme) to install, or `null` for none. | Malaysia |
 
-Until a wallpaper is chosen in Settings,
-`environment.sessionVariables.MALAYSIA_WALLPAPER` names the picture or video
-shown.
+Until a wallpaper is chosen in Settings, the desktop shows Collapse.
+`environment.sessionVariables.MALAYSIA_WALLPAPER` names another picture or video.
 
 ### Turn on yourself
 

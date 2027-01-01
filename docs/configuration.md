@@ -510,8 +510,8 @@ A domain is one Desktop on one display.
 | `desktop.N`, `display."ID"`, `desktop-display.N."ID"` | `picture`, `color`, `fluid-ink`, `solar-system`, `appearance`, `scale`, `crop`, `paused`, `shader`, `snow`, `rain`, `black-hole`, `shader-options`, `shuffle`, `shuffle-every` and `shuffled-at` of [Desktop N, of one display, or of that display on Desktop N alone](wallpaper.md#give-a-display-its-own) | none |
 
 The Solar System wins over everything. Without it, Fluid Ink shows when
-`fluid-ink.shown` is on or when there is neither a `color` nor a `picture`. Then
-`color` wins over `picture`.
+`fluid-ink.shown` is on. Then `color` wins over `picture`. With none of them, the
+[default wallpaper](wallpaper.md#what-it-shows-first) shows.
 
 ### `widgets`
 
@@ -551,7 +551,7 @@ The Solar System wins over everything. Without it, Fluid Ink shows when
 | `MALAYSIA_GPU_DRIVER` | The name of a DRM driver to treat the GPU as, for example `nvidia-drm` to try the NVIDIA path on another GPU. Not read when nested. |
 | `RUST_LOG` | Log level per module, for example `smithay=debug`. While it is set, the logs are written even with [Keep Logs](graphics.md#keep-malaysias-logs) off. `malaysia_compositor::frames=debug` logs, once a second while frames are drawn, how many were drawn, their mean and longest render time and how many took a whole refresh or more. |
 | `XDG_CURRENT_DESKTOP=malaysia:X-Malaysia` | Set by `malaysia-session`. `malaysia` makes xdg-desktop-portal read `malaysia-portals.conf`; `X-Malaysia` shows the entries marked `OnlyShowIn=X-Malaysia`. |
-| `MALAYSIA_WALLPAPER` | The picture or video that `malaysia-wallpaper` and the lock screen show while no wallpaper is chosen in Settings. |
+| `MALAYSIA_WALLPAPER` | The picture or video shown instead of the [default wallpaper](wallpaper.md#what-it-shows-first) while none is chosen in Settings. |
 | `MALAYSIA_WALLPAPER_DESKTOP`, `MALAYSIA_WALLPAPER_DISPLAY`, `MALAYSIA_WALLPAPER_ON_LOCK` | Set by `malaysia-wallpaper` for the process that draws [the wallpaper of one Desktop, of one display or of the lock screen](wallpaper.md#one-display-or-desktop-alone). |
 | `MALAYSIA_NESTED_SECOND_OUTPUT` | Adds a second display of that size, such as `1600x900`, when [nested](development.md#a-second-display). |
 | `CUPS_SERVER` | The CUPS socket, or its host and port, to [print](system-windows.md#how-it-prints) to. |

@@ -165,9 +165,9 @@ pub use wallpaper::{
     COLLECTION_POOL, FOLDER_POOL, LOCK_DESKTOP, RAIN, Rain, RainWeather, SNOW, SUN, ShaderOptions,
     ShuffleEvery, Snow, SnowChanges, SnowDetail, SnowKind, SnowMelting, SnowWeather,
     WALLPAPER_COLORS, Wallpaper, WallpaperAppearance, WallpaperChoice, WallpaperCollection,
-    WallpaperScale, WallpaperShader, WallpaperSpot, crop_window, frame_path, is_shader, is_video,
-    pick, shaders, shaders_folder, system_wallpapers, thumbnail_path, thumbnails_made_path,
-    uv_window, wallpapers_in,
+    WallpaperScale, WallpaperShader, WallpaperSpot, crop_window, default_wallpaper, frame_path,
+    is_shader, is_video, pick, shaders, shaders_folder, system_wallpapers, thumbnail_path,
+    thumbnails_made_path, uv_window, wallpapers_in,
 };
 pub use widgets::{Cities, City, DimWidgets, Source, Widget, WidgetKind, WidgetSize, Widgets};
 pub use wifi::{AskToJoinNetworks, Wifi};

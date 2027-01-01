@@ -1,10 +1,10 @@
 use std::fs::metadata;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{LazyLock, Mutex, PoisonError};
 
 use bk::prelude::Bytes;
 use bk::symbol::Image;
-use config::WallpaperSpot;
+use config::{WallpaperSpot, thumbnail_path};
 use freya_core::elements::image::ImageHandle;
 use freya_core::prelude::*;
 use freya_engine::prelude::{SkData, SkImage};
@@ -104,19 +104,15 @@ pub(crate) fn file_within(path: &Path, largest: u64) -> bool {
 
 pub(crate) fn wallpaper_picture() -> Option<ImageHandle> {
     let wallpaper = config::Wallpaper::load_on(&WallpaperSpot::main_display());
-    let fallback = std::env::var_os("MALAYSIA_WALLPAPER").map(PathBuf::from);
-    let dark = config::appearance().scheme.is_dark();
-    let animated = wallpaper.solar().is_some()
-        || wallpaper
-            .ink()
-            .is_some_and(|ink| ink.shown || fallback.is_none());
-    let path = match animated {
-        true => wallpaper.animated_still(dark)?,
-        false => wallpaper.picture.clone().or(fallback)?,
-    };
-    let bytes = Bytes::from(std::fs::read(path).ok()?);
-    let decoded = SkImage::from_encoded(SkData::new_copy(&bytes))?;
-    Some(ImageHandle::new(decoded, bytes))
+    let scheme_dark = config::appearance().scheme.is_dark();
+    let dark = wallpaper.dark(scheme_dark);
+    let still = wallpaper.animated_still(scheme_dark);
+    let picture = wallpaper.picture;
+    let made = picture
+        .as_deref()
+        .and_then(|picture| thumbnail_path(picture, dark));
+    let mut files = [still, made, picture].into_iter().flatten();
+    files.find_map(|file| decoded(std::fs::read(file).ok()?.into()))
 }
 
 pub(crate) fn decoded(picture: Bytes) -> Option<ImageHandle> {

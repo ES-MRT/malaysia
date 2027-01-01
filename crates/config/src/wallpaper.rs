@@ -49,6 +49,7 @@ pub const SUN: &str = "sun";
 const SHADER_OPTIONS: &str = "shader-options";
 pub const FOLDER_POOL: &str = "folder:";
 pub const COLLECTION_POOL: &str = "collection:";
+const DEFAULT_PICTURE: &str = "wallpapers/Collapse.heic";
 const PICTURES: [&str; 5] = ["heic", "heif", "png", "jpg", "jpeg"];
 const VIDEOS: [&str; 4] = ["mp4", "mov", "mkv", "webm"];
 const SHADERS: [&str; 1] = ["frag"];
@@ -471,7 +472,24 @@ impl Wallpaper {
     }
 
     pub fn load_on(spot: &WallpaperSpot) -> Wallpaper {
-        crate::tolerant(seen_on(crate::table(DOMAIN), spot))
+        Wallpaper::load_with_default(spot, default_wallpaper())
+    }
+
+    pub fn load_with_default(spot: &WallpaperSpot, default: Option<PathBuf>) -> Wallpaper {
+        let chosen: Wallpaper = crate::tolerant(seen_on(crate::table(DOMAIN), spot));
+        chosen.or_default_picture(default)
+    }
+
+    fn or_default_picture(mut self, default: Option<PathBuf>) -> Wallpaper {
+        if self.is_unchosen() {
+            self.picture = default;
+        }
+        self
+    }
+
+    fn is_unchosen(&self) -> bool {
+        let animated = self.fluid_ink.shown || self.solar_system.shown;
+        self.picture.is_none() && self.color.is_none() && !animated
     }
 
     pub fn own_spots() -> Vec<WallpaperSpot> {
@@ -796,8 +814,7 @@ impl Wallpaper {
     }
 
     pub fn ink(&self) -> Option<&FluidInk> {
-        let unchosen = self.picture.is_none() && self.color.is_none() && !self.solar_system.shown;
-        (self.fluid_ink.shown || unchosen).then_some(&self.fluid_ink)
+        (self.fluid_ink.shown || self.is_unchosen()).then_some(&self.fluid_ink)
     }
 
     pub fn solar(&self) -> Option<&SolarSystem> {
@@ -1271,6 +1288,18 @@ pub fn shaders() -> Vec<PathBuf> {
     shaders
 }
 
+pub fn default_wallpaper() -> Option<PathBuf> {
+    let installed = || {
+        let mut files = xdg::data_dirs()
+            .into_iter()
+            .map(|dir| dir.join(DEFAULT_PICTURE));
+        files.find(|file| file.is_file())
+    };
+    std::env::var_os("MALAYSIA_WALLPAPER")
+        .map(PathBuf::from)
+        .or_else(installed)
+}
+
 pub fn system_wallpapers() -> Vec<PathBuf> {
     xdg::data_dirs()
         .iter()
@@ -1397,6 +1426,35 @@ mod tests {
                 ..FluidInk::default()
             }
         );
+    }
+
+    #[test]
+    fn the_default_picture_shows_only_while_nothing_else_is_chosen() {
+        let default = PathBuf::from("/usr/share/wallpapers/Collapse.heic");
+        let shown = |choice: Option<&WallpaperChoice>| {
+            let mut table = toml::Table::new();
+            if let Some(choice) = choice {
+                choose(&mut table, choice);
+            }
+            let chosen: Wallpaper = crate::tolerant(table);
+            chosen.or_default_picture(Some(default.clone()))
+        };
+        let unchosen = shown(None);
+        assert_eq!(
+            unchosen.choice(),
+            Some(WallpaperChoice::Picture(default.clone()))
+        );
+        assert!(unchosen.ink().is_none() && unchosen.dark(true) && !unchosen.dark(false));
+        for choice in [
+            WallpaperChoice::Picture("/home/user/wave.jpg".into()),
+            WallpaperChoice::Color([1, 2, 3]),
+            WallpaperChoice::FluidInk,
+            WallpaperChoice::SolarSystem,
+        ] {
+            assert_eq!(shown(Some(&choice)).choice(), Some(choice));
+        }
+        let without_file = Wallpaper::default().or_default_picture(None);
+        assert_eq!(without_file.choice(), Some(WallpaperChoice::FluidInk));
     }
 
     #[test]

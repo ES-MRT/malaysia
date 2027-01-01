@@ -69,9 +69,7 @@ pub(super) fn in_use() -> Option<Animated> {
 fn moves(wallpaper: &Wallpaper) -> bool {
     wallpaper.solar().is_some()
         || wallpaper.shader != WallpaperShader::None
-        || wallpaper
-            .ink()
-            .is_some_and(|ink| ink.shown || std::env::var_os("MALAYSIA_WALLPAPER").is_none())
+        || wallpaper.ink().is_some()
 }
 
 pub(super) fn rows(Animated { spot, wallpaper }: &Animated, open: Open) -> Vec<Row> {

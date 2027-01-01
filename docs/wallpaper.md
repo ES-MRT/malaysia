@@ -2,7 +2,8 @@
 
 A picture, a video, a color, ink that flows or the Solar System, on every
 Desktop and display, with snow, rain, a black hole or your own
-[shader](shaders.md) over it. A new account starts with Fluid Ink.
+[shader](shaders.md) over it. A new account starts with Collapse, a picture
+that is light or dark as the desktop is.
 
 ![Settings, Wallpaper](images/settings-wallpaper.webp)
 
@@ -561,7 +562,12 @@ mapping.
    [Configuration files](configuration.md#wallpaper).
 2. The file it is started with, `malaysia-wallpaper [file]`.
 3. `MALAYSIA_WALLPAPER`.
-4. Fluid Ink with its first palette.
+4. `wallpapers/Collapse.heic`, in the first `XDG_DATA_DIRS` entry that has it.
+   Malaysia installs it; it holds a light and a dark picture of 6016 × 6016.
+5. Fluid Ink with its first palette, where that file is not installed.
+
+Settings and Greetings follow the same order, save for the file of step 2. Steps
+2 to 4 also give the picture shown when the file of the chosen one is gone.
 
 It follows the file as it changes. A picture that an app sets through the
 [Wallpaper portal](portals.md#wallpaper) is kept there too. A shuffle writes its pick and
