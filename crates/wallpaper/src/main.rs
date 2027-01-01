@@ -1055,6 +1055,9 @@ fn chosen(fallback: Option<&Path>, spot: &WallpaperSpot) -> Chosen {
 fn make_all_thumbnails(maker: &Maker) {
     let selection = config::Wallpaper::load();
     let mut shown = selection.gallery();
+    let own = config::Wallpaper::own_spots().into_iter();
+    let spots = own.chain([WallpaperSpot::default()]);
+    shown.extend(spots.filter_map(|spot| config::Wallpaper::load_on(&spot).picture));
     let shaders = shown.iter().filter(|file| config::is_shader(file));
     let wallpapers = shaders.map(|file| (file, false));
     let overlays = config::shaders();

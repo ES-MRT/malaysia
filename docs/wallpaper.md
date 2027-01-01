@@ -98,7 +98,9 @@ In the group under the displays:
 ![Scale to Screen shows with a photo](images/settings-wallpaper-photo.webp)
 
 Custom… opens Custom Framing. Drag the 16:10 frame over the picture or pull its
-corners. Apply keeps it, and Edit… opens it again.
+corners. Apply keeps it, and Edit… opens it again. Edit… is dimmed until the
+[small copy](#thumbnails) of the picture is made, and while the picture cannot
+be read.
 
 ![Custom Framing](images/settings-wallpaper-framing.webp)
 
@@ -834,9 +836,9 @@ built before it is drawn.
 
 It makes the tiles of Settings, 320 pixels wide, in
 `~/.cache/malaysia/wallpaper-thumbnails`. They cover the `wallpapers` folder of
-each `XDG_DATA_DIRS` entry, your photos and your folders. A picture with light
-and dark gets two. Beside each there is a small copy of the whole picture, for
-Custom Framing.
+each `XDG_DATA_DIRS` entry, your photos, your folders and every picture in use,
+such as one that an app has set. A picture with light and dark gets two. Beside
+each there is a small copy of the whole picture, for Custom Framing.
 
 The list of wallpapers is read for them when it starts and each time the
 settings have rested for 0.4 seconds, so dragging a slider does not read it on

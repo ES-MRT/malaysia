@@ -782,6 +782,26 @@ impl Component for Header {
             _ => None,
         };
         let framed = file.filter(|(look, _)| *look != Look::Animated);
+        let existing = |file: &Path, dark| frame_path(file, dark).filter(|path| path.exists());
+        let stills: Vec<(&'static str, PathBuf)> = match framed {
+            Some((Look::Dynamic, file)) => [
+                (tr!("crop-now"), self.dark),
+                (tr!("crop-light"), false),
+                (tr!("crop-dark"), true),
+            ]
+            .into_iter()
+            .filter_map(|(label, dark)| Some((label, existing(file, dark)?)))
+            .collect(),
+            Some((_, file)) => existing(file, self.dark)
+                .or_else(|| existing(file, false))
+                .map(|frame| (tr!("crop-now"), frame))
+                .into_iter()
+                .collect(),
+            None => Vec::new(),
+        };
+        if stills.is_empty() {
+            framing_shown.set_if_modified(false);
+        }
         let scale_popup = || {
             let popup = PopUpButton::new(tr!("wallpaper-scale"), scale)
                 .item(tr!("wallpaper-fill"))
@@ -795,6 +815,7 @@ impl Component for Header {
                 .maybe_child((self.scale == WallpaperScale::Custom).then(|| {
                     Button::new(tr!("collection-edit"))
                         .style(ButtonStyle::borderless)
+                        .disabled(stills.is_empty())
                         .on_press(move |_| framing_shown.set(true))
                 }))
                 .child(popup)
@@ -886,23 +907,6 @@ impl Component for Header {
                 })
                 .control(SameOnLock { same })
         });
-        let existing = |file: &Path, dark| frame_path(file, dark).filter(|path| path.exists());
-        let stills: Vec<(&'static str, PathBuf)> = match framed {
-            Some((Look::Dynamic, file)) => [
-                (tr!("crop-now"), self.dark),
-                (tr!("crop-light"), false),
-                (tr!("crop-dark"), true),
-            ]
-            .into_iter()
-            .filter_map(|(label, dark)| Some((label, existing(file, dark)?)))
-            .collect(),
-            Some((_, file)) => existing(file, self.dark)
-                .or_else(|| existing(file, false))
-                .map(|frame| (tr!("crop-now"), frame))
-                .into_iter()
-                .collect(),
-            None => Vec::new(),
-        };
         let crop = self.crop;
         let framed_name = self.chosen.as_ref().map(Tile::name).unwrap_or_default();
         VStack::new()
@@ -926,15 +930,14 @@ impl Component for Header {
                 effects: self.effects.clone(),
                 on_desktop,
             })
-            .sheet(framing_shown, move || match stills.is_empty() {
-                true => rect().into_element(),
-                false => CropSheet {
+            .sheet(framing_shown, move || {
+                CropSheet {
                     name: framed_name.clone(),
                     stills: stills.clone(),
                     crop,
                     presented: framing_shown,
                 }
-                .into_element(),
+                .into_element()
             })
     }
 }
