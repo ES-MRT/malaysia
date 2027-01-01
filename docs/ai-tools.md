@@ -127,14 +127,20 @@ something, a window names the AI app, the app, the action and what it sends.
 ### What it can never do
 
 - Log out, restart or shut down without you: Haibara's `run_action` only opens
-  the alert that counts down a minute, which you can cancel. It can lock the
-  screen and put the computer to sleep, and asks first as any tool that asks.
+  the alert that counts down a minute, which you can cancel. The keys that end
+  the session at once do nothing while it holds a key, and it cannot use Option
+  in the shell's menus. It can lock the screen and put the computer to sleep, and
+  asks first as any tool that asks.
 - Turn the Assistant on for itself.
 - Click or type in System Settings.
 - See or answer a window that waits for you, such as one that asks for a
   password or a pairing code.
 - Delete for good on its own. A tool moves things to the Trash; Empty Trash
   opens the Trash's own question, which you answer.
+
+This holds for Malaysia's tools, keys and menus. An AI app that may type can
+also type a command in a terminal, which does what it says: turn on
+**Click and Type in Other Apps** only for one you trust.
 
 ## How it is built
 
@@ -350,6 +356,13 @@ from the person.
 it is dropped and ends the agent's hold, and `do_action`, `set_text` and
 `focus_element` refuse its elements. An agent reads Settings and changes
 settings with `set_setting`.
+
+**The keys that end the session are not its own.** While an agent holds a key,
+Log Out Now (Alt+Shift+Super+Q) and Ctrl+Alt+Backspace do not run, whoever
+presses the rest of them: the keys go to the focused app. In a menu of the shell
+Option swaps **Log Out…**, **Restart…** and **Shut Down…** for items that do not
+ask, so an agent's key or click there with Option held is dropped and ends its
+hold.
 
 **The connection.**
 

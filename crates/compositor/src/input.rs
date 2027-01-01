@@ -243,6 +243,9 @@ impl State {
     }
 
     pub fn may_run(&self, action: &KeyAction) -> bool {
+        if self.agent.may_not_run(action) {
+            return false;
+        }
         let always = match action {
             KeyAction::SwitchVt(_) => true,
             KeyAction::Quit => !self.lock.locked(),

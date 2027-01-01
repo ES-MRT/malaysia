@@ -3,7 +3,7 @@ use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use config::Privacy;
+use config::{Action, Privacy};
 use futures_channel::oneshot;
 use smithay::backend::input::{
     AbsolutePositionEvent, ButtonState, Event, InputBackend, InputEvent, InputTime, KeyState,
@@ -16,6 +16,7 @@ use smithay::reexports::calloop::channel::Sender;
 use smithay::reexports::reis::eis;
 use smithay::reexports::reis::request::KeyboardKey;
 use smithay::reexports::wayland_server::Resource;
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point};
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
@@ -26,6 +27,7 @@ use zbus::message::Header;
 use zbus::zvariant::OwnedFd;
 
 use crate::displays::output_geometry;
+use crate::input::KeyAction;
 use crate::mouse_buttons::mouse_button_of;
 use crate::state::State;
 use crate::windows::sheet::asks_the_person;
@@ -59,6 +61,14 @@ pub struct Agent {
 impl Agent {
     pub fn controls(&self) -> bool {
         self.links.iter().any(|link| link.connected)
+    }
+
+    pub fn may_not_run(&self, action: &KeyAction) -> bool {
+        !self.held_keys.is_empty()
+            && matches!(
+                action,
+                KeyAction::Quit | KeyAction::Shortcut(Action::LogOutNow, _)
+            )
     }
 }
 
@@ -281,7 +291,7 @@ impl State {
     }
 
     fn agent_input(&mut self, agent: u64, event: InputEvent<EiInput>) {
-        if self.person_must_answer() || self.aims_at_settings(&event) {
+        if self.person_must_answer() || self.aims_at_settings(&event) || self.swaps_a_menu(&event) {
             self.loop_handle.insert_idle(|state| state.release_agent());
             return;
         }
@@ -325,8 +335,8 @@ impl State {
         self.agent.at = Some(self.seat.get_pointer().unwrap().current_location());
     }
 
-    fn aims_at_settings(&self, event: &InputEvent<EiInput>) -> bool {
-        let aimed = match event {
+    fn aimed(&self, event: &InputEvent<EiInput>) -> Option<WlSurface> {
+        match event {
             InputEvent::PointerButton { .. } | InputEvent::PointerAxis { .. } => {
                 self.seat.get_pointer().unwrap().current_focus()
             }
@@ -334,8 +344,19 @@ impl State {
                 self.seat.get_keyboard().unwrap().current_focus()
             }
             _ => None,
-        };
-        let client = aimed.and_then(|surface| surface.client());
+        }
+    }
+
+    fn swaps_a_menu(&self, event: &InputEvent<EiInput>) -> bool {
+        self.seat.get_keyboard().unwrap().modifier_state().alt
+            && self.aimed(event).is_some_and(|surface| {
+                let root = self.root_surface(&surface);
+                root != surface && self.shell_layer(&root).is_some()
+            })
+    }
+
+    fn aims_at_settings(&self, event: &InputEvent<EiInput>) -> bool {
+        let client = self.aimed(event).and_then(|surface| surface.client());
         client.is_some()
             && self.by_surface.keys().any(|toplevel| {
                 toplevel.client() == client
@@ -409,5 +430,17 @@ mod tests {
         note_held(&mut held, (2, "B"), true);
         assert_eq!(released(&mut held, |agent| agent == 2), ["B"]);
         assert_eq!(held, [(1, "Shift")]);
+    }
+
+    #[test]
+    fn while_an_agent_holds_a_key_nothing_ends_the_session_without_asking() {
+        let mut agent = Agent::default();
+        let log_out_now = KeyAction::Shortcut(Action::LogOutNow, false);
+        assert!(!agent.may_not_run(&KeyAction::Quit));
+        assert!(!agent.may_not_run(&log_out_now));
+        note_held(&mut agent.held_keys, (1, ESCAPE), true);
+        assert!(agent.may_not_run(&KeyAction::Quit));
+        assert!(agent.may_not_run(&log_out_now));
+        assert!(!agent.may_not_run(&KeyAction::Shortcut(Action::LogOut, false)));
     }
 }
