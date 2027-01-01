@@ -345,7 +345,7 @@ The tools AI apps use leave this domain out.
 | `shown` | `true`, `false`: a frame with round inner corners goes around each display | `false` |
 | `dock` | `part-of-frame`, `independent`: the Dock joins the frame, or keeps its own glass a little further in | `part-of-frame` |
 | `color` | `automatic` (a neutral gray), `light`, `dark`, `accent`, `wallpaper`, `custom` | `automatic` |
-| `custom-color` | `[r, g, b]`, for `custom` | unset |
+| `custom-color` | `[r, g, b]`, for `custom`; unset: the accent's | unset |
 | `background` | `blurred`, `solid` | `blurred` |
 
 ### `screen-time`

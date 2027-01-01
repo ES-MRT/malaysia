@@ -34,7 +34,7 @@ They sit at the left end of the bar, as in a browser, and act on the whole group
 
 - **Red** closes every window of the group. Each app can still ask about unsaved
   work.
-- **Yellow** minimizes the group.
+- **Yellow** minimizes the group, and so does Super+M.
 - **Green** makes it fill the screen, or go back.
 
 To close one tab, point at it and press its ×.

@@ -66,7 +66,8 @@ or the [keys](controls.md#keys).
 
 ![Settings, More Tiling Options](../images/settings-desktop-dock-tiling-options.webp)
 
-They are in Settings › Desktop & Dock › More Tiling Options.
+They are in Settings › Desktop & Dock › More Tiling Options, which shows once
+Automatic tiling is on or a Domain has a layout.
 
 | Option | What it does |
 |---|---|

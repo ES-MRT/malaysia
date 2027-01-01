@@ -38,11 +38,13 @@ in the sidebar.
 | Drag windows to menu bar to fill screen | The window takes the whole space under the menu bar. |
 | Hold Alt key while dragging windows to tile | The window tiles before it reaches the edge. An Apple keyboard says ⌥. |
 
-With automatic tiling on, these three rest: each window already has its place.
+While every Domain tiles, these three rest: each window already has its place.
 
 ## Tiling
 
-[Tiling](../tiling/README.md) explains each layout, with pictures.
+[Tiling](../tiling/README.md) explains each layout, with pictures. The layouts
+show with Automatic tiling on; the last two rows, also once a Domain has a layout
+of its own.
 
 | Option | What it does |
 |---|---|

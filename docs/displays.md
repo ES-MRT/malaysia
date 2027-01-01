@@ -54,7 +54,7 @@ the same way. A window halfway shows on both.
 
 | Part | On several displays |
 |---|---|
-| Desktops | Each display moves through them on its own: Ctrl+Left and Ctrl+Right, the swipe and a window that enters full screen change only the display under the pointer or the window. A window belongs to the display that holds its centre and is also seen, and answers clicks, on every other display it reaches, even one on another Desktop; not over a full-screen window, in Expansion or while the desktop shows. Turn off [Displays have separate Spaces](settings/desktop-and-dock.md#expansion) and all displays move together. |
+| Desktops | Each display moves through them on its own: Ctrl+Left and Ctrl+Right, the swipe and a window that enters full screen change only the display under the pointer or the window. A window belongs to the display that holds its centre and is also seen, and answers clicks, on every other display it reaches, even one on another Desktop; not over a full-screen window, in Expansion or while the desktop shows. Turn off [Displays have separate Domains](settings/desktop-and-dock.md#expansion) and all displays move together. |
 | Menu bar | One on every display. It slides down from above the top edge when the display lights. |
 | Dock | On one at a time, the main one first. Hold the pointer against [its edge](dock.md#move-it-to-another-display) on another display to bring it there. |
 | Expansion | Opens on every display at once, each showing its own windows, with the Spaces bar on the main one. A display that is on another Desktop than the main one keeps its windows as they are. |

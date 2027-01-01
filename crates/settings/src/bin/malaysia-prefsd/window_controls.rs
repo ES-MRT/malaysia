@@ -15,7 +15,8 @@ const FIREFOX_TAB_BAR_HEIGHT: u32 = 44;
 const GTK3_HEADER_SPACING: u32 = 6;
 const GTK3_TITLEBUTTON_ICON: u32 = 16;
 const GTK4_HEADER_SPACING: u32 = 6;
-const GTK_TILED: &str = "window.tiled-top.tiled-right.tiled-bottom.tiled-left:not(.maximized)";
+const GTK_TILED: &str =
+    "window.tiled-top.tiled-right.tiled-bottom.tiled-left:not(.maximized):not(.fullscreen)";
 const FIREFOX_TILED: &str = ":root:is([tiled], [gtktiledwindow]:not([gtktiledwindow=\"false\"]))";
 const ADWAITA_BACKDROP_BARS: &str =
     "headerbar:backdrop > windowhandle, toolbarview > .top-bar:backdrop > windowhandle";
@@ -503,11 +504,15 @@ pub fn gtk4_css(scheme: &str, looks: &TrafficLooks) -> String {
                 format!("border-spacing: {}px;", TITLEBAR.buttons.spacing),
             );
             rule(
-                "windowcontrols.start:dir(ltr)",
+                &format!(
+                    "windowcontrols.start:dir(ltr), {GTK_TILED} dialog windowcontrols.start:dir(ltr)"
+                ),
                 format!("margin-left: {edge}px;"),
             );
             rule(
-                "windowcontrols.end:dir(ltr)",
+                &format!(
+                    "windowcontrols.end:dir(ltr), {GTK_TILED} dialog windowcontrols.end:dir(ltr)"
+                ),
                 format!("margin-right: {edge}px;"),
             );
             rule(ADWAITA_BACKDROP_BARS, "filter: none;".into());
@@ -520,16 +525,24 @@ pub fn gtk4_css(scheme: &str, looks: &TrafficLooks) -> String {
             push_lights(rule, looks, &GTK4);
             rule(
                 &format!("{GTK_TILED} windowcontrols"),
-                "border-spacing: 0; margin: 0; opacity: 0;".into(),
+                "border-spacing: 0; margin: 0;".into(),
             );
             rule(
-                &format!("{GTK_TILED} windowcontrols > button > image"),
+                &format!("{GTK_TILED} windowcontrols > button:not(:only-child)"),
+                "opacity: 0;".into(),
+            );
+            rule(
+                &format!("{GTK_TILED} windowcontrols > button:not(:only-child) > image"),
                 "-gtk-icon-size: 1px; min-width: 0; min-height: 0; padding: 0; margin: 0 -1px;"
                     .into(),
             );
             rule(
                 &format!("{GTK_TILED} windowcontrols.start:not(.empty):dir(ltr) + *"),
                 format!("margin-left: -{GTK4_HEADER_SPACING}px;"),
+            );
+            rule(
+                &format!("{GTK_TILED} dialog windowcontrols.start:not(.empty):dir(ltr) + *"),
+                "margin-left: 0;".into(),
             );
         }),
     )

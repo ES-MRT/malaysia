@@ -24,7 +24,7 @@ For one Domain:
    their places.
 3. Choose Floating to go back. Each window returns to where it was.
 
-Window › Domain in the menu bar has the same list, with the icon or without it.
+Window › Domain in the menu bar has the same layouts, with the icon or without it.
 
 For every Domain: turn on Settings › Desktop & Dock › Tiling › Automatic tiling
 and choose the layout they start with.

@@ -25,12 +25,7 @@ const WIDGETS: &str = "widgets";
 const TILING_PAGE: &str = "desktop-dock-tiling";
 
 fn switch(domain: &'static str, key: &'static str, label: &'static str, on: bool) -> Row {
-    Row::new(label).control(StoredSwitch {
-        domain,
-        key,
-        label,
-        on,
-    })
+    switch_unless(false, domain, key, label, on)
 }
 
 fn switch_unless(

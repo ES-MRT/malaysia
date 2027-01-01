@@ -37,7 +37,8 @@ The icon draws the layout in use. Its list has:
 3. Automatic Tiling: whether the Domains start with a layout.
 
 It comes turned off. Turn it on in Settings › Desktop & Dock › Tiling › Show in
-menu bar. Window › Domain has the same list, always.
+menu bar. Window › Domain always has the layouts too. With one
+layout for all, it is called Layout of Every Domain.
 
 ## Windows that stay loose
 

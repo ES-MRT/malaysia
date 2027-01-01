@@ -6,6 +6,7 @@ A Domain is one Desktop on one display, and each can have its own
 ## One layout for all, one for each, or rules
 
 Settings › Desktop & Dock › Tiling › Layout of the Domains says who chooses.
+It shows once Automatic tiling is on or a Domain has a layout.
 
 | Choice | What happens |
 |---|---|
@@ -20,7 +21,7 @@ the list. Choose it, and the Domain follows the general layout again.
 
 ![The list of rules, with two of them](../images/settings-desktop-dock-rules.webp)
 
-1. Choose By rules and press Add Rule.
+1. Choose By rules, press Edit… beside Rules, and then Add Rule.
 2. Say on which display, on which Desktop and with which layout. Any and All
    leave one open.
 
@@ -54,7 +55,8 @@ Settings › Desktop & Dock › Expansion › Arrange Domains puts them beside e
 other, as they come, or one under another. Then:
 
 - The thumbnails are at the left of Expansion.
-- Three fingers up or down change Domain. Four fingers up open Expansion.
+- Three fingers up or down change Domain. Four fingers up open Expansion. With
+  other fingers chosen in Settings › Trackpad, Expansion takes one more.
 - Ctrl+Left and Ctrl+Right still go to the one before and the one after.
 
 It goes well with Ribbon, which already moves sideways.
