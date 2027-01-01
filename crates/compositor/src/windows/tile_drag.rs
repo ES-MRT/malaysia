@@ -15,6 +15,7 @@ use crate::windows::window_grab::Drag;
 use crate::workspaces::full_screen::is_full_screen;
 
 const REACH: i32 = design::TILE_HANDLE_REACH;
+pub const FREE: [SpaceLayout; 2] = [SpaceLayout::Floating, SpaceLayout::FloatingTabs];
 
 pub struct Fading<T> {
     shown: Option<T>,
@@ -254,9 +255,13 @@ impl State {
         window: &Window,
         at: Point<f64, Logical>,
     ) -> Option<(Tile, Rectangle<i32, Logical>)> {
-        let aimed = self.tile_under(window, at);
-        let outlined = aimed
-            .map(|(_, target)| target)
+        let strip = self.aimed_strip(window, at);
+        let aimed = match strip {
+            Some(_) => None,
+            None => self.tile_under(window, at),
+        };
+        let outlined = strip
+            .or(aimed.map(|(_, target)| target))
             .or_else(|| self.aimed_tile(window, at));
         let now = self.start_time.elapsed();
         self.tile_drag.preview.show(outlined, now);
@@ -270,7 +275,7 @@ impl State {
     ) -> Option<(Tile, Rectangle<i32, Logical>)> {
         let output = self
             .output_at(at)
-            .filter(|output| self.layout_on(output) == SpaceLayout::Floating)?;
+            .filter(|output| FREE.contains(&self.layout_on(output)))?;
         let screen = output_geometry(output);
         let free = self.work_area_of(output)?;
         let near = self.seat.get_keyboard().unwrap().modifier_state().alt;

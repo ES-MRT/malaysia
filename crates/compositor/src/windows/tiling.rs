@@ -10,7 +10,7 @@ use smithay::wayland::shell::xdg::{SurfaceCachedState, ToplevelSurface};
 use crate::displays::output_geometry;
 use crate::state::State;
 use crate::windows::frame::Window;
-use crate::windows::mosaic::arranged;
+use crate::windows::mosaic::{arranged, concealed, tab_bar_below};
 use crate::windows::placement::location;
 use crate::windows::sheet::center_sheets;
 use crate::windows::window_grab::{WindowGrab, acked};
@@ -254,6 +254,11 @@ pub fn forget_tile(window: &Window) {
     }
 }
 
+pub fn share_tile(from: &Window, to: &Window) {
+    let saved = from.user_data().get::<SavedFrame>().and_then(Cell::get);
+    to.user_data().get_or_insert(SavedFrame::default).set(saved);
+}
+
 pub fn leave_tile(window: &Window) -> Option<Size<i32, Logical>> {
     mark_maximized(window.toplevel().unwrap(), false);
     let (saved, _) = window.user_data().get::<SavedFrame>()?.take()?;
@@ -284,6 +289,7 @@ impl State {
             .rev()
             .filter(|window| {
                 window.alive()
+                    && !concealed(window)
                     && window.toplevel().unwrap().parent().is_none()
                     && !is_full_screen(window)
                     && self.on_display(window, &active)
@@ -334,7 +340,8 @@ impl State {
             let untiled = saved.get().map_or(frame, |(untiled, _)| untiled);
             saved.set(Some((untiled, tile)));
         }
-        mark_maximized(window.toplevel().unwrap(), tile == Tile::Fill);
+        let maximized = tile == Tile::Fill && tab_bar_below(window).is_none();
+        mark_maximized(window.toplevel().unwrap(), maximized);
         self.move_resize(window, target);
     }
 
@@ -391,7 +398,7 @@ impl State {
         self.animate_frame(&window, frame, true);
     }
 
-    fn toggle_window_fill(&mut self, window: &Window, frame: Rectangle<i32, Logical>) {
+    pub fn toggle_window_fill(&mut self, window: &Window, frame: Rectangle<i32, Logical>) {
         let filled = self
             .work_area_of(&self.window_output(window))
             .is_some_and(|free| {
@@ -496,7 +503,7 @@ impl State {
         self.tiling_frame(&window).map(|frame| (window, frame))
     }
 
-    fn tiling_frame(&self, window: &Window) -> Option<Rectangle<i32, Logical>> {
+    pub fn tiling_frame(&self, window: &Window) -> Option<Rectangle<i32, Logical>> {
         if self.dragging_window() || is_full_screen(window) {
             return None;
         }

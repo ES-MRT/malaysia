@@ -4,8 +4,8 @@ use ctappearance::traffic::{
     ButtonLayout, ButtonVisual, TrafficInput, button_rect, rounded, visual,
 };
 use ctdesign::{
-    ButtonKind, FocusPair, HAIRLINE, Rgba, Segment, TITLEBAR, TRAFFIC_GLOW, TRAFFIC_GLYPHS,
-    TRAFFIC_MARGIN, TRAFFIC_PRESS, TRAFFIC_RING_WIDTH, TrafficLooks, Triangle,
+    ButtonKind, FocusPair, HAIRLINE, Rgba, Segment, TAB_BAR, TITLEBAR, TRAFFIC_GLOW,
+    TRAFFIC_GLYPHS, TRAFFIC_MARGIN, TRAFFIC_PRESS, TRAFFIC_RING_WIDTH, TrafficLooks, Triangle,
 };
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
 use smithay::backend::renderer::element::utils::CropRenderElement;
@@ -17,10 +17,11 @@ use smithay::backend::renderer::utils::CommitCounter;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Size};
 
 use super::shaded::Shaded;
+use super::tabs::Band;
 use super::{Badge, Cut, Effects, Placement, blur, material_area, pixels, placed};
 use crate::state::Element;
-use crate::windows::frame::Window;
-use crate::windows::mosaic::plain;
+use crate::windows::frame::{Window, buttons};
+use crate::windows::mosaic::tabs;
 use crate::windows::title_bar::{LightsFade, lights_fade};
 use crate::workspaces::full_screen::is_full_screen;
 
@@ -36,7 +37,11 @@ struct Ink {
 
 pub struct Look {
     fill: Rgba,
+    band: Rgba,
     separator: Rgba,
+    pub(super) ring: Rgba,
+    pub(super) tab: Rgba,
+    pub(super) tab_hover: Rgba,
     title: FocusPair,
     lights: TrafficLooks,
     pub(super) layout: ButtonLayout,
@@ -108,9 +113,26 @@ impl Look {
     pub fn new(appearance: &ctappearance::Resolved) -> Look {
         let surfaces = &appearance.surfaces;
         let line = surfaces.toolbar_line;
+        let dark = appearance.scheme.is_dark();
+        let (band, lift, tab_hover) = match dark {
+            true => (
+                surfaces.toolbar,
+                design::TILING_TAB_LIFT_DARK,
+                TAB_BAR.hover_dark,
+            ),
+            false => (
+                surfaces.window,
+                design::TILING_TAB_LIFT_LIGHT,
+                TAB_BAR.hover_light,
+            ),
+        };
         Look {
             fill: surfaces.toolbar,
+            band,
             separator: surfaces.window.mix(line, line.a),
+            ring: surfaces.line,
+            tab: band.mix(lift, lift.a),
+            tab_hover,
             title: appearance.palette().row_title,
             lights: appearance.traffic_lights,
             layout: appearance.button_layout,
@@ -278,9 +300,8 @@ fn fading(
 }
 
 fn strip(window: &Window) -> Option<Rectangle<i32, Logical>> {
-    let frame = window.geometry();
-    let bar = window.bar();
-    (bar > 0).then(|| Rectangle::new(frame.loc, (frame.size.w, bar).into()))
+    let strip = window.bar_in(window.geometry());
+    (!strip.is_empty()).then_some(strip)
 }
 
 impl Effects {
@@ -298,10 +319,19 @@ impl Effects {
         };
         let bounds = shape.bounds;
         let strip = placed(strip, surface, bounds.loc, scale, cut.expansion);
+        let tabs = tabs(window);
+        let below = tabs.as_ref().is_some_and(|tabs| tabs.below);
+        let far = bounds.loc + bounds.size.to_point();
         let bottom = strip.loc.y + strip.size.h;
-        let Some(bar) =
-            Rectangle::from_extremities(bounds.loc, (bounds.loc.x + bounds.size.w, bottom))
-                .intersection(bounds)
+        let (top, bottom) = match &tabs {
+            Some(_) if below => (strip.loc.y, far.y),
+            Some(_) => (bounds.loc.y.min(strip.loc.y), bottom),
+            None => (bounds.loc.y, bottom),
+        };
+        let corner = Point::from((bounds.loc.x, top));
+        let Some(bar) = Rectangle::from_extremities(corner, (far.x, bottom))
+            .intersection(bounds)
+            .filter(|bar| !bar.is_empty())
         else {
             return;
         };
@@ -347,11 +377,13 @@ impl Effects {
         );
         let visuals = visual(&look.lights, input);
         let width = f64::from(window.geometry().size.w);
-        let kinds = match plain(window) {
-            true => &[],
-            false => look.layout.kinds(),
+        let layout = buttons(window, &look.layout);
+        let (lights_left, lights_room) = match &tabs {
+            Some(tabs) => tabs.lights_in(width, layout).unwrap_or_default(),
+            None => (0.0, width),
         };
-        for (slot, &kind) in kinds.iter().enumerate() {
+        let kinds = layout.kinds().iter().filter(|_| lights_room > 0.0);
+        for (slot, &kind) in kinds.enumerate() {
             let index = TITLEBAR
                 .buttons
                 .order
@@ -360,10 +392,10 @@ impl Effects {
                 .expect("the layout only names buttons of the title bar's order");
             let visual = &fading(visuals[index], hovered[index], kind, fade);
             let (_, y, diameter) = button_rect(slot);
-            let x = look.layout.button_x(slot, width);
+            let x = lights_left + layout.button_x(slot, lights_room);
             let side = pixels(diameter + 2.0 * margin, point_size);
-            let corner = Point::from((x - margin, y - margin)).upscale(point_size);
-            let area = Rectangle::new(bar.loc + corner.to_i32_round(), Size::from((side, side)));
+            let light = Point::from((x - margin, y - margin)).upscale(point_size);
+            let area = Rectangle::new(corner + light.to_i32_round(), Size::from((side, side)));
             let ink = match kind {
                 ButtonKind::Maximize => &self.bar.zoom,
                 ButtonKind::Minimize => &self.bar.minimize,
@@ -374,13 +406,23 @@ impl Effects {
                 .light(drawn.lights[slot].clone(), drawn.commit, area, visual, ink);
             frame.extend(CropRenderElement::from_element(light, scale, bar).map(Element::Light));
         }
-        if !is_full_screen(window) {
+        if let Some(tabs) = &tabs {
+            let band = Band {
+                corner,
+                clip: bar,
+                width,
+                layout,
+                look,
+            };
+            self.push_tabs(renderer, tabs, band, cut, scale, frame);
+        } else if !is_full_screen(window) {
             self.push_bar_title(renderer, window, bar, cut, scale, frame);
         }
         let line = pixels(f64::from(HAIRLINE), point_size);
+        let seam = if below { top } else { bottom - line };
         frame.push(Element::Solid(SolidColorRenderElement::new(
             drawn.separator.clone(),
-            Rectangle::new((bar.loc.x, bottom - line).into(), (bar.size.w, line).into()),
+            Rectangle::new((bar.loc.x, seam).into(), (bar.size.w, line).into()),
             cut.commit,
             look.separator.premultiplied(),
             Kind::Unspecified,
@@ -388,7 +430,10 @@ impl Effects {
         let mut fill = Badge::new(
             drawn.fill.clone(),
             shape,
-            look.fill.premultiplied(),
+            match &tabs {
+                Some(_) => look.band.premultiplied(),
+                None => look.fill.premultiplied(),
+            },
             Rgba::TRANSPARENT.premultiplied(),
             0.0,
             0.0,

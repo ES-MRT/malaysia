@@ -17,6 +17,7 @@ use crate::protocols::window_style::Panel;
 use crate::spring::{REDUCED_MOTION, rests, spring};
 use crate::state::State;
 use crate::windows::frame::{Window, shown};
+use crate::windows::minimize::Minimized;
 use crate::workspaces::full_screen::is_full_screen;
 
 const ALERTS: [&str; 5] = [
@@ -158,6 +159,13 @@ pub fn presenting(window: &Window) -> Option<Presented> {
 
 pub fn drawn_before(window: &Window) -> bool {
     window.user_data().get::<Presenting>().is_some()
+}
+
+pub fn skip_presenting(window: &Window) {
+    window.user_data().insert_if_missing(|| Presenting {
+        started: Duration::ZERO,
+        drawn: Cell::new(None),
+    });
 }
 
 pub fn settle_presenting(window: &Window) {
@@ -356,7 +364,7 @@ impl State {
         self.desktops
             .iter()
             .flat_map(Space::elements)
-            .chain(self.minimized.iter().map(|minimized| &minimized.window))
+            .chain(self.minimized.iter().flat_map(Minimized::windows))
             .find(|window| {
                 window.alive()
                     && shell_owned(window)

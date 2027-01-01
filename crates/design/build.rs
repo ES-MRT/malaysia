@@ -166,6 +166,12 @@ TILE_HANDLE_COLOR Rgba tile-drag.handle-color
 TILE_HANDLE_SHADOW_SIGMA f32 tile-drag.handle-shadow-sigma
 TILE_HANDLE_SHADOW_OPACITY f32 tile-drag.handle-shadow-opacity
 TILING_DIM Rgba tiling.dim
+TILING_TAB_WIDTH i32 tiling.tab-width
+TILING_TAB_GRIP i32 tiling.tab-grip
+TILING_TAB_LIFT_LIGHT Rgba tiling.tab-lift-light
+TILING_TAB_LIFT_DARK Rgba tiling.tab-lift-dark
+TILING_SPLIT_STEP i32 tiling.split-step
+TILING_SPLIT_SHARE f64 tiling.split-share
 SPACES_STRIP_HEIGHT i32 spaces-strip.height
 SPACES_STRIP_EXPANDED_HEIGHT i32 spaces-strip.expanded-height
 SPACES_STRIP_TINT Rgba spaces-strip.tint

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use ctappearance::traffic::TrafficPointer;
 use ctdesign::ButtonKind;
-use config::DoubleClickAction;
+use config::{DoubleClickAction, TabButtons};
 use smithay::backend::input::{InputTime, MouseButton};
 use smithay::desktop::Space;
 use smithay::input::SeatHandler;
@@ -24,7 +24,7 @@ use smithay::wayland::shell::xdg::decoration::XdgDecorationHandler;
 use crate::spring::{REDUCED_MOTION, spring};
 use crate::state::State;
 use crate::windows::frame::{BAR, KdeServerSide, Part, Window, ask_own_bar, third_toward};
-use crate::windows::mosaic::{arranged, served};
+use crate::windows::mosaic::{arranged, served, tabs};
 use crate::windows::sheet::{eased, sheet_parent};
 use crate::windows::tile_drag::Seam;
 use crate::windows::tiling::{filled, fixed_width};
@@ -161,6 +161,7 @@ impl State {
             self.tile_drag.handle.show(seam, self.start_time.elapsed());
         }
         let under = self.part_under(location).filter(|_| on_seam.is_none());
+        self.point_at_tab(under.as_ref());
         if pointer.current_focus().is_none() && !grabbed {
             let icon = CursorImageStatus::Named(match under {
                 Some((_, Part::Edge(direction))) => resize_icon(direction),
@@ -208,6 +209,20 @@ impl State {
             }
             return;
         }
+        if let Part::CloseTab(index) = part {
+            return self.press_tab_close(window, index);
+        }
+        let tied = tabs(window);
+        if let (Part::Tab(index), Some(tied)) = (part, &tied)
+            && index != tied.shown
+        {
+            self.last_press = None;
+            if let Some(tab) = self.tab_window(window, index) {
+                self.focus_window(&tab, serial);
+                self.grab_window(tab, Drag::Tab { slid: false }, button, serial);
+            }
+            return;
+        }
         self.focus_window(window, serial);
         if let Part::Edge(direction) = part {
             if !is_full_screen(window) {
@@ -222,7 +237,7 @@ impl State {
                 DoubleClickAction::Zoom if self.top_window().as_ref() == Some(window) => {
                     self.toggle_fill()
                 }
-                DoubleClickAction::Minimize => self.minimize(window),
+                DoubleClickAction::Minimize => self.minimize_tied(window),
                 _ => {}
             }
             return;
@@ -235,7 +250,11 @@ impl State {
             .shown_desktop_of(window)
             .and_then(|desktop| desktop.element_location(window))
         {
-            let drag = Drag::moving(window, initial_location);
+            let drag = match (tied, part) {
+                (Some(tied), Part::Tab(_)) if !tied.floating => Drag::Tab { slid: false },
+                (Some(tied), _) if !tied.floating => return,
+                _ => Drag::moving(window, initial_location),
+            };
             self.grab_window(window.clone(), drag, button, serial);
         }
     }
@@ -310,6 +329,7 @@ impl State {
     }
 
     pub fn release_lights(&mut self) {
+        self.release_tab_close();
         let mut fired = None;
         for window in self.desktops.iter().flat_map(Space::elements) {
             let mut lights = window.lights().get();
@@ -323,8 +343,21 @@ impl State {
         };
         self.needs_redraw = true;
         let toplevel = window.toplevel().unwrap();
+        let tied = tabs(&window).filter(|tied| tied.buttons == TabButtons::Fixed);
         match kind {
+            ButtonKind::Close if tied.is_some() => {
+                for tab in self.tied_to(&window) {
+                    if !tab.close_blocked().get() {
+                        self.close_window(&tab);
+                    }
+                }
+            }
             ButtonKind::Close => self.close_window(&window),
+            ButtonKind::Maximize if tied.as_ref().is_some_and(|tied| tied.floating) => {
+                if let Some(frame) = self.tiling_frame(&window) {
+                    self.toggle_window_fill(&window, frame);
+                }
+            }
             ButtonKind::Maximize if is_full_screen(&window) => {
                 self.request_leave_full_screen(toplevel)
             }
@@ -332,6 +365,7 @@ impl State {
                 self.zoom_or_full_screen(toplevel, !filled(&window))
             }
             ButtonKind::Maximize => self.request_full_screen(toplevel),
+            ButtonKind::Minimize if tied.is_some() => self.minimize_tied(&window),
             ButtonKind::Minimize => self.minimize(&window),
         }
     }

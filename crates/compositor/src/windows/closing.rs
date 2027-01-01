@@ -15,6 +15,7 @@ use crate::effects::{Glass, Placement, round_edges, scaled_glass};
 use crate::spring::spring;
 use crate::state::{Element, State};
 use crate::windows::frame::{Window, shown};
+use crate::windows::mosaic::tab_bar_below;
 use crate::windows::sheet::{eased, is_alert, settle_presenting, sheet_parent};
 use crate::workspaces::full_screen::is_full_screen;
 
@@ -159,8 +160,13 @@ impl State {
         let dismissal = match sheet_parent(&window) {
             Some(_) if is_alert(&window) => Dismissal::Alert,
             Some(_) => Dismissal::Sheet,
-            None if window.panel().is_none() && !is_full_screen(&window) => Dismissal::Window,
-            None => return,
+            None if window.panel().is_some()
+                || is_full_screen(&window)
+                || tab_bar_below(&window).is_some() =>
+            {
+                return;
+            }
+            None => Dismissal::Window,
         };
         let scale = self.output.current_scale().fractional_scale();
         let Some((texture, area, glass)) =

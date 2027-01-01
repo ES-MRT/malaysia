@@ -315,7 +315,7 @@ impl State {
             .current_focus()
             .map(|surface| self.root_surface(&surface));
         listed_windows(&self.desktops, &self.minimized, &self.hidden)
-            .map(|(entry, window, minimized)| {
+            .map(|(entry, window, _)| {
                 let surface = window.toplevel().unwrap().wl_surface();
                 let frame = self.desktops[entry].element_geometry(window);
                 let size = frame.map_or(window.geometry().size, |frame| frame.size);
@@ -332,7 +332,7 @@ impl State {
                     "display": display.map(Output::name),
                     "space": entry,
                     "focused": focused.as_ref() == Some(surface),
-                    "minimized": minimized && !self.restoring(window),
+                    "minimized": self.is_minimized(window) && !self.restoring(window),
                     "hidden": self.hidden.iter().any(|hidden| hidden.window == *window),
                     "full_screen": is_full_screen(window),
                     "x": at.map(|at| at.x),
@@ -347,7 +347,7 @@ impl State {
     fn restoring(&self, window: &Window) -> bool {
         self.minimized
             .iter()
-            .any(|minimized| minimized.window == *window && minimized.restoring)
+            .any(|minimized| minimized.returns(window))
     }
 
     fn listed_displays(&self) -> Vec<Value> {

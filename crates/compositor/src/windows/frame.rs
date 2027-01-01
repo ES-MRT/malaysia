@@ -16,7 +16,7 @@ use smithay::utils::{FrameExtents, IsAlive, Logical, Point, Rectangle, Size};
 use smithay::wayland::compositor::{Cacheable, with_states};
 use smithay::wayland::shell::xdg::ToplevelSurface;
 
-use super::mosaic::{arranged, bare, edged, plain};
+use super::mosaic::{arranged, bare, edged, plain, tab_bar_below, tabs};
 use super::sheet::sheet_parent;
 use super::tiling::size_limits;
 use crate::protocols::gtk_shell::is_gtk;
@@ -76,6 +76,8 @@ struct CloseBlocked(Cell<bool>);
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Part {
     Lights(Option<ButtonKind>),
+    Tab(usize),
+    CloseTab(usize),
     Bar,
     Edge(Point<i32, Logical>),
 }
@@ -119,18 +121,27 @@ fn part(
     if point.y >= f64::from(bar) {
         return None;
     }
+    Some(lights_at(point, frame.w, layout).unwrap_or(Part::Bar))
+}
+
+pub fn lights_at(point: Point<f64, Logical>, width: f64, layout: &ButtonLayout) -> Option<Part> {
     let (_, top, diameter) = button_rect(0);
-    let Some((left, right)) = layout.span(frame.w) else {
-        return Some(Part::Bar);
-    };
+    let (left, right) = layout.span(width)?;
     if !(left..right).contains(&point.x) || !(top..top + diameter).contains(&point.y) {
-        return Some(Part::Bar);
+        return None;
     }
     let hit = layout.kinds().iter().enumerate().find(|&(slot, _)| {
-        let left = layout.button_x(slot, frame.w);
+        let left = layout.button_x(slot, width);
         (left..left + diameter).contains(&point.x)
     });
     Some(Part::Lights(hit.map(|(_, kind)| *kind)))
+}
+
+pub fn buttons<'a>(window: &Window, layout: &'a ButtonLayout) -> &'a ButtonLayout {
+    match plain(window) {
+        true => &NO_BUTTONS,
+        false => layout,
+    }
 }
 
 impl Window {
@@ -168,6 +179,9 @@ impl Window {
     }
 
     pub fn bar(&self) -> i32 {
+        if tab_bar_below(self).is_some() {
+            return BAR;
+        }
         if bare(self) {
             return 0;
         }
@@ -196,8 +210,25 @@ impl Window {
         }
     }
 
+    pub fn bar_above(&self) -> i32 {
+        match tab_bar_below(self) {
+            Some(true) => 0,
+            _ => self.bar(),
+        }
+    }
+
+    pub fn bar_in(&self, frame: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
+        let (bar, above) = (self.bar(), self.bar_above());
+        let top = if above < bar { frame.size.h - bar } else { 0 };
+        Rectangle::new(
+            frame.loc + Point::from((0, top)),
+            (frame.size.w, bar).into(),
+        )
+    }
+
     pub fn geometry(&self) -> Rectangle<i32, Logical> {
-        self.client_geometry() + FrameExtents::new(0, 0, self.bar(), 0)
+        let (bar, above) = (self.bar(), self.bar_above());
+        self.client_geometry() + FrameExtents::new(0, 0, above, bar - above)
     }
 
     pub fn client_geometry(&self) -> Rectangle<i32, Logical> {
@@ -230,15 +261,21 @@ impl Window {
             return None;
         }
         let frame = self.geometry();
-        let layout = if plain(self) { &NO_BUTTONS } else { layout };
-        part(
-            point - frame.loc.to_f64(),
-            frame.size.to_f64(),
-            self.bar(),
-            self.resizable() && !arranged(self),
-            layout,
-        )
-        .filter(|_| {
+        let layout = buttons(self, layout);
+        let strip = self.bar_in(frame).to_f64();
+        let hit = match tabs(self) {
+            Some(tabs) if frame.to_f64().contains(point) => strip
+                .contains(point)
+                .then(|| tabs.part(point - strip.loc, strip.size.w, layout)),
+            _ => part(
+                point - frame.loc.to_f64(),
+                frame.size.to_f64(),
+                self.bar(),
+                self.resizable() && !arranged(self),
+                layout,
+            ),
+        };
+        hit.filter(|_| {
             self.surface_under(
                 point,
                 WindowSurfaceType::POPUP | WindowSurfaceType::SUBSURFACE,

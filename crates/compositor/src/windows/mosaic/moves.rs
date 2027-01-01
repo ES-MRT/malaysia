@@ -3,17 +3,12 @@ use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER};
 
 use super::layout::{Side, distance, main_width_at};
 use super::*;
-use crate::windows::tile_drag::Seam;
+use crate::windows::tile_drag::{FREE, Seam};
 use crate::windows::tiling::leave_tile;
 use crate::windows::window_grab::left_under_pointer;
 
 fn target(window: &Window) -> Rectangle<i32, Logical> {
     piece(window).target.get()
-}
-
-fn order(window: &Window) -> Option<usize> {
-    let seat = piece(window).seat.borrow();
-    seat.as_ref().map(|seat| seat.order)
 }
 
 fn swap_seats(one: &Window, other: &Window) {
@@ -46,7 +41,19 @@ impl State {
         arranged(root).then(|| root.clone())
     }
 
+    fn tab_beside(&self, window: &Window, side: Side) -> Option<Window> {
+        let at = tabs(window)?.place_of(window)?;
+        match side {
+            Side::Left => self.tab_window(window, at.checked_sub(1)?),
+            Side::Right => self.tab_window(window, at + 1),
+            _ => None,
+        }
+    }
+
     fn beside(&self, display: &Output, window: &Window, side: Side) -> Option<Window> {
+        if let Some(tab) = self.tab_beside(window, side) {
+            return Some(tab);
+        }
         let mut others = self.tiles_on(display).filter(|other| *other != window);
         let found = match self.layout_on(display) {
             SpaceLayout::OneAtATime => {
@@ -64,7 +71,37 @@ impl State {
         found.cloned()
     }
 
+    fn steer_group(&mut self, display: &Output, layout: Layout) -> bool {
+        let Some(active) = self.active_float(display) else {
+            return false;
+        };
+        let (side, slides) = match layout {
+            Layout::Left => (Side::Left, false),
+            Layout::Right => (Side::Right, false),
+            Layout::LeftRight => (Side::Left, true),
+            Layout::RightLeft => (Side::Right, true),
+            _ => return false,
+        };
+        let tab = self.tab_beside(&active, side);
+        if slides {
+            if let Some(tab) = &tab {
+                swap_seats(&active, tab);
+                self.mosaic.stale = true;
+            }
+            return tabs(&active).is_some();
+        }
+        let next = tab.or_else(|| self.group_beside(display, &active, side));
+        if let Some(next) = &next {
+            self.focus_window(next, SERIAL_COUNTER.next_serial());
+        }
+        next.is_some() || tabs(&active).is_some()
+    }
+
     pub fn focus_beside(&mut self, layout: Layout) -> bool {
+        let display = self.active_output();
+        if self.layout_on(&display) == SpaceLayout::FloatingTabs {
+            return self.steer_group(&display, layout);
+        }
         let side = match layout {
             Layout::Left => Side::Left,
             Layout::Right => Side::Right,
@@ -72,7 +109,6 @@ impl State {
             Layout::Bottom => Side::Below,
             _ => return false,
         };
-        let display = self.active_output();
         if self.layout_on(&display) == SpaceLayout::Floating {
             return false;
         }
@@ -104,16 +140,27 @@ impl State {
         }
     }
 
-    pub fn carry(&self, window: &Window) -> bool {
+    pub fn carry(&mut self, window: &Window) -> bool {
         let piece = piece(window);
+        if piece.floats.get() {
+            if !piece.carried.get() {
+                let tied = self.tied_to(window);
+                tied.iter()
+                    .for_each(|mate| super::piece(mate).carried.set(true));
+            }
+            return false;
+        }
         piece.carried.set(true);
         piece.arranged.set(false);
         piece.display.take();
+        self.mosaic.stale |= piece.tabs.take().is_some();
         piece.seat.borrow().is_some()
     }
 
-    pub fn end_carry(&mut self, window: &Window) {
-        piece(window).carried.set(false);
+    pub fn end_carry(&mut self) {
+        for window in self.desktops.iter().flat_map(Space::elements) {
+            piece(window).carried.set(false);
+        }
         self.mosaic.stale = true;
     }
 
@@ -134,20 +181,44 @@ impl State {
         self.tile_to_swap(window, at).map(target)
     }
 
+    pub fn aimed_strip(
+        &self,
+        window: &Window,
+        at: Point<f64, Logical>,
+    ) -> Option<Rectangle<i32, Logical>> {
+        self.slot_under(window, at).map(|(.., strip)| strip)
+    }
+
     pub fn drop_carried(&mut self, window: &Window, at: Point<f64, Logical>) {
-        if !piece(window).carried.get() || !tiles_by_nature(window) || self.stays_loose(window) {
+        if self.expansion.open
+            || !carried(window)
+            || !tiles_by_nature(window)
+            || self.stays_loose(window)
+        {
             return;
         }
+        if let Some((other, place, _)) = self.slot_under(window, at) {
+            return self.join(window, &other, place);
+        }
         let display = self.output_at(at).unwrap_or(&self.output).clone();
-        let floats = self.layout_on(&display) == SpaceLayout::Floating;
-        if floats && piece(window).seat.borrow().is_none() {
+        let layout = self.layout_on(&display);
+        let seated = piece(window).seat.borrow().is_some();
+        if layout == SpaceLayout::Floating && !seated {
             return;
         }
         let other = self.tile_to_swap(window, at).cloned();
-        piece(window).display.replace(Some(display.clone()));
-        self.follow_display(window);
-        if floats {
-            return self.free_under_pointer(window, &display, at);
+        self.bring_tied(window, &display);
+        let free = FREE.contains(&layout);
+        if floats(window) {
+            self.remember_place(window, &display);
+        } else if free {
+            self.free_under_pointer(window, &display, at);
+        }
+        if layout == SpaceLayout::FloatingTabs {
+            return self.set_down(window, &display);
+        }
+        if free {
+            return;
         }
         let space = self.desktops[self.current_on(&display)].id();
         let own = seated_in(window, space, &display).is_some();
@@ -156,17 +227,32 @@ impl State {
             None if own && target(window).to_f64().contains(at) => {}
             None => {
                 self.take_seat(window, space, &display);
-                if let Some(seat) = &mut *piece(window).seat.borrow_mut() {
-                    seat.order = usize::MAX;
-                }
+                set_order(window, usize::MAX);
             }
         }
     }
 
-    pub fn leave_arrangement(&self, window: &Window) -> Option<Rectangle<i32, Logical>> {
-        let seat = piece(window).seat.take()?;
-        undress(window);
-        let corner = output_geometry(&self.window_output(window)).loc;
+    pub fn leave_arrangement(&mut self, window: &Window) -> Option<Rectangle<i32, Logical>> {
+        let display = self.window_output(window);
+        let grouped = self.layout_on(&display) == SpaceLayout::FloatingTabs;
+        let floated = floats(window);
+        if floated {
+            self.bring_tied(window, &display);
+        }
+        let seat = match floated && grouped {
+            true => None,
+            false => piece(window).seat.take(),
+        };
+        if seat.is_some() {
+            piece(window).floats.set(false);
+            piece(window).tabs.take();
+            undress(window);
+        }
+        if grouped {
+            self.set_down(window, &display);
+        }
+        let seat = seat.filter(|_| !floated)?;
+        let corner = output_geometry(&display).loc;
         let Rectangle { loc, size } = seat.free.frame;
         Some(Rectangle::new(loc + corner, size))
     }
@@ -190,7 +276,12 @@ impl State {
 
     pub fn main_seam_under(&self, location: Point<f64, Logical>) -> Option<Seam> {
         let display = self.output_at(location)?;
-        if self.layout_on(display) != SpaceLayout::MainAndStack
+        let main_beside = match self.layout_on(display) {
+            SpaceLayout::MainAndStack => true,
+            SpaceLayout::Tabs => self.mosaic.settings.main_beside_tabs,
+            _ => false,
+        };
+        if !main_beside
             || self
                 .window_under(location)
                 .is_some_and(|(window, _)| !arranged(window))

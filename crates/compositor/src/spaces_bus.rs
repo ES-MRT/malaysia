@@ -27,6 +27,8 @@ type Open = (String, String, Vec<String>);
 pub enum Request {
     Current(oneshot::Sender<Vec<Shown>>),
     Windows(oneshot::Sender<Vec<Open>>),
+    SeparateTab(oneshot::Sender<()>),
+    MergeWindows(oneshot::Sender<()>),
 }
 
 #[derive(Default)]
@@ -100,6 +102,22 @@ impl Service {
         self.ask(Request::Windows, header, bus).await
     }
 
+    async fn separate_tab(
+        &self,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] bus: &zbus::Connection,
+    ) -> fdo::Result<()> {
+        self.ask(Request::SeparateTab, header, bus).await
+    }
+
+    async fn merge_windows(
+        &self,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] bus: &zbus::Connection,
+    ) -> fdo::Result<()> {
+        self.ask(Request::MergeWindows, header, bus).await
+    }
+
     #[zbus(signal)]
     async fn changed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
 
@@ -121,7 +139,7 @@ pub fn serve(requests: Sender<Request>) -> zbus::Result<zbus::blocking::Connecti
 }
 
 impl State {
-    pub fn serve_spaces(&self, request: Request) {
+    pub fn serve_spaces(&mut self, request: Request) {
         match request {
             Request::Current(reply) => {
                 let _ = reply.send(self.shown_layouts());
@@ -133,6 +151,14 @@ impl State {
                     (title_of(window), app_id, command_of(window))
                 });
                 let _ = reply.send(open.collect());
+            }
+            Request::SeparateTab(reply) => {
+                self.separate_tab();
+                let _ = reply.send(());
+            }
+            Request::MergeWindows(reply) => {
+                self.merge_windows();
+                let _ = reply.send(());
             }
         }
     }

@@ -1,4 +1,3 @@
-use config::SpaceLayout;
 use smithay::reexports::wayland_server::{Client, DataInit, DisplayHandle, New, WEnum};
 use smithay::wayland::{Dispatch2, GlobalDispatch2};
 
@@ -8,6 +7,7 @@ use limitless::server::arrange::limitless_arrange_v1::limitless_arrange_v1::{
 
 use crate::protocols::sibling;
 use crate::state::State;
+use crate::windows::tile_drag::FREE;
 use crate::windows::tiling::{BOTTOM_TOP, LEFT_RIGHT, QUARTERS, RIGHT_LEFT, TOP_BOTTOM, Tile};
 use crate::workspaces::desktops::Direction;
 
@@ -56,7 +56,7 @@ impl State {
         let tile = match layout {
             Layout::FullScreenLeft => return self.request_split(Direction::Left),
             Layout::FullScreenRight => return self.request_split(Direction::Right),
-            _ if self.layout_on(&self.active_output()) != SpaceLayout::Floating => {
+            _ if !FREE.contains(&self.layout_on(&self.active_output())) => {
                 return self.move_beside(layout);
             }
             Layout::Fill => Tile::Fill,

@@ -1,4 +1,4 @@
-use std::iter::successors;
+use std::iter::{once, successors};
 
 use smithay::backend::input::InputTime;
 use smithay::desktop::Space;
@@ -146,11 +146,11 @@ pub fn listed_windows<'a>(
         .enumerate()
         .flat_map(|(entry, desktop)| desktop.elements().map(move |window| (entry, window, false)))
         .filter(|(_, window, _)| !window.geometry().size.is_empty() && !attached(window))
-        .chain(
-            minimized
-                .iter()
-                .map(|minimized| (minimized.entry, &minimized.window, true)),
-        )
+        .chain(minimized.iter().flat_map(|minimized| {
+            let tied = minimized.tied();
+            let tied = tied.map(|window| (minimized.entry, window, false));
+            once((minimized.entry, &minimized.window, true)).chain(tied)
+        }))
         .chain(
             hidden
                 .iter()
@@ -208,7 +208,7 @@ impl State {
             }
         }
         let shown = self.desktops.iter().flat_map(Space::elements);
-        let shown = shown.chain(self.minimized.iter().map(|minimized| &minimized.window));
+        let shown = shown.chain(self.minimized.iter().flat_map(Minimized::windows));
         let hidden = self.hidden.iter().map(|hidden| &hidden.window);
         self.nap.update(hidden, shown);
     }

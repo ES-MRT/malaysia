@@ -13,6 +13,8 @@ use smithay::utils::{Logical, Point, Rectangle, Serial, Size};
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::xdg::{ToplevelSurface, XdgToplevelSurfaceData};
 
+use ctdesign::DRAG;
+
 use crate::state::State;
 use crate::windows::frame::Window;
 use crate::windows::sheet::relocate_with_sheets;
@@ -43,6 +45,9 @@ pub enum Drag {
         width: i32,
     },
     MainEdge(f64),
+    Tab {
+        slid: bool,
+    },
 }
 
 pub struct Stretch {
@@ -132,6 +137,30 @@ impl Drag {
             pinned_since: None,
             aimed: None,
         }
+    }
+
+    fn pull(
+        data: &mut State,
+        window: &Window,
+        slid: &mut bool,
+        from: Point<f64, Logical>,
+        at: Point<f64, Logical>,
+    ) -> Option<Self> {
+        let moved = at - from;
+        *slid |= moved.x.hypot(moved.y) >= f64::from(DRAG.threshold);
+        if !*slid || data.slide_tab(window, at) {
+            return None;
+        }
+        let before = window.geometry().size;
+        let initial = data.pull_tab(window, from, at)?;
+        if initial.size != before {
+            send_size(window, window.client_size(initial.size));
+        }
+        Some(Self::Move {
+            initial,
+            pinned_since: None,
+            aimed: None,
+        })
     }
 
     pub fn resize(window: &Window, edges: ResizeEdge) -> Option<Self> {
@@ -286,6 +315,14 @@ impl PointerGrab<State> for WindowGrab {
         event: &MotionEvent,
     ) {
         handle.motion(data, None, event);
+        if let Drag::Tab { slid } = &mut self.drag {
+            let from = self.start_data.location;
+            let Some(pulled) = Drag::pull(data, &self.window, slid, from, event.location) else {
+                return;
+            };
+            self.drag = pulled;
+            self.start_data.location = event.location;
+        }
         match &mut self.drag {
             Drag::Move {
                 initial,
@@ -361,6 +398,7 @@ impl PointerGrab<State> for WindowGrab {
             Drag::MainEdge(from_pointer) => {
                 data.drag_main_edge(&self.window, event.location.x + *from_pointer);
             }
+            Drag::Tab { .. } => {}
         }
     }
 
@@ -490,8 +528,9 @@ impl PointerGrab<State> for WindowGrab {
             Drag::Divider { width, .. } => data.resize_split(&self.window, *width, false),
             Drag::Resize(stretched) => stretched.iter().for_each(Stretch::settle),
             Drag::MainEdge(_) => data.keep_main_width(),
+            Drag::Tab { .. } => {}
             Drag::Move { .. } => {
-                data.end_carry(&self.window);
+                data.end_carry();
                 let now = data.start_time.elapsed();
                 data.tile_drag.preview.show(None, now);
                 data.needs_redraw = true;

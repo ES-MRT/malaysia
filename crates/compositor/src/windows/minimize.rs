@@ -1,3 +1,4 @@
+use std::iter::once;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -28,11 +29,12 @@ const fn duration(effect: MinimizeEffect) -> Duration {
 
 pub struct Minimized {
     pub window: Window,
+    raised: Window,
     pub entry: usize,
     location: Point<i32, Logical>,
     picture: GlesTexture,
     area: Rectangle<i32, Logical>,
-    sheets: Vec<(Window, Point<i32, Logical>)>,
+    others: Vec<(Window, Point<i32, Logical>)>,
     slot: Option<(WlSurface, Rectangle<i32, Logical>)>,
     effect: MinimizeEffect,
     pub restoring: bool,
@@ -42,6 +44,34 @@ pub struct Minimized {
 }
 
 impl Minimized {
+    pub fn windows(&self) -> impl Iterator<Item = &Window> {
+        once(&self.window).chain(self.tied())
+    }
+
+    pub fn tied(&self) -> impl Iterator<Item = &Window> {
+        let others = self.others.iter().map(|(window, _)| window);
+        others.filter(|window| sheet_parent(window).is_none())
+    }
+
+    fn holds(&self, window: &Window) -> bool {
+        self.windows().any(|other| other == window)
+    }
+
+    pub fn returns(&self, window: &Window) -> bool {
+        self.restoring && self.holds(window)
+    }
+
+    fn outlive_its_window(&mut self) {
+        if self.window.alive() {
+            return;
+        }
+        let living = |(window, _): &(Window, _)| window.alive() && sheet_parent(window).is_none();
+        if let Some(at) = self.others.iter().position(living) {
+            (self.window, self.location) = self.others.remove(at);
+            self.raised = self.window.clone();
+        }
+    }
+
     fn moved(&self, now: Duration) -> f32 {
         let elapsed = now.saturating_sub(self.started);
         (elapsed.as_secs_f32() / duration(self.effect).as_secs_f32()).min(1.0)
@@ -67,8 +97,8 @@ impl Minimized {
             self.area.loc += location - self.location;
             self.location = location;
         }
-        for (sheet, location) in &mut self.sheets {
-            *location = rescued(sheet, *location).unwrap_or(*location);
+        for (window, location) in &mut self.others {
+            *location = rescued(window, *location).unwrap_or(*location);
         }
     }
 
@@ -217,10 +247,18 @@ impl State {
     pub fn is_minimized(&self, window: &Window) -> bool {
         self.minimized
             .iter()
-            .any(|minimized| minimized.window == *window)
+            .any(|minimized| minimized.holds(window))
+    }
+
+    pub fn minimize_tied(&mut self, window: &Window) {
+        self.minimize_all(window, &self.tied_to(window));
     }
 
     pub fn minimize(&mut self, window: &Window) {
+        self.minimize_all(window, &[]);
+    }
+
+    fn minimize_all(&mut self, window: &Window, tied: &[Window]) {
         if is_full_screen(window) || sheet_parent(window).is_some() || self.is_minimized(window) {
             return;
         }
@@ -245,15 +283,20 @@ impl State {
         window.lights().take();
         send_changed_state(window);
         self.release_popups(window);
-        let sheets = self.take_sheets(entry, window);
+        let mut others = self.take_sheets(entry, window);
+        for mate in tied.iter().filter(|mate| *mate != window) {
+            others.extend(self.take_out(entry, mate));
+            others.extend(self.take_sheets(entry, mate));
+        }
         let effect = self.dock.minimize_effect;
         self.minimized.push(Minimized {
             window: window.clone(),
+            raised: window.clone(),
             entry,
             location: geometry.loc,
             picture,
             area,
-            sheets,
+            others,
             slot: None,
             effect,
             restoring: false,
@@ -266,16 +309,20 @@ impl State {
         self.needs_redraw = true;
     }
 
+    fn take_out(&mut self, entry: usize, window: &Window) -> Option<(Window, Point<i32, Logical>)> {
+        let location = self.desktops[entry].element_location(window)?;
+        self.release_popups(window);
+        self.desktops[entry].unmap_elem(window);
+        self.by_surface
+            .remove(window.toplevel().unwrap().wl_surface());
+        Some((window.clone(), location))
+    }
+
     fn take_sheets(&mut self, entry: usize, window: &Window) -> Vec<(Window, Point<i32, Logical>)> {
         let mut sheets = Vec::new();
         let mut parent = window.clone();
         while let Some(sheet) = modal_child(&self.desktops[entry], &parent) {
-            let location = self.desktops[entry].element_location(&sheet).unwrap();
-            self.release_popups(&sheet);
-            self.desktops[entry].unmap_elem(&sheet);
-            self.by_surface
-                .remove(sheet.toplevel().unwrap().wl_surface());
-            sheets.push((sheet.clone(), location));
+            sheets.extend(self.take_out(entry, &sheet));
             parent = sheet;
         }
         sheets
@@ -286,11 +333,12 @@ impl State {
         let Some(minimized) = self
             .minimized
             .iter_mut()
-            .find(|minimized| minimized.window == *window && !minimized.restoring)
+            .find(|minimized| minimized.holds(window) && !minimized.restoring)
         else {
             return;
         };
         minimized.restoring = true;
+        minimized.raised = window.clone();
         let effect = minimized.effect;
         let elapsed = reversed(effect, now.saturating_sub(minimized.started));
         minimized.started = started(effect, now, elapsed);
@@ -345,6 +393,9 @@ impl State {
     }
 
     pub fn advance_minimized(&mut self, now: Duration) {
+        self.minimized
+            .iter_mut()
+            .for_each(Minimized::outlive_its_window);
         self.minimized.retain(|minimized| minimized.window.alive());
         let returned: Vec<Minimized> = self
             .minimized
@@ -357,8 +408,8 @@ impl State {
             let top = self.work_area().map_or(i32::MIN, |area| area.loc.y);
             let location = (minimized.location.x, minimized.location.y.max(top));
             let shown = [(minimized.window.clone(), Point::from(location))];
-            let sheets = minimized.sheets.into_iter();
-            for (window, location) in shown.into_iter().chain(sheets) {
+            let others = minimized.others.into_iter();
+            for (window, location) in shown.into_iter().chain(others) {
                 if !window.alive() {
                     continue;
                 }
@@ -369,7 +420,11 @@ impl State {
             }
             self.toplevels_changed = true;
             if self.shown(entry) && !self.expansion.open {
-                self.focus_window(&minimized.window, SERIAL_COUNTER.next_serial());
+                let raised = match minimized.raised.alive() {
+                    true => &minimized.raised,
+                    false => &minimized.window,
+                };
+                self.focus_window(raised, SERIAL_COUNTER.next_serial());
             }
             self.arrange_expansion();
         }

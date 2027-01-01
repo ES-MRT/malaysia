@@ -40,17 +40,18 @@ fn hidden_by(window: &Window, firefox_styled: bool) -> HiddenBy {
 pub struct Dress {
     pub bare: bool,
     pub buttons: bool,
-    pub tabbed: bool,
     pub firefox_styled: bool,
 }
 
 pub fn dress(window: &Window, with: Dress) -> bool {
     let hidden_by = hidden_by(window, with.firefox_styled);
     let piece = piece(window);
-    let changed = piece.bare.replace(with.bare) != with.bare;
-    let keeps_its_own = with.tabbed && hidden_by == HiddenBy::Nothing;
+    let tabbed = piece.tabs.borrow().is_some();
+    let bare = with.bare && !tabbed;
+    let changed = piece.bare.replace(bare) != bare;
+    let keeps_its_own = tabbed && hidden_by == HiddenBy::Nothing;
     piece.plain.set(!with.buttons || keeps_its_own);
-    let merged = !with.buttons || with.tabbed;
+    let merged = !with.buttons || tabbed;
     let edges = merged && hidden_by != HiddenBy::MalaysiasBar;
     changed
         | tile_edges(window, edges)

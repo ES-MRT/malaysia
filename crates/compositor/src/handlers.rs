@@ -65,6 +65,7 @@ use crate::spring::REDUCED_MOTION;
 use crate::state::{ClientState, DndIcon, State};
 use crate::windows::frame::Window;
 use crate::windows::hide::name_unnamed;
+use crate::windows::minimize::Minimized;
 use crate::windows::mosaic::arranged;
 use crate::windows::sheet::{
     attached, main_window, mark_shell_owned, modal_child, sheet_root, system_window,
@@ -207,6 +208,7 @@ impl CompositorHandler for State {
             self.place_new_window(&window);
             let toplevel = window.toplevel().unwrap();
             if !toplevel.is_initial_configure_sent() {
+                self.size_tab_ahead(&window);
                 toplevel.send_configure();
             } else if !window.geometry().size.is_empty()
                 && window.user_data().insert_if_missing(|| Mapped)
@@ -656,7 +658,10 @@ impl State {
                 true => output_geometry(&output),
                 false => self.work_area_of(&output)?,
             };
-            return Some((bounds, window_geometry.loc + Point::from((0, window.bar()))));
+            return Some((
+                bounds,
+                window_geometry.loc + Point::from((0, window.bar_above())),
+            ));
         }
         let layer = self.shell_layer(&root)?;
         let screen = self.layer_output(&root)?;
@@ -861,7 +866,7 @@ impl XdgActivationHandler for State {
             .or_else(|| {
                 self.minimized
                     .iter()
-                    .map(|minimized| &minimized.window)
+                    .flat_map(Minimized::windows)
                     .chain(self.hidden.iter().map(|hidden| &hidden.window))
                     .find(|window| window.toplevel().unwrap().wl_surface() == &surface)
             })

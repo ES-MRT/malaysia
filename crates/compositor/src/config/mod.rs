@@ -14,6 +14,7 @@ use crate::backend::scale::closest_scale;
 use crate::displays::{identity, mirror_scale};
 use crate::spring::REDUCED_MOTION;
 use crate::state::{Backend, State};
+use crate::windows::minimize::Minimized;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Reader {
@@ -228,7 +229,7 @@ impl State {
             self.needs_redraw = true;
             return;
         }
-        let unmapped = self.minimized.iter().map(|minimized| &minimized.window);
+        let unmapped = self.minimized.iter().flat_map(Minimized::windows);
         let unmapped = unmapped.chain(self.hidden.iter().map(|hidden| &hidden.window));
         let unmapped = unmapped.chain(self.hidden_panels.iter().map(|(window, ..)| window));
         for window in self

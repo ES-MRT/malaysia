@@ -27,7 +27,7 @@ use smithay::wayland::shell::xdg::{XdgToplevelSurfaceData, XdgToplevelSurfaceRol
 use super::{Badge, Cut, Effects, pixels};
 use crate::localize::tr;
 use crate::state::{Element, State};
-use crate::windows::frame::Window;
+use crate::windows::frame::{Window, buttons};
 use crate::workspaces::desktops::MAX_DESKTOPS;
 
 pub enum Name<'a> {
@@ -43,15 +43,24 @@ pub struct Text {
 }
 
 #[derive(Default)]
-struct Label {
+pub struct Label {
     text: String,
-    made_for: Option<(f64, Rgba)>,
+    made_for: Option<(f64, Rgba, Font)>,
     fits: Range<i32>,
     drawn: Option<Text>,
 }
 
 #[derive(Default)]
 struct BarTitle(RefCell<Label>);
+
+pub(super) struct BarText<'a> {
+    pub surface: &'a WlSurface,
+    pub style: (Font, Rgba),
+    pub room: (f64, f64),
+    pub centred: bool,
+    pub corner: Point<i32, Physical>,
+    pub clip: Rectangle<i32, Physical>,
+}
 
 struct Fonts {
     loading: Option<JoinHandle<FontSystem>>,
@@ -315,7 +324,7 @@ impl Fonts {
         if !self.ready() {
             return None;
         }
-        let wanted = Some((scale, color));
+        let wanted = Some((scale, color, font));
         if label.made_for != wanted || !label.fits.contains(&limit) {
             label.made_for = wanted;
             (label.drawn, label.fits) = self.draw(renderer, &label.text, font, color, limit, scale);
@@ -550,38 +559,61 @@ impl Effects {
         let width = f64::from(window.geometry().size.w);
         let padding = f64::from(ctdesign::TITLEBAR_PADDING_X);
         let gap = f64::from(ctdesign::TITLEBAR_EXPANDED_TITLE_GAP);
-        let layout = &self.bar.look.layout;
+        let layout = buttons(window, &self.bar.look.layout);
         let (left, right) = match layout.span(width) {
             Some((_, lights_right)) if !layout.trailing => (lights_right + gap, width - padding),
             Some((lights_left, _)) => (padding, lights_left - gap),
             None => (padding, width - padding),
         };
-        let limit = ((right - left) * scale) as i32;
-        if limit <= 0 {
-            return;
-        }
         let mut title = window
             .user_data()
             .get_or_insert(BarTitle::default)
             .0
             .borrow_mut();
+        let text = BarText {
+            surface: window.toplevel().unwrap().wl_surface(),
+            style: (TITLEBAR.font, self.bar.look.title(cut.main)),
+            room: (left, right),
+            centred: false,
+            corner: bar.loc,
+            clip: bar,
+        };
+        self.push_bar_text(renderer, &mut title, text, cut.expansion, scale, frame);
+    }
+
+    pub(super) fn push_bar_text(
+        &self,
+        renderer: &mut GlesRenderer,
+        label: &mut Label,
+        text: BarText,
+        expansion: f64,
+        scale: f64,
+        frame: &mut Vec<Element>,
+    ) {
+        let (left, right) = text.room;
+        let limit = ((right - left) * scale) as i32;
+        if limit <= 0 {
+            return;
+        }
         let mut labels = self.labels.borrow_mut();
-        let Some(text) = labels.fonts.title(
-            &mut title,
-            renderer,
-            window.toplevel().unwrap().wl_surface(),
-            (TITLEBAR.font, self.bar.look.title(cut.main)),
-            limit,
-            scale,
-        ) else {
+        let (surface, style) = (text.surface, text.style);
+        let Some(drawn) = labels
+            .fonts
+            .title(label, renderer, surface, style, limit, scale)
+        else {
             return;
         };
-        let top = f64::from(TITLEBAR.thickness - TITLEBAR.font.line_height) / 2.0;
-        let location =
-            bar.loc + Point::<f64, Logical>::from((left, top)).to_physical_precise_round(scale);
+        let top = f64::from(TITLEBAR.thickness - style.0.line_height) / 2.0;
+        let mut location =
+            text.corner + Point::<f64, Logical>::from((left, top)).to_physical_precise_round(scale);
+        if text.centred {
+            location.x += (limit - drawn.pixels.w).max(0) / 2;
+        }
         let scaled =
-            RescaleRenderElement::from_element(text.placed(location, 1.0), bar.loc, cut.expansion);
-        frame.extend(CropRenderElement::from_element(scaled, scale, bar).map(Element::BarTitle));
+            RescaleRenderElement::from_element(drawn.placed(location, 1.0), text.corner, expansion);
+        frame.extend(
+            CropRenderElement::from_element(scaled, scale, text.clip).map(Element::BarTitle),
+        );
     }
 
     pub fn push_no_windows(

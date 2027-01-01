@@ -1,11 +1,14 @@
+mod groups;
 mod layout;
 mod lights;
 mod moves;
+mod tabs;
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::rc::Rc;
 
-use config::{LayoutRule, NewWindows, OtherDesktops, SpaceLayout, Tiling};
+use config::{LayoutRule, NewWindows, OtherDesktops, SpaceLayout, TabBarPlace, Tiling};
 use ctdesign::Rgba;
 use smithay::desktop::Space;
 use smithay::output::Output;
@@ -16,18 +19,24 @@ use crate::displays::{identity, output_geometry};
 use crate::effects::TiledLook;
 use crate::frames::Frames;
 use crate::state::State;
-use crate::windows::frame::Window;
+use crate::windows::frame::{Part, Window};
 use crate::windows::hide::{app_id_of, command_of};
+use crate::windows::minimize::Minimized;
 use crate::windows::placement::placed;
-use crate::windows::sheet::{attached, drawn_before, sheet_root, system_window};
+use crate::windows::sheet::{attached, drawn_before, sheet_root, skip_presenting, system_window};
 use crate::windows::tiling::{
-    filled, fits, fixed_width, kept_inside, mark_maximized, requested_frame, size_limits,
+    filled, fits, fixed_width, forget_tile, kept_inside, mark_maximized, requested_frame,
+    size_limits,
 };
+use crate::windows::window_grab::resizing;
 use crate::workspaces::desktops::{dismiss_popups_of, send_changed_state, suspend};
 use crate::workspaces::full_screen::{desktop_of, full_screen_window, is_full_screen, waiting};
+pub use groups::raise_tied;
 use layout::Measures;
 pub use lights::served;
 use lights::{Dress, dress, undress, undress_in_full_screen};
+pub use tabs::{Pointed, Tabs, tab_bar_below, tabs};
+use tabs::{Tab, tab_of};
 
 pub struct Mosaic {
     settings: Tiling,
@@ -39,6 +48,8 @@ pub struct Mosaic {
     resizing: bool,
     desktops: Vec<usize>,
     layouts: Vec<(usize, Output, SpaceLayout)>,
+    groups: u32,
+    pointed: Option<Rc<Tab>>,
 }
 
 #[derive(Default)]
@@ -46,6 +57,9 @@ struct Piece {
     seat: RefCell<Option<Seat>>,
     display: RefCell<Option<Output>>,
     arranged: Cell<bool>,
+    floats: Cell<bool>,
+    tab: OnceCell<Rc<Tab>>,
+    tabs: RefCell<Option<Rc<Tabs>>>,
     carried: Cell<bool>,
     concealed: Cell<bool>,
     bare: Cell<bool>,
@@ -60,6 +74,7 @@ struct Seat {
     space: usize,
     display: Output,
     order: usize,
+    group: Option<u32>,
     free: Free,
 }
 
@@ -75,6 +90,17 @@ impl Seat {
     }
 }
 
+fn order(window: &Window) -> Option<usize> {
+    let seat = piece(window).seat.borrow();
+    seat.as_ref().map(|seat| seat.order)
+}
+
+fn set_order(window: &Window, order: usize) {
+    if let Some(seat) = &mut *piece(window).seat.borrow_mut() {
+        seat.order = order;
+    }
+}
+
 fn piece(window: &Window) -> &Piece {
     window.user_data().get_or_insert(Piece::default)
 }
@@ -87,6 +113,18 @@ fn seated_in(window: &Window, space: usize, display: &Output) -> Option<usize> {
 
 pub fn arranged(window: &Window) -> bool {
     piece(window).arranged.get()
+}
+
+pub fn seated(window: &Window) -> bool {
+    arranged(window) || floats(window)
+}
+
+fn floats(window: &Window) -> bool {
+    piece(window).floats.get()
+}
+
+fn carried(window: &Window) -> bool {
+    piece(window).carried.get()
 }
 
 pub fn concealed(window: &Window) -> bool {
@@ -189,6 +227,8 @@ impl Mosaic {
             resizing: false,
             desktops: Vec::new(),
             layouts: Vec::new(),
+            groups: 0,
+            pointed: None,
         }
     }
 
@@ -205,20 +245,13 @@ impl Mosaic {
         self.seated || self.settings.automatic || chosen.iter().any(|rules| !rules.is_empty())
     }
 
-    fn chosen(&self, display: &str, desktop: u32) -> SpaceLayout {
-        match self.settings.layout_of(display, desktop) {
-            SpaceLayout::Tabs => SpaceLayout::MainAndStack,
-            SpaceLayout::FloatingTabs => SpaceLayout::Floating,
-            layout => layout,
-        }
-    }
-
     fn measures(&self) -> Measures {
         Measures {
             window_gap: self.settings.window_gap.into(),
             edge_gap: self.settings.edge_gap.into(),
             lone_without_gaps: self.settings.lone_window_without_gaps,
             main_width: self.settings.main_width,
+            main_beside_tabs: self.settings.main_beside_tabs,
         }
     }
 
@@ -231,6 +264,7 @@ impl Mosaic {
         TiledLook {
             border: settings.border.then_some((settings.border_width, color)),
             dim: dim as f32,
+            unfolded,
         }
     }
 
@@ -295,6 +329,14 @@ impl State {
             for window in desktop.elements() {
                 let nature = (tiles_by_nature(window), window.draws_own_bar());
                 (window.id(), nature).hash(&mut seen);
+                let leads = floats(window) && tabs::leads(window);
+                let still = || !resizing(window) && requested_frame(window).is_none();
+                if let Some(frame) = desktop
+                    .element_geometry(window)
+                    .filter(|_| leads && still())
+                {
+                    (frame.loc.x, frame.loc.y, frame.size.w, frame.size.h).hash(&mut seen);
+                }
             }
         }
         seen.finish()
@@ -329,7 +371,7 @@ impl State {
             let number = desktop_of(&self.desktops, entry);
             for (display, name) in &displays {
                 let layout = number.map_or(SpaceLayout::Floating, |number| {
-                    self.mosaic.chosen(name, number)
+                    self.mosaic.settings.layout_of(name, number)
                 });
                 let space = self.desktops[entry].id();
                 self.mosaic.layouts.push((space, display.clone(), layout));
@@ -337,15 +379,26 @@ impl State {
             }
             self.follow_sheets(entry);
         }
-        let minimized = self.minimized.iter().map(|minimized| &minimized.window);
-        let away = minimized.chain(self.hidden.iter().map(|hidden| &hidden.window));
-        for window in away.clone() {
-            piece(window).arranged.set(false);
-            piece(window).concealed.set(false);
+        for minimized in &self.minimized {
+            for window in minimized.windows() {
+                self.conceal(minimized.entry, window, false);
+            }
         }
-        let has_seat = |window: &Window| piece(window).seat.borrow().is_some();
-        let here = self.desktops.iter().flat_map(Space::elements);
-        self.mosaic.seated = here.chain(away).any(has_seat);
+        let minimized = self.minimized.iter().flat_map(Minimized::windows);
+        let away = minimized.chain(self.hidden.iter().map(|hidden| &hidden.window));
+        let mut seated = false;
+        for window in away {
+            let piece = piece(window);
+            seated |= piece.seat.borrow().is_some();
+            piece.arranged.set(false);
+            piece.floats.set(false);
+            piece.concealed.set(false);
+            piece.tabs.take();
+        }
+        for window in self.desktops.iter().flat_map(Space::elements) {
+            seated |= piece(window).seat.borrow().is_some();
+        }
+        self.mosaic.seated = seated;
         self.needs_redraw = true;
         self.rearrange_expansion();
     }
@@ -374,40 +427,84 @@ impl State {
         let mut active = row.last().cloned();
         row.sort_by_key(|window| (seated_in(window, space, display), arranged(window)));
         new.sort_by_key(|window| window.id());
+        if layout == SpaceLayout::FloatingTabs {
+            return self.arrange_groups(entry, display, row, new);
+        }
         for window in new {
             self.take_seat(&window, space, display);
-            let at = match self.mosaic.settings.new_windows {
-                NewWindows::AtTheEnd => row.len(),
-                NewWindows::AsMain => 0,
-                NewWindows::AfterActive => row
-                    .iter()
-                    .position(|other| active.as_ref() == Some(other))
-                    .map_or(row.len(), |active| active + 1),
-            };
+            let at = self.place_of_new(&row, active.as_ref());
             active = Some(window.clone());
             row.insert(at, window);
         }
         let Some(work) = self.work_area_of(display).filter(|_| !row.is_empty()) else {
             return;
         };
+        let group = match layout {
+            SpaceLayout::Tabs => &row[usize::from(self.mosaic.settings.main_beside_tabs)..],
+            SpaceLayout::OneAtATime => &row[..],
+            _ => &[],
+        };
+        let shown = self.front_of(entry, group);
         let front = self.desktops[entry]
             .elements()
             .rev()
             .find_map(|window| row.iter().position(|seated| seated == window))
             .unwrap_or(0);
+        let tabs = shown
+            .as_ref()
+            .filter(|_| layout == SpaceLayout::Tabs)
+            .and_then(|shown| self.tie(group, shown, false));
         let frames = layout::frames(layout, work, row.len(), front, self.mosaic.measures());
         for (order, (window, frame)) in row.iter().zip(frames).enumerate() {
-            if let Some(seat) = &mut *piece(window).seat.borrow_mut() {
-                seat.order = order;
+            let piece = piece(window);
+            if piece.floats.replace(false) {
+                self.stop_floating(window, display);
             }
-            if piece(window).carried.get() {
+            set_order(window, order);
+            if piece.carried.get() {
                 continue;
             }
-            piece(window).display.replace(Some(display.clone()));
-            let concealed = layout == SpaceLayout::OneAtATime && order != front;
-            self.conceal(entry, window, concealed);
+            let grouped = group.contains(window);
+            piece.display.replace(Some(display.clone()));
+            piece.tabs.replace(tabs.clone().filter(|_| grouped));
+            self.conceal(entry, window, grouped && shown.as_ref() != Some(window));
             self.seat_at(window, frame);
+            if piece.tabs.borrow().is_some() {
+                skip_presenting(window);
+            }
         }
+    }
+
+    fn place_of_new(&self, row: &[Window], active: Option<&Window>) -> usize {
+        match self.mosaic.settings.new_windows {
+            NewWindows::AtTheEnd => row.len(),
+            NewWindows::AsMain => 0,
+            NewWindows::AfterActive => row
+                .iter()
+                .position(|other| active == Some(other))
+                .map_or(row.len(), |active| active + 1),
+        }
+    }
+
+    fn front_of(&self, entry: usize, group: &[Window]) -> Option<Window> {
+        let mut windows = self.desktops[entry].elements().rev();
+        windows
+            .find(|window| !carried(window) && group.contains(window))
+            .cloned()
+    }
+
+    fn tie(&self, group: &[Window], shown: &Window, floating: bool) -> Option<Rc<Tabs>> {
+        let tied = || group.iter().filter(|window| !carried(window));
+        let shown = tied().position(|window| window == shown)?;
+        (tied().count() > 1).then(|| {
+            Rc::new(Tabs {
+                below: self.mosaic.settings.tab_bar == TabBarPlace::Below,
+                floating,
+                shown,
+                buttons: self.mosaic.settings.tab_buttons,
+                list: tied().map(tab_of).collect(),
+            })
+        })
     }
 
     fn stays_loose(&self, window: &Window) -> bool {
@@ -426,23 +523,38 @@ impl State {
         loose
     }
 
-    fn take_seat(&self, window: &Window, space: usize, display: &Output) {
+    fn free_now(&self, window: &Window, display: &Output) -> Free {
         let corner = output_geometry(display).loc;
         let from_corner =
             |area: Rectangle<i32, Logical>| Rectangle::new(area.loc - corner, area.size);
+        Free {
+            frame: from_corner(self.frame_of(window).unwrap_or_default()),
+            work: from_corner(self.work_area_of(display).unwrap_or_default()),
+        }
+    }
+
+    fn remember_place(&self, window: &Window, display: &Output) {
+        if let Some(seat) = &mut *piece(window).seat.borrow_mut() {
+            seat.free = self.free_now(window, display);
+        }
+    }
+
+    fn stop_floating(&self, window: &Window, display: &Output) {
+        match piece(window).tabs.take() {
+            Some(_) => forget_tile(window),
+            None => self.remember_place(window, display),
+        }
+    }
+
+    fn take_seat(&self, window: &Window, space: usize, display: &Output) {
         let mut seat = piece(window).seat.borrow_mut();
-        let free = seat.take().map_or_else(
-            || Free {
-                frame: from_corner(self.frame_of(window).unwrap_or_default()),
-                work: from_corner(self.work_area_of(display).unwrap_or_default()),
-            },
-            |seat| seat.free,
-        );
+        let free = seat.take().map(|seat| seat.free);
         *seat = Some(Seat {
             space,
             display: display.clone(),
             order: 0,
-            free,
+            group: None,
+            free: free.unwrap_or_else(|| self.free_now(window, display)),
         });
     }
 
@@ -451,31 +563,52 @@ impl State {
         requested_frame(window).or_else(|| entries.find_map(|entry| entry.element_geometry(window)))
     }
 
+    fn free_frame(&self, window: &Window, display: &Output) -> Option<Rectangle<i32, Logical>> {
+        let free = piece(window).seat.borrow().as_ref()?.free;
+        let corner = output_geometry(display).loc;
+        let on_display =
+            |area: Rectangle<i32, Logical>| Rectangle::new(area.loc + corner, area.size);
+        let before = on_display(free.frame);
+        let work = self.work_area_of(display).unwrap_or_default();
+        let kept = kept_inside(before, on_display(free.work), work);
+        let size = match fits(window, window.client_size(kept.size)) {
+            true => kept.size,
+            false => before.size,
+        };
+        Some(Rectangle::new(kept.loc, size))
+    }
+
     fn leave_seat(&mut self, window: &Window, display: &Output) {
         let piece = piece(window);
         piece.arranged.set(false);
+        let floated = piece.floats.replace(false);
         if is_full_screen(window) || waiting(window) {
+            piece.tabs.take();
             if undress_in_full_screen(window) {
                 send_changed_state(window);
             }
             return;
         }
         undress(window);
-        let Some(seat) = piece.seat.take() else {
-            return;
-        };
+        if floated {
+            self.stop_floating(window, display);
+        }
+        piece.tabs.take();
+        let free = self.free_frame(window, display);
+        piece.seat.take();
         mark_maximized(window.toplevel().unwrap(), filled(window));
-        let corner = output_geometry(display).loc;
-        let on_display =
-            |area: Rectangle<i32, Logical>| Rectangle::new(area.loc + corner, area.size);
-        let before = on_display(seat.free.frame);
-        let work = self.work_area_of(display).unwrap_or_default();
-        let kept = kept_inside(before, on_display(seat.free.work), work);
-        let size = match fits(window, window.client_size(kept.size)) {
-            true => kept.size,
-            false => before.size,
+        if let Some(free) = free {
+            self.glide(window, free);
+        }
+    }
+
+    fn dress(&self, window: &Window, bare: bool) -> bool {
+        let with = Dress {
+            bare,
+            buttons: self.mosaic.settings.window_buttons,
+            firefox_styled: self.mosaic.firefox_styled,
         };
-        self.glide(window, Rectangle::new(kept.loc, size));
+        dress(window, with)
     }
 
     fn seat_at(&mut self, window: &Window, target: Rectangle<i32, Logical>) {
@@ -485,15 +618,7 @@ impl State {
         }
         let piece = piece(window);
         let fresh = !piece.arranged.replace(true);
-        let dressed = dress(
-            window,
-            Dress {
-                bare: !self.mosaic.settings.title_bars,
-                buttons: self.mosaic.settings.window_buttons,
-                tabbed: false,
-                firefox_styled: self.mosaic.firefox_styled,
-            },
-        );
+        let dressed = self.dress(window, !self.mosaic.settings.title_bars);
         if fresh {
             mark_maximized(window.toplevel().unwrap(), false);
         }
@@ -534,13 +659,13 @@ impl State {
 
     fn follow_sheets(&self, entry: usize) {
         let desktop = &self.desktops[entry];
-        for window in desktop.elements().filter(|window| !arranged(window)) {
+        for window in desktop.elements().filter(|window| !seated(window)) {
             let parent = sheet_root(desktop, window);
             let display = match arranged(parent) {
                 true => piece(parent).display.borrow().clone(),
                 false => None,
             };
-            self.conceal(entry, window, display.is_some() && concealed(parent));
+            self.conceal(entry, window, seated(parent) && concealed(parent));
             piece(window).display.replace(display);
         }
     }

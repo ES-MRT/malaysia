@@ -48,6 +48,7 @@ use crate::shell_call::{
 use crate::state::{Backend, State};
 use crate::windows::app_switcher::switcher_call;
 use crate::windows::frame::Window;
+use crate::windows::mosaic::raise_tied;
 use crate::windows::sheet::{
     self, child_below, floating_below, main_window, modal_child, under_foreign_sheet,
 };
@@ -997,6 +998,7 @@ impl State {
             }
         }
         let desktop = &mut self.desktops[entry];
+        raise_tied(desktop, window);
         let mut focused = window.clone();
         desktop.raise_element(&focused, takes_focus);
         while let Some(child) = child_below(desktop, &focused) {

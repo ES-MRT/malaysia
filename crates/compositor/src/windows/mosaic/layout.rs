@@ -9,6 +9,7 @@ pub struct Measures {
     pub edge_gap: i32,
     pub lone_without_gaps: bool,
     pub main_width: f32,
+    pub main_beside_tabs: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -97,7 +98,9 @@ fn ribbon(area: Frame, gap: i32, count: usize, index: usize, active: usize) -> F
 }
 
 fn arranged_area(layout: SpaceLayout, work: Frame, count: usize, measures: Measures) -> Frame {
-    let alone = count == 1 || layout == SpaceLayout::OneAtATime;
+    let alone = count == 1
+        || layout == SpaceLayout::OneAtATime
+        || layout == SpaceLayout::Tabs && !measures.main_beside_tabs;
     let gap = match alone && measures.lone_without_gaps {
         true => 0,
         false => measures.edge_gap,
@@ -122,6 +125,10 @@ pub fn frames(
                 0 => main,
                 _ => row(stack, gap, count - 1, index - 1),
             }
+        }
+        SpaceLayout::Tabs if measures.main_beside_tabs => {
+            let (main, tabs) = split_main(area, gap, measures.main_width);
+            if index == 0 { main } else { tabs }
         }
         SpaceLayout::Columns => column(area, gap, count, index),
         SpaceLayout::Grid => grid(area, gap, count, index),
@@ -175,6 +182,7 @@ mod tests {
             edge_gap,
             lone_without_gaps: false,
             main_width: 0.55,
+            main_beside_tabs: true,
         }
     }
 
@@ -258,6 +266,19 @@ mod tests {
             assert_eq!(middle.size.w, (area.size.w - 10) / 2);
             assert_eq!(frames[active + 1].loc.x - middle.loc.x, middle.size.w + 10);
         }
+    }
+
+    #[test]
+    fn the_tabs_share_one_area_beside_the_main_window_or_the_whole_area_without_gaps() {
+        let beside = arranged(SpaceLayout::Tabs, 4, measures(10, 10));
+        let stack = arranged(SpaceLayout::MainAndStack, 2, measures(10, 10));
+        assert_eq!(beside, [stack[0], stack[1], stack[1], stack[1]]);
+        let all = Measures {
+            main_beside_tabs: false,
+            lone_without_gaps: true,
+            ..measures(10, 10)
+        };
+        assert_eq!(arranged(SpaceLayout::Tabs, 3, all), [work(); 3]);
     }
 
     #[test]

@@ -16,6 +16,7 @@ mod shaded;
 mod shadow;
 mod sticky_keys;
 mod strip;
+mod tabs;
 mod tile_drag;
 
 use std::cell::{Cell, RefCell, RefMut};
@@ -66,6 +67,7 @@ pub use lines::Lines;
 pub use pile::{Pile, drop_pile, keep_pile, shed_piles};
 pub use play::{GameLook, Played};
 pub use shadow::Shadow;
+pub use tabs::TabInk;
 
 use crate::layers::is_haibara;
 use crate::protocols::color;
@@ -74,8 +76,8 @@ use crate::protocols::focus::{send_glass, sent_wallpaper};
 use crate::protocols::window_style::{self, corner_radius};
 use crate::state::{Element, State};
 use crate::windows::closing;
-use crate::windows::frame::{self, Window, shown};
-use crate::windows::mosaic::arranged;
+use crate::windows::frame::{self, BAR, Window, shown};
+use crate::windows::mosaic::{seated, tab_bar_below};
 use crate::windows::popover::appearing;
 use crate::windows::sheet::{
     Presented, has_alert_corners, panel_effect, presenting, sheet_parent, veiled,
@@ -101,6 +103,7 @@ pub struct Placement {
 pub struct TiledLook {
     pub border: Option<(u8, Option<ctdesign::Rgba>)>,
     pub dim: f32,
+    pub unfolded: f64,
 }
 
 pub enum Title {
@@ -256,6 +259,7 @@ struct Look {
     style: CommitCounter,
     arrow: Arrow,
     border: Option<(i32, ctdesign::Rgba)>,
+    tab_bar: Option<bool>,
 }
 
 struct Drawn {
@@ -803,11 +807,21 @@ impl Effects {
                 centring.w.round() as i32,
                 (centring.h - lift * scale).round() as i32,
             ));
-        let location = (geometry.loc - window.geometry().loc).to_physical_precise_round(scale)
+        let mut location: Point<i32, Physical> = (geometry.loc - window.geometry().loc)
+            .to_physical_precise_round(scale)
             + desktop_offset;
         let mut bounds: Rectangle<i32, Physical> = geometry.to_physical_precise_round(scale);
         bounds.loc += desktop_offset;
         bounds.size = bounds.size.to_f64().upscale(expansion).to_i32_round();
+        let tab_bar = tab_bar_below(window);
+        if let Some(below) = tab_bar {
+            let shown = f64::from(BAR) * scale * self.tiled.get().unfolded.clamp(0.0, 1.0);
+            bounds.size.h -= (shown * expansion).round() as i32;
+            if !below {
+                bounds.loc.y += (shown * expansion).round() as i32;
+                location.y += (shown * (expansion - 1.0)).round() as i32;
+            }
+        }
         let sheet = sheet_parent(window).is_some();
         let panel = sheet.then(|| panel_effect(window)).flatten();
         let alert = has_alert_corners(window);
@@ -826,7 +840,7 @@ impl Effects {
             (_, _, true) => self.shadow_scheme.main,
             _ => self.shadow_scheme.inactive,
         };
-        let tiled = match arranged(window) {
+        let tiled = match seated(window) {
             true => self.tiled.get(),
             false => TiledLook::default(),
         };
@@ -846,6 +860,7 @@ impl Effects {
                 style: self.style,
                 arrow: Arrow::default(),
                 border,
+                tab_bar,
             },
         );
         let base = Cut {
@@ -1682,6 +1697,7 @@ impl Effects {
                     style: self.style,
                     arrow: shape.arrow,
                     border: None,
+                    tab_bar: None,
                 },
             );
             let mut lines = Lines::new(
@@ -1732,6 +1748,7 @@ impl Effects {
                 style: self.style,
                 arrow: Arrow::default(),
                 border: None,
+                tab_bar: None,
             },
         );
         let mut lines = Lines::new(
