@@ -179,7 +179,7 @@ pub fn serve(calls: Sender<Call>) -> zbus::Result<zbus::blocking::Connection> {
         .build()
 }
 
-fn title_of(window: &Window) -> String {
+pub fn title_of(window: &Window) -> String {
     let toplevel = window.toplevel().unwrap();
     with_states(toplevel.wl_surface(), |states| {
         states

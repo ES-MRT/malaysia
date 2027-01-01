@@ -69,6 +69,7 @@ use crate::protocols::focus::GlobalMenu;
 use crate::protocols::toplevels::Follower;
 use crate::screenshot::{Destination, Selection, Shot};
 use crate::shake::Shake;
+use crate::spaces_bus::Spaces;
 use crate::spring::Spring;
 use crate::theme_fade::{Picture, ThemeFade, picture_element};
 use crate::wallpaper::tint::{Reading, Sample};
@@ -830,6 +831,7 @@ pub struct State {
     pub readbacks: Vec<Readback>,
     pub shots: Vec<Shot>,
     pub capture_bus: Option<zbus::blocking::Connection>,
+    pub spaces: Spaces,
     pub portal_shot: Option<(zbus::zvariant::OwnedObjectPath, Destination)>,
     pub selection: Option<Selection>,
     pub seat_state: SeatState<State>,

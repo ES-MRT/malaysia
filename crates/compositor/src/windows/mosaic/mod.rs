@@ -192,6 +192,14 @@ impl Mosaic {
         }
     }
 
+    pub fn settings(&self) -> &Tiling {
+        &self.settings
+    }
+
+    pub fn readings(&self) -> u32 {
+        self.readings
+    }
+
     fn in_use(&self) -> bool {
         let chosen = [&self.settings.own_layouts, &self.settings.rules];
         self.seated || self.settings.automatic || chosen.iter().any(|rules| !rules.is_empty())
@@ -306,6 +314,7 @@ impl State {
             tracing::warn!(%error, "the layouts did not follow their desktops");
         }
         self.mosaic.settings.own_layouts = followed;
+        self.mosaic.readings += 1;
     }
 
     fn arrange_mosaic(&mut self) {

@@ -41,6 +41,7 @@ mod screenshot;
 mod security;
 mod shake;
 mod shell_call;
+mod spaces_bus;
 mod spring;
 mod state;
 mod text_replacements;
@@ -376,6 +377,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         readbacks: Vec::new(),
         shots: Vec::new(),
         capture_bus: None,
+        spaces: Default::default(),
         portal_shot: None,
         selection: None,
         data_device_state: DataDeviceState::new::<State>(&display_handle),
@@ -550,12 +552,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     state.capture_bus = capture_bus::serve(capture_requests)
         .inspect_err(|error| tracing::warn!(%error, "the Screenshot toolbar cannot capture"))
         .ok();
+    let (spaces_requests, spaces_calls) = channel::channel();
+    state
+        .loop_handle
+        .insert_source(spaces_calls, |event, _, state| {
+            if let channel::Event::Msg(request) = event {
+                state.serve_spaces(request);
+            }
+        })?;
+    state.spaces.bus = spaces_bus::serve(spaces_requests)
+        .inspect_err(|error| tracing::warn!(%error, "the menu bar cannot show the layouts"))
+        .ok();
     let _mouse_feed = mouse_feed::serve()
         .inspect_err(|error| tracing::warn!(%error, "Settings cannot hear the mouse"))
         .ok();
     ::config::follow_logs_setting();
     event_loop.run(None, &mut state, |state| {
         state.settle_mosaic();
+        state.tell_layouts();
         if std::mem::take(&mut state.toplevels_changed) {
             state.refresh_desktops();
             state.refresh_toplevels();
