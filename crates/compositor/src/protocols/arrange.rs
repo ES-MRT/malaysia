@@ -1,3 +1,4 @@
+use config::SpaceLayout;
 use smithay::reexports::wayland_server::{Client, DataInit, DisplayHandle, New, WEnum};
 use smithay::wayland::{Dispatch2, GlobalDispatch2};
 
@@ -53,6 +54,11 @@ impl Dispatch2<LimitlessArrangeV1, State> for Granted {
 impl State {
     pub(crate) fn arrange(&mut self, layout: Layout) {
         let tile = match layout {
+            Layout::FullScreenLeft => return self.request_split(Direction::Left),
+            Layout::FullScreenRight => return self.request_split(Direction::Right),
+            _ if self.layout_on(&self.active_output()) != SpaceLayout::Floating => {
+                return self.move_beside(layout);
+            }
             Layout::Fill => Tile::Fill,
             Layout::Center => Tile::Center,
             Layout::Left => Tile::Left,
@@ -70,8 +76,6 @@ impl State {
             Layout::Quarters => return self.tile_together(QUARTERS),
             Layout::Restore => return self.restore_tiled(),
             Layout::Zoom => return self.toggle_fill(),
-            Layout::FullScreenLeft => return self.request_split(Direction::Left),
-            Layout::FullScreenRight => return self.request_split(Direction::Right),
             _ => return,
         };
         self.tile(tile);

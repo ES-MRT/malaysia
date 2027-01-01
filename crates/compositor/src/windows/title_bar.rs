@@ -24,6 +24,7 @@ use smithay::wayland::shell::xdg::decoration::XdgDecorationHandler;
 use crate::spring::{REDUCED_MOTION, spring};
 use crate::state::State;
 use crate::windows::frame::{BAR, KdeServerSide, Part, Window, third_toward};
+use crate::windows::mosaic::arranged;
 use crate::windows::sheet::{eased, sheet_parent};
 use crate::windows::tile_drag::Seam;
 use crate::windows::tiling::{filled, fixed_width};
@@ -259,7 +260,9 @@ impl State {
         }
         let (drag, icon) = match button {
             Some(MouseButton::Left) => (Drag::moving(window, location), CursorIcon::Default),
-            Some(MouseButton::Middle | MouseButton::Right) if window.resizable() => {
+            Some(MouseButton::Middle | MouseButton::Right)
+                if window.resizable() && !arranged(window) =>
+            {
                 let pointer = self.seat.get_pointer().unwrap().current_location();
                 let frame = window.geometry().size.to_f64();
                 let direction = third_toward(pointer - location.to_f64(), frame);

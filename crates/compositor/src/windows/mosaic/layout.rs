@@ -1,4 +1,4 @@
-use config::SpaceLayout;
+use config::{MAIN_WIDTHS, SpaceLayout};
 use smithay::utils::{FrameExtents, Logical, Point, Rectangle, Size};
 
 type Frame = Rectangle<i32, Logical>;
@@ -9,6 +9,14 @@ pub struct Measures {
     pub edge_gap: i32,
     pub lone_without_gaps: bool,
     pub main_width: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Side {
+    Left,
+    Right,
+    Above,
+    Below,
 }
 
 fn share(start: i32, length: i32, gap: i32, parts: i32, index: i32) -> (i32, i32) {
@@ -123,6 +131,29 @@ pub fn frames(
     })
 }
 
+pub fn main_width_at(work: Frame, count: usize, measures: Measures, x: f64) -> f32 {
+    let area = arranged_area(SpaceLayout::MainAndStack, work, count, measures);
+    let gap = measures.window_gap;
+    let main = x - f64::from(area.loc.x) - f64::from(gap) / 2.0;
+    let share = main / f64::from((area.size.w - gap).max(1));
+    (share as f32).clamp(*MAIN_WIDTHS.start(), *MAIN_WIDTHS.end())
+}
+
+pub fn distance(from: Frame, to: Frame, side: Side) -> Option<i32> {
+    let far = |frame: Frame| frame.loc + frame.size.to_point();
+    let (along, distance) = match side {
+        Side::Left => (false, from.loc.x - far(to).x),
+        Side::Right => (false, to.loc.x - far(from).x),
+        Side::Above => (true, from.loc.y - far(to).y),
+        Side::Below => (true, to.loc.y - far(from).y),
+    };
+    let level = match along {
+        true => from.loc.x < far(to).x && to.loc.x < far(from).x,
+        false => from.loc.y < far(to).y && to.loc.y < far(from).y,
+    };
+    (level && distance >= 0).then_some(distance)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,5 +258,32 @@ mod tests {
             assert_eq!(middle.size.w, (area.size.w - 10) / 2);
             assert_eq!(frames[active + 1].loc.x - middle.loc.x, middle.size.w + 10);
         }
+    }
+
+    #[test]
+    fn dragging_the_main_edge_gives_back_the_width_it_was_drawn_with_within_its_limits() {
+        let drawn = arranged(SpaceLayout::MainAndStack, 3, measures(10, 10));
+        let edge = f64::from(drawn[0].loc.x + drawn[0].size.w) + 5.0;
+        let width = |x| main_width_at(work(), 3, measures(10, 10), x);
+        assert!((width(edge) - 0.55).abs() < 0.001);
+        assert_eq!(width(0.0), *MAIN_WIDTHS.start());
+        assert_eq!(width(5000.0), *MAIN_WIDTHS.end());
+    }
+
+    #[test]
+    fn a_neighbour_is_on_the_side_asked_for_and_level_with_the_window() {
+        let grid = arranged(SpaceLayout::Grid, 4, measures(10, 10));
+        let on = |from: usize, side| -> Vec<usize> {
+            (0..4)
+                .filter(|to| *to != from && distance(grid[from], grid[*to], side).is_some())
+                .collect()
+        };
+        assert_eq!(on(0, Side::Right), [1]);
+        assert_eq!(on(0, Side::Below), [2]);
+        assert!(on(0, Side::Left).is_empty());
+        assert_eq!(on(3, Side::Above), [1]);
+        assert_eq!(on(3, Side::Left), [2]);
+        let stack = arranged(SpaceLayout::MainAndStack, 3, measures(0, 0));
+        assert_eq!(distance(stack[0], stack[2], Side::Right), Some(0));
     }
 }

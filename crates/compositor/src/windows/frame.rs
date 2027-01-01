@@ -16,6 +16,7 @@ use smithay::utils::{FrameExtents, IsAlive, Logical, Point, Rectangle, Size};
 use smithay::wayland::compositor::{Cacheable, with_states};
 use smithay::wayland::shell::xdg::ToplevelSurface;
 
+use super::mosaic::arranged;
 use super::sheet::sheet_parent;
 use super::tiling::size_limits;
 use crate::protocols::gtk_shell::is_gtk;
@@ -208,7 +209,7 @@ impl Window {
         part(
             point - frame.loc.to_f64(),
             frame.size.to_f64(),
-            self.resizable(),
+            self.resizable() && !arranged(self),
             layout,
         )
         .filter(|_| {

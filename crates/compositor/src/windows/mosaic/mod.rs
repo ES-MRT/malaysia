@@ -1,4 +1,5 @@
 mod layout;
+mod moves;
 
 use std::cell::{Cell, RefCell};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -29,6 +30,7 @@ pub struct Mosaic {
     seen: u64,
     seated: bool,
     readings: u32,
+    resizing: bool,
     desktops: Vec<usize>,
     layouts: Vec<(usize, Output, SpaceLayout)>,
 }
@@ -38,6 +40,7 @@ struct Piece {
     seat: RefCell<Option<Seat>>,
     display: RefCell<Option<Output>>,
     arranged: Cell<bool>,
+    carried: Cell<bool>,
     concealed: Cell<bool>,
     target: Cell<Rectangle<i32, Logical>>,
     loose: Cell<Option<(u32, bool)>>,
@@ -157,6 +160,7 @@ impl Mosaic {
             seen: 0,
             seated: false,
             readings: 0,
+            resizing: false,
             desktops: Vec::new(),
             layouts: Vec::new(),
         }
@@ -194,6 +198,7 @@ impl State {
     pub fn reload_tiling(&mut self) {
         self.mosaic.settings = Tiling::load();
         self.mosaic.desktops = self.desktops_in_order();
+        self.mosaic.layouts.clear();
         self.mosaic.reread_apps();
     }
 
@@ -308,6 +313,7 @@ impl State {
                 && !self.stays_loose(window);
             match seated_in(window, space, display) {
                 Some(_) if tiles => row.push(window.clone()),
+                _ if piece(window).carried.get() => {}
                 _ if tiles => new.push(window.clone()),
                 _ if piece(window).seat.borrow().is_some() => leaving.push(window.clone()),
                 _ => {}
@@ -344,6 +350,9 @@ impl State {
         for (order, (window, frame)) in row.iter().zip(frames).enumerate() {
             if let Some(seat) = &mut *piece(window).seat.borrow_mut() {
                 seat.order = order;
+            }
+            if piece(window).carried.get() {
+                continue;
             }
             piece(window).display.replace(Some(display.clone()));
             let concealed = layout == SpaceLayout::OneAtATime && order != front;
@@ -417,6 +426,10 @@ impl State {
     }
 
     fn seat_at(&mut self, window: &Window, target: Rectangle<i32, Logical>) {
+        if self.mosaic.resizing && requested_frame(window).is_some() {
+            self.mosaic.stale = true;
+            return;
+        }
         let piece = piece(window);
         let fresh = !piece.arranged.replace(true);
         if fresh {
@@ -434,6 +447,9 @@ impl State {
         let Some(from) = entries.find_map(|entry| entry.element_geometry(window)) else {
             return;
         };
+        if self.mosaic.resizing {
+            return self.move_resize(window, target);
+        }
         let seen = self.shows(window) && !concealed(window);
         if !seen || !drawn_before(window) {
             let free = target.size - from.size;

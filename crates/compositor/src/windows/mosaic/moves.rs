@@ -1,0 +1,248 @@
+use limitless::server::arrange::limitless_arrange_v1::limitless_arrange_v1::Layout;
+use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER};
+
+use super::layout::{Side, distance, main_width_at};
+use super::*;
+use crate::windows::tile_drag::Seam;
+use crate::windows::tiling::leave_tile;
+use crate::windows::window_grab::left_under_pointer;
+
+fn target(window: &Window) -> Rectangle<i32, Logical> {
+    piece(window).target.get()
+}
+
+fn order(window: &Window) -> Option<usize> {
+    let seat = piece(window).seat.borrow();
+    seat.as_ref().map(|seat| seat.order)
+}
+
+fn swap_seats(one: &Window, other: &Window) {
+    let (mut one, mut other) = (piece(one).seat.borrow_mut(), piece(other).seat.borrow_mut());
+    if let (Some(one), Some(other)) = (&mut *one, &mut *other) {
+        std::mem::swap(&mut one.order, &mut other.order);
+    }
+}
+
+impl State {
+    pub fn layout_on(&self, display: &Output) -> SpaceLayout {
+        let space = self.desktops[self.current_on(display)].id();
+        let mut known = self.mosaic.layouts.iter();
+        known
+            .find(|(known, output, _)| *known == space && output == display)
+            .map_or(SpaceLayout::Floating, |(.., layout)| *layout)
+    }
+
+    fn tiles_on(&self, display: &Output) -> impl Iterator<Item = &Window> {
+        let desktop = &self.desktops[self.current_on(display)];
+        let here = move |window: &&Window| {
+            arranged(window) && seated_in(window, desktop.id(), display).is_some()
+        };
+        desktop.elements().rev().filter(here)
+    }
+
+    fn active_tile(&self, display: &Output) -> Option<Window> {
+        let top = self.top_window_on(display)?;
+        let root = sheet_root(&self.desktops[self.current_on(display)], &top);
+        arranged(root).then(|| root.clone())
+    }
+
+    fn beside(&self, display: &Output, window: &Window, side: Side) -> Option<Window> {
+        let mut others = self.tiles_on(display).filter(|other| *other != window);
+        let found = match self.layout_on(display) {
+            SpaceLayout::OneAtATime => {
+                let wanted = match side {
+                    Side::Left | Side::Above => order(window)?.checked_sub(1)?,
+                    Side::Right | Side::Below => order(window)? + 1,
+                };
+                others.find(|other| order(other) == Some(wanted))
+            }
+            _ => others
+                .filter_map(|other| Some((other, distance(target(window), target(other), side)?)))
+                .min_by_key(|(_, distance)| *distance)
+                .map(|(other, _)| other),
+        };
+        found.cloned()
+    }
+
+    pub fn focus_beside(&mut self, layout: Layout) -> bool {
+        let side = match layout {
+            Layout::Left => Side::Left,
+            Layout::Right => Side::Right,
+            Layout::Top => Side::Above,
+            Layout::Bottom => Side::Below,
+            _ => return false,
+        };
+        let display = self.active_output();
+        if self.layout_on(&display) == SpaceLayout::Floating {
+            return false;
+        }
+        let next = match self.active_tile(&display) {
+            Some(active) => self.beside(&display, &active, side),
+            None => self.tiles_on(&display).next().cloned(),
+        };
+        if let Some(next) = next {
+            self.focus_window(&next, SERIAL_COUNTER.next_serial());
+        }
+        true
+    }
+
+    pub fn move_beside(&mut self, layout: Layout) {
+        let side = match layout {
+            Layout::Left | Layout::LeftRight => Side::Left,
+            Layout::Right | Layout::RightLeft => Side::Right,
+            Layout::Top | Layout::TopBottom => Side::Above,
+            Layout::Bottom | Layout::BottomTop => Side::Below,
+            _ => return,
+        };
+        let display = self.active_output();
+        let Some(active) = self.active_tile(&display) else {
+            return;
+        };
+        if let Some(other) = self.beside(&display, &active, side) {
+            swap_seats(&active, &other);
+            self.mosaic.stale = true;
+        }
+    }
+
+    pub fn carry(&self, window: &Window) -> bool {
+        let piece = piece(window);
+        piece.carried.set(true);
+        piece.arranged.set(false);
+        piece.display.take();
+        piece.seat.borrow().is_some()
+    }
+
+    pub fn end_carry(&mut self, window: &Window) {
+        piece(window).carried.set(false);
+        self.mosaic.stale = true;
+    }
+
+    fn tile_to_swap(&self, window: &Window, at: Point<f64, Logical>) -> Option<&Window> {
+        let display = self.output_at(at)?;
+        let space = self.desktops[self.current_on(display)].id();
+        seated_in(window, space, display)?;
+        let holds = |window: &Window| target(window).to_f64().contains(at);
+        let mut tiles = self.tiles_on(display);
+        tiles.find(|other| holds(other) && !holds(window))
+    }
+
+    pub fn aimed_tile(
+        &self,
+        window: &Window,
+        at: Point<f64, Logical>,
+    ) -> Option<Rectangle<i32, Logical>> {
+        self.tile_to_swap(window, at).map(target)
+    }
+
+    pub fn drop_carried(&mut self, window: &Window, at: Point<f64, Logical>) {
+        if !piece(window).carried.get() || !tiles_by_nature(window) || self.stays_loose(window) {
+            return;
+        }
+        let display = self.output_at(at).unwrap_or(&self.output).clone();
+        let floats = self.layout_on(&display) == SpaceLayout::Floating;
+        if floats && piece(window).seat.borrow().is_none() {
+            return;
+        }
+        let other = self.tile_to_swap(window, at).cloned();
+        piece(window).display.replace(Some(display.clone()));
+        self.follow_display(window);
+        if floats {
+            return self.free_under_pointer(window, &display, at);
+        }
+        let space = self.desktops[self.current_on(&display)].id();
+        let own = seated_in(window, space, &display).is_some();
+        match other {
+            Some(other) => swap_seats(window, &other),
+            None if own && target(window).to_f64().contains(at) => {}
+            None => {
+                self.take_seat(window, space, &display);
+                if let Some(seat) = &mut *piece(window).seat.borrow_mut() {
+                    seat.order = usize::MAX;
+                }
+            }
+        }
+    }
+
+    pub fn leave_arrangement(&self, window: &Window) -> Option<Rectangle<i32, Logical>> {
+        let seat = piece(window).seat.take()?;
+        let corner = output_geometry(&self.window_output(window)).loc;
+        let Rectangle { loc, size } = seat.free.frame;
+        Some(Rectangle::new(loc + corner, size))
+    }
+
+    fn free_under_pointer(&self, window: &Window, display: &Output, at: Point<f64, Logical>) {
+        let Some(frame) = self.frame_of(window) else {
+            return;
+        };
+        let corner = output_geometry(display).loc;
+        let work = self.work_area_of(display).unwrap_or_default();
+        if let Some(seat) = &mut *piece(window).seat.borrow_mut() {
+            let size = leave_tile(window).unwrap_or(seat.free.frame.size);
+            let left = left_under_pointer(frame.loc.x, frame.size.w, size.w, at.x);
+            let loc = Point::from((left, frame.loc.y));
+            seat.free = Free {
+                frame: Rectangle::new(loc - corner, size),
+                work: Rectangle::new(work.loc - corner, work.size),
+            };
+        }
+    }
+
+    pub fn main_seam_under(&self, location: Point<f64, Logical>) -> Option<Seam> {
+        let display = self.output_at(location)?;
+        if self.layout_on(display) != SpaceLayout::MainAndStack
+            || self
+                .window_under(location)
+                .is_some_and(|(window, _)| !arranged(window))
+        {
+            return None;
+        }
+        let main = self.tiles_on(display).find(|tile| order(tile) == Some(0))?;
+        let gap = self.mosaic.measures().window_gap;
+        let reach = gap.max(design::TILE_HANDLE_REACH);
+        let area = target(main);
+        let strip = Rectangle::new(
+            (area.loc.x + area.size.w + (gap - reach) / 2, area.loc.y).into(),
+            (reach, area.size.h).into(),
+        );
+        if !strip.to_f64().contains(location) {
+            return None;
+        }
+        let toward = |tile: &Window| if tile == main { 1 } else { -1 };
+        let tiles = self.tiles_on(display);
+        let windows: Vec<_> = tiles.map(|tile| (tile.clone(), toward(tile))).collect();
+        (windows.len() > 1).then_some(Seam {
+            upright: true,
+            gap,
+            windows,
+        })
+    }
+
+    pub fn main_edge(&self, main: &Window) -> f64 {
+        let area = target(main);
+        f64::from(area.loc.x + area.size.w) + f64::from(self.mosaic.measures().window_gap) / 2.0
+    }
+
+    pub fn drag_main_edge(&mut self, main: &Window, edge: f64) {
+        let display = self.window_output(main);
+        let Some(work) = self.work_area_of(&display) else {
+            return;
+        };
+        let (count, measures) = (self.tiles_on(&display).count(), self.mosaic.measures());
+        self.mosaic.settings.main_width = main_width_at(work, count, measures, edge);
+        self.mosaic.resizing = true;
+        self.mosaic.stale = true;
+    }
+
+    pub fn keep_main_width(&mut self) {
+        if !std::mem::take(&mut self.mosaic.resizing) {
+            return;
+        }
+        self.mosaic.stale = true;
+        let width = self.mosaic.settings.main_width;
+        std::thread::spawn(move || {
+            if let Err(error) = config::store("tiling", "main-width", width) {
+                tracing::warn!(%error, "the width of the main window was not stored");
+            }
+        });
+    }
+}

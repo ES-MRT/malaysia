@@ -295,7 +295,10 @@ impl State {
             return;
         }
         if let Some((_, layout)) = LAYOUTS.iter().find(|(action, _)| *action == shortcut) {
-            return self.arrange(*layout);
+            if !self.focus_beside(*layout) {
+                self.arrange(*layout);
+            }
+            return;
         }
         let copies = matches!(
             shortcut,

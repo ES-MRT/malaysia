@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use config::SpaceLayout;
 use smithay::desktop::{PopupManager, Space};
 use smithay::input::pointer::CursorIcon;
 use smithay::utils::{FrameExtents, IsAlive, Logical, Point, Rectangle, Serial, Size};
@@ -8,6 +9,7 @@ use crate::displays::output_geometry;
 use crate::spring::Spring;
 use crate::state::State;
 use crate::windows::frame::Window;
+use crate::windows::mosaic::arranged;
 use crate::windows::tiling::{Tile, tile_target, tiled};
 use crate::windows::window_grab::Drag;
 use crate::workspaces::full_screen::is_full_screen;
@@ -73,8 +75,9 @@ pub struct TileDrag {
 
 #[derive(Clone)]
 pub struct Seam {
-    upright: bool,
-    windows: Vec<(Window, i32)>,
+    pub upright: bool,
+    pub gap: i32,
+    pub windows: Vec<(Window, i32)>,
 }
 
 impl Seam {
@@ -95,7 +98,7 @@ impl Seam {
             from = from.min(side.from);
             to = to.max(side.to);
         }
-        let line = line + design::WINDOW_TILE_MARGIN / 2;
+        let line = line + self.gap / 2;
         let (width, height) = (design::TILE_HANDLE_WIDTH, design::TILE_HANDLE_HEIGHT);
         let (across, along) = (line - width / 2, (from + to - height) / 2);
         Some(match self.upright {
@@ -199,6 +202,7 @@ fn tile_seams(desktop: &Space<Window>) -> Vec<Seam> {
         })
         .map(|(upright, seam)| Seam {
             upright,
+            gap: design::WINDOW_TILE_MARGIN,
             windows: seam
                 .into_iter()
                 .map(|(index, direction)| (windows[index].clone(), direction))
@@ -251,10 +255,11 @@ impl State {
         at: Point<f64, Logical>,
     ) -> Option<(Tile, Rectangle<i32, Logical>)> {
         let aimed = self.tile_under(window, at);
+        let outlined = aimed
+            .map(|(_, target)| target)
+            .or_else(|| self.aimed_tile(window, at));
         let now = self.start_time.elapsed();
-        self.tile_drag
-            .preview
-            .show(aimed.map(|(_, target)| target), now);
+        self.tile_drag.preview.show(outlined, now);
         aimed
     }
 
@@ -263,7 +268,9 @@ impl State {
         window: &Window,
         at: Point<f64, Logical>,
     ) -> Option<(Tile, Rectangle<i32, Logical>)> {
-        let output = self.output_at(at)?;
+        let output = self
+            .output_at(at)
+            .filter(|output| self.layout_on(output) == SpaceLayout::Floating)?;
         let screen = output_geometry(output);
         let free = self.work_area_of(output)?;
         let near = self.seat.get_keyboard().unwrap().modifier_state().alt;
@@ -293,6 +300,9 @@ impl State {
         if self.expansion.open || self.expansion.revealed || self.editing() {
             return None;
         }
+        if let Some(seam) = self.main_seam_under(location) {
+            return self.shell_under(location).is_none().then_some(seam);
+        }
         let desktop = &self.desktops[self.current_at(location)];
         let (top, _) = self.window_under(location)?;
         if !tiled(top)
@@ -320,6 +330,12 @@ impl State {
             true => Point::from((direction, 0)),
             false => Point::from((0, direction)),
         };
+        let main = seam.windows.iter().find(|(_, direction)| *direction > 0);
+        if let Some((main, _)) = main.filter(|(main, _)| arranged(main)) {
+            let at = self.seat.get_pointer().unwrap().current_location();
+            let drag = Drag::MainEdge(self.main_edge(main) - at.x);
+            return self.grab_window(main.clone(), drag, button, serial);
+        }
         let window = seam.windows[0].0.clone();
         let drag = Drag::resize_together(
             seam.windows

@@ -65,6 +65,7 @@ use crate::spring::REDUCED_MOTION;
 use crate::state::{ClientState, DndIcon, State};
 use crate::windows::frame::Window;
 use crate::windows::hide::name_unnamed;
+use crate::windows::mosaic::arranged;
 use crate::windows::sheet::{
     attached, main_window, mark_shell_owned, modal_child, sheet_root, system_window,
     under_foreign_sheet,
@@ -387,6 +388,7 @@ impl XdgShellHandler for State {
         edges: ResizeEdge,
     ) {
         if let Some((start_data, window, _)) = self.grab_start(&surface, serial)
+            && !arranged(&window)
             && let Some(drag) = Drag::resize(&window, edges)
         {
             let grab = WindowGrab {

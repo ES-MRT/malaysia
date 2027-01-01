@@ -42,6 +42,7 @@ pub enum Drag {
         initial_width: i32,
         width: i32,
     },
+    MainEdge(f64),
 }
 
 pub struct Stretch {
@@ -243,7 +244,7 @@ pub fn send_if_all_acked(toplevel: &ToplevelSurface) {
     }
 }
 
-fn left_under_pointer(left: i32, width: i32, restored: i32, pointer: f64) -> i32 {
+pub fn left_under_pointer(left: i32, width: i32, restored: i32, pointer: f64) -> i32 {
     let held = (pointer - f64::from(left)) / f64::from(width);
     (pointer - held * f64::from(restored)).round() as i32
 }
@@ -294,6 +295,7 @@ impl PointerGrab<State> for WindowGrab {
                 let moved: Point<i32, Logical> =
                     (event.location - self.start_data.location).to_i32_round();
                 if moved != Point::default()
+                    && !data.carry(&self.window)
                     && let Some(size) = leave_tile(&self.window)
                 {
                     initial.loc.x = left_under_pointer(
@@ -356,6 +358,9 @@ impl PointerGrab<State> for WindowGrab {
                     *initial_width + (event.location.x - self.start_data.location.x).round() as i32;
                 data.resize_split(&self.window, *width, true);
             }
+            Drag::MainEdge(from_pointer) => {
+                data.drag_main_edge(&self.window, event.location.x + *from_pointer);
+            }
         }
     }
 
@@ -377,13 +382,15 @@ impl PointerGrab<State> for WindowGrab {
     ) {
         handle.button(data, event);
         if handle.current_pressed().is_empty() {
-            if let Drag::Move {
-                initial,
-                aimed: Some(aimed),
-                ..
-            } = self.drag
-            {
-                data.drop_on_tile(&self.window, initial, aimed);
+            if let Drag::Move { initial, aimed, .. } = self.drag {
+                let at = handle.current_location();
+                match aimed {
+                    Some(aimed) => {
+                        let untiled = data.leave_arrangement(&self.window).unwrap_or(initial);
+                        data.drop_on_tile(&self.window, untiled, aimed);
+                    }
+                    None => data.drop_carried(&self.window, at),
+                }
             }
             handle.unset_grab(self, data, event.serial, event.time, true);
         }
@@ -482,7 +489,9 @@ impl PointerGrab<State> for WindowGrab {
         match &self.drag {
             Drag::Divider { width, .. } => data.resize_split(&self.window, *width, false),
             Drag::Resize(stretched) => stretched.iter().for_each(Stretch::settle),
+            Drag::MainEdge(_) => data.keep_main_width(),
             Drag::Move { .. } => {
+                data.end_carry(&self.window);
                 let now = data.start_time.elapsed();
                 data.tile_drag.preview.show(None, now);
                 data.needs_redraw = true;
