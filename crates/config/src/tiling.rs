@@ -360,8 +360,11 @@ impl Tiling {
     }
 
     pub fn leaves_loose<'a>(&self, app_id: &str, command: impl Iterator<Item = &'a str>) -> bool {
-        let named = |name: &str| !name.is_empty() && self.loose_apps.iter().any(|app| app == name);
-        named(app_id) || opened_by(command).any(|opened| named(opened) || named(file_name(opened)))
+        let listed = |same: &dyn Fn(&str) -> bool| self.loose_apps.iter().any(|app| same(app));
+        let opens = |opened: &str| {
+            listed(&|app| [opened, file_name(opened)].contains(&app) || file_name(app) == opened)
+        };
+        !app_id.is_empty() && listed(&|app| app == app_id) || opened_by(command).any(opens)
     }
 }
 
@@ -548,6 +551,8 @@ mod tests {
         assert!(loose("python3", "", &camera));
         assert!(!loose("patio", "", &camera));
         assert!(!loose("visor.py", "", &["python3", "otro.py"]));
+        assert!(loose("/usr/bin/visor", "", &["visor"]));
+        assert!(!loose("/usr/bin/visor", "", &["/opt/visor"]));
         assert!(!loose("", "", &[]));
     }
 }
