@@ -2332,6 +2332,7 @@ update-now = Update Now
 update-tonight = Update Tonight
 update-tonight-detail = Between 2 and 4 AM, plugged in and with the screen locked.
 update-tonight-set = Scheduled. Leave it plugged in and with the screen locked. Turning it off before then cancels it.
+update-tonight-outdated = It will not be installed: the system changed after you scheduled it.
 update-tonight-choose = Schedule…
 update-tonight-question = Update tonight?
 update-tonight-message = Between 2 and 4 AM your computer will update and restart by itself, and open apps will close. Save your work, and leave it plugged in and with the screen locked.

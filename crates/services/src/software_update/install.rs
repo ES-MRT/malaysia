@@ -1,12 +1,12 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::message::Type;
-use zbus::zvariant::{OwnedObjectPath, Value};
+use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 use zbus::{MatchRule, Message};
 
 use super::{Failure, PROFILE};
-use crate::bus::call_authorized;
+use crate::bus::{call_authorized, get, properties};
 use crate::firewall::{MANAGER, SYSTEMD, SYSTEMD_PATH};
 
 const UNIT: &str = "malaysia-software-update.service";
@@ -14,6 +14,8 @@ const TONIGHT: &str = "malaysia-software-update-tonight.service";
 const TIMER: &str = "malaysia-software-update-tonight.timer";
 const NIGHT: &str = "*-*-* 02,03:00/30";
 const WAIT_FOR_NIGHT: &str = include_str!("wait-for-night.sh");
+const INSTALLED: &str = "MALAYSIA_INSTALLED_SYSTEM=";
+const SERVICE: &str = "org.freedesktop.systemd1.Service";
 const LOG: &str = "/run/malaysia-software-update.log";
 const TOLD_LINES: usize = 6;
 const TOOLS: &str = "/run/current-system/sw/bin";
@@ -78,25 +80,39 @@ pub(super) fn as_me(command: Vec<String>) -> Vec<String> {
     words
 }
 
-fn loaded(unit: &str) -> bool {
-    crate::bus::system().is_ok_and(|bus| {
-        bus.call_method(
+fn loaded(unit: &str) -> Option<OwnedObjectPath> {
+    crate::bus::system()
+        .ok()?
+        .call_method(
             Some(SYSTEMD),
             SYSTEMD_PATH,
             Some(MANAGER),
             "GetUnit",
             &(unit,),
         )
-        .is_ok()
-    })
+        .ok()?
+        .body()
+        .deserialize()
+        .ok()
 }
 
 pub(super) fn running() -> bool {
-    loaded(UNIT)
+    loaded(UNIT).is_some()
 }
 
-pub(super) fn waits_for_night() -> bool {
-    loaded(TIMER)
+fn night<T: TryFrom<OwnedValue>>(interface: &str, property: &str) -> Option<T> {
+    let bus = crate::bus::system().ok()?;
+    let night = properties(&bus, SYSTEMD, &loaded(TONIGHT)?, interface).ok()?;
+    get(&night, property)
+}
+
+pub(super) fn waits_for_night_over() -> Option<PathBuf> {
+    loaded(TIMER)?;
+    let environment: Vec<String> = night(SERVICE, "Environment").unwrap_or_default();
+    let installed = environment
+        .iter()
+        .find_map(|variable| variable.strip_prefix(INSTALLED));
+    Some(installed.unwrap_or_default().into())
 }
 
 fn then_restart(mut commands: Commands) -> Commands {
@@ -109,10 +125,12 @@ fn then_restart(mut commands: Commands) -> Commands {
     commands
 }
 
-pub(super) fn tonight(commands: Commands) -> Result<(), Failure> {
+pub(super) fn tonight(installed: &Path, commands: Commands) -> Result<(), Failure> {
     let mut service = unit(then_restart(commands));
-    let wait = vec![command(&["/bin/sh", "-c", WAIT_FOR_NIGHT])];
-    service.push(("ExecConditionEx", exec(wait).into()));
+    let wait = command(&["/bin/sh", "-c", WAIT_FOR_NIGHT, TONIGHT, PROFILE, TIMER]);
+    service.push(("ExecConditionEx", exec(vec![wait]).into()));
+    let installed = format!("{INSTALLED}{}", installed.display());
+    service.push(("Environment", vec![installed].into()));
     service.push((
         "Conditions",
         vec![("ConditionACPower", false, false, "true")].into(),
@@ -122,7 +140,7 @@ pub(super) fn tonight(commands: Commands) -> Result<(), Failure> {
         ("TimersCalendar", vec![("OnCalendar", NIGHT)].into()),
         ("WakeSystem", true.into()),
     ];
-    let bus = crate::bus::system().map_err(refused)?;
+    let bus = Connection::system().map_err(refused)?;
     call_authorized::<_, OwnedObjectPath>(
         &bus,
         SYSTEMD,
@@ -136,7 +154,10 @@ pub(super) fn tonight(commands: Commands) -> Result<(), Failure> {
 }
 
 pub(super) fn not_tonight() -> Result<(), Failure> {
-    let bus = crate::bus::system().map_err(refused)?;
+    if loaded(TIMER).is_none() {
+        return Ok(());
+    }
+    let bus = Connection::system().map_err(refused)?;
     call_authorized::<_, OwnedObjectPath>(
         &bus,
         SYSTEMD,
@@ -238,11 +259,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_night_comes_from_two_to_four_with_every_session_of_a_person_locked() {
+    fn the_night_comes_locked_from_two_to_four_and_is_cancelled_if_the_system_changed() {
         let tools = std::env::temp_dir().join(format!("malaysia-night-{}", std::process::id()));
         std::fs::create_dir_all(&tools).unwrap();
+        let cancelled = tools.join("cancelled");
         for (name, answer) in [
             ("date", "echo $HOUR"),
+            ("readlink", "echo $SYSTEM"),
+            ("systemctl", "echo $* > $CANCELLED"),
             (
                 "loginctl",
                 "case $1 in list-sessions) printf ' c1 120 gdm\\n 2 1000 ana\\n' ;; \
@@ -254,21 +278,25 @@ mod tests {
             std::fs::write(&file, format!("#!/bin/sh\n{answer}\n")).unwrap();
             std::fs::set_permissions(&file, PermissionsExt::from_mode(0o755)).unwrap();
         }
-        let comes = |hour: &str, locked: &str| {
-            Command::new("/bin/sh")
-                .args(["-c", WAIT_FOR_NIGHT])
+        let comes = |system: &str, hour: &str, locked: &str| {
+            let came = Command::new("/bin/sh")
+                .args(["-c", WAIT_FOR_NIGHT, "night", "profile", "night.timer"])
                 .env("PATH", &tools)
-                .env("HOUR", hour)
-                .env("LOCKED", locked)
+                .env(INSTALLED.trim_end_matches('='), "old")
+                .env("CANCELLED", &cancelled)
+                .envs([("SYSTEM", system), ("HOUR", hour), ("LOCKED", locked)])
                 .status()
                 .unwrap()
-                .success()
+                .success();
+            (came, std::fs::read_to_string(&cancelled).ok())
         };
-        assert!(comes("02", "yes"));
-        assert!(comes("03", "yes"));
-        assert!(!comes("02", "no"));
-        assert!(!comes("08", "yes"));
-        assert!(!comes("01", "yes"));
+        assert_eq!(comes("old", "02", "yes"), (true, None));
+        assert_eq!(comes("old", "03", "yes"), (true, None));
+        assert_eq!(comes("old", "02", "no"), (false, None));
+        assert_eq!(comes("old", "08", "yes"), (false, None));
+        assert_eq!(comes("old", "01", "yes"), (false, None));
+        let cancel = Some("stop night.timer\n".to_owned());
+        assert_eq!(comes("new", "02", "yes"), (false, cancel));
         std::fs::remove_dir_all(&tools).unwrap();
     }
 

@@ -159,6 +159,7 @@ pub struct Status {
     pub generations: Vec<Generation>,
     pub installs_itself: bool,
     pub tonight: bool,
+    pub outdated_night: bool,
     pub flatpaks: Updates,
     pub snaps: Updates,
     pub snaps_update_themselves: Option<bool>,
@@ -406,7 +407,6 @@ impl Worker {
             .map(|generation| generation.installed);
         status.installs_itself =
             crate::bus::system().is_ok_and(|bus| firewall::unit(&bus, TIMER) == Some(true));
-        status.tonight = install::waits_for_night();
         status.branch = match &status.source {
             Source::Channel => channel_of_root(),
             Source::Flake { folder, .. } => std::fs::read_to_string(folder.join("flake.lock"))
@@ -420,8 +420,11 @@ impl Worker {
             _ => None,
         };
         let profile = resolved(Path::new(PROFILE)).unwrap_or_default();
+        let night = install::waits_for_night_over();
+        status.tonight = night.as_ref() == Some(&profile);
+        status.outdated_night = night.is_some() && !status.tonight;
         let kept = Kept::read().filter(|kept| kept.profile == profile);
-        if kept.is_none() {
+        if kept.is_none() && !status.tonight {
             forget_build();
         }
         let built = built().filter(|built| *built != profile);
@@ -736,11 +739,12 @@ impl Worker {
         else {
             return Ok(());
         };
-        let Some(system) = built().filter(|_| self.status.prepared.is_some()) else {
+        let (Some(system), true) = (built(), self.status.prepared.is_some()) else {
             return Ok(());
         };
+        let installed = resolved(Path::new(PROFILE)).ok_or(Failure::Unanswered)?;
         let own = folder.join("flake.lock");
-        install::tonight(keeping_lock(&system, &own, *belongs_to_root)?)?;
+        install::tonight(&installed, keeping_lock(&system, &own, *belongs_to_root)?)?;
         restart::expect(&system, self.status.date.as_deref());
         Ok(())
     }

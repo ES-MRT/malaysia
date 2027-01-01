@@ -2445,6 +2445,7 @@ update-now = Actualizar ahora
 update-tonight = Actualizar esta noche
 update-tonight-detail = Entre las 2 y las 4, enchufado y con la pantalla bloqueada.
 update-tonight-set = Programado. Déjalo enchufado y con la pantalla bloqueada. Si lo apagas antes, se cancela.
+update-tonight-outdated = No se instalará: el sistema cambió después de programarlo.
 update-tonight-choose = Programar…
 update-tonight-question = ¿Actualizar esta noche?
 update-tonight-message = Entre las 2 y las 4, el equipo se actualizará y se reiniciará solo, y las apps abiertas se cerrarán. Guarda tu trabajo y déjalo enchufado y con la pantalla bloqueada.

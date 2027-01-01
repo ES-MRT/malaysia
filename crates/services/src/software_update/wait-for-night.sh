@@ -1,5 +1,10 @@
 set -eu
 
+if [ "$(readlink -f "$1")" != "$MALAYSIA_INSTALLED_SYSTEM" ]; then
+    systemctl stop "$2"
+    exit 1
+fi
+
 hour=$(date +%H)
 [ "$hour" -ge 2 ] && [ "$hour" -lt 4 ] || exit 1
 

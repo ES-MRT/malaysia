@@ -55,6 +55,10 @@ tried again every half hour of those two hours, that night and the next ones,
 until it works or you press Cancel. Turning the computer off before then cancels
 it, and so does Cancel.
 
+It installs over the system you had when you scheduled it, and over no other. If
+you rebuild it or go back before the night, the row says that it will not be
+installed; press Cancel to schedule another one.
+
 ### Update apps
 
 Apps from Flatpak and from Snap have a row of their own under Also Available
@@ -194,6 +198,9 @@ Update Tonight gives systemd the same commands in
 `malaysia-software-update-tonight.service`, started by a timer of that name every
 half hour from 2 to 4. `ConditionACPower` and `wait-for-night.sh`, which reads
 the locked state of each session from logind, decide whether to go on. The unit
+carries the system that was installed when it was scheduled, in
+`MALAYSIA_INSTALLED_SYSTEM`. If `/nix/var/nix/profiles/system` is another one,
+the script stops the timer and nothing runs; the page compares both too. The unit
 installs, then stops its timer and asks for a restart that respects inhibitors;
 an install that fails leaves the timer running for the next half hour. Both
 units live in `/run`, so they end with the computer.

@@ -484,6 +484,18 @@ fn main_section(status: &Status, details: State<bool>, tonight: State<bool>) -> 
             })
         }
     };
+    let scheduled = match status.tonight {
+        true => Some(tr!("update-tonight-set")),
+        false => status
+            .outdated_night
+            .then(|| tr!("update-tonight-outdated")),
+    };
+    let section = match scheduled {
+        Some(detail) => section.row(Row::new(tr!("update-tonight")).detail(detail).control(
+            ask(tr!("update-cancel"), Order::NotTonight).disabled(status.step != Step::Idle),
+        )),
+        None => section,
+    };
     let section = match &status.failure {
         Some(failure) if !no_space && !unchecked => section.child(
             Text::new(told(failure))
@@ -595,21 +607,17 @@ fn available(
         true => section.child(small(brings)),
         false => section,
     };
-    let tonight = Row::new(tr!("update-tonight"));
-    match (flake && known, status.tonight) {
-        (false, false) => section,
-        (_, true) => section.row(
-            tonight
-                .detail(tr!("update-tonight-set"))
-                .control(ask(tr!("update-cancel"), Order::NotTonight).disabled(!idle)),
+    match flake && known && !status.tonight && !status.outdated_night {
+        true => section.row(
+            Row::new(tr!("update-tonight"))
+                .detail(tr!("update-tonight-detail"))
+                .control(
+                    Button::new(tr!("update-tonight-choose"))
+                        .on_press(move |_| choosing_tonight.set(true))
+                        .disabled(!idle),
+                ),
         ),
-        (true, false) => section.row(
-            tonight.detail(tr!("update-tonight-detail")).control(
-                Button::new(tr!("update-tonight-choose"))
-                    .on_press(move |_| choosing_tonight.set(true))
-                    .disabled(!idle),
-            ),
-        ),
+        false => section,
     }
 }
 
@@ -911,7 +919,7 @@ impl Component for Packages {
                 true => {
                     let buttons = install_buttons(listing, open);
                     match self.status.source {
-                        Source::Flake { .. } => buttons
+                        Source::Flake { .. } if !self.status.outdated_night => buttons
                             .leading(Button::new(tr!("update-tonight")).on_press(move |_| {
                                 open.set(false);
                                 choosing_tonight.set(true);
