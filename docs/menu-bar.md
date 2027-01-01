@@ -115,7 +115,9 @@ check mark is on.
 | Show AM/PM | Beside a 12-hour clock. On at first; a 24-hour clock never shows it, and dims this switch. |
 
 A click on the clock opens [Notification Center](notifications.md).
-A new time zone reaches the clock within a minute.
+The clock is right again as soon as the computer wakes up, and as soon as its time
+or its time zone changes. So are the widgets, the lock screen and a Focus with
+hours.
 
 On a Mac: [Change Menu Bar settings](https://support.apple.com/guide/mac-help/mchlad96d366/mac).
 
@@ -362,6 +364,15 @@ asking again and again.
 
 The bar starts Fushi through D-Bus and restarts it when it ends, so the desktop
 icons and Fushi's menus are always there.
+
+### The clock
+
+`feeds/clock.rs` waits on a `timerfd` of the wall clock with
+`TFD_TIMER_CANCEL_ON_SET`, as GNOME does. It ends at each new minute and, before
+that, when the computer wakes up or something sets the time. A new time zone is a
+change of `/etc/localtime`, so it also waits for changes in `/etc`. A Focus with
+hours starts and ends from the same wait. The minute is taken 10 ms late, because
+`time()` may still tell the old one until the next tick of the kernel.
 
 ### Look and sizes
 

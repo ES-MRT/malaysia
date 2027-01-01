@@ -22,7 +22,7 @@ futures-util = "0.3"
 i18n-embed = { version = "0.16", features = ["fluent-system"] }
 i18n-embed-fl = "0.10"
 limitless.workspace = true
-nix = { version = "0.31", default-features = false, features = ["fs", "inotify", "resource", "user"] }
+nix = { version = "0.31", default-features = false, features = ["fs", "inotify", "resource", "time", "user"] }
 people.workspace = true
 quick-xml = { version = "0.41", default-features = false }
 rust-embed = "8"

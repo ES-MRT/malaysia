@@ -1,36 +1,75 @@
+use std::path::PathBuf;
+use std::sync::Once;
 use std::time::{Duration, SystemTime};
 
 use bk::date::CivilDate;
 use bk::platform::Timers;
 use freya_core::prelude::*;
+use futures_channel::mpsc::UnboundedReceiver;
+use futures_util::StreamExt;
+use nix::sys::time::TimeSpec;
+use nix::sys::timerfd::{ClockId, Expiration, TimerFd, TimerFlags, TimerSetTimeFlags};
 
 use config::MenuBar;
 pub(crate) use services::lock_clock::time;
+use services::poll::changes_in;
 
 use crate::localize::tr;
+use crate::shared::base::bus::Requests;
 
-const SECOND: u128 = 1_000;
-pub(crate) const MINUTE: u128 = 60 * SECOND;
+const MINUTE: u64 = 60;
+const LONGEST_KERNEL_TICK: i64 = 10_000_000;
+static TURNS: Requests<()> = Requests::new();
 
 unsafe extern "C" {
     fn tzset();
 }
 
 pub(crate) fn use_clock() -> State<Option<(u32, u32)>> {
-    let clock = use_state(ctappearance::local_clock);
-    use_hook(|| tick(Timers::get(), clock));
+    let mut clock = use_state(ctappearance::local_clock);
+    use_hook(|| {
+        let mut turns = turns();
+        spawn(async move {
+            while turns.next().await.is_some() {
+                clock.set(ctappearance::local_clock());
+            }
+        });
+    });
     clock
 }
 
-fn tick(timers: Timers, mut clock: State<Option<(u32, u32)>>) {
-    let Some(mut shown) = clock.try_write() else {
-        return;
-    };
-    unsafe { tzset() };
-    *shown = ctappearance::local_clock();
-    drop(shown);
-    let next = timers.clone();
-    next.after(until_next(MINUTE), move || tick(timers.clone(), clock));
+pub(crate) fn turns() -> UnboundedReceiver<()> {
+    static FOLLOWED: Once = Once::new();
+    FOLLOWED.call_once(|| {
+        announce_after(wait_for_the_next_minute);
+        announce_after(changes_in(vec![PathBuf::from("/etc")]));
+    });
+    TURNS.receiver()
+}
+
+fn announce_after(mut wait: impl FnMut() + Send + 'static) {
+    std::thread::spawn(move || {
+        loop {
+            wait();
+            unsafe { tzset() };
+            TURNS.send_all(());
+        }
+    });
+}
+
+fn wait_for_the_next_minute() {
+    let now = since_epoch().as_secs();
+    let next = TimeSpec::new((now - now % MINUTE + MINUTE) as i64, LONGEST_KERNEL_TICK);
+    let waited = TimerFd::new(ClockId::CLOCK_REALTIME, TimerFlags::TFD_CLOEXEC).and_then(|timer| {
+        timer.set(
+            Expiration::OneShot(next),
+            TimerSetTimeFlags::TFD_TIMER_ABSTIME | TimerSetTimeFlags::TFD_TIMER_CANCEL_ON_SET,
+        )?;
+        timer.wait()
+    });
+    if waited.is_err() {
+        std::thread::sleep(Duration::from_secs(MINUTE - now % MINUTE));
+    }
 }
 
 pub(crate) fn use_second() -> State<u64> {
@@ -46,7 +85,8 @@ fn tick_second(timers: Timers, mut second: State<u64>) {
     *shown = since_epoch().as_secs() % 60;
     drop(shown);
     let next = timers.clone();
-    next.after(until_next(SECOND), move || {
+    let rest = 1_000 - u64::from(since_epoch().subsec_millis());
+    next.after(Duration::from_millis(rest), move || {
         tick_second(timers.clone(), second)
     });
 }
@@ -55,10 +95,6 @@ fn since_epoch() -> Duration {
     SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap_or_default()
-}
-
-pub(crate) fn until_next(period: u128) -> Duration {
-    Duration::from_millis((period - since_epoch().as_millis() % period) as u64)
 }
 
 pub(crate) fn label(clock: Option<(u32, u32)>, shows: &MenuBar) -> String {

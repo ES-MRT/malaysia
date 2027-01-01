@@ -1,15 +1,15 @@
-use std::sync::mpsc::{RecvTimeoutError, channel};
-use std::time::Duration;
-
 use bk::symbol::Symbol;
-use config::{Change, Focuses, local_minute, subscribe};
+use config::{Focuses, local_minute};
 use freya_core::prelude::Callback;
 use futures_channel::mpsc::UnboundedSender;
+use futures_util::StreamExt;
+use futures_util::stream::select;
 use services::bus::Feed;
 
 use crate::localize::tr;
 use crate::shared::base::apps::settings_pane;
-use crate::shared::feeds::clock::{MINUTE, until_next};
+use crate::shared::base::bus::domain_changes;
+use crate::shared::feeds::clock::turns;
 use crate::shared::look::glyph::Glyph;
 use crate::shared::status::menu::{Row, Trailing};
 
@@ -21,19 +21,13 @@ const MORNING: u16 = 7 * 60;
 pub(crate) struct FocusOn(pub(crate) Option<&'static str>);
 
 pub(crate) fn watch(sender: UnboundedSender<Feed<FocusOn>>) {
-    let (changed, changes) = channel();
-    subscribe(move |change| {
-        if matches!(change, Change::Keys { domain, .. } if domain == "focus") {
-            let _ = changed.send(());
-        }
-    });
+    let mut changes = select(domain_changes("focus"), turns());
     loop {
         let now = FocusOn(Focuses::load().current());
-        if sender.unbounded_send(Feed::Ready(now)).is_err() {
+        if sender.unbounded_send(Feed::Ready(now)).is_err()
+            || async_io::block_on(changes.next()).is_none()
+        {
             return;
-        }
-        if changes.recv_timeout(until_next(MINUTE)) == Err(RecvTimeoutError::Disconnected) {
-            std::thread::sleep(Duration::from_secs(60));
         }
     }
 }
