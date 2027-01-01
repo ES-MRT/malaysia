@@ -14,6 +14,9 @@ const ADWAITA_HEADERBAR_START: u32 = 6;
 const FIREFOX_TAB_BAR_HEIGHT: u32 = 44;
 const GTK3_HEADER_SPACING: u32 = 6;
 const GTK3_TITLEBUTTON_ICON: u32 = 16;
+const GTK4_HEADER_SPACING: u32 = 6;
+const GTK_TILED: &str = "window.tiled-top.tiled-right.tiled-bottom.tiled-left";
+const FIREFOX_TILED: &str = ":root:is([tiled], [gtktiledwindow]:not([gtktiledwindow=\"false\"]))";
 const ADWAITA_BACKDROP_BARS: &str =
     "headerbar:backdrop > windowhandle, toolbarview > .top-bar:backdrop > windowhandle";
 const BACKDROP_DIMMED: [&str; 5] = [
@@ -515,6 +518,19 @@ pub fn gtk4_css(scheme: &str, looks: &TrafficLooks) -> String {
             );
             rule("windowcontrols > button:disabled", "filter: none;".into());
             push_lights(rule, looks, &GTK4);
+            rule(
+                &format!("{GTK_TILED} windowcontrols"),
+                "border-spacing: 0; margin: 0; opacity: 0;".into(),
+            );
+            rule(
+                &format!("{GTK_TILED} windowcontrols > button > image"),
+                "-gtk-icon-size: 1px; min-width: 0; min-height: 0; padding: 0; margin: 0 -1px;"
+                    .into(),
+            );
+            rule(
+                &format!("{GTK_TILED} windowcontrols.start:not(.empty):dir(ltr) + *"),
+                format!("margin-left: -{GTK4_HEADER_SPACING}px;"),
+            );
         }),
     )
 }
@@ -543,6 +559,21 @@ pub fn gtk3_css(looks: &TrafficLooks) -> String {
             format!("margin-left: {spacing}px;"),
         );
         push_lights(rule, looks, &GTK3);
+        rule(
+            &format!("{GTK_TILED} headerbar button.titlebutton"),
+            "min-width: 0; min-height: 0; padding: 0; margin: 0; border: none; box-shadow: none; background: none; opacity: 0;".into(),
+        );
+        rule(
+            &format!("{GTK_TILED} headerbar button.titlebutton > image"),
+            format!("margin: -{}px;", GTK3_TITLEBUTTON_ICON / 2),
+        );
+        let gaps = GTK3_HEADER_SPACING * (TITLEBAR.buttons.order.len() as u32 + 1);
+        for (side, inner) in [("left", "right"), ("right", "left")] {
+            rule(
+                &format!("{GTK_TILED} headerbar box.{side}"),
+                format!("margin-{inner}: -{gaps}px;"),
+            );
+        }
     })
 }
 
@@ -561,7 +592,7 @@ pub fn firefox_css(light: &TrafficLooks, dark: &TrafficLooks) -> String {
         )
     };
     format!(
-        ".titlebar-buttonbox {{ --titlebar-button-size: {}px !important; --titlebar-button-spacing: {half_gap}px !important; --titlebar-button-end-spacing: {edge}px !important; }}\n@media (-moz-gtk-csd-reversed-placement) {{\n  .titlebar-buttonbox {{ --titlebar-button-end-spacing: {half_gap}px !important; }}\n  .titlebar-buttonbox-container {{ padding-inline-start: {edge}px !important; }}\n}}\n.browser-titlebar:-moz-window-inactive {{ opacity: 1 !important; }}\n.browser-titlebar:-moz-window-inactive > :not(.titlebar-buttonbox-container) {{ opacity: var(--inactive-titlebar-opacity) !important; }}\n{}{}",
+        ".titlebar-buttonbox {{ --titlebar-button-size: {}px !important; --titlebar-button-spacing: {half_gap}px !important; --titlebar-button-end-spacing: {edge}px !important; }}\n@media (-moz-gtk-csd-reversed-placement) {{\n  .titlebar-buttonbox {{ --titlebar-button-end-spacing: {half_gap}px !important; }}\n  .titlebar-buttonbox-container {{ padding-inline-start: {edge}px !important; }}\n}}\n.browser-titlebar:-moz-window-inactive {{ opacity: 1 !important; }}\n.browser-titlebar:-moz-window-inactive > :not(.titlebar-buttonbox-container) {{ opacity: var(--inactive-titlebar-opacity) !important; }}\n{FIREFOX_TILED} .titlebar-buttonbox-container {{ display: none !important; }}\n{}{}",
         TITLEBAR.buttons.diameter,
         scheme("light", light),
         scheme("dark", dark)
