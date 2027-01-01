@@ -145,7 +145,7 @@ impl Strip {
         {
             return Some(Hit::Thumbnail(index));
         }
-        Some(Hit::Bar)
+        Some(if self.peeking() { Hit::Add } else { Hit::Bar })
     }
 
     pub fn hover(
@@ -189,7 +189,7 @@ impl Strip {
         }
     }
 
-    pub fn peeking(&self) -> bool {
+    fn peeking(&self) -> bool {
         self.opening
             .as_ref()
             .is_some_and(|opening| matches!(opening.stage, Stage::Preview) && opening.wanted)
@@ -714,6 +714,17 @@ mod tests {
         let on_plus = add_centre(1.0, display());
         assert!(strip.thumbnail(3, 4, display()).contains(on_plus));
         assert_eq!(strip.hit(on_plus, 4, display()), Some(Hit::Add));
+    }
+
+    #[test]
+    fn the_whole_desktop_that_peeks_at_the_edge_takes_the_click_of_the_plus() {
+        let mut strip = grown();
+        let beside_plus = Point::from((display().w - 60.0, 50.0));
+        assert_eq!(strip.hit(beside_plus, 3, display()), Some(Hit::Bar));
+        strip.hover(beside_plus, 3, false, display(), Duration::ZERO);
+        assert_eq!(strip.hit(beside_plus, 3, display()), Some(Hit::Bar));
+        strip.hover(beside_plus, 3, true, display(), Duration::ZERO);
+        assert_eq!(strip.hit(beside_plus, 3, display()), Some(Hit::Add));
     }
 
     #[test]

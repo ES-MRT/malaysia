@@ -1216,7 +1216,6 @@ impl State {
                     Landing::Desktop(self.desktops[index].id())
                 }
                 Some(Hit::Add) => self.add_desktop_for_drop(),
-                Some(Hit::Bar) if self.expansion.strip.peeking() => self.add_desktop_for_drop(),
                 Some(Hit::Bar) => {
                     let at = self
                         .on_strip(location)
