@@ -182,13 +182,16 @@ display at `/dev/dri/card0` and a headless sway with VNC on
 
    ```sh
    nix develop -c cargo fmt --check
-   nix develop -c cargo clippy -- -D warnings
+   nix develop -c cargo clippy --all-targets -- -D warnings
    nix develop -c cargo test
    ```
 
 2. Run the NixOS machine check: `nix build .#checks.<system>.vm`. On a Mac, run
    `./vm.sh test /tmp/shots` to get its screenshots.
 3. Run the session check: `nix build .#checks.<system>.session`.
+
+GitHub repeats the first step on every push to `the-culling-branch` and on every
+pull request; see [On GitHub](#on-github).
 
 **The machine check** boots NixOS, logs a user in on a TTY and runs the
 compositor on the virtual GPU. It types into a terminal, moves the cursor,
@@ -215,6 +218,21 @@ to Malaysia. It checks that:
 - the sleep inhibitor is held, and short idle times lock the screen and turn the
   display off and a key turns it back on;
 - ending the session takes `WAYLAND_DISPLAY` out of the user manager.
+
+### On GitHub
+
+`.github/workflows/ci.yml` runs the same three commands in the same development
+shell, on an x86_64 computer of GitHub. A new push stops the check of the one
+before it. The two NixOS checks do not run there.
+
+- **Time:** the first run builds Skia, which no binary cache has, and every
+  dependency. Skia is kept as soon as it is built and the dependencies at the end,
+  even when a check fails, so later runs build Malaysia and what changed.
+- **Time zones:** two tests of the calendar need a time zone database in `TZDIR`.
+  The workflow takes it from the nixpkgs of `flake.lock`. They fail on a computer
+  with none in `/etc/zoneinfo` or `/usr/share/zoneinfo`.
+- **Permissions:** it can only read the repository. Each action is pinned by its
+  commit, with its version in the name of the step. To update one, change both.
 
 ### Simulate hardware
 

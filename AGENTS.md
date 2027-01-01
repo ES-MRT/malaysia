@@ -159,7 +159,7 @@ with `grim` in the box or over VNC.
 ```sh
 ./vm.sh up                                     # machine, vkms, container
 ./vm.sh run nix develop -c cargo fmt --check
-./vm.sh run nix develop -c cargo clippy -- -D warnings
+./vm.sh run nix develop -c cargo clippy --all-targets -- -D warnings
 ./vm.sh run nix develop -c cargo test
 ./vm.sh run nix develop -c cargo run -- /dev/dri/card0   # direct
 ./vm.sh run nix develop -c cargo run                     # nested
