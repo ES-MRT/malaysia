@@ -4,6 +4,7 @@ use bk::prelude::*;
 use config::{ChosenBy, LayoutRule, MAIN_WIDTHS, MenuBar, NewWindows, SpaceLayout, Tiling};
 use ctdesign::SETTINGS;
 use design::SETTINGS_LAYOUT_CARD;
+use torin::prelude::Position;
 
 use super::rules::{self, Display};
 use super::{TILING_PAGE, choice, switch};
@@ -257,14 +258,15 @@ impl Component for LayoutCards {
                 };
                 let drawing = Image::data(drawing)
                     .rendering_mode(TemplateRenderingMode::Template)
-                    .frame(width, height)
+                    .frame(width, width)
                     .color(ink);
+                let centered = Position::new_absolute().top((height - width) / 2.0);
                 cards.option(
                     layout_name(*layout),
                     rect()
                         .expanded()
                         .background_style(ShapeStyle::Role(Role::SystemFill))
-                        .child(drawing),
+                        .child(rect().position(centered).child(drawing)),
                 )
             })
     }

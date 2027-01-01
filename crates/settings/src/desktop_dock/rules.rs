@@ -2,8 +2,9 @@ use std::collections::BTreeMap;
 
 use bk::app::use_watched;
 use bk::prelude::*;
+use bk::styles::IconButtonStyle;
 use config::{LayoutRule, Offer, SpaceLayout, Tiling};
-use ctdesign::{BUTTON, SPACE_2};
+use ctdesign::SPACE_2;
 use torin::prelude::Content;
 
 use super::list_sheet;
@@ -115,7 +116,7 @@ impl Component for Rules {
                     tr!("tiling-layout"),
                 ]
                 .map(|title| secondary(title).font(CAPTION).into_element()),
-                rect().width(Size::px(BUTTON.height)),
+                rect().width(Size::px(IconButtonStyle::tengen().size.0)),
             )),
         };
         let section = tiling
