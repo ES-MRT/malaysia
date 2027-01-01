@@ -159,8 +159,7 @@ struct Session {
     phase: State<Phase>,
     query: State<String>,
     view: State<View>,
-    selected: State<usize>,
-    chosen: State<bool>,
+    chosen: State<Option<(usize, Target)>>,
     recalled: State<usize>,
     opened: State<u32>,
     command_held: State<bool>,
@@ -219,8 +218,7 @@ impl Session {
 
     fn clear(mut self) {
         self.query.set(String::new());
-        self.selected.set(0);
-        self.chosen.set(false);
+        self.chosen.set(None);
         self.recalled.set(0);
         self.tokens.set(Vec::new());
         self.scope.set(Scope::Everything);
@@ -384,6 +382,14 @@ fn app_hit(app: DesktopApp) -> Hit {
     }
 }
 
+fn row_of<T>(rows: &[T], last: usize, is_chosen: impl Fn(&T) -> bool) -> Option<usize> {
+    rows.iter()
+        .enumerate()
+        .filter(|(_, row)| is_chosen(row))
+        .map(|(at, _)| at)
+        .min_by_key(|at| at.abs_diff(last))
+}
+
 fn results_height(rows: usize, chip_row: f32) -> f32 {
     match rows {
         0 => BAR,
@@ -439,8 +445,7 @@ impl App for Haibara {
             phase: use_state(|| Phase::Hidden),
             query: use_state(String::new),
             view: use_state(|| View::Search),
-            selected: use_state(|| 0),
-            chosen: use_state(|| false),
+            chosen: use_state(|| None),
             recalled: use_state(|| 0),
             opened: use_state(|| 0),
             command_held: use_state(|| false),
@@ -553,9 +558,8 @@ impl App for Haibara {
         let asked = format!("{}{typed}", view as u8);
         if *last_query.borrow() != asked {
             *last_query.borrow_mut() = asked;
-            let (mut selected, mut chosen) = (session.selected, session.chosen);
-            selected.set(0);
-            chosen.set(false);
+            let mut chosen = session.chosen;
+            chosen.set(None);
             scroll.set(ScrollPosition::default());
         }
         let files = bk::search::use_metadata_query(
@@ -606,14 +610,24 @@ impl App for Haibara {
             _ => (Vec::new(), [0; 3]),
         };
         let phase = *session.phase.read();
-        let selected = (*session.selected.read()).min(
-            found
-                .len()
-                .max(grid.len())
-                .max(file_grid.len())
-                .saturating_sub(1),
-        );
-        let chosen = *session.chosen.read();
+        let chosen_row = session
+            .chosen
+            .read()
+            .as_ref()
+            .and_then(|(last, target)| match view {
+                View::Apps => row_of(
+                    &grid,
+                    *last,
+                    |app| matches!(target, Target::App(known) if known.id == app.id),
+                ),
+                View::Files => row_of(
+                    &file_grid,
+                    *last,
+                    |path| matches!(target, Target::File { path: known, .. } if known == path),
+                ),
+                _ => row_of(&found, *last, |hit| hit.target == *target),
+            });
+        let (selected, chosen) = (chosen_row.unwrap_or(0), chosen_row.is_some());
         let command_held = *session.command_held.read();
         let showing_hits = view == View::Search && !found.is_empty();
         let browsing =
@@ -631,6 +645,23 @@ impl App for Haibara {
             true => 0.0,
             false => design::HAIBARA_CHIP_HEIGHT + HAIBARA_DIVIDER_INSET,
         };
+        let chosen_top = chosen_row.map_or(0.0, |row| {
+            let (visible, headings) = match view {
+                View::Actions => (
+                    HAIBARA_FILES_HEIGHT - BAR,
+                    views::headings_through(&found, row) as f32 * views::HEADING,
+                ),
+                _ => (
+                    HAIBARA_RESULTS_HEIGHT - BAR - HAIBARA_LIST_PADDING - chip_row,
+                    0.0,
+                ),
+            };
+            let bottom = (row + 1) as f32 * ROW + headings;
+            (bottom - visible).max(0.0)
+        });
+        use_side_effect_with_deps(&(chosen_row, chosen_top), move |(_, top)| {
+            scroll.set(ScrollPosition::at(0.0, *top));
+        });
         let (width, height) = match view {
             View::Search if browsing => (design::HAIBARA_HOVER_FIELD, BAR),
             View::Search => (WIDTH, results_height(found.len(), chip_row)),
@@ -807,7 +838,7 @@ impl App for Haibara {
             let file_grid = file_grid.clone();
             let typed = typed.clone();
             move |key: NamedKey| {
-                let (mut selected_state, mut chosen_state) = (session.selected, session.chosen);
+                let mut chosen_state = session.chosen;
                 let count = found.len();
                 let recalled = *session.recalled.peek();
                 let recalled_shown = !chosen
@@ -817,7 +848,7 @@ impl App for Haibara {
                     let last = file_grid.len().saturating_sub(1);
                     let next = match (key, chosen) {
                         (NamedKey::Enter, _) => {
-                            if let Some(path) = file_grid.get(if chosen { selected } else { 0 }) {
+                            if let Some(path) = file_grid.get(selected) {
                                 launch(&strip, &file_hit(path), &mut history, "");
                                 session.close(&strip, HAIBARA_CLOSE_MS);
                             }
@@ -829,8 +860,11 @@ impl App for Haibara {
                         (NamedKey::Tab, true) => (selected + 1).min(last),
                         _ => selected,
                     };
-                    selected_state.set(next);
-                    chosen_state.set(true);
+                    chosen_state.set(
+                        file_grid
+                            .get(next)
+                            .map(|path| (next, file_hit(path).target)),
+                    );
                     return;
                 }
                 if view == View::Files || view == View::Clipboard {
@@ -839,7 +873,7 @@ impl App for Haibara {
                 if view == View::Apps {
                     let next = match (key, chosen) {
                         (NamedKey::Enter, _) => {
-                            if let Some(app) = grid.get(if chosen { selected } else { 0 }) {
+                            if let Some(app) = grid.get(selected) {
                                 launch(&strip, &app_hit(app.clone()), &mut history, "");
                                 session.close(&strip, HAIBARA_CLOSE_MS);
                             }
@@ -848,8 +882,10 @@ impl App for Haibara {
                         (_, false) => 0,
                         (_, true) => apps_view::stepped(selected, key, &sections, in_list),
                     };
-                    selected_state.set(next);
-                    chosen_state.set(true);
+                    chosen_state.set(
+                        grid.get(next)
+                            .map(|app| (next, Target::App(Box::new(app.clone())))),
+                    );
                     return;
                 }
                 match key {
@@ -870,20 +906,10 @@ impl App for Haibara {
                             (NamedKey::ArrowDown, true) => (selected + 1).min(count - 1),
                             _ => selected.saturating_sub(1),
                         };
-                        selected_state.set(next);
-                        chosen_state.set(true);
-                        let (visible, headings) = match view {
-                            View::Actions => (
-                                HAIBARA_FILES_HEIGHT - BAR,
-                                views::headings_through(&found, next) as f32 * views::HEADING,
-                            ),
-                            _ => (
-                                HAIBARA_RESULTS_HEIGHT - BAR - HAIBARA_LIST_PADDING - chip_row,
-                                0.0,
-                            ),
-                        };
-                        let bottom = (next + 1) as f32 * ROW + headings;
-                        scroll.set(ScrollPosition::at(0.0, (bottom - visible).max(0.0)));
+                        chosen_state.set(found.get(next).map(|hit| (next, hit.target.clone())));
+                        if next == selected {
+                            scroll.set(ScrollPosition::at(0.0, chosen_top));
+                        }
                     }
                     NamedKey::Tab => {
                         let narrowed = match found.get(selected).map(|hit| &hit.target) {
@@ -1043,7 +1069,7 @@ impl App for Haibara {
                             };
                             settings.write().apps_view = layout;
                             let mut chosen = session.chosen;
-                            chosen.set(false);
+                            chosen.set(None);
                             if let Err(error) = config::store("haibara", "apps-view", id) {
                                 eprintln!("the view of the apps is not kept: {error}");
                             }
@@ -1317,6 +1343,15 @@ impl App for Haibara {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_chosen_row_follows_its_item_and_is_none_once_the_item_is_gone() {
+        let row = |rows: &[&str], last, chosen| row_of(rows, last, |row| *row == chosen);
+        assert_eq!(row(&["a", "b", "c"], 1, "b"), Some(1));
+        assert_eq!(row(&["new", "newer", "a", "b"], 1, "b"), Some(3));
+        assert_eq!(row(&["b", "a", "b", "c"], 2, "b"), Some(2));
+        assert_eq!(row(&["a", "c"], 1, "b"), None);
+    }
 
     #[test]
     fn escape_returns_to_the_search_field_from_a_browsed_view_and_closes_apps() {

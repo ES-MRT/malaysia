@@ -20,7 +20,9 @@ Drag the bar from its magnifier or its rim to move it. It keeps its place.
 
 1. Type part of a name, or words that are inside a document. Each word is looked
    for on its own, in the name and in the content.
-2. Choose with ↑ and ↓ and press Return to open.
+2. Choose with ↑ and ↓ and press Return to open. What you chose stays chosen
+   while more files arrive and move the rows; if it goes away, the first row is
+   the one that opens.
 3. To look only at one kind, start with `/pdf`, `/images`, `/documents`,
    `/presentations`, `/spreadsheets`, `/music`, `/videos` or `/folders`.
 4. The last row searches the same words in Fushi, the file manager.
