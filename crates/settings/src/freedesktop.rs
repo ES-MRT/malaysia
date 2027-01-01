@@ -8,6 +8,7 @@ use bk::prelude::*;
 use bk::views::feedback::Alert;
 use config::{OtherDesktops, domain_path};
 use ctappearance::xdg;
+use services::accounts::set_aside;
 
 use crate::controls::{BLUE, keep, use_synced};
 use crate::localize::tr;
@@ -66,7 +67,7 @@ pub fn page() -> Pane {
                     .maybe_child(has_gtk4_css.then(|| {
                         Button::new(tr!("remove"))
                             .disabled(!own)
-                            .on_press(|_| report(retire(&gtk4_css())))
+                            .on_press(|_| report(take_away(&gtk4_css())))
                     }))
                     .child(
                         Button::new(tr!("import"))
@@ -357,15 +358,21 @@ fn not_a_link(file: &Path) -> io::Result<()> {
     }
 }
 
-fn backup_of(file: &Path) -> PathBuf {
-    let mut backup = file.as_os_str().to_owned();
-    backup.push(".bak");
-    backup.into()
+fn before_imports(sheet: &Path) -> PathBuf {
+    sheet.with_added_extension("bak")
 }
 
-fn retire(file: &Path) -> io::Result<()> {
-    not_a_link(file)?;
-    fs::rename(file, backup_of(file))
+fn take_away(sheet: &Path) -> io::Result<()> {
+    not_a_link(sheet)?;
+    let before = before_imports(sheet);
+    if !before.exists() {
+        fs::write(&before, "")?;
+    }
+    set_aside(sheet)?;
+    match fs::metadata(&before)?.len() {
+        0 => fs::remove_file(before),
+        _ => fs::rename(before, sheet),
+    }
 }
 
 fn import_gtk4_css(file: PathBuf) -> io::Result<()> {
@@ -374,10 +381,14 @@ fn import_gtk4_css(file: PathBuf) -> io::Result<()> {
 
 fn replace_sheet(css: &Path, sheet: &[u8]) -> io::Result<()> {
     not_a_link(css)?;
-    if css.exists() && !backup_of(css).exists() {
-        retire(css)?;
-    }
     fs::create_dir_all(css.parent().unwrap_or(Path::new("/")))?;
+    let before = before_imports(css);
+    match (before.exists(), css.exists()) {
+        (true, true) => set_aside(css)?,
+        (true, false) => {}
+        (false, true) => fs::rename(css, before)?,
+        (false, false) => fs::write(before, "")?,
+    }
     fs::write(css, sheet)
 }
 
@@ -416,15 +427,43 @@ fn back_to_malaysia() -> io::Result<()> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_second_imported_sheet_keeps_the_copy_of_the_one_the_first_replaced() {
+    const REMOVE: &str = "";
+
+    fn left_after(steps: &[&str]) -> Option<String> {
         let folder = std::env::temp_dir().join(format!("malaysia-sheets-{}", std::process::id()));
         let css = folder.join("gtk.css");
-        for sheet in ["own", "first", "second"] {
-            replace_sheet(&css, sheet.as_bytes()).unwrap();
+        fs::create_dir_all(&folder).unwrap();
+        for step in steps {
+            match *step {
+                REMOVE => take_away(&css),
+                "own" | "old" => fs::write(&css, step),
+                sheet => replace_sheet(&css, sheet.as_bytes()),
+            }
+            .unwrap();
         }
-        assert_eq!(fs::read(backup_of(&css)).unwrap(), b"own");
-        assert_eq!(fs::read(&css).unwrap(), b"second");
+        let left = fs::read_to_string(&css).ok();
+        let kept: Vec<String> = fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| fs::read_to_string(entry.unwrap().path()).unwrap())
+            .collect();
         fs::remove_dir_all(folder).unwrap();
+        assert!(
+            steps
+                .iter()
+                .all(|step| *step == REMOVE || kept.iter().any(|sheet| sheet == step))
+        );
+        left
+    }
+
+    #[test]
+    fn removing_gives_back_the_sheet_from_before_the_imports_and_no_order_loses_one() {
+        let own = Some("own".to_owned());
+        assert_eq!(left_after(&["own", "first", "second", REMOVE]), own);
+        assert_eq!(left_after(&["own", "first", REMOVE, "second", REMOVE]), own);
+        assert_eq!(left_after(&["old", REMOVE, "own", "first", REMOVE]), own);
+        assert_eq!(left_after(&["own", "first", REMOVE, REMOVE]), None);
+        assert_eq!(left_after(&["first", REMOVE]), None);
+        assert_eq!(left_after(&["first", "second", REMOVE]), None);
+        assert_eq!(left_after(&["first", REMOVE, "second", REMOVE]), None);
     }
 }

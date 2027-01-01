@@ -245,7 +245,7 @@ pub fn copy_to_home(home: &Path, before: Option<&[u8]>, picture: &[u8]) -> io::R
     }
 }
 
-fn set_aside(face: &Path) -> io::Result<()> {
+pub fn set_aside(face: &Path) -> io::Result<()> {
     let mut free = face.with_added_extension("bak");
     let mut taken = 1;
     while free.symlink_metadata().is_ok() {

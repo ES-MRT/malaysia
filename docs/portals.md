@@ -39,7 +39,7 @@ These stay gray until you turn on Use Your Own Themes:
 | Option | What it does |
 |---|---|
 | GTK 3 Theme | One of the installed themes. Adwaita at first. GTK 3 apps lose the traffic lights. |
-| GTK 4 and libadwaita Style Sheet | Import… takes a CSS file of yours. Remove takes it away. |
+| GTK 4 and libadwaita Style Sheet | Import… takes a CSS file of yours. Remove takes it away and brings back the one you had before. |
 | Style | How Qt draws its controls: Fusion, Windows or another one installed. |
 | Color Palette | The colors of Qt apps: the style's, or a color scheme you add with Import…. |
 | Icons | The icons of Qt apps, while Unify Icon Pack is off. |
@@ -47,8 +47,10 @@ These stay gray until you turn on Use Your Own Themes:
 A style sheet stays in use when you turn your own themes off. Click Remove before
 that.
 
-An imported style sheet goes to `~/.config/gtk-4.0/gtk.css` (the one the first
-import replaced is kept as `gtk.css.bak`) and a color scheme to
+An imported style sheet goes to `~/.config/gtk-4.0/gtk.css`. The one you had
+before the first import waits beside it as `gtk.css.bak` (empty if you had none)
+until you click Remove. The others stay there too, as `gtk.css.bak2`,
+`gtk.css.bak3` and so on, so none is lost. A color scheme goes to
 `~/.local/share/malaysia/qt-palettes`. The keys are in
 [`other-desktops.domain`](configuration.md#other-desktops).
 
