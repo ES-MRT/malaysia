@@ -415,7 +415,7 @@ impl Labels {
         &mut self,
         renderer: &mut GlesRenderer,
         index: usize,
-        name: Name,
+        (name, color): (Name, Rgba),
         grown: bool,
         limit: i32,
         scale: f64,
@@ -449,14 +449,8 @@ impl Labels {
                 }
             }
         }
-        self.fonts.refresh(
-            label,
-            renderer,
-            font,
-            design::SPACES_LABEL_COLOR,
-            limit,
-            scale,
-        )
+        self.fonts
+            .refresh(label, renderer, font, color, limit, scale)
     }
 }
 

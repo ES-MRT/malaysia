@@ -223,7 +223,7 @@ impl RenderElement<GlesRenderer> for Water {
                     pass.framebuffers[0],
                     visible,
                     captured,
-                    visible.size,
+                    Rectangle::from_size(visible.size),
                     ffi::NEAREST,
                 );
             })

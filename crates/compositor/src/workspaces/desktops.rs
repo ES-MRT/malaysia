@@ -10,6 +10,7 @@ use smithay::utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Serial}
 
 use crate::capture::transformed_size;
 use crate::displays::{display_at, map_outputs, output_geometry, unmap_outputs};
+use crate::effects::screen_frame::framed;
 use crate::frames::{Frames, monotonic_now};
 use crate::protocols::window_style::Panel;
 use crate::spring::{Motion, Spring};
@@ -550,7 +551,8 @@ impl State {
     pub fn work_area_of(&self, output: &Output) -> Option<Rectangle<i32, Logical>> {
         let screen = output_geometry(output);
         let zone = layer_map_for_output(output).non_exclusive_zone();
-        Some(Rectangle::new(screen.loc + zone.loc, zone.size))
+        let free = Rectangle::new(screen.loc + zone.loc, zone.size);
+        Some(framed(self.screen_frame.width(), screen, free))
     }
 
     pub fn active_output(&self) -> Output {

@@ -202,7 +202,14 @@ impl Effects {
         let mut labels = self.labels.borrow_mut();
         for (slot, cell, name, opacity) in cells {
             let limit = cell.size.w - 2 * inset;
-            let Some(text) = labels.desktop_name(renderer, slot, name, grown, limit, scale) else {
+            let Some(text) = labels.desktop_name(
+                renderer,
+                slot,
+                (name, self.edges.strip_inks.label),
+                grown,
+                limit,
+                scale,
+            ) else {
                 continue;
             };
             let mut location = centred(text.pixels, cell);
@@ -327,14 +334,13 @@ impl Effects {
         frame: &mut Vec<Element>,
     ) {
         for (id, bar) in self.strip.add.iter().zip(plus_bars(add, scale)) {
-            frame.push(solid(id, bar, design::SPACES_ADD_COLOR));
+            frame.push(solid(id, bar, self.edges.strip_inks.add));
         }
         if let Some(pill) = pill {
-            let lift = design::SPACES_LABEL_PILL_LIFT;
             frame.push(Element::Badge(Badge::new(
                 self.strip.pill.clone(),
                 self.shape(pill, design::SPACES_LABEL_PILL_RADIUS * scale as f32),
-                [lift, lift, lift, 0.0],
+                self.edges.strip_inks.pill,
                 Rgba::TRANSPARENT.premultiplied(),
                 0.0,
                 0.0,
@@ -361,25 +367,28 @@ impl Effects {
                 design::SPACES_STRIP_LINE,
             ));
         }
-        frame.push(match &self.backdrop {
-            Some(programs) => Element::Backdrop(Backdrop {
-                id: self.strip.bar.clone(),
-                commit: CommitCounter::default(),
-                area: strip,
-                shape: self.shape(strip, 0.0),
-                material: blur::STRIP,
-                trim: blur::NO_TRIM,
-                scale,
-                opacity: 1.0,
-                programs: programs.clone(),
-                probe: None,
-            }),
-            None => solid(
-                &self.strip.bar,
-                strip,
-                blur::STRIP.flat(self.transparency_reduced),
-            ),
-        });
+        let material = self.edges.strip;
+        frame.push(
+            match self.backdrop.as_ref().filter(|_| material.veil.a < 1.0) {
+                Some(programs) => Element::Backdrop(Backdrop {
+                    id: self.strip.bar.clone(),
+                    commit: self.style,
+                    area: strip,
+                    shape: self.shape(strip, 0.0),
+                    material,
+                    trim: blur::NO_TRIM,
+                    scale,
+                    opacity: 1.0,
+                    programs: programs.clone(),
+                    probe: None,
+                }),
+                None => solid(
+                    &self.strip.bar,
+                    strip,
+                    material.flat(self.transparency_reduced),
+                ),
+            },
+        );
         if !open {
             return;
         }

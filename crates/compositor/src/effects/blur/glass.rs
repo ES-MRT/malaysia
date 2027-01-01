@@ -622,7 +622,7 @@ impl RenderElement<GlesRenderer> for Glass {
                 blur.framebuffers[0],
                 visible,
                 captured,
-                visible.size,
+                Rectangle::from_size(visible.size),
                 ffi::NEAREST,
             )
         };

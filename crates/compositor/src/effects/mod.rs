@@ -11,6 +11,7 @@ mod label;
 mod lines;
 mod pile;
 mod play;
+pub mod screen_frame;
 mod shaded;
 mod shadow;
 mod sticky_keys;
@@ -55,6 +56,7 @@ pub use badge::Badge;
 pub use bar::Light;
 pub use blur::Backdrop;
 pub use blur::glass::{Glass, Mask};
+pub use blur::ring::{Ground, Ring};
 pub use blur::water::{Water, drop_drops, keep_drops, wet};
 use clip::scaled_about;
 pub use clip::{Clipped, Magnified, round_edges};
@@ -83,6 +85,7 @@ use corner::Curve;
 use focus_fade::FocusFade;
 use label::Labels;
 use lines::Lining;
+use screen_frame::Edges;
 use strip::Chrome;
 
 pub struct Placement {
@@ -145,6 +148,7 @@ pub struct Effects {
     sticky_keys: [[Id; 2]; 4],
     tile_drag: [Id; 4],
     strip: Chrome,
+    edges: Edges,
     labels: RefCell<Labels>,
     lines_scheme: ctdesign::FrameLines,
     shadow_scheme: ctdesign::WindowShadow,
@@ -601,6 +605,7 @@ impl Effects {
             sticky_keys: std::array::from_fn(|_| std::array::from_fn(|_| Id::new())),
             tile_drag: std::array::from_fn(|_| Id::new()),
             strip: Chrome::new(),
+            edges: Edges::new(renderer)?,
             labels: RefCell::new(Labels::new(loop_handle)),
             lines_scheme: ctdesign::FRAME_LINES_LIGHT,
             shadow_scheme: ctdesign::WINDOW_SHADOW_LIGHT,
@@ -622,6 +627,7 @@ impl Effects {
             true => design::SPACES_RING_COLOR_DARK,
             false => appearance.ring_accent,
         };
+        self.edges.restyle(appearance);
         self.bar.look = bar::Look::new(appearance);
         self.scrim = appearance.palette().scrim;
         self.dark = dark;
@@ -1173,7 +1179,11 @@ impl Effects {
         scale: f64,
         frame: &mut Vec<Element>,
     ) {
-        let Some(programs) = self.blur.as_ref() else {
+        let Some(programs) = self
+            .blur
+            .as_ref()
+            .filter(|_| !(dock && self.edges.frame.holds_dock()))
+        else {
             return;
         };
         with_states(layer.wl_surface(), |states| {

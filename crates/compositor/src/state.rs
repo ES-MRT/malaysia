@@ -55,8 +55,8 @@ use crate::cursor::Cursors;
 use crate::display_filter::{DisplayFilter, Filtered};
 use crate::displays::{output_geometry, secondary_elements};
 use crate::effects::{
-    Backdrop, Badge, Clipped, Effects, Genie, Glass, Light, Lines, Magnified, Name, Pile,
-    Placement, Played, Shadow, Title, Water, round_edges, wet,
+    Backdrop, Badge, Clipped, Effects, Genie, Glass, Ground, Light, Lines, Magnified, Name, Pile,
+    Placement, Played, Ring, Shadow, Title, Water, round_edges, wet,
 };
 use crate::frames::{Frames, mapped_windows, monotonic_now, scanout};
 use crate::layers::{
@@ -116,6 +116,8 @@ render_elements! {
     Loupe=Magnified,
     Filtered=Filtered,
     Played=Played,
+    Ring=Ring,
+    Ground=Ground,
 }
 
 impl Row<'_> {
@@ -214,6 +216,7 @@ pub fn push_shell_over_minimized(
     if let Some(at) = under_dock {
         frame.splice(at..at, pictures(false));
     }
+    effects.push_screen_frame(row, output, None, frame);
 }
 
 pub fn elements(
@@ -384,7 +387,7 @@ pub fn elements(
         output_geometry,
         &expansion.app,
     ) {
-        push_strip(
+        let bar = push_strip(
             renderer,
             effects,
             &row,
@@ -393,6 +396,9 @@ pub fn elements(
             scale,
             frame,
         );
+        if !effects.push_screen_frame(&row, output, Some(bar), frame) {
+            effects.push_strip_bar(bar, expansion.open, scale, frame);
+        }
     }
     let lifted = lifted.map(|lifted| lifted.window);
     let hovered = hovered(&row);
@@ -619,7 +625,7 @@ fn push_strip(
     output: Size<f64, Logical>,
     scale: f64,
     frame: &mut Vec<Element>,
-) {
+) -> Rectangle<i32, Physical> {
     let strip = &row.expansion.strip;
     let count = row.desktops.len();
     let shift = Point::from((0.0, top));
@@ -748,7 +754,7 @@ fn push_strip(
             effects.push_backdrop(MAX_DESKTOPS, clip, false, frame);
         }
     }
-    effects.push_strip_bar(bar, row.expansion.open, scale, frame);
+    bar
 }
 
 fn miniature(
@@ -867,6 +873,7 @@ pub struct State {
     pub minimized: Vec<Minimized>,
     pub hidden: Vec<Hidden>,
     pub dock: Dock,
+    pub screen_frame: ::config::ScreenFrame,
     pub keyboard: config::Keyboard,
     pub keys: crate::keys::Keys,
     pub mouse: config::Mouse,

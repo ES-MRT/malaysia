@@ -15,6 +15,7 @@ use smithay::utils::{FrameExtents, IsAlive, Logical, Point, Rectangle, SERIAL_CO
 use smithay::wayland::shell::xdg::ToplevelSurface;
 
 use crate::displays::output_geometry;
+use crate::effects::screen_frame::framed;
 use crate::effects::{app_id, with_text};
 use crate::shell_call::{CLOSE_EXPANSION, OPEN_EXPANSION};
 use crate::spring::{Motion, Spring};
@@ -1316,7 +1317,8 @@ impl State {
             .chain(others.iter().filter_map(|other| {
                 let screen = desktop.output_geometry(other)?;
                 let zone = layer_map_for_output(other).non_exclusive_zone();
-                let work = beside_dock(other, Rectangle::new(screen.loc + zone.loc, zone.size));
+                let free = Rectangle::new(screen.loc + zone.loc, zone.size);
+                let work = beside_dock(other, framed(self.screen_frame.width(), screen, free));
                 Some((screen, area_within(screen, work, 0)))
             }))
             .collect();

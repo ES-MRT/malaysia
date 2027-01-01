@@ -449,6 +449,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         minimized: Vec::new(),
         hidden: Vec::new(),
         dock: ::config::Dock::load(),
+        screen_frame: ::config::ScreenFrame::load(),
         keys,
         keyboard,
         mouse: ::config::Mouse::load(),

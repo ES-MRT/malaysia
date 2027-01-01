@@ -26,6 +26,8 @@ enum Reader {
     Accessibility,
     Game,
     Tiling,
+    ScreenFrame,
+    Expansion,
 }
 
 fn readers(domain: &str) -> &'static [Reader] {
@@ -39,6 +41,8 @@ fn readers(domain: &str) -> &'static [Reader] {
         "accessibility" | "appearance" => &[Reader::Accessibility],
         "game-mode" => &[Reader::Game],
         "tiling" => &[Reader::Tiling],
+        "screen-frame" => &[Reader::ScreenFrame],
+        "expansion" => &[Reader::Expansion],
         _ => &[],
     }
 }
@@ -96,6 +100,13 @@ impl State {
             Reader::Accessibility => self.apply_accessibility(),
             Reader::Game => self.reload_game(),
             Reader::Tiling => self.reload_tiling(),
+            Reader::ScreenFrame => {
+                self.screen_frame = config::ScreenFrame::load();
+                self.restyle(false);
+                self.fit_to_work_area();
+                self.rearrange_expansion();
+            }
+            Reader::Expansion => self.restyle(false),
         }
     }
 
@@ -268,6 +279,8 @@ mod tests {
         );
         assert_eq!(readers("appearance"), [Reader::Accessibility]);
         assert_eq!(readers("tiling"), [Reader::Tiling]);
+        assert_eq!(readers("screen-frame"), [Reader::ScreenFrame]);
+        assert_eq!(readers("expansion"), [Reader::Expansion]);
         assert!(readers("sound").is_empty());
         assert!(readers("wallpaper").is_empty());
     }

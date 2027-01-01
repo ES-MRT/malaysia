@@ -270,6 +270,14 @@ SPACES_SPLIT_PLACEHOLDER_LEFT Rgba spaces-strip.split-placeholder-left
 SPACES_SPLIT_PLACEHOLDER_RIGHT Rgba spaces-strip.split-placeholder-right
 SPACES_SPLIT_PLACEHOLDER_PLUS Rgba spaces-strip.split-placeholder-plus
 SPACES_SPLIT_LABEL_FADE_MS u64 spaces-strip.split-label-fade-ms
+SCREEN_FRAME_WIDTH i32 screen-frame.width
+SCREEN_FRAME_RADIUS f32 screen-frame.radius
+SCREEN_FRAME_DOCK_JOINT_RADIUS f32 screen-frame.dock-joint-radius
+SCREEN_FRAME_OPACITY f32 screen-frame.opacity
+SCREEN_FRAME_LIGHT Rgba screen-frame.light
+SCREEN_FRAME_DARK Rgba screen-frame.dark
+SCREEN_FRAME_SEPARATOR_OPACITY f32 screen-frame.separator-opacity
+SCREEN_FRAME_INDICATOR_OPACITY f32 screen-frame.indicator-opacity
 WINDOW_CASCADE_STEP i32 window.cascade-step
 WINDOW_CENTER_TOP f32 window.center-top
 WINDOW_TILE_MARGIN i32 window.tile-margin

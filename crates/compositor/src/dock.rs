@@ -33,7 +33,8 @@ impl State {
             return None;
         };
         let plate = dock_plate(&dock).size;
-        let beside = design::DOCK_EDGE_GAP.round() as i32 - strip as i32;
+        let edge_gap = design::DOCK_EDGE_GAP.round() as i32 + self.screen_frame.dock_inset();
+        let beside = edge_gap - self.screen_frame.width().max(strip as i32);
         let room = match layer.exclusive_edge {
             Some(Anchor::LEFT) => FrameExtents::new(plate.w + beside, 0, 0, 0),
             Some(Anchor::RIGHT) => FrameExtents::new(0, plate.w + beside, 0, 0),

@@ -18,11 +18,12 @@ use super::Shape;
 pub mod glass;
 mod material;
 mod probe;
+pub mod ring;
 pub mod water;
 
 pub use material::{
     DOCK, DOCK_TRIM, MODULE_VEIL, Material, NO_TRIM, PANEL, PANEL_TRIM, POCKET, SOFT_POCKET, STRIP,
-    Trim, material, wallpaper_color,
+    Trim, edge, material, wallpaper_color,
 };
 pub use probe::Probe;
 
@@ -30,6 +31,7 @@ pub use probe::Probe;
 pub struct Programs {
     pub(in crate::effects) blur: Pass,
     content: Pass,
+    pub(in crate::effects) gathered: Pass,
     finish: GlesTexProgram,
     pub(in crate::effects) mask: GlesTexProgram,
 }
@@ -63,6 +65,7 @@ pub fn compile(renderer: &mut GlesRenderer) -> Result<Option<Programs>, GlesErro
     Ok(Some(Programs {
         blur: Pass::link(renderer, include_str!("blur.frag"))?,
         content: Pass::link(renderer, &with_alpha(include_str!("blur.frag")))?,
+        gathered: Pass::link(renderer, include_str!("gather.frag"))?,
         mask: renderer.compile_custom_texture_shader(
             include_str!("mask.frag"),
             &[UniformName::new("gain", UniformType::_1f)],
@@ -371,7 +374,7 @@ fn copy(
     framebuffer: ffi::types::GLuint,
     from: Rectangle<i32, Physical>,
     into: &GlesTexture,
-    size: Size<i32, Physical>,
+    to: Rectangle<i32, Physical>,
     filter: ffi::types::GLenum,
 ) {
     unsafe {
@@ -388,10 +391,10 @@ fn copy(
             from.loc.y,
             from.loc.x + from.size.w,
             from.loc.y + from.size.h,
-            0,
-            0,
-            size.w,
-            size.h,
+            to.loc.x,
+            to.loc.y,
+            to.loc.x + to.size.w,
+            to.loc.y + to.size.h,
             ffi::COLOR_BUFFER_BIT,
             filter,
         );
@@ -401,10 +404,10 @@ fn copy(
 fn halve(gl: &ffi::Gles2, blur: &Pass, visible: Rectangle<i32, Physical>, levels: &[GlesTexture]) {
     let mut source = visible;
     for (level, framebuffer) in levels.iter().zip(blur.framebuffers.into_iter().cycle()) {
-        let size = halved(source.size);
-        copy(gl, framebuffer, source, level, size, ffi::LINEAR);
+        let smaller = Rectangle::from_size(halved(source.size));
+        copy(gl, framebuffer, source, level, smaller, ffi::LINEAR);
         unsafe { gl.BindFramebuffer(ffi::READ_FRAMEBUFFER, framebuffer) };
-        source = Rectangle::from_size(size);
+        source = smaller;
     }
 }
 

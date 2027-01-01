@@ -115,6 +115,16 @@ pub const STRIP: Material = Material {
     fade: UNFADED,
 };
 
+pub const fn edge(tint: Rgba, chosen: bool) -> Material {
+    Material {
+        veil: tint,
+        cap: if chosen { 1.0 } else { STRIP.cap },
+        solid: tint,
+        reduced: tint,
+        ..STRIP
+    }
+}
+
 const SIDEBAR: [Material; 2] = [
     Material {
         blur: ctdesign::MATERIAL_SIDEBAR_BLUR,

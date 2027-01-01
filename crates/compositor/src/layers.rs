@@ -172,9 +172,9 @@ pub fn bar_alpha(expansion: &Expansion) -> f32 {
 #[derive(Clone, Copy)]
 pub struct ShellShown {
     pub bar: f64,
-    dock: f64,
+    pub dock: f64,
     desktop: f32,
-    per_desktop: [(f64, f64); 2],
+    pub per_desktop: [(f64, f64); 2],
     pictured: bool,
 }
 

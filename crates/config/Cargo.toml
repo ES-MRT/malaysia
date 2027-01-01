@@ -8,6 +8,7 @@ license.workspace = true
 calloop.workspace = true
 ctappearance.workspace = true
 ctdesign.workspace = true
+design.workspace = true
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 tracing.workspace = true
