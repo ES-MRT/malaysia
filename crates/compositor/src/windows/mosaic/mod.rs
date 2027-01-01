@@ -5,12 +5,14 @@ use std::cell::{Cell, RefCell};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use config::{LayoutRule, NewWindows, SpaceLayout, Tiling};
+use ctdesign::Rgba;
 use smithay::desktop::Space;
 use smithay::output::Output;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as ToplevelState;
 use smithay::utils::{IsAlive, Logical, Rectangle};
 
 use crate::displays::{identity, output_geometry};
+use crate::effects::TiledLook;
 use crate::frames::Frames;
 use crate::state::State;
 use crate::windows::frame::Window;
@@ -21,7 +23,9 @@ use crate::windows::tiling::{
     filled, fits, fixed_width, kept_inside, mark_maximized, requested_frame, size_limits,
 };
 use crate::workspaces::desktops::{dismiss_popups_of, send_changed_state, suspend};
-use crate::workspaces::full_screen::{desktop_of, full_screen_window, is_full_screen, waiting};
+use crate::workspaces::full_screen::{
+    desktop_of, full_screen_window, is_full_screen, set_tiled, waiting,
+};
 use layout::Measures;
 
 pub struct Mosaic {
@@ -42,6 +46,8 @@ struct Piece {
     arranged: Cell<bool>,
     carried: Cell<bool>,
     concealed: Cell<bool>,
+    bare: Cell<bool>,
+    plain: Cell<bool>,
     target: Cell<Rectangle<i32, Logical>>,
     loose: Cell<Option<(u32, bool)>>,
 }
@@ -76,29 +82,49 @@ fn seated_in(window: &Window, space: usize, display: &Output) -> Option<usize> {
 }
 
 pub fn arranged(window: &Window) -> bool {
-    let piece = window.user_data().get::<Piece>();
-    piece.is_some_and(|piece| piece.arranged.get())
+    piece(window).arranged.get()
 }
 
 pub fn concealed(window: &Window) -> bool {
-    let piece = window.user_data().get::<Piece>();
-    piece.is_some_and(|piece| piece.concealed.get())
+    piece(window).concealed.get()
 }
 
-pub fn display_of<'a>(window: &Window, frames: &'a [Frames]) -> Option<&'a Output> {
-    let display = window.user_data().get::<Piece>()?.display.borrow();
+pub fn bare(window: &Window) -> bool {
+    piece(window).bare.get()
+}
+
+pub fn plain(window: &Window) -> bool {
+    piece(window).plain.get()
+}
+
+fn dress(window: &Window, bare: bool, plain: bool) -> bool {
+    let piece = piece(window);
+    let changed = piece.bare.replace(bare) != bare;
+    piece.plain.set(plain);
+    let edges = plain && window.draws_own_bar();
+    let toplevel = window.toplevel().unwrap();
+    changed | toplevel.with_pending_state(|state| set_tiled(&mut state.states, edges))
+}
+
+pub fn display_of<'a>(
+    window: &Window,
+    frames: &'a [Frames],
+    mirrors: &[(Output, Output)],
+) -> Option<&'a Output> {
+    let display = piece(window).display.borrow();
+    let display = display.as_ref()?;
+    let mirrors = mirrors.iter().any(|(mirror, _)| mirror == display);
     let mut outputs = frames.iter().map(|frames| &frames.output);
-    outputs.find(|output| display.as_ref() == Some(output))
+    outputs.find(|output| *output == display && !mirrors)
 }
 
 pub fn screen_of(window: &Window) -> Option<Rectangle<i32, Logical>> {
-    let display = window.user_data().get::<Piece>()?.display.borrow();
+    let display = piece(window).display.borrow();
     display.as_ref().map(output_geometry)
 }
 
 pub fn pinned(window: &Window) -> bool {
-    let piece = window.user_data().get::<Piece>();
-    piece.is_some_and(|piece| piece.display.borrow().is_some())
+    piece(window).display.borrow().is_some()
 }
 
 pub fn front_to_back(desktop: &Space<Window>) -> impl Iterator<Item = &Window> {
@@ -188,6 +214,18 @@ impl Mosaic {
         }
     }
 
+    pub fn look(&self, unfolded: f64) -> TiledLook {
+        let settings = &self.settings;
+        let color = settings
+            .border_color
+            .map(|[r, g, b]| Rgba { r, g, b, a: 1.0 });
+        let dim = f64::from(u8::from(settings.dim_inactive)) * (1.0 - unfolded.clamp(0.0, 1.0));
+        TiledLook {
+            border: settings.border.then_some((settings.border_width, color)),
+            dim: dim as f32,
+        }
+    }
+
     pub fn reread_apps(&mut self) {
         self.readings += 1;
         self.stale = true;
@@ -246,7 +284,8 @@ impl State {
         for desktop in &self.desktops {
             (desktop.id(), desktop.elements().len()).hash(&mut seen);
             for window in desktop.elements() {
-                (window.id(), tiles_by_nature(window)).hash(&mut seen);
+                let nature = (tiles_by_nature(window), window.draws_own_bar());
+                (window.id(), nature).hash(&mut seen);
             }
         }
         seen.finish()
@@ -405,9 +444,12 @@ impl State {
     fn leave_seat(&mut self, window: &Window, display: &Output) {
         let piece = piece(window);
         piece.arranged.set(false);
+        piece.bare.set(false);
+        piece.plain.set(false);
         if is_full_screen(window) || waiting(window) {
             return;
         }
+        dress(window, false, false);
         let Some(seat) = piece.seat.take() else {
             return;
         };
@@ -432,12 +474,14 @@ impl State {
         }
         let piece = piece(window);
         let fresh = !piece.arranged.replace(true);
+        let settings = &self.mosaic.settings;
+        let dressed = dress(window, !settings.title_bars, !settings.window_buttons);
         if fresh {
             mark_maximized(window.toplevel().unwrap(), false);
         }
         let same = piece.target.replace(target) == target;
         let there = self.frame_of(window).map(|frame| frame.loc) == Some(target.loc);
-        if fresh || !same || !there {
+        if fresh || dressed || !same || !there {
             self.glide(window, allowed(window, target));
         }
     }

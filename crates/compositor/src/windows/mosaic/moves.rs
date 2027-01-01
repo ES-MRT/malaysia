@@ -165,6 +165,7 @@ impl State {
 
     pub fn leave_arrangement(&self, window: &Window) -> Option<Rectangle<i32, Logical>> {
         let seat = piece(window).seat.take()?;
+        dress(window, false, false);
         let corner = output_geometry(&self.window_output(window)).loc;
         let Rectangle { loc, size } = seat.free.frame;
         Some(Rectangle::new(loc + corner, size))
@@ -215,6 +216,28 @@ impl State {
             gap,
             windows,
         })
+    }
+
+    pub fn focus_crossed(&mut self, from: Point<f64, Logical>, to: Point<f64, Logical>) {
+        if !self.mosaic.settings.focus_follows_pointer
+            || self.seat.get_pointer().unwrap().is_grabbed()
+            || self.expansion.open
+            || self.expansion.revealed
+            || self.editing()
+            || self.lock.locked()
+            || self.exclusive_surface().is_some()
+            || self.shell_under(to).is_some()
+        {
+            return;
+        }
+        let tile = |at| {
+            let (window, _) = self.window_under(at)?;
+            arranged(window).then_some(window)
+        };
+        let entered = tile(to).filter(|entered| tile(from) != Some(*entered));
+        if let Some(entered) = entered.cloned() {
+            self.focus_window(&entered, SERIAL_COUNTER.next_serial());
+        }
     }
 
     pub fn main_edge(&self, main: &Window) -> f64 {

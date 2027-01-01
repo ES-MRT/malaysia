@@ -190,9 +190,17 @@ fn clear_full_screen(states: &mut ToplevelStateSet, filled: bool) {
         states.unset(ToplevelState::Maximized);
     }
     states.unset(ToplevelState::Fullscreen);
-    for tiled in TILED {
-        states.unset(tiled);
-    }
+    set_tiled(states, false);
+}
+
+pub fn set_tiled(states: &mut ToplevelStateSet, tiled: bool) -> bool {
+    TILED.iter().fold(false, |changed, edge| {
+        changed
+            | match tiled {
+                true => states.set(*edge),
+                false => states.unset(*edge),
+            }
+    })
 }
 
 pub fn is_browser(window: &Window) -> bool {
@@ -226,7 +234,7 @@ fn fill_screen(states: &mut ToplevelStateSet, keep_bar: bool, keep_tabs: bool) {
 }
 
 pub fn show_own_bar(window: &Window, shown: bool) {
-    if !hides_its_bar_in_full_screen(window) {
+    if !is_full_screen(window) || !hides_its_bar_in_full_screen(window) {
         return;
     }
     let toplevel = window.toplevel().unwrap();
@@ -526,6 +534,7 @@ impl State {
             let keep_bar = keeps_bar && hides_its_bar_in_full_screen(&window);
             let keep_tabs = keeps_bar && is_browser(&window);
             toplevel.with_pending_state(|state| {
+                set_tiled(&mut state.states, false);
                 fill_screen(&mut state.states, keep_bar, keep_tabs);
                 state.size = Some(output.size);
             });

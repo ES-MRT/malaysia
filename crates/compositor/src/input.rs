@@ -937,6 +937,7 @@ impl State {
             .surface_under(location)
             .filter(|_| self.pick.is_none() && self.selection.is_none());
         let pointer = self.seat.get_pointer().unwrap();
+        let from = pointer.current_location();
         pointer.motion(
             self,
             under.clone(),
@@ -954,6 +955,7 @@ impl State {
         self.needs_redraw = true;
         self.track_bar(location);
         self.track_dock(location);
+        self.focus_crossed(from, location);
         under
     }
 

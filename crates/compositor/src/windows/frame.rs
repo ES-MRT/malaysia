@@ -16,7 +16,7 @@ use smithay::utils::{FrameExtents, IsAlive, Logical, Point, Rectangle, Size};
 use smithay::wayland::compositor::{Cacheable, with_states};
 use smithay::wayland::shell::xdg::ToplevelSurface;
 
-use super::mosaic::arranged;
+use super::mosaic::{arranged, bare, plain};
 use super::sheet::sheet_parent;
 use super::tiling::size_limits;
 use crate::protocols::gtk_shell::is_gtk;
@@ -25,6 +25,7 @@ use crate::protocols::window_style::{self, Panel};
 pub const BAR: i32 = TITLEBAR.thickness as i32;
 
 static ANY_LAYOUT: LazyLock<ButtonLayout> = LazyLock::new(ButtonLayout::default);
+static NO_BUTTONS: LazyLock<ButtonLayout> = LazyLock::new(|| ButtonLayout::from(String::new()));
 
 pub fn shown(surface: &WlSurface) -> bool {
     with_renderer_surface_state(surface, |state| state.buffer().is_some()).unwrap_or(false)
@@ -147,6 +148,9 @@ impl Window {
     }
 
     pub fn bar(&self) -> i32 {
+        if bare(self) {
+            return 0;
+        }
         let toplevel = self.toplevel().unwrap();
         let (revealed, lent) = self
             .user_data()
@@ -206,6 +210,7 @@ impl Window {
             return None;
         }
         let frame = self.geometry();
+        let layout = if plain(self) { &NO_BUTTONS } else { layout };
         part(
             point - frame.loc.to_f64(),
             frame.size.to_f64(),

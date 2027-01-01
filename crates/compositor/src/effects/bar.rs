@@ -20,6 +20,7 @@ use super::shaded::Shaded;
 use super::{Badge, Cut, Effects, Placement, blur, material_area, pixels, placed};
 use crate::state::Element;
 use crate::windows::frame::Window;
+use crate::windows::mosaic::plain;
 use crate::windows::title_bar::{LightsFade, lights_fade};
 use crate::workspaces::full_screen::is_full_screen;
 
@@ -346,7 +347,11 @@ impl Effects {
         );
         let visuals = visual(&look.lights, input);
         let width = f64::from(window.geometry().size.w);
-        for (slot, &kind) in look.layout.kinds().iter().enumerate() {
+        let kinds = match plain(window) {
+            true => &[],
+            false => look.layout.kinds(),
+        };
+        for (slot, &kind) in kinds.iter().enumerate() {
             let index = TITLEBAR
                 .buttons
                 .order

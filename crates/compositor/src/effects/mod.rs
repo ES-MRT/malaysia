@@ -73,6 +73,7 @@ use crate::protocols::window_style::{self, corner_radius};
 use crate::state::{Element, State};
 use crate::windows::closing;
 use crate::windows::frame::{self, Window, shown};
+use crate::windows::mosaic::arranged;
 use crate::windows::popover::appearing;
 use crate::windows::sheet::{
     Presented, has_alert_corners, panel_effect, presenting, sheet_parent, veiled,
@@ -91,6 +92,12 @@ pub struct Placement {
     pub ringed: bool,
     pub title: Option<Title>,
     pub roundness: f32,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct TiledLook {
+    pub border: Option<(u8, Option<ctdesign::Rgba>)>,
+    pub dim: f32,
 }
 
 pub enum Title {
@@ -122,6 +129,7 @@ pub struct Effects {
     dark: bool,
     transparency_reduced: bool,
     pub windows_shown: Cell<f32>,
+    pub tiled: Cell<TiledLook>,
     pub regions_fading: Cell<bool>,
     pub probing: Rc<Cell<bool>>,
     wallpaper_tinted: bool,
@@ -243,9 +251,12 @@ struct Look {
     expansion: f64,
     style: CommitCounter,
     arrow: Arrow,
+    border: Option<(i32, ctdesign::Rgba)>,
 }
 
 struct Drawn {
+    border: Id,
+    dim: Id,
     lines: Id,
     shadow: Id,
     veil: Id,
@@ -435,6 +446,8 @@ fn drawn(data: &UserDataMap, look: Look) -> RefMut<'_, Drawn> {
     let mut drawn = data
         .get_or_insert(|| {
             RefCell::new(Drawn {
+                border: Id::new(),
+                dim: Id::new(),
                 lines: Id::new(),
                 shadow: Id::new(),
                 veil: Id::new(),
@@ -571,6 +584,7 @@ impl Effects {
             blur,
             dark: false,
             windows_shown: Cell::new(1.0),
+            tiled: Cell::default(),
             regions_fading: Cell::new(false),
             probing: Rc::default(),
             transparency_reduced: false,
@@ -806,6 +820,15 @@ impl Effects {
             (_, _, true) => self.shadow_scheme.main,
             _ => self.shadow_scheme.inactive,
         };
+        let tiled = match arranged(window) {
+            true => self.tiled.get(),
+            false => TiledLook::default(),
+        };
+        let accent = self.appearance.map(|appearance| appearance.accent);
+        let border = tiled.border.filter(|_| main).and_then(|(width, color)| {
+            let width = pixels(f64::from(width), scale * expansion);
+            Some((width, color.or(accent)?))
+        });
         let drawn = drawn(
             window.user_data(),
             Look {
@@ -816,6 +839,7 @@ impl Effects {
                 expansion,
                 style: self.style,
                 arrow: Arrow::default(),
+                border,
             },
         );
         let base = Cut {
@@ -869,6 +893,18 @@ impl Effects {
                 self.lines.clone(),
             )));
         }
+        if let Some((width, color)) = border {
+            let mut lines = Lines::new(
+                drawn.border.clone(),
+                drawn.commit,
+                shape,
+                width,
+                Lining::plain(color, ctdesign::Rgba::TRANSPARENT),
+                self.lines.clone(),
+            );
+            lines.opacity = opacity;
+            frame.push(Element::Lines(lines));
+        }
         if roundness > 0.0 && blurred {
             self.push_water(surface, shape.bounds.loc, scale, frame);
         }
@@ -884,20 +920,25 @@ impl Effects {
             lines.opacity = opacity * roundness;
             frame.push(Element::Lines(lines));
         }
-        let veil = veiled(window);
-        if veil > 0.0 {
-            let mut scrim = Badge::new(
-                drawn.veil.clone(),
-                shape,
-                self.scrim.premultiplied(),
-                [0.0; 4],
-                0.0,
-                0.0,
-                self.badge.clone(),
-            );
-            scrim.commit = drawn.commit;
-            scrim.opacity = opacity * veil;
-            frame.push(Element::Badge(scrim));
+        let dim = if main { 0.0 } else { tiled.dim };
+        for (id, color, share) in [
+            (&drawn.veil, self.scrim, veiled(window)),
+            (&drawn.dim, design::TILING_DIM, dim),
+        ] {
+            if share > 0.0 {
+                let mut scrim = Badge::new(
+                    id.clone(),
+                    shape,
+                    color.premultiplied(),
+                    [0.0; 4],
+                    0.0,
+                    0.0,
+                    self.badge.clone(),
+                );
+                scrim.commit = drawn.commit;
+                scrim.opacity = opacity * share;
+                frame.push(Element::Badge(scrim));
+            }
         }
         let cut = Cut {
             window: Some(shape),
@@ -1630,6 +1671,7 @@ impl Effects {
                     expansion: cut.expansion,
                     style: self.style,
                     arrow: shape.arrow,
+                    border: None,
                 },
             );
             let mut lines = Lines::new(
@@ -1679,6 +1721,7 @@ impl Effects {
                 expansion: 1.0,
                 style: self.style,
                 arrow: Arrow::default(),
+                border: None,
             },
         );
         let mut lines = Lines::new(

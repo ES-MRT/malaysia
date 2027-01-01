@@ -100,7 +100,7 @@ pub struct Sight<'a> {
 impl<'a> Sight<'a> {
     pub fn home(&self, window: &Window, frame: Rectangle<i32, Logical>) -> &'a Output {
         let centre = (frame.loc + frame.size.downscale(2)).to_f64();
-        mosaic::display_of(window, self.frames)
+        mosaic::display_of(window, self.frames, self.mirrors)
             .or_else(|| display_at(self.frames, self.mirrors, centre))
             .unwrap_or(self.main)
     }
@@ -568,7 +568,7 @@ impl State {
     }
 
     pub fn window_output(&self, window: &Window) -> Output {
-        if let Some(display) = mosaic::display_of(window, &self.frames) {
+        if let Some(display) = mosaic::display_of(window, &self.frames, &self.mirrors) {
             return display.clone();
         }
         let frame = self

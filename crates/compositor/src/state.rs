@@ -444,7 +444,7 @@ pub fn elements(
         let windows = in_front
             .into_iter()
             .chain(front_to_back(desktop).filter(|window| Some(*window) != in_front))
-            .filter(|window| spreads || !concealed(window));
+            .filter(|window| expansion.progress.value > 0.0 || !concealed(window));
         for window in windows {
             if Some(window) == lifted || !of_app(window, expansion.app.as_ref()) {
                 continue;
@@ -1190,8 +1190,11 @@ impl State {
             edits_lock,
             shade: self.bar_reveal.shade.value as f32,
         };
+        let tiled = self.mosaic.look(self.expansion.progress.value);
         let (renderer, effects) = self.backend.renderer_and_effects();
+        effects.tiled.set(tiled);
         elements(renderer, effects, row, output, &mut self.frame_elements);
+        effects.tiled.take();
     }
 
     pub fn frame_done(&mut self, index: usize) {
