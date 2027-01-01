@@ -222,8 +222,14 @@ City and World Clock move their second hand once a second, in full color only.
 ### Data
 
 - **Files instead of accounts.** A folder of plain files works with any
-  synchronizer and needs no server. In `Calendars`, a repeated event is followed
-  by day, week, month or year.
+  synchronizer and needs no server.
+- **Calendars.** A repeated event is followed by day, week, month or year, as RFC
+  5545 says. The name of its time zone is looked for among the system's, then
+  among the rules the file carries (`VTIMEZONE`), the only place that explains
+  Outlook's names, such as `Romance Standard Time`. An event whose zone is in
+  neither shows at the hour written in it. Not followed: extra dates (`RDATE`), and
+  rules by the hour, by week number, by day of the year, or by year with a weekday
+  or a day of the month but no month.
 - **`curl` instead of a library.** Downloads are few and small, so `net.rs`
   starts `curl` and keeps the answer in the cache. A failed one is tried again
   after five minutes at the soonest.

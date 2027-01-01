@@ -151,6 +151,10 @@ pub(super) fn offset(zone: &str, now: i64) -> i64 {
     if zone.is_empty() {
         return config::local_time(now).tm_gmtoff;
     }
+    known_offset(zone, now).unwrap_or_default()
+}
+
+pub(super) fn known_offset(zone: &str, now: i64) -> Option<i64> {
     thread_local! {
         static ZONES: RefCell<HashMap<String, Option<TimeZone>>> = RefCell::default();
     }
@@ -158,10 +162,8 @@ pub(super) fn offset(zone: &str, now: i64) -> i64 {
         if !zones.contains_key(zone) {
             zones.insert(zone.to_owned(), read_zone(zone));
         }
-        zones[zone]
-            .as_ref()
-            .and_then(|zone| zone.find_local_time_type(now).ok())
-            .map_or(0, |local| i64::from(local.ut_offset()))
+        let local = zones[zone].as_ref()?.find_local_time_type(now).ok()?;
+        Some(i64::from(local.ut_offset()))
     })
 }
 
