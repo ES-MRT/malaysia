@@ -135,6 +135,12 @@ EXPANSION_TITLE_COLOR Rgba expansion.title-color
 EXPANSION_TITLE_FILL Rgba expansion.title-fill
 EXPANSION_CAPTION_COLOR Rgba expansion.caption-color
 EXPANSION_GRID_GAP i32 expansion.grid-gap
+EXPANSION_LOOSE_GAP i32 expansion.loose-gap
+EXPANSION_SEEN_FRAME_WIDTH i32 expansion.seen-frame-width
+EXPANSION_SEEN_FRAME_GAP i32 expansion.seen-frame-gap
+EXPANSION_SEEN_FRAME_RADIUS f32 expansion.seen-frame-radius
+EXPANSION_SEEN_FRAME_COLOR Rgba expansion.seen-frame-color
+EXPANSION_SEEN_FRAME_EDGE Rgba expansion.seen-frame-edge
 FULL_SCREEN_BACKGROUND Rgba full-screen.background
 SWIPE_DISTANCE_VERTICAL f64 swipe.distance-vertical
 SWIPE_DISTANCE_HORIZONTAL f64 swipe.distance-horizontal

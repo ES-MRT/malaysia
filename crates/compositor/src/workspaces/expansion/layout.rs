@@ -14,6 +14,7 @@ const LONE_INSET: f64 = design::EXPANSION_LONE_INSET as f64;
 const LONE_HEIGHT_CAP_INSET: f64 = design::EXPANSION_LONE_HEIGHT_INSET as f64;
 const SAME_CENTRE: f64 = 1e-9;
 const GRID_GAP: f64 = design::EXPANSION_GRID_GAP as f64;
+const LOOSE_GAP: f64 = design::EXPANSION_LOOSE_GAP as f64;
 const CAPTION_HEIGHT: f64 =
     design::EXPANSION_TITLE_FONT.line_height as f64 + design::SPACES_LABEL_GAP as f64;
 
@@ -109,6 +110,60 @@ pub fn grid(
         )
     }));
     scale
+}
+
+pub fn to_scale(
+    area: Rectangle<f64, Logical>,
+    whole: Rectangle<f64, Logical>,
+    frames: &[Rectangle<f64, Logical>],
+    slots: &mut Vec<Rectangle<f64, Logical>>,
+) -> f64 {
+    let scale = 1f64
+        .min(area.size.w / whole.size.w)
+        .min(area.size.h / whole.size.h);
+    let corner = centre(area) - (whole.size.upscale(scale) / 2.0).to_point();
+    slots.clear();
+    slots.extend(frames.iter().map(|frame| {
+        let from_corner = (frame.loc - whole.loc).upscale(scale);
+        Rectangle::new(corner + from_corner, frame.size.upscale(scale))
+    }));
+    scale
+}
+
+pub fn ribbon(
+    area: Rectangle<f64, Logical>,
+    (work, edge): (Rectangle<f64, Logical>, f64),
+    frames: &mut [Rectangle<f64, Logical>],
+    tiled: impl Fn(usize) -> bool,
+    slots: &mut Vec<Rectangle<f64, Logical>>,
+) -> (f64, bool) {
+    let (mut left, mut right) = (work.loc.x, work.loc.x + work.size.w);
+    for (_, frame) in frames.iter().enumerate().filter(|(at, _)| tiled(*at)) {
+        left = left.min(frame.loc.x - edge);
+        right = right.max(frame.loc.x + frame.size.w + edge);
+    }
+    let wider = right - left > work.size.w;
+    for (_, frame) in frames.iter_mut().enumerate().filter(|(at, _)| !tiled(*at)) {
+        let top = work.loc.y + (work.size.h - frame.size.h) / 2.0;
+        frame.loc = (right + LOOSE_GAP, top).into();
+        right = frame.loc.x + frame.size.w;
+    }
+    let row = Rectangle::new(
+        (left, work.loc.y).into(),
+        (right - left, work.size.h).into(),
+    );
+    (to_scale(area, row, frames, slots), wider)
+}
+
+pub fn drawn_with(
+    part: Rectangle<f64, Logical>,
+    window: Point<f64, Logical>,
+    (drawn, scale): (Point<f64, Logical>, f64),
+) -> Rectangle<f64, Logical> {
+    Rectangle::new(
+        drawn + (part.loc - window).upscale(scale),
+        part.size.upscale(scale),
+    )
 }
 
 pub fn preview(
@@ -340,6 +395,79 @@ mod tests {
             slots,
             scale,
         }
+    }
+
+    fn work() -> Rectangle<f64, Logical> {
+        rectangle([0.0, 30.0, 1600.0, 870.0])
+    }
+
+    #[test]
+    fn a_tiled_desktop_keeps_its_arrangement_smaller_and_centred_in_the_area() {
+        let area = rectangle([20.0, 166.0, 1560.0, 710.0]);
+        let frames = [
+            rectangle([10.0, 40.0, 865.0, 850.0]),
+            rectangle([885.0, 40.0, 705.0, 850.0]),
+        ];
+        let mut slots = Vec::new();
+        let scale = to_scale(area, work(), &frames, &mut slots);
+        assert!((scale - 710.0 / 870.0).abs() < 1e-9);
+        let gap =
+            |slots: &[Rectangle<f64, Logical>]| slots[1].loc.x - slots[0].loc.x - slots[0].size.w;
+        assert!((gap(&slots) - 10.0 * scale).abs() < 1e-9);
+        let left = slots[0].loc.x - 10.0 * scale - area.loc.x;
+        let right = area.loc.x + area.size.w - slots[1].loc.x - slots[1].size.w - 10.0 * scale;
+        assert!((left - right).abs() < 1e-9 && left > 0.0);
+        assert!((slots[0].loc.y - area.loc.y - 10.0 * scale).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_ribbon_is_one_line_as_wide_as_the_area_with_the_loose_windows_after_its_end() {
+        let area = rectangle([20.0, 166.0, 1560.0, 710.0]);
+        let tile = |place: f64| rectangle([10.0 + (place - 1.0) * 795.0, 40.0, 785.0, 850.0]);
+        let mut frames = vec![tile(0.0), rectangle([500.0, 300.0, 400.0, 300.0])];
+        frames.extend([tile(1.0), tile(2.0), tile(3.0)]);
+        let mut slots = Vec::new();
+        let (scale, wider) = ribbon(area, (work(), 10.0), &mut frames, |at| at != 1, &mut slots);
+        let row = 4.0 * 795.0 + 10.0 + LOOSE_GAP + 400.0;
+        assert!(
+            wider && (scale - 1560.0 / row).abs() < 1e-9,
+            "{scale} {row}"
+        );
+        assert!((slots[0].loc.x - 10.0 * scale - area.loc.x).abs() < 1e-9);
+        for pair in [[0, 2], [2, 3], [3, 4]] {
+            let [left, right] = pair.map(|at: usize| slots[at]);
+            assert!((right.loc.x - left.loc.x - 795.0 * scale).abs() < 1e-9);
+            assert_eq!(right.loc.y, left.loc.y);
+        }
+        assert!(slots[1].loc.x > slots[4].loc.x + slots[4].size.w);
+        let right = slots[1].loc.x + slots[1].size.w;
+        assert!((right - area.loc.x - area.size.w).abs() < 1e-9);
+        let seen = drawn_with(work(), frames[2].loc, (slots[2].loc, scale));
+        assert!((seen.loc.x - area.loc.x - 795.0 * scale).abs() < 1e-9);
+        assert!((seen.size.w - 1600.0 * scale).abs() < 1e-9);
+        assert!((seen.loc.y - (slots[2].loc.y - 10.0 * scale)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_ribbon_that_fits_in_the_screen_needs_no_frame_around_what_is_seen() {
+        let mut frames = [
+            rectangle([10.0, 40.0, 785.0, 850.0]),
+            rectangle([805.0, 40.0, 785.0, 850.0]),
+        ];
+        let spread = |frames: &mut [_]| {
+            ribbon(
+                rectangle(MEASURED_AREA),
+                (work(), 10.0),
+                frames,
+                |_| true,
+                &mut Vec::new(),
+            )
+        };
+        assert!(!spread(&mut frames).1);
+        assert_eq!(
+            drawn_with(work(), frames[1].loc, (frames[1].loc, 1.0)),
+            work()
+        );
     }
 
     fn largest_edge_error(

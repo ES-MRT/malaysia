@@ -447,6 +447,13 @@ pub fn elements(
             effects.push_no_windows(renderer, area, opacity, scale, frame);
             no_windows_shown = true;
         }
+        if let Some(screen) = desktop
+            .output_geometry(output)
+            .filter(|_| index == expansion.desktop && strip_x.abs() < width)
+        {
+            let offset = (strip_x, 0).into();
+            effects.push_seen_frame(expansion, desktop, screen, offset, scale, frame);
+        }
         let in_front = previewed.filter(|_| index == expansion.desktop);
         let windows = in_front
             .into_iter()

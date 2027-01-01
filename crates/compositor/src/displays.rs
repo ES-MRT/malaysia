@@ -213,6 +213,7 @@ pub fn secondary_elements(
         let sheeted_main = main_window(desktop).filter(|_| focused);
         let hovered = hovered(&row);
         let spreads = expansion.progress.value > 0.0;
+        effects.push_seen_frame(expansion, desktop, screen, Point::default(), scale, frame);
         for window in front_to_back(desktop).filter(|window| spreads || !concealed(window)) {
             let Some(geometry) = desktop
                 .element_geometry(window)

@@ -9,19 +9,22 @@ use smithay::backend::renderer::element::utils::CropRenderElement;
 use smithay::backend::renderer::element::{Id, Kind};
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::backend::renderer::utils::CommitCounter;
+use smithay::desktop::Space;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::utils::{FrameExtents, Physical, Point, Rectangle};
+use smithay::utils::{FrameExtents, Logical, Physical, Point, Rectangle};
 use smithay::wayland::compositor::with_states;
 
 use super::label::{Name, centred};
 use super::{
     Backdrop, Badge, Clipped, Effects, Lines, Lining, Placement, Shadow, blur, material_area,
-    pixels, shadow, solid,
+    pixels, round_edges, shadow, solid,
 };
 use crate::protocols::color;
 use crate::protocols::effects::{MAX_RECTS, committed};
 use crate::state::Element;
+use crate::windows::frame::Window;
 use crate::workspaces::desktops::MAX_DESKTOPS;
+use crate::workspaces::expansion::Expansion;
 
 struct ThumbnailMaterials([Id; MAX_RECTS]);
 
@@ -38,6 +41,7 @@ pub struct Chrome {
     backdrops: [Id; MAX_DESKTOPS + 1],
     shades: [Id; MAX_DESKTOPS],
     reveal_frame: Id,
+    seen_frame: [Id; 2],
     placeholders: [Id; 2],
     placeholder_plus: [[Id; 2]; 2],
 }
@@ -57,6 +61,7 @@ impl Chrome {
             backdrops: std::array::from_fn(|_| Id::new()),
             shades: std::array::from_fn(|_| Id::new()),
             reveal_frame: Id::new(),
+            seen_frame: [Id::new(), Id::new()],
             placeholders: [Id::new(), Id::new()],
             placeholder_plus: std::array::from_fn(|_| [Id::new(), Id::new()]),
         }
@@ -270,6 +275,47 @@ impl Effects {
         );
         lines.opacity = shown;
         frame.push(Element::Lines(lines));
+    }
+
+    pub fn push_seen_frame(
+        &self,
+        expansion: &Expansion,
+        desktop: &Space<Window>,
+        screen: Rectangle<i32, Logical>,
+        offset: Point<i32, Physical>,
+        scale: f64,
+        frame: &mut Vec<Element>,
+    ) {
+        let shown = expansion.progress.value.clamp(0.0, 1.0) as f32;
+        let mut parts = expansion.seen_parts(desktop).filter(|_| shown > 0.0);
+        let Some(mut seen) = parts.find(|part| part.overlaps(screen.to_f64())) else {
+            return;
+        };
+        seen.loc -= screen.loc.to_f64();
+        let mut seen = round_edges(seen.to_physical(scale));
+        seen.loc += offset;
+        let commit = CommitCounter::from((shown * f32::from(u8::MAX)) as usize);
+        let width = pixels(f64::from(design::EXPANSION_SEEN_FRAME_WIDTH), scale);
+        let line = pixels(f64::from(ctdesign::FRAME_LINE_WIDTH), scale);
+        let gap = pixels(f64::from(design::EXPANSION_SEEN_FRAME_GAP), scale);
+        let radius = design::EXPANSION_SEEN_FRAME_RADIUS * scale as f32;
+        let rings = [
+            (gap, width, design::EXPANSION_SEEN_FRAME_COLOR),
+            (gap + width, line, design::EXPANSION_SEEN_FRAME_EDGE),
+        ];
+        for (id, (gap, width, color)) in self.strip.seen_frame.iter().zip(rings) {
+            let bounds = seen + FrameExtents::new(gap, gap, gap, gap);
+            let mut ring = Lines::new(
+                id.clone(),
+                commit,
+                self.shape(bounds, radius + gap as f32),
+                width,
+                Lining::plain(color, Rgba::TRANSPARENT),
+                self.lines.clone(),
+            );
+            ring.opacity = shown;
+            frame.push(Element::Lines(ring));
+        }
     }
 
     pub fn push_backdrop(

@@ -6,8 +6,9 @@ use std::cell::Cell;
 use std::iter;
 use std::time::Duration;
 
+use ::config::SpaceLayout;
 use smithay::backend::input::InputTime;
-use smithay::desktop::{Space, layer_map_for_output};
+use smithay::desktop::Space;
 use smithay::output::Output;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::wayland_server::Resource;
@@ -15,20 +16,19 @@ use smithay::utils::{FrameExtents, IsAlive, Logical, Point, Rectangle, SERIAL_CO
 use smithay::wayland::shell::xdg::ToplevelSurface;
 
 use crate::displays::output_geometry;
-use crate::effects::screen_frame::framed;
 use crate::effects::{app_id, with_text};
 use crate::shell_call::{CLOSE_EXPANSION, OPEN_EXPANSION};
 use crate::spring::{Motion, Spring};
 use crate::state::State;
 use crate::windows::frame::Window;
-use crate::windows::mosaic::screen_of;
+use crate::windows::mosaic::{arranged, screen_of};
 use crate::windows::sheet::{sheet_parent, system_window};
 use crate::windows::window_grab::{Drag, WindowGrab};
 use crate::workspaces::desktops::{Direction, move_window, send_changed_state};
 use crate::workspaces::full_screen::{
     asks_full_screen, full_screen_window, is_full_screen, waiting,
 };
-use layout::{arrange, grid, preview};
+use layout::{arrange, drawn_with, grid, preview, ribbon, to_scale};
 use strip::{EXPANDED_HEIGHT, Hit, Strip, fitted, miniature, split_shares};
 
 const OMEGA: f64 = design::EXPANSION_OMEGA as f64;
@@ -73,6 +73,7 @@ pub struct Expansion {
     pub ghost: Option<Ghost>,
     work: Rectangle<i32, Logical>,
     elsewhere: Vec<Rectangle<i32, Logical>>,
+    ribbons: Vec<(Window, Rectangle<i32, Logical>)>,
     pub revealed: bool,
     reveal: Spring,
     screen: Rectangle<i32, Logical>,
@@ -190,6 +191,13 @@ fn held_scale(y: f64, start_y: f64, start_scale: f64) -> f64 {
     start_scale + (DRAG_FLOOR_SCALE - start_scale) * risen
 }
 
+struct Spot {
+    screen: Rectangle<i32, Logical>,
+    area: Rectangle<f64, Logical>,
+    work: Rectangle<i32, Logical>,
+    layout: SpaceLayout,
+}
+
 struct Slot {
     loc: Cell<(Point<f64, Logical>, f64)>,
     before_growth: Cell<(Point<f64, Logical>, f64)>,
@@ -261,6 +269,13 @@ fn area_within(
     )
 }
 
+fn side_by_side(layout: SpaceLayout) -> bool {
+    matches!(
+        layout,
+        SpaceLayout::MainAndStack | SpaceLayout::Columns | SpaceLayout::Grid | SpaceLayout::Spiral
+    )
+}
+
 fn home(
     frame: Rectangle<f64, Logical>,
     screens: impl Iterator<Item = Rectangle<i32, Logical>>,
@@ -300,20 +315,33 @@ impl Expansion {
         window: &Window,
         frame: Rectangle<i32, Logical>,
     ) -> (Point<f64, Logical>, f64) {
-        let own = frame.loc.to_f64();
+        let placed = self.placed(window, frame.loc.to_f64());
+        match self.previewed.as_ref() == Some(window) {
+            true => mixed(placed, self.preview_target, self.previewing.value),
+            false => placed,
+        }
+    }
+
+    fn placed(&self, window: &Window, own: Point<f64, Logical>) -> (Point<f64, Logical>, f64) {
         let Some(slot) = self.slot_of(window) else {
             return (own, 1.0);
         };
         let (loc, scale) = self.aimed(slot, own);
         let (off, scale_off) = slot.off_slot.get();
-        let (loc, scale) = (
+        (
             loc + off.upscale(self.unsettled.value),
             scale + scale_off * self.unsettled.value,
-        );
-        if self.previewed.as_ref() != Some(window) {
-            return (loc, scale);
-        }
-        mixed((loc, scale), self.preview_target, self.previewing.value)
+        )
+    }
+
+    pub fn seen_parts(
+        &self,
+        desktop: &Space<Window>,
+    ) -> impl Iterator<Item = Rectangle<f64, Logical>> {
+        self.ribbons.iter().filter_map(|(window, work)| {
+            let own = desktop.element_location(window)?.to_f64();
+            Some(drawn_with(work.to_f64(), own, self.placed(window, own)))
+        })
     }
 
     pub fn attached(&self, window: &Window) -> bool {
@@ -618,6 +646,7 @@ impl State {
             expansion.openings += 1;
             expansion.strip = Strip::default();
             expansion.strip_in = Spring::default();
+            expansion.ribbons.clear();
             expansion.app = None;
             self.suspend_hidden_desktops();
         }
@@ -1313,19 +1342,29 @@ impl State {
             laid_out(desktop, expansion.app.as_ref(), &expansion.elsewhere)
                 .map(|(_, frame)| frame.to_f64()),
         );
-        let screens: Vec<_> = iter::once((output, expansion.area(output)))
-            .chain(others.iter().filter_map(|other| {
+        let spot = |display: &Output, screen, area| {
+            Some(Spot {
+                screen,
+                area,
+                work: self.work_area_of(display)?,
+                layout: self.layout_on(display),
+            })
+        };
+        let spots: Vec<_> = iter::once(spot(&self.output, output, self.expansion.area(output)))
+            .chain(others.iter().map(|other| {
                 let screen = desktop.output_geometry(other)?;
-                let zone = layer_map_for_output(other).non_exclusive_zone();
-                let free = Rectangle::new(screen.loc + zone.loc, zone.size);
-                let work = beside_dock(other, framed(self.screen_frame.width(), screen, free));
-                Some((screen, area_within(screen, work, 0)))
+                let work = beside_dock(other, self.work_area_of(other)?);
+                spot(other, screen, area_within(screen, work, 0))
             }))
+            .flatten()
             .collect();
+        let edge = f64::from(self.mosaic.settings().edge_gap);
+        let expansion = &mut self.expansion;
+        expansion.ribbons.clear();
         let homes: Vec<usize> = laid_out(desktop, expansion.app.as_ref(), &expansion.elsewhere)
             .map(|(window, frame)| {
                 let seen_from = screen_of(window).unwrap_or(frame).to_f64();
-                home(seen_from, screens.iter().map(|(screen, _)| *screen))
+                home(seen_from, spots.iter().map(|spot| spot.screen))
             })
             .collect();
         let parents: Vec<Option<usize>> =
@@ -1337,18 +1376,32 @@ impl State {
                 })
                 .collect();
         let mut placed = vec![(Rectangle::default(), 1.0); homes.len()];
-        for (index, (_, area)) in screens.iter().enumerate() {
-            let (homed, frames): (Vec<usize>, Vec<_>) = homes
+        let windows: Vec<&Window> = laid_out(desktop, expansion.app.as_ref(), &expansion.elsewhere)
+            .map(|(window, _)| window)
+            .collect();
+        for (index, spot) in spots.iter().enumerate() {
+            let (homed, mut frames): (Vec<usize>, Vec<_>) = homes
                 .iter()
                 .zip(&expansion.frames)
                 .enumerate()
                 .filter(|(at, (home, _))| **home == index && parents[*at].is_none())
                 .map(|(at, (_, frame))| (at, *frame))
                 .unzip();
-            let scale = if expansion.app.is_some() {
-                grid(*area, &frames, &mut expansion.slots)
-            } else {
-                arrange(*area, &frames, &mut expansion.slots, &mut expansion.pushes)
+            let (area, work, slots) = (spot.area, spot.work.to_f64(), &mut expansion.slots);
+            let tiled = |at: usize| arranged(windows[homed[at]]);
+            let first = (0..homed.len()).find(|at| tiled(*at));
+            let scale = match (&expansion.app, spot.layout, first) {
+                (Some(_), ..) => grid(area, &frames, slots),
+                (None, SpaceLayout::Ribbon, Some(first)) => {
+                    let (scale, wider) = ribbon(area, (work, edge), &mut frames, tiled, slots);
+                    let seen = (windows[homed[first]].clone(), spot.work);
+                    expansion.ribbons.extend(wider.then_some(seen));
+                    scale
+                }
+                (None, layout, Some(_)) if side_by_side(layout) && (0..homed.len()).all(tiled) => {
+                    to_scale(area, work, &frames, slots)
+                }
+                _ => arrange(area, &frames, slots, &mut expansion.pushes),
             };
             for (at, slot) in homed.into_iter().zip(&expansion.slots) {
                 placed[at] = (*slot, scale);
