@@ -15,7 +15,7 @@ const FIREFOX_TAB_BAR_HEIGHT: u32 = 44;
 const GTK3_HEADER_SPACING: u32 = 6;
 const GTK3_TITLEBUTTON_ICON: u32 = 16;
 const GTK4_HEADER_SPACING: u32 = 6;
-const GTK_TILED: &str = "window.tiled-top.tiled-right.tiled-bottom.tiled-left";
+const GTK_TILED: &str = "window.tiled-top.tiled-right.tiled-bottom.tiled-left:not(.maximized)";
 const FIREFOX_TILED: &str = ":root:is([tiled], [gtktiledwindow]:not([gtktiledwindow=\"false\"]))";
 const ADWAITA_BACKDROP_BARS: &str =
     "headerbar:backdrop > windowhandle, toolbarview > .top-bar:backdrop > windowhandle";
