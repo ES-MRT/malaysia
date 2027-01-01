@@ -198,7 +198,7 @@ fn settings_view(instance: Option<Instance>) -> impl IntoElement {
         .pane(accessibility::pane())
         .pane(appearance::pane())
         .pane(menu_bar::pane(battery))
-        .pane(desktop_dock::pane())
+        .pane(desktop_dock::pane(&offered))
         .pane(wallpaper::pane(&gallery, screens.clone(), chosen, selected))
         .pane(lock_screen::pane(
             battery,

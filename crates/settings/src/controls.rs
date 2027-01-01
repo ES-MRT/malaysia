@@ -154,12 +154,14 @@ pub fn taken(mut field: State<PasswordField>) -> Option<Zeroizing<String>> {
     secret
 }
 
-pub fn done_row(mut open: State<bool>) -> HStack {
-    HStack::new().child(Spacer::new()).child(
-        Button::new(tr!("done"))
-            .keyboard_shortcut(Shortcut::CANCEL_ACTION)
-            .on_press(move |_| open.set(false)),
-    )
+pub fn done_button(mut open: State<bool>) -> Button {
+    Button::new(tr!("done"))
+        .keyboard_shortcut(Shortcut::CANCEL_ACTION)
+        .on_press(move |_| open.set(false))
+}
+
+pub fn done_row(open: State<bool>) -> HStack {
+    HStack::new().child(Spacer::new()).child(done_button(open))
 }
 
 pub fn secondary(text: impl Into<Cow<'static, str>>) -> Text {

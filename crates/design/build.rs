@@ -217,6 +217,8 @@ PICTURE_ROWS [f32;2] settings-general.picture-rows
 SETTINGS_SHORTCUTS_WIDTH f32 settings-general.shortcuts-width
 SETTINGS_SHORTCUTS_HEIGHT f32 settings-general.shortcuts-height
 SETTINGS_SHORTCUT_GROUPS_WIDTH f32 settings-general.shortcut-groups-width
+SETTINGS_LAYOUT_CARD [f32;2] settings-general.layout-card
+SETTINGS_TILING_SHEET [f32;2] settings-general.tiling-sheet
 SETTINGS_SHORTCUT_RADIUS f32 settings-general.shortcut-radius
 SETTINGS_STORAGE_BAR_HEIGHT f32 settings-general.storage-bar-height
 SETTINGS_STORAGE_BAR_RADIUS f32 settings-general.storage-bar-radius

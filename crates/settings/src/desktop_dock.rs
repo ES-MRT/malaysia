@@ -1,15 +1,19 @@
+use std::collections::BTreeMap;
+
 use bk::app::use_watched;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use config::{
-    DOCK_ICON_SIZES, DimWidgets, Dock, DoubleClickAction, MinimizeEffect, Orientation, Tiling,
-    Widgets,
+    DOCK_ICON_SIZES, DimWidgets, Dock, DoubleClickAction, MinimizeEffect, Offer, Orientation,
+    Tiling, Widgets,
 };
 
 use crate::controls::{BLACK, StoredChoice, StoredSwitch, keep, slider_pair, use_synced};
 use crate::localize::tr;
 
 mod edges;
+mod rules;
+mod tiling;
 
 const DOMAIN: &str = "dock";
 const WIDGETS: &str = "widgets";
@@ -84,7 +88,37 @@ fn widgets_section() -> Section {
         ))
 }
 
-pub fn pane() -> Pane {
+fn windows_section(dock: &Dock, tiling: &Tiling) -> Section {
+    let no_need = tiling::every_window_has_its_place(tiling);
+    let by_option = match bk::theme::resolved().mac_key_labels {
+        true => tr!("tile-by-option-drag"),
+        false => tr!("tile-by-option-drag-generic"),
+    };
+    let section = [
+        (
+            "tile-by-edge-drag",
+            tr!("tile-by-edge-drag"),
+            dock.tile_by_edge_drag,
+        ),
+        (
+            "tile-by-menu-bar-drag",
+            tr!("tile-by-menu-bar-drag"),
+            dock.tile_by_menu_bar_drag,
+        ),
+        ("tile-by-option-drag", by_option, dock.tile_by_option_drag),
+    ]
+    .into_iter()
+    .fold(
+        Section::titled(tr!("windows")),
+        |section, (key, label, on)| section.row(switch_unless(no_need, DOMAIN, key, label, on)),
+    );
+    match no_need {
+        true => section.footer(tr!("tiling-drags-not-needed")),
+        false => section,
+    }
+}
+
+pub fn pane(offered: &BTreeMap<String, Offer>) -> Pane {
     let dock = use_watched(|| vec![config::domain_path(DOMAIN)], Dock::load);
     let dock = dock.read().clone();
     let tiling = use_watched(|| vec![config::domain_path(Tiling::DOMAIN)], Tiling::load);
@@ -190,38 +224,23 @@ pub fn pane() -> Pane {
                     dock.show_recents,
                 )),
         )
-        .section(widgets_section())
-        .section(
-            Section::titled(tr!("windows"))
-                .row(switch(
-                    DOMAIN,
-                    "tile-by-edge-drag",
-                    tr!("tile-by-edge-drag"),
-                    dock.tile_by_edge_drag,
-                ))
-                .row(switch(
-                    DOMAIN,
-                    "tile-by-menu-bar-drag",
-                    tr!("tile-by-menu-bar-drag"),
-                    dock.tile_by_menu_bar_drag,
-                ))
-                .row(switch(
-                    DOMAIN,
-                    "tile-by-option-drag",
-                    match bk::theme::resolved().mac_key_labels {
-                        true => tr!("tile-by-option-drag"),
-                        false => tr!("tile-by-option-drag-generic"),
-                    },
-                    dock.tile_by_option_drag,
-                )),
-        )
-        .section(edges::frame_section());
+        .section(widgets_section());
+    let displays = rules::displays(offered);
+    let form = tiling::sections(
+        form.section(windows_section(&dock, &tiling)),
+        &tiling,
+        &displays,
+    )
+    .section(edges::frame_section());
     let form = edges::expansion_sections(form, &dock, tiling.desktops_are_numbered_by_rule());
-    Pane::new(
+    let pane = Pane::new(
         "desktop-dock",
         tr!("desktop-and-dock"),
         Symbol::MenubarDockRectangle,
         BLACK,
         form,
-    )
+    );
+    tiling::hidden_topics(&tiling)
+        .into_iter()
+        .fold(pane, Pane::topic)
 }

@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
@@ -69,7 +70,7 @@ pub fn pane() -> Pane {
             Section::new()
                 .header(SectionHeader {
                     title: tr!("notification-center"),
-                    description: tr!("notification-center-description"),
+                    description: tr!("notification-center-description").into(),
                 })
                 .row(Row::new(tr!("show-previews")).control(global_previews))
                 .row(Row::new(tr!("show-notifications")))
@@ -257,7 +258,7 @@ fn save(app_id: &str, key: &str, value: impl Into<StoredValue>) -> std::io::Resu
 #[derive(PartialEq)]
 pub struct SectionHeader {
     pub title: &'static str,
-    pub description: &'static str,
+    pub description: Cow<'static, str>,
 }
 
 impl Component for SectionHeader {
@@ -271,7 +272,7 @@ impl Component for SectionHeader {
                 ..HEADLINE
             }))
             .child(
-                Text::new(self.description)
+                Text::new(self.description.clone())
                     .font(CAPTION)
                     .foreground_style(ShapeStyle::Role(Role::SecondaryLabel))
                     .width(Size::fill()),

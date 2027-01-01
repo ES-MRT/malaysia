@@ -113,7 +113,7 @@ fn mode_page(kind: &'static str, focus: Focus) -> Pane {
                 .width(Size::fill())
                 .child(SectionHeader {
                     title: tr!("allow-notifications"),
-                    description: tr!("focus-allow-description"),
+                    description: tr!("focus-allow-description").into(),
                 })
                 .sheet(choosing, move || {
                     AllowedApps {
@@ -132,7 +132,7 @@ fn mode_page(kind: &'static str, focus: Focus) -> Pane {
             .width(Size::fill())
             .child(SectionHeader {
                 title: tr!("focus-schedule"),
-                description: tr!("focus-schedule-description"),
+                description: tr!("focus-schedule-description").into(),
             })
             .sheet(timing, move || {
                 ScheduleSheet {
