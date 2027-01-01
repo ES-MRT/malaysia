@@ -2006,8 +2006,7 @@ impl Effects {
             Some(_) => ctappearance::TintPart::Controls,
             None => ctappearance::TintPart::Menus,
         };
-        let tinted =
-            |fill: ctdesign::Rgba| tinting.map_or(fill, |tinting| tinting.tint_part(part, fill));
+        let tinted = |veil| tinting.map_or(veil, |tinting| blur::tinted_veil(&tinting, part, veil));
         let probe = match (cut.window, effect.kind, material) {
             (
                 None,
@@ -2236,10 +2235,8 @@ impl Effects {
                 if alert && main {
                     blur::glass::keep_whole_blur_fill(&mut look, self.dark, shorter, tint_amount);
                 }
-                if self.transparency_reduced {
-                    let [r, g, b, a] = look[blur::glass::FILL];
-                    let fill = tinted(ctdesign::Rgba { r, g, b, a });
-                    look[blur::glass::FILL] = [fill.r, fill.g, fill.b, fill.a];
+                if self.transparency_reduced || cut.window.is_some() && !alert {
+                    blur::glass::take_tint(&mut look, tinted);
                 }
                 if masking.is_some() && !self.transparency_reduced {
                     if style != Style::Clear {

@@ -358,6 +358,12 @@ color at the chosen strength, by the rule the kit's own sidebar and GTK's follow
 The app shifts its window, toolbar, content and form cards one step towards it,
 as macOS's desktop tinting does.
 
+With Controls checked, the glass inside a window, as the capsules of its toolbar,
+is as colored as the window. The glass lets part of the window's color through
+and adds its own gray; the compositor tints that gray by the same rule
+(`take_tint` in `effects/blur/glass.rs`). It does the same when the window color
+is the accent. With no tint the glass is the measured one.
+
 - With several displays the wallpaper of each one is read, placed as the
   displays are: a window takes the color of the display it is on, and a window
   across two takes the color of what it covers of each. What hangs past a

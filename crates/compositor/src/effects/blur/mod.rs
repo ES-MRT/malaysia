@@ -23,7 +23,7 @@ pub mod water;
 
 pub use material::{
     DOCK, DOCK_TRIM, MODULE_VEIL, Material, NO_TRIM, PANEL, PANEL_TRIM, POCKET, SOFT_POCKET, STRIP,
-    Trim, edge, material, wallpaper_color,
+    Trim, edge, material, tinted_veil, wallpaper_color,
 };
 pub use probe::Probe;
 

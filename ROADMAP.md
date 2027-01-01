@@ -2226,8 +2226,8 @@ scale, on a rotated output, or in the NixOS machine check.
 - Wallpaper tint (step 48): a resized window, a video wallpaper, and the
   sidebar material against Finder over a colored wallpaper: it now follows
   `Resolved::tint_part` and the tint strength, not AppKit's measured share.
-  The dark toolbar group (back and forward) keeps the measured levels, which
-  take most of the color out of a tinted bar.
+  The dark toolbar group (back and forward) keeps the measured levels and
+  tints the gray they add; it was computed, not seen on screen.
   Fushi got 41, 35, 35 where macOS gives 37, 35, 35 (BarrierKit's model).
   The server-side title bar (foot, dark, tint on) is 47, 44, 42 beside
   Settings' 45, 42, 41, and 38, 38, 38 with the tint off; macOS's Terminal

@@ -17,6 +17,7 @@ use smithay::backend::renderer::{Bind, Frame, FrameContext, Renderer, Texture};
 use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{Buffer, Physical, Rectangle, Scale, Size, Transform};
 
+use super::material::toned;
 use super::{
     Atlas, Pass, Probe, Textures, WIDEST_SIGMA, blur_pass, copy, halve, levels, on_framebuffer,
     reduced, roomy, sampled, spare, texel, texture,
@@ -474,6 +475,21 @@ pub fn keep_module_tone(look: &mut Look) {
     }
 }
 
+pub fn take_tint(look: &mut Look, tint: impl Fn(Rgba) -> Rgba) {
+    let [white, black, saturation, max_luma] = look[FACE];
+    let [r, g, b, a] = look[FILL];
+    let only_scales = [saturation, max_luma, a] == [1.0, 1.0, 0.0];
+    let (face, veil) = match only_scales {
+        true => ([1.0, 0.0, 1.0, 1.0], toned(white - black, black)),
+        false => (look[FACE], Rgba { r, g, b, a }),
+    };
+    let tinted = tint(veil);
+    if tinted != veil {
+        look[FACE] = face;
+        look[FILL] = [tinted.r, tinted.g, tinted.b, tinted.a];
+    }
+}
+
 pub fn keep_rim_inside(look: &mut Look) {
     let first_outside = (-RIM_START / RIM_FINE_STEP) as usize;
     let (profiles, _) = look[FILL + 1..BLUR].as_flattened_mut()[24..].as_chunks_mut::<SENT_BINS>();
@@ -906,6 +922,30 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_tint_colors_what_a_dark_toolbar_group_adds_to_the_capture_and_no_tint_leaves_it_as_is() {
+        let tones = [
+            (true, ctdesign::GLASS_TOOLGROUP_TONE_DARK),
+            (false, ctdesign::GLASS_TOOLGROUP_INACTIVE_DARK),
+        ];
+        for (main, [gain, offset]) in tones {
+            let place = Some(Place::ToolbarGroup);
+            let measured = look(Style::Regular, true, false, main, 36.0, place, 0.5);
+            let mut untinted = measured;
+            take_tint(&mut untinted, |veil| veil);
+            assert_eq!(untinted, measured);
+            let mut tinted = measured;
+            take_tint(&mut tinted, |veil| Rgba {
+                b: veil.b + 0.1,
+                ..veil
+            });
+            let [red, _, blue] = faced(&tinted, [0.2; 3], false);
+            let neutral = gain * 0.2 + offset;
+            assert!((red - neutral).abs() < 1e-4);
+            assert!((blue - neutral - 0.1 * (1.0 - gain)).abs() < 1e-4);
         }
     }
 

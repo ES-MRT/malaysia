@@ -417,7 +417,7 @@ const INSPECTOR: [Material; 2] = measured(
     ],
 );
 
-const fn toned(scale: f32, offset: f32) -> Rgba {
+pub(super) const fn toned(scale: f32, offset: f32) -> Rgba {
     let opacity = 1.0 - scale;
     let level = offset / opacity;
     Rgba {
@@ -516,6 +516,13 @@ pub fn wallpaper_color(wallpaper: u32) -> Rgba {
     Rgba::rgb8(red, green, blue)
 }
 
+pub fn tinted_veil(appearance: &ctappearance::Resolved, part: TintPart, veil: Rgba) -> Rgba {
+    Rgba {
+        a: veil.a,
+        ..appearance.tint_part(part, Rgba { a: 1.0, ..veil })
+    }
+}
+
 impl Material {
     pub fn parted(self, kind: Kind, appearance: &ctappearance::Resolved) -> Self {
         let part = match kind {
@@ -536,10 +543,7 @@ impl Material {
     }
 
     pub fn in_window(self, appearance: &ctappearance::Resolved) -> Self {
-        let tint = |color: Rgba| Rgba {
-            a: color.a,
-            ..appearance.tint_part(TintPart::Window, Rgba { a: 1.0, ..color })
-        };
+        let tint = |color| tinted_veil(appearance, TintPart::Window, color);
         Material {
             veil: tint(self.veil),
             reduced: tint(self.reduced),
