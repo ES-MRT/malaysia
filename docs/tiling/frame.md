@@ -20,6 +20,10 @@ Windows leave the width of the frame free, and it goes away while a window
 fills the screen. Turn it on or off and it grows from the edges, or goes back to
 them.
 
+Click the wallpaper to [show the desktop](../keys-and-gestures.md) and the frame
+turns a little darker until the windows come back. Without the frame, a dim one
+shows in the meantime.
+
 ![The Dock apart, with its own glass](../images/frame-dock.webp)
 
 An independent Dock keeps its own glass and sits a little further in.

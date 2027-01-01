@@ -39,7 +39,7 @@ struct Picture {
 pub struct Kept {
     pub rings: [Piece; 2],
     pub grounds: [Id; GROUNDS],
-    pub seen: Cell<Option<(Outline, CommitCounter)>>,
+    pub seen: Cell<Option<(Outline, CommitCounter, f32)>>,
     pub commit: Cell<CommitCounter>,
     pub unsettled: Cell<bool>,
     pictures: RefCell<Vec<Picture>>,

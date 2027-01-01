@@ -321,6 +321,7 @@ impl Effects {
         scale: f64,
         frame: &mut Vec<Element>,
     ) {
+        let shown = shown * (1.0 - self.edges.shown.get().clamp(0.0, 1.0) as f32);
         if shown <= 0.0 {
             return;
         }

@@ -386,7 +386,8 @@ impl Effects {
             .filter(|_| self.edges.shown.get() > 0.0 && !waits_for_the_strip)
             .and_then(|screen| self.screen_outline(row, screen, strip, scale));
         if let Some(outline) = outline {
-            self.push_outline(outline, output, scale, frame);
+            let revealed = row.expansion.desktop_revealed();
+            self.push_outline(outline, revealed, output, scale, frame);
         }
         outline.is_some()
     }
@@ -394,6 +395,7 @@ impl Effects {
     fn push_outline(
         &self,
         outline: Outline,
+        desktop_revealed: f32,
         output: &Output,
         scale: f64,
         frame: &mut Vec<Element>,
@@ -402,7 +404,7 @@ impl Effects {
             .user_data()
             .get_or_insert(|| Rc::new(ring::Kept::new()))
             .clone();
-        let seen = Some((outline, self.style));
+        let seen = Some((outline, self.style, desktop_revealed));
         if kept.unsettled.take() | (kept.seen.replace(seen) != seen) {
             let mut commit = kept.commit.get();
             commit.increment();
@@ -454,7 +456,14 @@ impl Effects {
                 probing: self.probing.clone(),
             })
         };
-        let material = self.edges.material;
+        let shade = design::EXPANSION_REVEAL_FRAME_COLOR;
+        let plain = self.edges.material;
+        let material = Material {
+            veil: plain
+                .veil
+                .blend(Rgba { a: 1.0, ..shade }, shade.a * desktop_revealed),
+            ..plain
+        };
         frame.push(ring(
             0,
             outline.hollow,
