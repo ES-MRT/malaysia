@@ -5,7 +5,7 @@ use std::sync::mpsc;
 use sctk::reexports::calloop::channel::Sender;
 use zbus::fdo;
 use zbus::message::Header;
-use zbus::zvariant::{OwnedObjectPath, OwnedValue};
+use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 
 pub enum Request {
     Show(PathBuf, mpsc::Sender<bool>),
@@ -16,8 +16,6 @@ const SUCCESS: u32 = 0;
 const FAILED: u32 = 2;
 const PATH: &str = "/org/freedesktop/portal/desktop";
 const SCENE_PATH: &str = "/org/malaysia/Wallpaper";
-const SETTINGS_APPS: [&str; 1] = ["org.malaysia.Settings"];
-const INTERACTIVE: &str = "interactive";
 
 struct Portal(Sender<Request>);
 
@@ -30,23 +28,13 @@ impl Portal {
         #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] bus: &zbus::Connection,
         _handle: OwnedObjectPath,
-        app_id: &str,
+        _app_id: &str,
         _parent_window: &str,
         uri: &str,
         options: HashMap<String, OwnedValue>,
     ) -> fdo::Result<u32> {
         config::from_the_portal(bus, &header).await?;
-        let non_interactive = options
-            .get(INTERACTIVE)
-            .and_then(|value| (**value).downcast_ref::<u32>().ok())
-            != Some(1);
-        if non_interactive && !SETTINGS_APPS.contains(&app_id) {
-            return Ok(FAILED);
-        }
-        let set_on = options
-            .get("set-on")
-            .and_then(|value| <&str>::try_from(&**value).ok());
-        let Some(path) = ctappearance::file_path(uri).filter(|_| sets_background(set_on)) else {
+        let Some(path) = desktop_picture(uri, &options) else {
             return Ok(FAILED);
         };
         let (reply, shown) = mpsc::channel();
@@ -67,8 +55,12 @@ impl Scene {
     }
 }
 
-fn sets_background(set_on: Option<&str>) -> bool {
-    matches!(set_on, None | Some("background" | "both"))
+fn desktop_picture(uri: &str, options: &HashMap<String, OwnedValue>) -> Option<PathBuf> {
+    let option = |key| options.get(key).map(|value| &**value);
+    let previewed = option("show-preview").is_some_and(|value| *value == Value::Bool(true));
+    let set_on = option("set-on").and_then(|value| <&str>::try_from(value).ok());
+    let for_the_desktop = matches!(set_on, None | Some("background" | "both"));
+    ctappearance::file_path(uri).filter(|_| for_the_desktop && !previewed)
 }
 
 pub fn serve(requests: Sender<Request>) -> zbus::Result<zbus::blocking::Connection> {
@@ -79,4 +71,32 @@ pub fn serve(requests: Sender<Request>) -> zbus::Result<zbus::blocking::Connecti
         .serve_at(SCENE_PATH, Scene(requests.clone()))?
         .serve_at(PATH, Portal(requests))?
         .build()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_is_taken_unless_it_asks_for_a_preview_or_only_for_the_lock_screen() {
+        let taken = |options: &[(&str, Value<'static>)]| {
+            let options = options
+                .iter()
+                .map(|(key, value)| (key.to_string(), value.try_to_owned().unwrap()))
+                .collect();
+            desktop_picture("file:///home/ana/My%20sea.jpg", &options)
+        };
+        let sea = Some(PathBuf::from("/home/ana/My sea.jpg"));
+        assert_eq!(taken(&[]), sea);
+        assert_eq!(
+            taken(&[
+                ("show-preview", false.into()),
+                ("set-on", "background".into())
+            ]),
+            sea
+        );
+        assert_eq!(taken(&[("set-on", "both".into())]), sea);
+        assert_eq!(taken(&[("show-preview", true.into())]), None);
+        assert_eq!(taken(&[("set-on", "lockscreen".into())]), None);
+    }
 }

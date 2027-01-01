@@ -272,9 +272,20 @@ preferences and the switch would do nothing.
 
 ### Wallpaper
 
-Only the owner of `org.freedesktop.portal.Desktop` is answered. The first
-request shows the portal's access dialog, which needs `xdg-permission-store` and
-the gtk Access backend. The picture is kept in `wallpaper.domain`. The code is
+An app can set the picture of the desktop, such as Fushi's Set Desktop Picture.
+The first time it asks, xdg-desktop-portal shows its question, which needs
+`xdg-permission-store` and the gtk Access backend. The picture is kept in
+`wallpaper.domain`; a display or a Desktop with [a wallpaper of its
+own](wallpaper.md#give-a-display-its-own) does not change.
+
+Two requests are refused:
+
+- One with `show-preview`. The portal then asks nothing and leaves the question to
+  the preview, which Malaysia does not have. GNOME's Image Viewer and Files always
+  send it.
+- One with `set-on` at `lockscreen`. With `both`, only the desktop changes.
+
+Only the owner of `org.freedesktop.portal.Desktop` is answered. The code is
 `crates/wallpaper/src/portal.rs`.
 
 ### Screenshot
