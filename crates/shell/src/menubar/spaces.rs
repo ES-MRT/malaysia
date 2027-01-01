@@ -180,7 +180,8 @@ impl Spaces {
             _ => tr!("domain"),
         };
         let layouts = layouts(&self.tiling, &space.display, space.desktop);
-        let mut items = vec![MenuItem::submenu(title, layouts)];
+        let (_, symbol) = shown(space.layout);
+        let mut items = vec![MenuItem::submenu(title, layouts).with_icon(MenuIcon::svg(symbol))];
         if space.layout == SpaceLayout::FloatingTabs && space.desktop > 0 {
             items.extend([
                 MenuItem::Separator,
