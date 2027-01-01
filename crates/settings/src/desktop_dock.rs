@@ -2,34 +2,62 @@ use bk::app::use_watched;
 use bk::patterns::settings::Pane;
 use bk::prelude::*;
 use config::{
-    DOCK_ICON_SIZES, DimWidgets, Dock, DoubleClickAction, MinimizeEffect, Orientation, Widgets,
+    DOCK_ICON_SIZES, DimWidgets, Dock, DoubleClickAction, MinimizeEffect, Orientation, Tiling,
+    Widgets,
 };
 
 use crate::controls::{BLACK, StoredChoice, StoredSwitch, keep, slider_pair, use_synced};
 use crate::localize::tr;
 
+mod edges;
+
 const DOMAIN: &str = "dock";
 const WIDGETS: &str = "widgets";
-const ORIENTATIONS: [(Orientation, &str); 3] = [
-    (Orientation::Left, "left"),
-    (Orientation::Bottom, "bottom"),
-    (Orientation::Right, "right"),
-];
-const EFFECTS: [(MinimizeEffect, &str); 2] = [
-    (MinimizeEffect::Genie, "genie"),
-    (MinimizeEffect::Scale, "scale"),
-];
-const DOUBLE_CLICK_ACTIONS: [(DoubleClickAction, &str); 3] = [
-    (DoubleClickAction::Zoom, "zoom"),
-    (DoubleClickAction::Minimize, "minimize"),
-    (DoubleClickAction::None, "none"),
-];
 
-const DIMS: [(DimWidgets, &str); 3] = [
-    (DimWidgets::Automatically, "automatically"),
-    (DimWidgets::Always, "always"),
-    (DimWidgets::Never, "never"),
-];
+fn switch(domain: &'static str, key: &'static str, label: &'static str, on: bool) -> Row {
+    Row::new(label).control(StoredSwitch {
+        domain,
+        key,
+        label,
+        on,
+    })
+}
+
+fn switch_unless(
+    disabled: bool,
+    domain: &'static str,
+    key: &'static str,
+    label: &'static str,
+    on: bool,
+) -> Row {
+    let switch = StoredSwitch {
+        domain,
+        key,
+        label,
+        on,
+    };
+    Row::new(label).control(switch.disabled(disabled))
+}
+
+fn choice<T: PartialEq>(
+    domain: &'static str,
+    key: &'static str,
+    label: &'static str,
+    current: T,
+    choices: Vec<(T, &'static str, &'static str)>,
+) -> Row {
+    let chosen = choices.iter().position(|(value, ..)| *value == current);
+    Row::new(label).control(StoredChoice {
+        domain,
+        key,
+        label,
+        choices: choices
+            .into_iter()
+            .map(|(_, value, label)| (value, label))
+            .collect(),
+        chosen: chosen.unwrap_or_default(),
+    })
+}
 
 fn widgets_section() -> Section {
     let widgets = use_watched(|| vec![config::domain_path(WIDGETS)], Widgets::load);
@@ -38,28 +66,29 @@ fn widgets_section() -> Section {
         (widgets.on_desktop, widgets.dim)
     };
     Section::titled(tr!("widgets"))
-        .row(Row::new(tr!("widgets-on-desktop")).control(StoredSwitch {
-            domain: WIDGETS,
-            key: "on-desktop",
-            label: tr!("widgets-on-desktop"),
-            on,
-        }))
-        .row(Row::new(tr!("widgets-dim")).control(StoredChoice {
-            domain: WIDGETS,
-            key: "dim",
-            label: tr!("widgets-dim"),
-            choices: vec![
-                (DIMS[0].1, tr!("widgets-dim-automatically")),
-                (DIMS[1].1, tr!("widgets-dim-always")),
-                (DIMS[2].1, tr!("widgets-dim-never")),
+        .row(switch(WIDGETS, "on-desktop", tr!("widgets-on-desktop"), on))
+        .row(choice(
+            WIDGETS,
+            "dim",
+            tr!("widgets-dim"),
+            dim,
+            vec![
+                (
+                    DimWidgets::Automatically,
+                    "automatically",
+                    tr!("widgets-dim-automatically"),
+                ),
+                (DimWidgets::Always, "always", tr!("widgets-dim-always")),
+                (DimWidgets::Never, "never", tr!("widgets-dim-never")),
             ],
-            chosen: DIMS.iter().position(|(each, _)| *each == dim).unwrap_or(0),
-        }))
+        ))
 }
 
 pub fn pane() -> Pane {
     let dock = use_watched(|| vec![config::domain_path(DOMAIN)], Dock::load);
     let dock = dock.read().clone();
+    let tiling = use_watched(|| vec![config::domain_path(Tiling::DOMAIN)], Tiling::load);
+    let tiling = tiling.read().clone();
     let size = use_synced(dock.tilesize, |size: f32| keep(DOMAIN, "tilesize", size));
     let magnified = match dock.magnification {
         true => dock.largesize,
@@ -73,35 +102,6 @@ pub fn pane() -> Pane {
             false => Ok(()),
         }
     });
-    let switch = |key: &'static str, label: &'static str, on: bool| {
-        Row::new(label).control(StoredSwitch {
-            domain: DOMAIN,
-            key,
-            label,
-            on,
-        })
-    };
-    let choice = |key: &'static str, label: &'static str, choices, chosen| {
-        Row::new(label).control(StoredChoice {
-            domain: DOMAIN,
-            key,
-            label,
-            choices,
-            chosen,
-        })
-    };
-    let orientation = ORIENTATIONS
-        .iter()
-        .position(|(orientation, _)| *orientation == dock.orientation)
-        .unwrap_or(1);
-    let effect = EFFECTS
-        .iter()
-        .position(|(effect, _)| *effect == dock.minimize_effect)
-        .unwrap_or(0);
-    let double_click = DOUBLE_CLICK_ACTIONS
-        .iter()
-        .position(|(action, _)| *action == dock.action_on_double_click)
-        .unwrap_or(0);
     let sizes = slider_pair(
         (
             tr!("dock-size"),
@@ -121,35 +121,43 @@ pub fn pane() -> Pane {
         .section(
             Section::new()
                 .row(choice(
+                    DOMAIN,
                     "orientation",
                     tr!("dock-position"),
+                    dock.orientation,
                     vec![
-                        (ORIENTATIONS[0].1, tr!("dock-left")),
-                        (ORIENTATIONS[1].1, tr!("dock-bottom")),
-                        (ORIENTATIONS[2].1, tr!("dock-right")),
+                        (Orientation::Left, "left", tr!("dock-left")),
+                        (Orientation::Bottom, "bottom", tr!("dock-bottom")),
+                        (Orientation::Right, "right", tr!("dock-right")),
                     ],
-                    orientation,
                 ))
                 .row(choice(
+                    DOMAIN,
                     "mineffect",
                     tr!("minimize-using"),
+                    dock.minimize_effect,
                     vec![
-                        (EFFECTS[0].1, tr!("genie-effect")),
-                        (EFFECTS[1].1, tr!("scale-effect")),
+                        (MinimizeEffect::Genie, "genie", tr!("genie-effect")),
+                        (MinimizeEffect::Scale, "scale", tr!("scale-effect")),
                     ],
-                    effect,
                 ))
                 .row(choice(
+                    DOMAIN,
                     "action-on-double-click",
                     tr!("double-click-title-bar"),
+                    dock.action_on_double_click,
                     vec![
-                        (DOUBLE_CLICK_ACTIONS[0].1, tr!("double-click-zoom")),
-                        (DOUBLE_CLICK_ACTIONS[1].1, tr!("double-click-minimize")),
-                        (DOUBLE_CLICK_ACTIONS[2].1, tr!("double-click-nothing")),
+                        (DoubleClickAction::Zoom, "zoom", tr!("double-click-zoom")),
+                        (
+                            DoubleClickAction::Minimize,
+                            "minimize",
+                            tr!("double-click-minimize"),
+                        ),
+                        (DoubleClickAction::None, "none", tr!("double-click-nothing")),
                     ],
-                    double_click,
                 ))
                 .row(switch(
+                    DOMAIN,
                     "minimize-to-application",
                     tr!("minimize-into-application"),
                     dock.minimize_to_application,
@@ -157,18 +165,26 @@ pub fn pane() -> Pane {
         )
         .section(
             Section::new()
-                .row(switch("autohide", tr!("dock-autohide"), dock.autohide))
                 .row(switch(
+                    DOMAIN,
+                    "autohide",
+                    tr!("dock-autohide"),
+                    dock.autohide,
+                ))
+                .row(switch(
+                    DOMAIN,
                     "launchanim",
                     tr!("animate-opening"),
                     dock.launchanim,
                 ))
                 .row(switch(
+                    DOMAIN,
                     "show-process-indicators",
                     tr!("show-indicators"),
                     dock.show_process_indicators,
                 ))
                 .row(switch(
+                    DOMAIN,
                     "show-recents",
                     tr!("show-recents"),
                     dock.show_recents,
@@ -178,16 +194,19 @@ pub fn pane() -> Pane {
         .section(
             Section::titled(tr!("windows"))
                 .row(switch(
+                    DOMAIN,
                     "tile-by-edge-drag",
                     tr!("tile-by-edge-drag"),
                     dock.tile_by_edge_drag,
                 ))
                 .row(switch(
+                    DOMAIN,
                     "tile-by-menu-bar-drag",
                     tr!("tile-by-menu-bar-drag"),
                     dock.tile_by_menu_bar_drag,
                 ))
                 .row(switch(
+                    DOMAIN,
                     "tile-by-option-drag",
                     match bk::theme::resolved().mac_key_labels {
                         true => tr!("tile-by-option-drag"),
@@ -196,25 +215,8 @@ pub fn pane() -> Pane {
                     dock.tile_by_option_drag,
                 )),
         )
-        .section(
-            Section::titled(tr!("mission-control"))
-                .row(switch("mru-spaces", tr!("mru-spaces"), dock.mru_spaces))
-                .row(switch(
-                    "switch-on-activate",
-                    tr!("switch-on-activate"),
-                    dock.switch_on_activate,
-                ))
-                .row(switch(
-                    "top-window-drag",
-                    tr!("top-window-drag"),
-                    dock.top_window_drag,
-                ))
-                .row(switch(
-                    "separate-spaces",
-                    tr!("separate-spaces"),
-                    dock.separate_spaces,
-                )),
-        );
+        .section(edges::frame_section());
+    let form = edges::expansion_sections(form, &dock, tiling.desktops_are_numbered_by_rule());
     Pane::new(
         "desktop-dock",
         tr!("desktop-and-dock"),
