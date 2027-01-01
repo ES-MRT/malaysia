@@ -25,11 +25,8 @@ use crate::localize::tr;
 const FILE_MANAGER: &str = "org.freedesktop.FileManager1";
 const FILE_MANAGER_PATH: &str = "/org/freedesktop/FileManager1";
 const RECENTS_KEPT: usize = 20;
-const DESKTOP: [&str; 3] = [
-    "malaysia-compositor",
-    "malaysia-shell",
-    "xwayland-satellite",
-];
+const X11_BRIDGE: &str = "xwayland-satellite";
+const DESKTOP: [&str; 3] = ["malaysia-compositor", "malaysia-shell", X11_BRIDGE];
 
 pub const FUSHI: &str = "org.malaysia.Fushi";
 pub const SETTINGS: &str = "org.malaysia.Settings";
@@ -260,6 +257,11 @@ fn window_pids(id: &str) -> Vec<String> {
         .filter_map(|window| window["pid"].as_u64())
         .map(|pid| pid.to_string())
         .collect()
+}
+
+pub fn is_x11_bridge(pid: i32) -> bool {
+    std::fs::read(format!("/proc/{pid}/cmdline"))
+        .is_ok_and(|command| is_named(&command, X11_BRIDGE))
 }
 
 fn holds_the_desktop(command: &[u8]) -> bool {

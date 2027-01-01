@@ -1785,7 +1785,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   television was seen to answer. The limit on battery was seen with a simulated
   battery, 30 frames a second without power and about 60 with it, not on a laptop. The frame limit,
   scaling, sharpness and figures were seen with a test program nested, not with a
-  real game or on a real GPU. Turning Game Mode off in the middle of a game was
+  real game or on a real GPU. An X11 game was seen with a test program that says
+  it is a Steam game: the priority goes to it, not to `xwayland-satellite`. One
+  that registers with GameMode by itself was not tried. Turning Game Mode off in the middle of a game was
   seen nested with a terminal as the game: its sharpening leaves at once. The
   scaling leaving was not seen. Instant replay encodes in software where the driver
   has no VA-API encoder, as NVIDIA's. Its display, the stop item, a failed save,

@@ -18,7 +18,7 @@ use zbus::blocking::{Connection, MessageIterator};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 
 use crate::localize::tr;
-use crate::shared::base::apps::{App as DesktopApp, settings_pane, themed_icon};
+use crate::shared::base::apps::{App as DesktopApp, is_x11_bridge, settings_pane, themed_icon};
 use crate::shared::base::bus::session;
 use crate::shared::base::toplevels::Toplevel;
 use crate::shared::orders::{CAPTURE, SCREENSHOT, follow_replay};
@@ -37,7 +37,6 @@ const GAME_WEIGHT: u64 = 1000;
 const DEFAULT_WEIGHT: u64 = u64::MAX;
 const SETTLE: Duration = Duration::from_millis(500);
 const FIGURES_EVERY: Duration = Duration::from_secs(1);
-const X11_BRIDGE: &str = "xwayland-satell";
 const STEAM_GAME: &str = "steam_app_";
 const GAMESCOPE: &str = "gamescope";
 
@@ -341,10 +340,7 @@ fn recognized(bus: &Connection, front: &Front, entered: Option<&Process>) -> Opt
     let app = DesktopApp::find(id);
     let steam = id.strip_prefix(STEAM_GAME);
     let own = i32::try_from(front.pid).ok().filter(|pid| *pid > 0);
-    let through_bridge = own.is_some_and(|pid| {
-        std::fs::read_to_string(format!("/proc/{pid}/comm"))
-            .is_ok_and(|name| name.trim() == X11_BRIDGE)
-    });
+    let through_bridge = own.is_some_and(is_x11_bridge);
     let mut registered = registered_games(bus);
     registered.retain(|pid| entered.is_none_or(|own| !own.registered || own.pid != *pid));
     let known = match through_bridge {
