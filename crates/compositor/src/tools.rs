@@ -454,6 +454,7 @@ impl State {
             let margin =
                 Point::from(((free.size.w - size.w).max(0), (free.size.h - size.h).max(0)));
             let at = free.loc + margin.downscale(2) - window.geometry().loc;
+            self.unpin(window);
             self.desktops[from].map_element(window.clone(), at, true);
             self.follow_display(window);
             self.needs_redraw = true;

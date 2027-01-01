@@ -77,6 +77,7 @@ use crate::windows::closing::Closing;
 use crate::windows::frame::Window;
 use crate::windows::hide::Hidden;
 use crate::windows::minimize::Minimized;
+use crate::windows::mosaic::{Mosaic, concealed, front_to_back};
 use crate::windows::sheet::{asks_the_person, main_window};
 use crate::windows::tile_drag::TileDrag;
 use crate::workspaces::desktops::{MAX_DESKTOPS, Sight, Slide, desktop_x, gap, gap_x, stride};
@@ -151,11 +152,15 @@ pub struct Row<'a> {
     pub shade: f32,
 }
 
-fn laid_here(desktop: &Space<Window>, here: impl Fn(Rectangle<i32, Logical>) -> bool) -> bool {
-    desktop
-        .elements()
-        .filter_map(|window| desktop.element_geometry(window))
-        .any(here)
+fn laid_here(
+    desktop: &Space<Window>,
+    here: impl Fn(&Window, Rectangle<i32, Logical>) -> bool,
+) -> bool {
+    desktop.elements().any(|window| {
+        desktop
+            .element_geometry(window)
+            .is_some_and(|frame| here(window, frame))
+    })
 }
 
 pub fn hovered<'a>(row: &Row<'a>) -> Option<&'a Window> {
@@ -306,7 +311,8 @@ pub fn elements(
     effects.windows_shown.set(windows_shown);
     let in_view = |index: &usize| in_view(&desktops[*index], scene, sight.main, sight.separate);
     let rank = |index: usize| (0..index).filter(in_view).count();
-    let here = |window: Rectangle<i32, Logical>| !sight.separate || sight.home(window) == scene;
+    let here =
+        |window: &Window, frame: Rectangle<i32, Logical>| sight.shows_on(scene, window, frame);
     let spreads = expansion.progress.value > 0.0 || expansion.desktop_revealed() > 0.0;
     let position = slide.map_or(rank(current) as f64, |slide| slide.position.value);
     let carried = slide.and_then(|slide| slide.carried.as_ref());
@@ -435,12 +441,10 @@ pub fn elements(
             no_windows_shown = true;
         }
         let in_front = previewed.filter(|_| index == expansion.desktop);
-        let windows = in_front.into_iter().chain(
-            desktop
-                .elements()
-                .rev()
-                .filter(|window| Some(*window) != in_front),
-        );
+        let windows = in_front
+            .into_iter()
+            .chain(front_to_back(desktop).filter(|window| Some(*window) != in_front))
+            .filter(|window| spreads || !concealed(window));
         for window in windows {
             if Some(window) == lifted || !of_app(window, expansion.app.as_ref()) {
                 continue;
@@ -451,8 +455,8 @@ pub fn elements(
                 continue;
             };
             let crosses =
-                !spreads && index == current && sight.crosses_onto(scene, index, geometry);
-            if !crosses && !here(geometry) {
+                !spreads && index == current && sight.crosses_onto(scene, index, window, geometry);
+            if !crosses && !here(window, geometry) {
                 continue;
             }
             let still = crosses || Some(window) == carried || full_screen_growth.is_some();
@@ -707,7 +711,7 @@ fn push_strip(
             let Some(clip) = shown.intersection(bar) else {
                 continue;
             };
-            for window in desktop.elements().rev() {
+            for window in front_to_back(desktop).filter(|window| !concealed(window)) {
                 let Some(geometry) = desktop.element_geometry(window) else {
                     continue;
                 };
@@ -888,6 +892,7 @@ pub struct State {
     pub arrivals: Vec<(LayerSurface, Spring)>,
     pub edit_space: crate::windows::edit_space::EditSpace,
     pub tile_drag: TileDrag,
+    pub mosaic: Mosaic,
     pub pick: Option<Pick>,
     pub mirrors: Vec<(Output, Output)>,
     pub by_surface: HashMap<WlSurface, Window>,

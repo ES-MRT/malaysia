@@ -349,7 +349,7 @@ impl State {
         let sight = self.sight();
         let pushed = revealing && (*output == self.output || index == self.expansion.desktop);
         for (window, mut area) in sight.seen(output, index) {
-            if revealing && sight.separate && sight.home(area) != output {
+            if revealing && sight.separate && sight.home(window, area) != output {
                 continue;
             }
             if pushed {

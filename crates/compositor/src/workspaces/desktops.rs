@@ -15,6 +15,7 @@ use crate::protocols::window_style::Panel;
 use crate::spring::{Motion, Spring};
 use crate::state::State;
 use crate::windows::frame::Window;
+use crate::windows::mosaic::{self, concealed, front_to_back, pinned};
 use crate::windows::sheet::modal_child;
 use crate::windows::tiling::keep_own_size;
 use crate::windows::window_grab::{Drag, WindowGrab};
@@ -97,9 +98,11 @@ pub struct Sight<'a> {
 }
 
 impl<'a> Sight<'a> {
-    pub fn home(&self, window: Rectangle<i32, Logical>) -> &'a Output {
-        let centre = (window.loc + window.size.downscale(2)).to_f64();
-        display_at(self.frames, self.mirrors, centre).unwrap_or(self.main)
+    pub fn home(&self, window: &Window, frame: Rectangle<i32, Logical>) -> &'a Output {
+        let centre = (frame.loc + frame.size.downscale(2)).to_f64();
+        mosaic::display_of(window, self.frames)
+            .or_else(|| display_at(self.frames, self.mirrors, centre))
+            .unwrap_or(self.main)
     }
 
     fn current_on(&self, output: &Output) -> Option<usize> {
@@ -114,12 +117,11 @@ impl<'a> Sight<'a> {
         current: usize,
     ) -> impl Iterator<Item = (&'a Window, Rectangle<i32, Logical>)> {
         let desktop = &self.desktops[current];
-        let own = desktop.elements().rev().filter_map(move |window| {
+        let own = front_to_back(desktop).filter_map(move |window| {
             let geometry = desktop.element_geometry(window)?;
-            let shown = !self.separate
-                || self.home(geometry) == output
-                || self.crosses_onto(output, current, geometry);
-            shown.then_some((window, geometry))
+            let shown = self.shows_on(output, window, geometry)
+                || self.crosses_onto(output, current, window, geometry);
+            (shown && !concealed(window)).then_some((window, geometry))
         });
         let crossing = self.crossing(output);
         crossing
@@ -127,16 +129,27 @@ impl<'a> Sight<'a> {
             .chain(own)
     }
 
+    pub fn shows_on(
+        &self,
+        output: &Output,
+        window: &Window,
+        frame: Rectangle<i32, Logical>,
+    ) -> bool {
+        !self.separate && !pinned(window) || self.home(window, frame) == output
+    }
+
     pub fn crosses_onto(
         &self,
         output: &Output,
         entry: usize,
-        window: Rectangle<i32, Logical>,
+        window: &Window,
+        frame: Rectangle<i32, Logical>,
     ) -> bool {
-        let home = self.home(window);
+        let home = self.home(window, frame);
         self.separate
+            && !pinned(window)
             && home != output
-            && window.overlaps(output_geometry(output))
+            && frame.overlaps(output_geometry(output))
             && self.current_on(home) == Some(entry)
             && self
                 .current_on(output)
@@ -154,7 +167,7 @@ impl<'a> Sight<'a> {
             .flat_map(move |(entry, desktop)| {
                 desktop.elements().rev().filter_map(move |window| {
                     let geometry = desktop.element_geometry(window)?;
-                    self.crosses_onto(output, entry, geometry)
+                    self.crosses_onto(output, entry, window, geometry)
                         .then_some((entry, window, geometry))
                 })
             })
@@ -230,7 +243,7 @@ pub fn moved_index(index: usize, from: usize, to: usize) -> usize {
 
 pub(crate) fn wake(desktop: &mut Space<Window>, frames: &[Frames]) {
     map_outputs(desktop, frames);
-    for window in desktop.elements() {
+    for window in desktop.elements().filter(|window| !concealed(window)) {
         window.toplevel().unwrap().with_pending_state(|state| {
             state.states.unset(ToplevelState::Suspended);
         });
@@ -555,6 +568,9 @@ impl State {
     }
 
     pub fn window_output(&self, window: &Window) -> Output {
+        if let Some(display) = mosaic::display_of(window, &self.frames) {
+            return display.clone();
+        }
         let frame = self
             .desktops
             .iter()
@@ -738,7 +754,8 @@ impl State {
             self.by_surface
                 .insert(window.toplevel().unwrap().wl_surface().clone(), window);
         }
-        for window in self.desktops[target].elements() {
+        let revealed = self.desktops[target].elements();
+        for window in revealed.filter(|window| !concealed(window)) {
             window.toplevel().unwrap().with_pending_state(|state| {
                 state.states.unset(ToplevelState::Suspended);
             });

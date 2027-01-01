@@ -22,6 +22,7 @@ use crate::layers::{Placed, push_desktop};
 use crate::state::{Backend, Element, Row, State, hovered, push_shell_over_minimized};
 use crate::wallpaper::wallpapers;
 use crate::windows::frame::Window;
+use crate::windows::mosaic::{concealed, front_to_back};
 use crate::windows::sheet::main_window;
 use crate::workspaces::expansion::of_app;
 use crate::workspaces::full_screen::{fills_screen, forget_display, is_full_screen, roundness};
@@ -201,6 +202,8 @@ pub fn secondary_elements(
         layers,
         shell_shown,
         focused,
+        sight,
+        scene,
         ..
     } = row;
     let scale = output.current_scale().fractional_scale();
@@ -209,9 +212,11 @@ pub fn secondary_elements(
         let top = desktop.elements().next_back().filter(|_| focused);
         let sheeted_main = main_window(desktop).filter(|_| focused);
         let hovered = hovered(&row);
-        for window in desktop.elements().rev() {
+        let spreads = expansion.progress.value > 0.0;
+        for window in front_to_back(desktop).filter(|window| spreads || !concealed(window)) {
             let Some(geometry) = desktop
                 .element_geometry(window)
+                .filter(|frame| sight.shows_on(scene, window, *frame))
                 .filter(|_| of_app(window, expansion.app.as_ref()))
             else {
                 continue;

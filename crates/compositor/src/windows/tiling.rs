@@ -8,6 +8,7 @@ use smithay::wayland::shell::xdg::{SurfaceCachedState, ToplevelSurface};
 
 use crate::state::State;
 use crate::windows::frame::Window;
+use crate::windows::mosaic::arranged;
 use crate::windows::placement::location;
 use crate::windows::sheet::center_sheets;
 use crate::windows::window_grab::{WindowGrab, acked};
@@ -115,7 +116,7 @@ fn tile_frame(
     }
 }
 
-fn requested_frame(window: &Window) -> Option<Rectangle<i32, Logical>> {
+pub fn requested_frame(window: &Window) -> Option<Rectangle<i32, Logical>> {
     let (_, location) = window.user_data().get::<PendingMove>()?.get()?;
     let size = window
         .toplevel()
@@ -138,7 +139,7 @@ fn kept_on_axis(start: i32, length: i32, before: (i32, i32), after: (i32, i32)) 
     }
 }
 
-fn kept_inside(
+pub fn kept_inside(
     frame: Rectangle<i32, Logical>,
     before: Rectangle<i32, Logical>,
     after: Rectangle<i32, Logical>,
@@ -182,10 +183,10 @@ pub fn fits(window: &Window, size: Size<i32, Logical>) -> bool {
 
 pub fn filled(window: &Window) -> bool {
     let saved = window.user_data().get::<SavedFrame>().and_then(Cell::get);
-    saved.is_some_and(|(_, tile)| tile == Tile::Fill)
+    saved.is_some_and(|(_, tile)| tile == Tile::Fill) && !arranged(window)
 }
 
-fn mark_maximized(toplevel: &ToplevelSurface, maximized: bool) -> bool {
+pub fn mark_maximized(toplevel: &ToplevelSurface, maximized: bool) -> bool {
     toplevel.with_pending_state(|state| match maximized {
         true => state.states.set(ToplevelState::Maximized),
         false => state.states.unset(ToplevelState::Maximized),
@@ -239,7 +240,7 @@ pub fn tile_target(
 
 pub fn tiled(window: &Window) -> bool {
     let saved = window.user_data().get::<SavedFrame>().and_then(Cell::get);
-    saved.is_some_and(|(_, tile)| tile != Tile::Fill)
+    saved.is_some_and(|(_, tile)| tile != Tile::Fill) && !arranged(window)
 }
 
 pub fn forget_tile(window: &Window) {
@@ -375,6 +376,9 @@ impl State {
         if !self.app_double_clicked && !option_held && !fixed_width(&window) {
             return self.request_full_screen(toplevel);
         }
+        if arranged(&window) {
+            return;
+        }
         match zoomed {
             true => self.tile_window(&window, frame, Tile::Fill),
             false => self.restore_window(&window),
@@ -396,7 +400,7 @@ impl State {
         self.animate_frame(window, frame, true);
     }
 
-    fn animate_frame(&mut self, window: &Window, from: Rectangle<i32, Logical>, zoom: bool) {
+    pub fn animate_frame(&mut self, window: &Window, from: Rectangle<i32, Logical>, zoom: bool) {
         let Some(to) = requested_frame(window)
             .or_else(|| self.shown_desktop_of(window)?.element_geometry(window))
             .filter(|to| *to != from)
@@ -450,9 +454,9 @@ impl State {
             let bounds = after.size - Size::from((0, window.bar()));
             toplevel.with_pending_state(|state| state.bounds = Some(bounds));
             send_changed_state(&window);
-            let Some(frame) =
-                frame.filter(|frame| !frame.size.is_empty() && !is_full_screen(&window))
-            else {
+            let Some(frame) = frame.filter(|frame| {
+                !frame.size.is_empty() && !is_full_screen(&window) && !arranged(&window)
+            }) else {
                 continue;
             };
             let frame = requested_frame(&window).unwrap_or(frame);
@@ -482,7 +486,7 @@ impl State {
     }
 
     fn tiling_target(&self) -> Option<(Window, Rectangle<i32, Logical>)> {
-        let window = self.top_window()?;
+        let window = self.top_window().filter(|window| !arranged(window))?;
         self.tiling_frame(&window).map(|frame| (window, frame))
     }
 
@@ -511,11 +515,15 @@ impl State {
             }
             forget_size(toplevel);
         }
+        self.relocate(window, target.loc);
+        self.needs_redraw = true;
+    }
+
+    pub fn relocate(&mut self, window: &Window, location: Point<i32, Logical>) {
         for desktop in &mut self.desktops {
-            desktop.relocate_element(window, target.loc);
+            desktop.relocate_element(window, location);
             center_sheets(desktop, window);
         }
-        self.needs_redraw = true;
     }
 
     pub fn finish_move_resize(&mut self, window: &Window) {
@@ -529,10 +537,7 @@ impl State {
         if !acked(toplevel, serial) {
             return;
         }
-        for desktop in &mut self.desktops {
-            desktop.relocate_element(window, location);
-            center_sheets(desktop, window);
-        }
+        self.relocate(window, location);
         pending.set(None);
         forget_size(toplevel);
     }

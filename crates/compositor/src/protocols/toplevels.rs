@@ -234,7 +234,7 @@ impl State {
             Some(entry) if self.dock.switch_on_activate => {
                 self.desktops[entry].raise_element(window, false);
                 let output = self.window_output(window);
-                let entry = match self.dock.mru_spaces {
+                let entry = match self.dock.mru_spaces && !self.desktops_keep_their_numbers() {
                     true => self.bring_beside_current(&output, entry),
                     false => entry,
                 };

@@ -156,6 +156,10 @@ pub fn presenting(window: &Window) -> Option<Presented> {
     window.user_data().get::<Presenting>()?.drawn.get()
 }
 
+pub fn drawn_before(window: &Window) -> bool {
+    window.user_data().get::<Presenting>().is_some()
+}
+
 pub fn settle_presenting(window: &Window) {
     if let Some(presenting) = window.user_data().get::<Presenting>() {
         presenting.drawn.set(None);

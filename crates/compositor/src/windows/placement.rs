@@ -6,6 +6,7 @@ use crate::protocols::window_style::Panel;
 use crate::state::State;
 use crate::windows::frame::Window;
 use crate::windows::hide::app_id_of;
+use crate::windows::mosaic::arranged;
 use crate::windows::sheet::{center_sheets, sheet_parent};
 use crate::windows::tiling::fits;
 use crate::windows::window_grab::resizing;
@@ -114,6 +115,9 @@ impl State {
         if !new && (placed_size == size || resizing(window)) {
             return;
         }
+        if !new && arranged(window) {
+            return;
+        }
         if !new && sheet_parent(window).is_none() {
             return self.keep_grown_on_display(window, placed_size);
         }
@@ -138,6 +142,7 @@ impl State {
         let previous = desktop.elements().rev().find(|other| {
             *other != window
                 && placed(other)
+                && !arranged(other)
                 && app_id_of(other) == app_id
                 && self.window_output(other) == display
         });

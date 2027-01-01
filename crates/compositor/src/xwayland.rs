@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 
 use crate::open_files::restore_limit;
 
+pub const BRIDGE: &str = "xwayland-satellite";
 const DISPLAYS: Range<u32> = 0..33;
 const STEADY: Duration = Duration::from_secs(5);
 
@@ -144,7 +145,7 @@ fn spawn(
     listeners: &[UnixListener; 2],
 ) -> io::Result<Child> {
     let fds = listeners.each_ref().map(AsRawFd::as_raw_fd);
-    let mut command = Command::new("xwayland-satellite");
+    let mut command = Command::new(BRIDGE);
     command
         .arg(display)
         .env("WAYLAND_DISPLAY", wayland_display)

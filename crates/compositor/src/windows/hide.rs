@@ -13,6 +13,7 @@ use crate::windows::frame::Window;
 use crate::windows::sheet::sheet_parent;
 use crate::workspaces::desktops::{send_changed_state, suspend};
 use crate::workspaces::full_screen::is_full_screen;
+use crate::xwayland;
 
 pub struct Hidden {
     pub window: Window,
@@ -71,6 +72,21 @@ pub fn executable_of(client: &Client) -> Option<String> {
     let pid = pid_of(client)?;
     let program = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
     Some(unwrapped(program.file_name()?.to_str()?).to_owned())
+}
+
+pub fn command_of(window: &Window) -> Vec<String> {
+    let client = window
+        .toplevel()
+        .and_then(|toplevel| toplevel.wl_surface().client());
+    let pid = client
+        .filter(|client| executable_of(client).is_some_and(|program| program != xwayland::BRIDGE))
+        .and_then(|client| pid_of(&client));
+    pid.and_then(|pid| std::fs::read(format!("/proc/{pid}/cmdline")).ok())
+        .unwrap_or_default()
+        .split(|byte| *byte == 0)
+        .filter(|argument| !argument.is_empty())
+        .map(|argument| String::from_utf8_lossy(argument).into_owned())
+        .collect()
 }
 
 fn unwrapped(name: &str) -> &str {

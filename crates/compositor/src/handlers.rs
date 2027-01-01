@@ -296,6 +296,7 @@ impl XdgShellHandler for State {
     fn app_id_changed(&mut self, surface: ToplevelSurface) {
         name_unnamed(&surface);
         self.toplevels_changed = true;
+        self.mosaic.reread_apps();
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {

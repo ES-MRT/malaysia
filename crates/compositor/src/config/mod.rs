@@ -25,6 +25,7 @@ enum Reader {
     Displays,
     Accessibility,
     Game,
+    Tiling,
 }
 
 fn readers(domain: &str) -> &'static [Reader] {
@@ -37,6 +38,7 @@ fn readers(domain: &str) -> &'static [Reader] {
         "displays" => &[Reader::Displays, Reader::Accessibility],
         "accessibility" | "appearance" => &[Reader::Accessibility],
         "game-mode" => &[Reader::Game],
+        "tiling" => &[Reader::Tiling],
         _ => &[],
     }
 }
@@ -93,6 +95,7 @@ impl State {
             Reader::Displays => self.apply_displays(),
             Reader::Accessibility => self.apply_accessibility(),
             Reader::Game => self.reload_game(),
+            Reader::Tiling => self.reload_tiling(),
         }
     }
 
@@ -264,6 +267,7 @@ mod tests {
             [Reader::Displays, Reader::Accessibility]
         );
         assert_eq!(readers("appearance"), [Reader::Accessibility]);
+        assert_eq!(readers("tiling"), [Reader::Tiling]);
         assert!(readers("sound").is_empty());
         assert!(readers("wallpaper").is_empty());
     }

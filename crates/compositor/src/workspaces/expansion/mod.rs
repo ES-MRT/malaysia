@@ -20,6 +20,7 @@ use crate::shell_call::{CLOSE_EXPANSION, OPEN_EXPANSION};
 use crate::spring::{Motion, Spring};
 use crate::state::State;
 use crate::windows::frame::Window;
+use crate::windows::mosaic::screen_of;
 use crate::windows::sheet::{sheet_parent, system_window};
 use crate::windows::window_grab::{Drag, WindowGrab};
 use crate::workspaces::desktops::{Direction, move_window, send_changed_state};
@@ -227,7 +228,8 @@ fn laid_out<'a>(
                 .filter(|frame| !frame.size.is_empty())
                 .filter(|frame| {
                     let centre = frame.loc + frame.size.downscale(2);
-                    !elsewhere.iter().any(|screen| screen.contains(centre))
+                    let seen_from = screen_of(window).map_or(centre, |screen| screen.loc);
+                    !elsewhere.iter().any(|screen| screen.contains(seen_from))
                 })
                 .map(|frame| (window, frame))
         })
@@ -1318,10 +1320,11 @@ impl State {
                 Some((screen, area_within(screen, work, 0)))
             }))
             .collect();
-        let homes: Vec<usize> = expansion
-            .frames
-            .iter()
-            .map(|frame| home(*frame, screens.iter().map(|(screen, _)| *screen)))
+        let homes: Vec<usize> = laid_out(desktop, expansion.app.as_ref(), &expansion.elsewhere)
+            .map(|(window, frame)| {
+                let seen_from = screen_of(window).unwrap_or(frame).to_f64();
+                home(seen_from, screens.iter().map(|(screen, _)| *screen))
+            })
             .collect();
         let parents: Vec<Option<usize>> =
             laid_out(desktop, expansion.app.as_ref(), &expansion.elsewhere)

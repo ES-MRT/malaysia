@@ -460,6 +460,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         arrivals: Vec::new(),
         edit_space: Default::default(),
         tile_drag: Default::default(),
+        mosaic: windows::mosaic::Mosaic::load(),
         pick: None,
         mirrors: Vec::new(),
         lock,
@@ -554,6 +555,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok();
     ::config::follow_logs_setting();
     event_loop.run(None, &mut state, |state| {
+        state.settle_mosaic();
         if std::mem::take(&mut state.toplevels_changed) {
             state.refresh_desktops();
             state.refresh_toplevels();
