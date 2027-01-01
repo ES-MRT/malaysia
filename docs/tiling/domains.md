@@ -6,7 +6,7 @@ A Domain is one Desktop on one display, and each can have its own
 ## One layout for all, one for each, or rules
 
 Settings › Desktop & Dock › Tiling › Layout of the Domains says who chooses.
-It shows once Automatic tiling is on or a Domain has a layout.
+It shows while Automatic tiling is on.
 
 | Choice | What happens |
 |---|---|

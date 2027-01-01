@@ -36,9 +36,15 @@ The icon draws the layout in use. Its list has:
 2. Floating, and then the eight layouts.
 3. Automatic Tiling: whether the Domains start with a layout.
 
-It comes turned off. Turn it on in Settings › Desktop & Dock › Tiling › Show in
-menu bar. Window › Domain always has the layouts too. With one
-layout for all, it is called Layout of Every Domain.
+It comes turned off. Turn it on in any of these:
+
+- Settings › Menu Bar › Tiling.
+- Settings › Desktop & Dock › Tiling › Show in menu bar.
+- [Control Center's editor](../control-center.md#edit-it): right-click the control
+  Tiling, which also turns Automatic tiling on or off.
+
+Window › Domain always has the layouts too. With one layout for all, it is called
+Layout of Every Domain.
 
 ## Windows that stay loose
 

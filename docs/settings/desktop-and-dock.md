@@ -42,14 +42,13 @@ While every Domain tiles, these three rest: each window already has its place.
 
 ## Tiling
 
-[Tiling](../tiling/README.md) explains each layout, with pictures. The layouts
-show with Automatic tiling on; the last three rows, also once a Domain has a
-layout of its own.
+[Tiling](../tiling/README.md) explains each layout, with pictures. The first two
+rows are always there; the others show while Automatic tiling is on.
 
 | Option | What it does |
 |---|---|
 | Automatic tiling | Every Domain starts with the layout you choose below. Off, they start as Floating, the usual way. |
-| Show in menu bar | An icon with the list of layouts. |
+| Show in menu bar | An icon with the list of layouts. Set up in Menu Bar opens [the page](../menu-bar.md#choose-what-the-bar-shows) where the other icons are. |
 | Layout | [Main and Stack, Columns, Grid, Spiral, Ribbon](../tiling/layouts.md), [Tabs, Floating Tabs](../tiling/tabs.md) or One at a Time. |
 | Keep a main window at the side | In Tabs, a window stays beside them. |
 | Main window width | From 30 to 75 %, in Main and Stack and in Tabs. |

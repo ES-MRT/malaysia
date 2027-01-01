@@ -65,6 +65,11 @@ pub const AT: &[u8] = include_bytes!("symbols/at.svg");
 pub const WIRED: &[u8] = include_bytes!("symbols/ethernet.svg");
 
 pub fn drawn_tile(drawing: &'static [u8], tint: Rgba) -> Element {
+    let sizes = (SETTINGS.form_row_icon, SETTINGS.form_row_glyph);
+    tile_around(drawing, sizes, tint)
+}
+
+pub fn tile_around(drawing: &'static [u8], (tile, glyph): (f32, f32), tint: Rgba) -> Element {
     let resolved = bk::theme::resolved();
     let (_, ink) = ctappearance::icon_plate::tile(
         resolved.icon_style,
@@ -72,7 +77,7 @@ pub fn drawn_tile(drawing: &'static [u8], tint: Rgba) -> Element {
         resolved.icon_tint,
         tint,
     );
-    let inset = (SETTINGS.form_row_icon - SETTINGS.form_row_glyph) / 2.0;
+    let inset = (tile - glyph) / 2.0;
     SymbolTile::new(Symbol::Network, tint)
         .style(|style| SymbolTileStyle {
             symbol_size: 0.0,
@@ -84,7 +89,7 @@ pub fn drawn_tile(drawing: &'static [u8], tint: Rgba) -> Element {
                 .child(
                     Image::data(drawing)
                         .rendering_mode(TemplateRenderingMode::Template)
-                        .size(SETTINGS.form_row_glyph)
+                        .size(glyph)
                         .color(ink.unwrap_or(resolved.on_accent)),
                 ),
         )

@@ -2,7 +2,7 @@ use bk::interaction::{Interaction, use_interaction};
 use bk::style::text;
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
-use config::{Displays, Dock, ModuleSize, local_minute};
+use config::{Displays, Dock, ModuleSize, SpaceLayout, Tiling, local_minute};
 use ctdesign::{CAPTION, HEADLINE, MENU_POPOVER};
 use design::{
     CONTROL_CENTER_ARTWORK, CONTROL_CENTER_ARTWORK_DARK, CONTROL_CENTER_ARTWORK_LIGHT,
@@ -219,6 +219,14 @@ pub(super) fn look(control: Control, feeds: Feeds, backlight: &Option<Backlight>
                 }
             })
         }
+        Control::Tiling => {
+            let automatic = Tiling::load().automatic;
+            Look::toggle(glyph(control), automatic, None, move || {
+                if let Err(error) = config::store(Tiling::DOMAIN, "automatic", !automatic) {
+                    eprintln!("the automatic tiling was not saved: {error}");
+                }
+            })
+        }
         Control::Focus => match *feeds.focus.feed.read() {
             Feed::Ready(on) => Look::toggle(
                 focuses::glyph(on.0.unwrap_or_default()),
@@ -369,6 +377,7 @@ fn percent(level: f32) -> String {
 fn glyph(control: Control) -> Glyph {
     let svg = match control {
         Control::DockHiding => DOCK,
+        Control::Tiling => SpaceLayout::MainAndStack.symbol().as_bytes(),
         Control::StageManager => return Glyph::Layered(Symbol::SquaresLeadingRectangle),
         Control::Screenshot => return Glyph::Layered(Symbol::MenubarDockRectangle),
         Control::AirDrop => AIRDROP,

@@ -287,6 +287,7 @@ fn menu_bar_shown(control: Control, bar: &MenuBar) -> Option<bool> {
         Control::KeyboardBrightness => bar.keyboard_brightness,
         Control::FastUserSwitching => bar.fast_user_switching,
         Control::Vpn => bar.vpn,
+        Control::Tiling => bar.tiling,
         _ => return None,
     })
 }
@@ -557,9 +558,9 @@ impl Component for Slot {
             .height(Size::px(height))
             .corner_radius(radius)
             .on_sized(glasses.measure(key))
-            .on_secondary_down(move |event: Event<PressEventData>| {
-                if let PressEventData::Mouse(mouse) = event.data() {
-                    let at = mouse.global_location;
+            .on_mouse_down(move |event: Event<MouseEventData>| {
+                if event.button == Some(MouseButton::Right) {
+                    let at = event.global_location;
                     context_menu(edit, control, (at.x as f32, at.y as f32));
                 }
             })

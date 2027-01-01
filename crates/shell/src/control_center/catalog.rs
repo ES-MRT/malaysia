@@ -84,6 +84,7 @@ pub(super) enum Control {
     Focus,
     StageManager,
     DockHiding,
+    Tiling,
     LowPowerMode,
     Battery,
     QuickNote,
@@ -116,7 +117,7 @@ const TOGGLE: &[ModuleSize] = &[Small, Medium, Large];
 const BUTTON: &[ModuleSize] = &[Small, Medium];
 const SLIDER: &[ModuleSize] = &[Small, Medium, Wide];
 
-pub(super) const CATALOG: [Entry; 34] = [
+pub(super) const CATALOG: [Entry; 35] = [
     entry(
         Control::NowPlaying,
         "now-playing",
@@ -177,6 +178,7 @@ pub(super) const CATALOG: [Entry; 34] = [
         Category::DesktopFushi,
         BUTTON,
     ),
+    entry(Control::Tiling, "tiling", Category::DesktopFushi, TOGGLE),
     entry(
         Control::LowPowerMode,
         "low-power-mode",
@@ -299,6 +301,7 @@ impl Control {
             Control::Focus => tr!("focus"),
             Control::StageManager => tr!("cc-stage-manager"),
             Control::DockHiding => tr!("cc-dock-hiding"),
+            Control::Tiling => tr!("tiling"),
             Control::LowPowerMode => tr!("low-power-mode"),
             Control::Battery => tr!("battery"),
             Control::QuickNote => tr!("cc-quick-note"),

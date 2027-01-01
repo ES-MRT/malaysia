@@ -9,6 +9,7 @@ use crate::controls::{
     BLUE, GRAY, GREEN, INDIGO, ORANGE, PINK, RED, StoredSwitch, TEAL, WHITE, embedded, keep,
     sheet_button, use_synced,
 };
+use crate::desktop_dock;
 use crate::localize::tr;
 
 const DOMAIN: &str = "menubar";
@@ -29,9 +30,10 @@ enum Item {
     Timer,
     Graphics,
     Wallpaper,
+    Tiling,
 }
 
-const ITEMS: [Item; 14] = [
+const ITEMS: [Item; 15] = [
     Item::Haibara,
     Item::Wifi,
     Item::Bluetooth,
@@ -46,6 +48,7 @@ const ITEMS: [Item; 14] = [
     Item::Timer,
     Item::Graphics,
     Item::Wallpaper,
+    Item::Tiling,
 ];
 
 enum Setting<'a> {
@@ -70,6 +73,7 @@ impl Item {
             Item::Timer => "timer",
             Item::Graphics => "graphics",
             Item::Wallpaper => "wallpaper",
+            Item::Tiling => "tiling",
         }
     }
 
@@ -89,11 +93,13 @@ impl Item {
             Item::Timer => tr!("timer"),
             Item::Graphics => tr!("graphics"),
             Item::Wallpaper => tr!("animated-wallpaper"),
+            Item::Tiling => tr!("tiling"),
         }
     }
 
-    fn tile(self) -> (Symbol, Rgba) {
-        match self {
+    fn tile(self) -> Element {
+        let (glyph, tint) = match self {
+            Item::Tiling => return desktop_dock::tiling_tile(),
             Item::Haibara => (Symbol::MagnifyingGlass, BLUE),
             Item::Wifi => (Symbol::Wifi, BLUE),
             Item::Bluetooth => (Symbol::Bluetooth, BLUE),
@@ -108,7 +114,8 @@ impl Item {
             Item::Timer => (Symbol::Timer, ORANGE),
             Item::Graphics => (Symbol::GraphicsCard, TEAL),
             Item::Wallpaper => (Symbol::Photo, TEAL),
-        }
+        };
+        tile(glyph, tint).into_element()
     }
 
     fn setting(self, bar: &mut MenuBar) -> Setting<'_> {
@@ -127,6 +134,7 @@ impl Item {
             Item::Timer => Setting::When(&mut bar.timer),
             Item::Graphics => Setting::Switch(&mut bar.graphics),
             Item::Wallpaper => Setting::Switch(&mut bar.wallpaper),
+            Item::Tiling => Setting::Switch(&mut bar.tiling),
         }
     }
 
@@ -154,10 +162,9 @@ pub fn pane(battery: bool) -> Pane {
     let checks = ITEMS.map(|item| use_synced(item.shown(&bar), move |on| item.store(on)));
     let row = |index: usize| {
         let item = ITEMS[index];
-        let (glyph, tint) = item.tile();
         let row = Row::new(item.title())
             .check(Some(checks[index]))
-            .icon(tile(glyph, tint));
+            .icon(item.tile());
         match item.setting(&mut bar.clone()) {
             Setting::When(shown) => row.control(When {
                 item,

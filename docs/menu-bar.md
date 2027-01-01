@@ -91,7 +91,7 @@ check mark is on.
 |---|---|
 | Recent documents, applications and servers | How many of each the system menu's Recent Items shows: None, 5, 10, 15, 20, 30 or 50. |
 | Clock | Always shows. Clock Options… opens [its sheet](#change-the-clock). |
-| Haibara, Wi‑Fi, Bluetooth, VPN, Keyboard Brightness, Graphics | Shows the item or not. |
+| Haibara, Wi‑Fi, Bluetooth, VPN, Keyboard Brightness, Graphics, Tiling | Shows the item or not. |
 | Focus, Display, Sound, Now Playing, Timer | Show When Active or Always Show. Without the check mark it never shows. |
 | Battery | Only on a computer with a battery. Show Percentage writes it inside the battery, which is then solid. |
 | Fast User Switching | Full Name, Account Name or Icon. |

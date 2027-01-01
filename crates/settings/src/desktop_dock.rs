@@ -20,6 +20,8 @@ mod more;
 mod rules;
 mod tiling;
 
+pub use tiling::tile as tiling_tile;
+
 const DOMAIN: &str = "dock";
 const WIDGETS: &str = "widgets";
 const TILING_PAGE: &str = "desktop-dock-tiling";

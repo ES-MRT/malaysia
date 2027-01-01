@@ -1,14 +1,15 @@
 use bk::app::use_watched;
 use bk::choices::ChoiceCards;
+use bk::patterns::settings::PageLink;
 use bk::prelude::*;
 use config::{ChosenBy, LayoutRule, MAIN_WIDTHS, MenuBar, NewWindows, SpaceLayout, Tiling};
-use ctdesign::SETTINGS;
+use ctdesign::{SETTINGS, SIDEBAR};
 use design::SETTINGS_LAYOUT_CARD;
 use torin::prelude::Position;
 
 use super::rules::{self, Display};
 use super::{RULES_PAGE, TILING_PAGE, choice, switch};
-use crate::controls::{keep, use_synced, with_value};
+use crate::controls::{BLACK, StoredSwitch, keep, tile_around, use_synced, with_value};
 use crate::localize::tr;
 
 const DOMAIN: &str = Tiling::DOMAIN;
@@ -61,8 +62,10 @@ pub fn every_window_has_its_place(tiling: &Tiling) -> bool {
     })
 }
 
-fn can_tile(tiling: &Tiling) -> bool {
-    tiling.chosen_by == ChosenBy::Rules || in_use(tiling, |layout| layout != SpaceLayout::Floating)
+pub fn tile() -> Element {
+    let drawing = SpaceLayout::MainAndStack.symbol().as_bytes();
+    let side = SIDEBAR.app_icon as f32;
+    tile_around(drawing, (side, side), BLACK)
 }
 
 pub fn sections(form: Form, tiling: &Tiling, displays: &[Display]) -> Form {
@@ -76,18 +79,17 @@ pub fn sections(form: Form, tiling: &Tiling, displays: &[Display]) -> Form {
         tr!("tiling-automatic"),
         tiling.automatic,
     );
-    let in_menu_bar = switch(
-        MENU_BAR,
-        "tiling",
-        tr!("tiling-in-menu-bar"),
-        *in_menu_bar.read(),
-    );
+    let in_menu_bar = InMenuBar(*in_menu_bar.read());
     let form = form.section(
         Section::titled(tr!("tiling"))
             .row(automatic.detail(tr!("tiling-automatic-detail")))
-            .row(in_menu_bar.detail(tr!("tiling-in-menu-bar-detail"))),
+            .row(
+                Row::new(tr!("tiling-in-menu-bar"))
+                    .icon(tile())
+                    .control(in_menu_bar),
+            ),
     );
-    match can_tile(tiling) {
+    match tiling.automatic {
         true => form
             .section(arrangement(tiling))
             .section(domains(tiling, displays)),
@@ -96,7 +98,7 @@ pub fn sections(form: Form, tiling: &Tiling, displays: &[Display]) -> Form {
 }
 
 pub fn hidden_topics(tiling: &Tiling) -> Vec<&'static str> {
-    match can_tile(tiling) {
+    match tiling.automatic {
         true => Vec::new(),
         false => vec![
             tr!("tiling-layout"),
@@ -111,22 +113,19 @@ fn arrangement(tiling: &Tiling) -> Section {
     let tabs = in_use(tiling, |layout| layout == SpaceLayout::Tabs);
     let has_main = in_use(tiling, |layout| layout == SpaceLayout::MainAndStack)
         || tabs && tiling.main_beside_tabs;
-    let mut section = Section::new();
-    if tiling.automatic {
-        let covered = match (tiling.chosen_by, exceptions(tiling).is_empty()) {
-            (ChosenBy::Rules, _) => tr!("tiling-layout-without-rule"),
-            (_, false) => tr!("tiling-layout-without-own"),
-            (_, true) => tr!("tiling-layout-for-all"),
-        };
-        section = section.row(
-            Row::new(tr!("tiling-layout"))
-                .detail(covered)
-                .stacked()
-                .control(LayoutCards {
-                    chosen: tiling.layout,
-                }),
-        );
-    }
+    let covered = match (tiling.chosen_by, exceptions(tiling).is_empty()) {
+        (ChosenBy::Rules, _) => tr!("tiling-layout-without-rule"),
+        (_, false) => tr!("tiling-layout-without-own"),
+        (_, true) => tr!("tiling-layout-for-all"),
+    };
+    let mut section = Section::new().row(
+        Row::new(tr!("tiling-layout"))
+            .detail(covered)
+            .stacked()
+            .control(LayoutCards {
+                chosen: tiling.layout,
+            }),
+    );
     if tabs {
         section = section.row(switch(
             DOMAIN,
@@ -197,6 +196,32 @@ fn domains(tiling: &Tiling, displays: &[Display]) -> Section {
     section
         .row(Row::page(tr!("tiling-rules"), RULES_PAGE).detail(tr!("tiling-rules-about")))
         .row(Row::page(tr!("tiling-more"), TILING_PAGE).detail(tr!("tiling-more-detail")))
+}
+
+#[derive(PartialEq)]
+struct InMenuBar(bool);
+
+impl Component for InMenuBar {
+    fn render(&self) -> impl IntoElement {
+        let link = PageLink::current();
+        HStack::new()
+            .spacing(SPACE_3)
+            .child(
+                Button::new(tr!("tiling-menu-bar-settings"))
+                    .style(ButtonStyle::link)
+                    .on_press(move |_| {
+                        if let Some(link) = link {
+                            link.open(MENU_BAR);
+                        }
+                    }),
+            )
+            .child(StoredSwitch {
+                domain: MENU_BAR,
+                key: "tiling",
+                label: tr!("tiling-in-menu-bar"),
+                on: self.0,
+            })
+    }
 }
 
 #[derive(PartialEq)]
