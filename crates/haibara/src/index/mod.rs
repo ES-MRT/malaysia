@@ -1894,6 +1894,9 @@ mod tests {
         after.wait_idle();
         assert_eq!(after.counters.read.load(Ordering::Relaxed), 0);
         assert_eq!(names(&after, text("arrived")), ["arrived.txt"]);
+        let readme = read(&read(&after.roots)[0].volume)
+            .lookup(Path::new("readme.md"))
+            .unwrap();
         assert!(!read(&read(&after.roots)[0].words).needs(readme, seen));
     }
 
