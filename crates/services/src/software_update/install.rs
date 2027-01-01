@@ -13,6 +13,7 @@ const UNIT: &str = "malaysia-software-update.service";
 const TONIGHT: &str = "malaysia-software-update-tonight.service";
 const TIMER: &str = "malaysia-software-update-tonight.timer";
 const NIGHT: &str = "*-*-* 02,03:00/30";
+const OR_GO_BACK: &str = include_str!("or-go-back.sh");
 const WAIT_FOR_NIGHT: &str = include_str!("wait-for-night.sh");
 const INSTALLED: &str = "MALAYSIA_INSTALLED_SYSTEM=";
 const SERVICE: &str = "org.freedesktop.systemd1.Service";
@@ -38,10 +39,15 @@ pub(super) fn command(words: &[&str]) -> Vec<String> {
     words.iter().map(|word| (*word).to_owned()).collect()
 }
 
+fn or_go_back(words: &[&str]) -> Vec<String> {
+    let script = ["/bin/sh", "-c", OR_GO_BACK, UNIT, PROFILE];
+    command(&[&script, words].concat())
+}
+
 pub(super) fn prepared(system: &Path, lock: Option<(&Path, &Path)>) -> Commands {
     let system = system.to_string_lossy();
     let rebuild = format!("{system}/sw/bin/nixos-rebuild");
-    let mut commands = vec![command(&[&rebuild, "boot", "--store-path", &system])];
+    let mut commands = vec![or_go_back(&[&rebuild, "boot", "--store-path", &system])];
     if let Some((from, to)) = lock {
         commands.push(command(&[
             &tool("cp"),
@@ -54,23 +60,17 @@ pub(super) fn prepared(system: &Path, lock: Option<(&Path, &Path)>) -> Commands 
 }
 
 pub(super) fn channel() -> Commands {
-    vec![command(&[&tool("nixos-rebuild"), "boot", "--upgrade"])]
+    vec![or_go_back(&[&tool("nixos-rebuild"), "boot", "--upgrade"])]
 }
 
 pub(super) fn generation(number: u32) -> Commands {
-    vec![
-        command(&[
-            &tool("nix-env"),
-            "--profile",
-            PROFILE,
-            "--switch-generation",
-            &number.to_string(),
-        ]),
-        command(&[
-            &format!("{PROFILE}-{number}-link/bin/switch-to-configuration"),
-            "boot",
-        ]),
-    ]
+    vec![or_go_back(&[
+        "/bin/sh",
+        "-c",
+        r#"nix-env --profile "$0" --switch-generation "$1" && "$0-$1-link/bin/switch-to-configuration" boot"#,
+        PROFILE,
+        &number.to_string(),
+    ])]
 }
 
 pub(super) fn as_me(command: Vec<String>) -> Vec<String> {
@@ -363,6 +363,50 @@ mod tests {
     }
 
     #[test]
+    fn an_install_that_fails_goes_back_to_the_generation_it_found() {
+        let folder = std::env::temp_dir().join(format!("malaysia-install-{}", std::process::id()));
+        let (profile, menu) = (folder.join("system"), folder.join("menu"));
+        let found = folder.join("system-7-link/bin");
+        std::fs::create_dir_all(&found).unwrap();
+        let program = |path: PathBuf, does: &str| {
+            std::fs::write(&path, format!("#!/bin/sh\n{does}\n")).unwrap();
+            std::fs::set_permissions(&path, PermissionsExt::from_mode(0o755)).unwrap();
+        };
+        program(folder.join("nix-env"), "ln -sfn system-$4-link $2");
+        program(
+            found.join("switch-to-configuration"),
+            &format!("echo 7 $1 > {}", menu.display()),
+        );
+        let path = format!("{}:{}", folder.display(), std::env::var("PATH").unwrap());
+        let installs = |code: &str| {
+            let _ = std::fs::remove_file(&profile);
+            std::fs::write(&menu, "9").unwrap();
+            std::os::unix::fs::symlink("system-7-link", &profile).unwrap();
+            let installed = Command::new("/bin/sh")
+                .args(["-c", OR_GO_BACK, "install"])
+                .arg(&profile)
+                .args(["/bin/sh", "-c", "ln -sfn system-9-link $0; exit $1"])
+                .arg(&profile)
+                .arg(code)
+                .env("PATH", &path)
+                .status()
+                .unwrap()
+                .success();
+            (
+                installed,
+                std::fs::read_link(&profile).unwrap(),
+                std::fs::read_to_string(&menu).unwrap(),
+            )
+        };
+        assert_eq!(installs("0"), (true, "system-9-link".into(), "9".into()));
+        assert_eq!(
+            installs("4"),
+            (false, "system-7-link".into(), "7 boot\n".into())
+        );
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
     fn root_runs_only_what_was_shown_and_then_keeps_its_lock() {
         let lock = (
             Path::new("/nix/store/a-flake.lock"),
@@ -372,6 +416,11 @@ mod tests {
             prepared(Path::new("/nix/store/b-nixos-system"), Some(lock)),
             [
                 vec![
+                    "/bin/sh",
+                    "-c",
+                    OR_GO_BACK,
+                    UNIT,
+                    PROFILE,
                     "/nix/store/b-nixos-system/sw/bin/nixos-rebuild",
                     "boot",
                     "--store-path",

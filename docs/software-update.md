@@ -189,11 +189,17 @@ lasts only for that, so closing Settings does not stop it. Its polkit action is
   copies the new lock to the folder of the configuration, so closing Settings
   meanwhile cannot leave a lock that is ahead of the system. A lock file that
   you can write is written as you and with your groups, not as root. Until the
-  unit ends, the links `installing` and `installing-lock` of the cache folder keep
-  the garbage collector away from the system and its lock.
+  unit ends, the links `installing` and `installing-lock` of the cache folder
+  keep the garbage collector away from the system and its lock.
 - Channels: `nixos-rebuild boot --upgrade`.
 - Going back: `nix-env --switch-generation` and that system's
   `switch-to-configuration boot`.
+
+All three change the system profile first and the boot menu last. If one fails
+half way, or the computer is turned off in the middle, `or-go-back.sh` puts the
+profile back on the generation it found and writes its boot menu again, so the
+page does not ask for a restart that would change nothing and the update can be
+tried again. A power cut in the middle is not covered.
 
 It is always `boot`, never `switch`: `switch` would restart services under your
 open apps, and a new kernel needs a restart anyway. What it prints is in
