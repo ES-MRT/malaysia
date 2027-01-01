@@ -1,7 +1,7 @@
 use std::ops::RangeInclusive;
 
 use bk::app::use_task;
-use bk::choices::{ChoiceCards, ColorWell};
+use bk::choices::{ChoiceCards, PalettePicker};
 use bk::prelude::*;
 use bk::theme::resolved;
 use config::{
@@ -97,22 +97,23 @@ fn use_colors(desk: Desk, dyed: Dyed, disabled: bool) -> (Row, Option<Row>) {
     let label = tr!("lock-edit-color");
     let own = tr!("lock-edit-own-color");
     let [swatch_size, column_width] = LOCK_EDITOR_SWATCH;
-    let unnamed = |well: ColorWell| {
-        well.disabled(disabled).style(move |style| ColorWellStyle {
-            swatch_size,
-            column_width,
-            spacing: 0.0,
-            name_gap: 0.0,
-            name: StateValue::new(ShapeStyle::Color(Rgba::TRANSPARENT)),
-            name_font: NO_CAPTION,
-            ..style
-        })
+    let unnamed = |well: PalettePicker| {
+        well.disabled(disabled)
+            .style(move |style| PalettePickerStyle {
+                swatch_size,
+                column_width,
+                spacing: 0.0,
+                name_gap: 0.0,
+                name: StateValue::new(ShapeStyle::Color(Rgba::TRANSPARENT)),
+                name_font: NO_CAPTION,
+                ..style
+            })
     };
     let wells = HStack::new()
         .cross_align(Alignment::Center)
-        .child(unnamed(ColorWell::new(label, &swatches, chosen)))
+        .child(unnamed(PalettePicker::new(label, &swatches, chosen)))
         .child(unnamed(
-            ColorWell::new::<&'static str>(own, &[], own_chosen).multicolor(own),
+            PalettePicker::new::<&'static str>(own, &[], own_chosen).multicolor(own),
         ));
     let slider = Slider::new(own, hue).range(HUES).disabled(disabled);
     (

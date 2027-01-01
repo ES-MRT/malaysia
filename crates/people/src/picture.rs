@@ -6,7 +6,7 @@ use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
 use crate::portrait::{covering, portrait};
 use bk::adornments::initials;
-use bk::choices::{ColorWell, swatch_name};
+use bk::choices::{PalettePicker, swatch_name};
 use bk::font_panel::FontPicker;
 use bk::gesture::{DragGesture, DragValue};
 use bk::prelude::*;
@@ -441,7 +441,7 @@ impl Component for EmojiChoices {
             .content(Content::flex())
             .cross_align(Alignment::Start)
             .spacing(SPACE_3)
-            .child(ColorWell::new(
+            .child(PalettePicker::new(
                 tr!("picture-background"),
                 &ACCENT_SWATCHES,
                 background,

@@ -1,4 +1,4 @@
-use bk::choices::ColorWell;
+use bk::choices::PalettePicker;
 use bk::prelude::*;
 use config::{BORDER_WIDTHS, SpaceLayout, TabBarPlace, TabButtons, Tiling, WINDOW_GAPS};
 use people::look::{channels, swatch_color, swatch_index};
@@ -179,6 +179,7 @@ impl Component for BorderColor {
                 None => saved(KEY, config::unset(DOMAIN, KEY)),
             }
         });
-        ColorWell::accents(tr!("tiling-border-color"), chosen).multicolor(tr!("tiling-theme-color"))
+        PalettePicker::accents(tr!("tiling-border-color"), chosen)
+            .multicolor(tr!("tiling-theme-color"))
     }
 }

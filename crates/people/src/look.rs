@@ -1,7 +1,7 @@
-use bk::choices::{ChoiceCards, ColorWell, RadioGroup};
+use bk::choices::{ChoiceCards, PalettePicker, RadioGroup};
 use bk::menu::MenuIcon;
 use bk::prelude::*;
-use bk::styles::{ChoiceCardsStyle, ColorWellStyle, CornerStyle, Shape};
+use bk::styles::{ChoiceCardsStyle, CornerStyle, PalettePickerStyle, Shape};
 use bk::theme::{resolved, resolved_with, use_appearance};
 use ctappearance::icon_style::{IconStyle, IconTone};
 use ctappearance::{AppearanceConfig, TrafficLightStyle, WindowColorMode};
@@ -80,9 +80,9 @@ pub fn accent_row(
             .direction(Direction::Horizontal)
             .spacing(ACCENT_GAP)
             .child(
-                ColorWell::new(tr!("color"), &swatches, chosen)
+                PalettePicker::new(tr!("color"), &swatches, chosen)
                     .multicolor(tr!("multicolor"))
-                    .style(|style| ColorWellStyle {
+                    .style(|style| PalettePickerStyle {
                         spacing: ACCENT_GAP,
                         ..style
                     })
