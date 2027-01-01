@@ -399,7 +399,9 @@ sequenceDiagram
 - **Only its own client.** A lock asked by another program is refused, and so is
   a second one while the first is alive.
 - **The password** is checked with PAM's `malaysia-lock` service, for the user
-  of the client's uid.
+  of the client's uid. The right one unlocks also when it has expired and must be
+  changed (`PAM_NEW_AUTHTOK_REQD`), as in GNOME and KDE: the session is already
+  open. An account that has expired or is denied stays locked.
 
 #### What happens to the rest
 

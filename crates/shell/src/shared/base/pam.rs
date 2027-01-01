@@ -6,6 +6,7 @@ use zeroize::Zeroizing;
 const SERVICE: &std::ffi::CStr = c"malaysia-lock";
 const PAM_SUCCESS: c_int = 0;
 const PAM_BUF_ERR: c_int = 5;
+const PAM_NEW_AUTHTOK_REQD: c_int = 12;
 const PAM_CONV_ERR: c_int = 19;
 const PAM_PROMPT_ECHO_OFF: c_int = 1;
 const PAM_PROMPT_ECHO_ON: c_int = 2;
@@ -89,7 +90,10 @@ pub fn authenticate(user: &str, password: Zeroizing<String>) -> bool {
     }
     let mut status = unsafe { pam_authenticate(handle, 0) };
     if status == PAM_SUCCESS {
-        status = unsafe { pam_acct_mgmt(handle, 0) };
+        status = match unsafe { pam_acct_mgmt(handle, 0) } {
+            PAM_NEW_AUTHTOK_REQD => PAM_SUCCESS,
+            status => status,
+        };
     }
     unsafe { pam_end(handle, status) };
     status == PAM_SUCCESS
