@@ -363,6 +363,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   resized.
 - A dialog is centred on its parent only when the parent is on the same
   Desktop and placed; otherwise it joins the cascade.
+- A window its app makes larger than the work area is cut to it again. GTK 3's
+  file dialog asks for its own size at every change of focus, so it is drawn at
+  that size for about 20 ms. Seen with Mousepad on one display; not with a GTK 4
+  or Qt dialog that grows, nor on a second display.
 - Every new window opens on the current Desktop and takes the focus, even a
   window of an app on a hidden Desktop (full screen is below). Its bounds are
   the work area of the display it opens on, not sent again when the display

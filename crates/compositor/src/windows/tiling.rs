@@ -133,6 +133,15 @@ pub fn requested_frame(window: &Window) -> Option<Rectangle<i32, Logical>> {
     ))
 }
 
+pub fn hold_to(window: &Window, target: Rectangle<i32, Logical>) {
+    let size = window.client_size(target.size);
+    let toplevel = window.toplevel().unwrap();
+    toplevel.with_pending_state(|state| state.size = Some(size));
+    let serial = toplevel.send_configure();
+    let pending = window.user_data().get_or_insert(PendingMove::default);
+    pending.set(Some((serial, target.loc)));
+}
+
 fn kept_on_axis(start: i32, length: i32, before: (i32, i32), after: (i32, i32)) -> (i32, i32) {
     match (start >= before.0, start + length <= before.1) {
         (true, true) => {
@@ -218,6 +227,9 @@ fn own_size(
 }
 
 pub fn keep_own_size(window: &Window) {
+    if requested_frame(window).is_some() {
+        return;
+    }
     let fixed = [ToplevelState::Maximized, ToplevelState::Fullscreen];
     let toplevel = window.toplevel().unwrap();
     let answered = toplevel.with_committed_state(|state| {

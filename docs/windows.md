@@ -233,6 +233,10 @@ Windows open, zoom and tile inside the area the menu bar and the Dock leave
 free, as macOS's `visibleFrame`. A Dock keeps its resting size (magnification
 does not count); an auto-hidden Dock keeps only its 2-point reveal strip.
 
+A window larger than that area is cut to it when it opens, and again each time
+its app makes it larger by itself: GTK 3's file dialog goes back to its own size
+whenever it gains or loses the focus. A size you give a window by hand stays.
+
 When that area changes, every window gets new `configure_bounds`, a zoomed or
 tiled window refits, and a window that was inside it moves or shrinks to stay
 inside. The tiles are in `windows/tiling.rs`, the drag to an edge in

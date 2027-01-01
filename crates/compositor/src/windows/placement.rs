@@ -8,7 +8,7 @@ use crate::windows::frame::Window;
 use crate::windows::hide::app_id_of;
 use crate::windows::mosaic::arranged;
 use crate::windows::sheet::{center_sheets, sheet_parent};
-use crate::windows::tiling::fits;
+use crate::windows::tiling::{fits, hold_to, requested_frame};
 use crate::windows::window_grab::resizing;
 use crate::workspaces::desktops::move_window;
 use crate::workspaces::full_screen::is_full_screen;
@@ -33,6 +33,13 @@ fn cascaded(previous: i32, start: i32, free: i32, length: i32) -> i32 {
 
 fn cut_to(size: Size<i32, Logical>, free: Size<i32, Logical>) -> Size<i32, Logical> {
     Size::from((size.w.min(free.w), size.h.min(free.h)))
+}
+
+fn cut(window: &Window, free: Size<i32, Logical>) -> Option<Size<i32, Logical>> {
+    let size = window.geometry().size;
+    Some(cut_to(size, free)).filter(|cut| {
+        *cut != size && requested_frame(window).is_none() && fits(window, window.client_size(*cut))
+    })
 }
 
 fn centered_on_display(panel: Option<Panel>) -> bool {
@@ -94,6 +101,9 @@ impl State {
         if kept != at {
             self.desktops[index].relocate_element(window, kept);
         }
+        if let Some(cut) = cut(window, free.size) {
+            hold_to(window, Rectangle::new(kept, cut));
+        }
     }
 
     pub fn place_new_window(&mut self, window: &Window) {
@@ -150,8 +160,7 @@ impl State {
         let Some(free) = self.area_for_new(index, &display, window, size) else {
             return;
         };
-        let cut = Some(cut_to(size, free.size))
-            .filter(|cut| new && *cut != size && fits(window, window.client_size(*cut)));
+        let cut = cut(window, free.size);
         let at = location(
             free,
             cut.unwrap_or(size),
@@ -165,7 +174,7 @@ impl State {
             move_window(window, from, to);
         }
         if let Some(cut) = cut {
-            self.move_resize(window, Rectangle::new(at, cut));
+            hold_to(window, Rectangle::new(at, cut));
         }
     }
 }
