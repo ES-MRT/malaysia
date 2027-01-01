@@ -5,6 +5,7 @@ use std::ops::Range;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 
+use config::MAX_DESKTOPS;
 use cosmic_text::{
     Align, Attrs, Buffer, Color, Ellipsize, EllipsizeHeightLimit, Family, FontSystem, Metrics,
     Shaping, SwashCache, Weight, Wrap,
@@ -28,7 +29,6 @@ use super::{Badge, Cut, Effects, pixels};
 use crate::localize::tr;
 use crate::state::{Element, State};
 use crate::windows::frame::{Window, buttons};
-use crate::workspaces::desktops::MAX_DESKTOPS;
 
 pub enum Name<'a> {
     Desktop(usize),

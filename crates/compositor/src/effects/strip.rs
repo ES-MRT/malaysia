@@ -1,6 +1,6 @@
 use std::f32::consts::FRAC_1_SQRT_2;
 
-use config::SpaceLayout;
+use config::{MAX_DESKTOPS, SpaceLayout};
 use ctdesign::{BoxShadow, Rgba};
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
 use smithay::backend::renderer::element::surface::{
@@ -26,7 +26,6 @@ use crate::protocols::effects::{MAX_RECTS, committed};
 use crate::state::Element;
 use crate::windows::frame::Window;
 use crate::workspaces::axis::Axis;
-use crate::workspaces::desktops::MAX_DESKTOPS;
 use crate::workspaces::expansion::Expansion;
 
 struct ThumbnailMaterials([Id; MAX_RECTS]);

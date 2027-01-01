@@ -1267,6 +1267,10 @@ impl State {
                 self.needs_redraw = true;
             }
             Some(Hit::Bar) => {}
+            None if self.shell_under(location).is_none()
+                && self
+                    .on_strip(location)
+                    .is_some_and(|(point, _)| self.expansion.strip.beside_dock(point)) => {}
             None => self.close_expansion(
                 self.expansion
                     .window_at(&self.desktops, location)

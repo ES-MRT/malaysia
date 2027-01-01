@@ -305,18 +305,19 @@ impl State {
         if self.expansion.open || self.expansion.revealed || self.editing() {
             return None;
         }
+        let top = self.window_under(location).map(|(top, _)| top);
+        if top.is_some_and(|top| {
+            PopupManager::popups_for_surface(top.toplevel().unwrap().wl_surface())
+                .next()
+                .is_some()
+        }) {
+            return None;
+        }
         if let Some(seam) = self.main_seam_under(location) {
             return self.shell_under(location).is_none().then_some(seam);
         }
         let desktop = &self.desktops[self.current_at(location)];
-        let (top, _) = self.window_under(location)?;
-        if !tiled(top)
-            || PopupManager::popups_for_surface(top.toplevel().unwrap().wl_surface())
-                .next()
-                .is_some()
-        {
-            return None;
-        }
+        let top = top.filter(|top| tiled(top))?;
         let seam = tile_seams(desktop).into_iter().find(|seam| {
             seam.windows.iter().any(|(window, _)| window == top)
                 && seam.handle(desktop).is_some_and(|handle| {

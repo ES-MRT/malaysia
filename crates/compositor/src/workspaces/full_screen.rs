@@ -2,6 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use config::MAX_DESKTOPS;
 use smithay::backend::input::InputTime;
 use smithay::desktop::Space;
 use smithay::output::Output;
@@ -15,13 +16,12 @@ use crate::protocols::focus::{follows_focus, places_own_bar};
 use crate::spring::{REDUCED_MOTION, Spring};
 use crate::state::State;
 use crate::windows::frame::Window;
+use crate::windows::mosaic::{concealed, seated};
 use crate::windows::placement::placed;
 use crate::windows::sheet::{center_sheets, sheet_root};
 use crate::windows::tiling::{filled, fits, fixed_width, forget_size, size_limits};
 use crate::windows::window_grab::{Drag, send_if_all_acked};
-use crate::workspaces::desktops::{
-    Direction, MAX_DESKTOPS, Slide, after_insertion, move_window, suspend,
-};
+use crate::workspaces::desktops::{Direction, Slide, after_insertion, move_window, suspend};
 use crate::workspaces::expansion::of_app;
 
 const OMEGA: f64 = design::FULL_SCREEN_OMEGA as f64;
@@ -603,15 +603,17 @@ impl State {
         let Some(output) = self.output_geometry() else {
             return;
         };
-        let mut live = current.elements().rev().filter(|window| {
+        let live = current.elements().rev().filter(|window| {
             window.alive()
                 && window.toplevel().unwrap().parent().is_none()
                 && self.on_display(window, &self.output)
         });
-        let (Some(front), Some(other)) = (live.next().cloned(), live.next().cloned()) else {
+        let mut live: Vec<Window> = live.cloned().collect();
+        live.sort_by_key(concealed);
+        let [front, other, ..] = &live[..] else {
             return;
         };
-        let (left_window, right_window) = side.left_right(front, other);
+        let (left_window, right_window) = side.left_right(front.clone(), other.clone());
         let halves = (output.size.w - design::SPLIT_DIVIDER_WIDTH) / 2;
         let Some(tiles) = split_tiles(&left_window, &right_window, halves, output.size)
             .filter(|_| self.is_desktop(entry) && self.desktops.len() < MAX_DESKTOPS)
@@ -748,6 +750,12 @@ impl State {
         let window = self.window_for_surface(toplevel.wl_surface());
         if window.is_some_and(waiting) {
             self.cancel_splits();
+            return;
+        }
+        if window.is_some_and(|window| {
+            seated(window) && !is_full_screen(window) && !entering_full_screen(window)
+        }) {
+            toplevel.send_configure();
             return;
         }
         let filled = window.is_some_and(filled);

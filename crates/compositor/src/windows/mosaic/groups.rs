@@ -249,7 +249,7 @@ impl State {
     }
 
     pub fn separate_tab(&mut self) {
-        let active = self.active_float(&self.active_output());
+        let active = self.active_seat(&self.active_output(), floats);
         let Some(window) = active.filter(|window| tabs(window).is_some()) else {
             return;
         };
@@ -265,7 +265,7 @@ impl State {
 
     pub fn merge_windows(&mut self) {
         let display = self.active_output();
-        let groups = || self.floats_on(&display);
+        let groups = || self.seats_on(&display, floats);
         let Some(used) = groups().next().and_then(group_of) else {
             return;
         };
@@ -279,20 +279,6 @@ impl State {
             set_group(window, used);
         }
         self.mosaic.stale = true;
-    }
-
-    fn floats_on(&self, display: &Output) -> impl Iterator<Item = &Window> {
-        let desktop = &self.desktops[self.current_on(display)];
-        let here = move |window: &&Window| {
-            floats(window) && seated_in(window, desktop.id(), display).is_some()
-        };
-        desktop.elements().rev().filter(here)
-    }
-
-    pub(super) fn active_float(&self, display: &Output) -> Option<Window> {
-        let top = self.top_window_on(display)?;
-        let root = sheet_root(&self.desktops[self.current_on(display)], &top);
-        floats(root).then(|| root.clone())
     }
 
     pub(super) fn group_beside(
@@ -310,7 +296,9 @@ impl State {
             Side::Left => Some(from - centre(other)?),
             _ => Some(centre(other)? - from),
         };
-        let others = self.floats_on(display).filter(|other| !concealed(other));
+        let others = self
+            .seats_on(display, floats)
+            .filter(|other| !concealed(other));
         others
             .filter_map(|other| Some((other, ahead(other).filter(|ahead| *ahead > 0)?)))
             .min_by_key(|(_, ahead)| *ahead)

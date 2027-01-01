@@ -27,18 +27,26 @@ impl State {
             .map_or(SpaceLayout::Floating, |(.., layout)| *layout)
     }
 
-    fn tiles_on(&self, display: &Output) -> impl Iterator<Item = &Window> {
+    pub(super) fn seats_on(
+        &self,
+        display: &Output,
+        kind: fn(&Window) -> bool,
+    ) -> impl Iterator<Item = &Window> {
         let desktop = &self.desktops[self.current_on(display)];
         let here = move |window: &&Window| {
-            arranged(window) && seated_in(window, desktop.id(), display).is_some()
+            kind(window) && seated_in(window, desktop.id(), display).is_some()
         };
         desktop.elements().rev().filter(here)
     }
 
-    fn active_tile(&self, display: &Output) -> Option<Window> {
+    pub(super) fn active_seat(
+        &self,
+        display: &Output,
+        kind: fn(&Window) -> bool,
+    ) -> Option<Window> {
         let top = self.top_window_on(display)?;
         let root = sheet_root(&self.desktops[self.current_on(display)], &top);
-        arranged(root).then(|| root.clone())
+        kind(root).then(|| root.clone())
     }
 
     fn tab_beside(&self, window: &Window, side: Side) -> Option<Window> {
@@ -54,7 +62,9 @@ impl State {
         if let Some(tab) = self.tab_beside(window, side) {
             return Some(tab);
         }
-        let mut others = self.tiles_on(display).filter(|other| *other != window);
+        let mut others = self
+            .seats_on(display, arranged)
+            .filter(|other| *other != window);
         let found = match self.layout_on(display) {
             SpaceLayout::OneAtATime => {
                 let wanted = match side {
@@ -72,7 +82,7 @@ impl State {
     }
 
     fn steer_group(&mut self, display: &Output, layout: Layout) -> bool {
-        let Some(active) = self.active_float(display) else {
+        let Some(active) = self.active_seat(display, floats) else {
             return false;
         };
         let (side, slides) = match layout {
@@ -112,9 +122,9 @@ impl State {
         if self.layout_on(&display) == SpaceLayout::Floating {
             return false;
         }
-        let next = match self.active_tile(&display) {
+        let next = match self.active_seat(&display, arranged) {
             Some(active) => self.beside(&display, &active, side),
-            None => self.tiles_on(&display).next().cloned(),
+            None => self.seats_on(&display, arranged).next().cloned(),
         };
         if let Some(next) = next {
             self.focus_window(&next, SERIAL_COUNTER.next_serial());
@@ -131,7 +141,7 @@ impl State {
             _ => return,
         };
         let display = self.active_output();
-        let Some(active) = self.active_tile(&display) else {
+        let Some(active) = self.active_seat(&display, arranged) else {
             return;
         };
         if let Some(other) = self.beside(&display, &active, side) {
@@ -158,7 +168,9 @@ impl State {
     }
 
     pub fn end_carry(&mut self) {
-        for window in self.desktops.iter().flat_map(Space::elements) {
+        let minimized = self.minimized.iter().flat_map(Minimized::windows);
+        let away = minimized.chain(self.hidden.iter().map(|hidden| &hidden.window));
+        for window in self.desktops.iter().flat_map(Space::elements).chain(away) {
             piece(window).carried.set(false);
         }
         self.mosaic.stale = true;
@@ -169,7 +181,7 @@ impl State {
         let space = self.desktops[self.current_on(display)].id();
         seated_in(window, space, display)?;
         let holds = |window: &Window| target(window).to_f64().contains(at);
-        let mut tiles = self.tiles_on(display);
+        let mut tiles = self.seats_on(display, arranged);
         tiles.find(|other| holds(other) && !holds(window))
     }
 
@@ -266,7 +278,12 @@ impl State {
         if let Some(seat) = &mut *piece(window).seat.borrow_mut() {
             let size = leave_tile(window).unwrap_or(seat.free.frame.size);
             let left = left_under_pointer(frame.loc.x, frame.size.w, size.w, at.x);
-            let loc = Point::from((left, frame.loc.y));
+            let corner_within =
+                |at: i32, length: i32, from: i32, room: i32| at.min(from + room - length).max(from);
+            let loc = Point::from((
+                corner_within(left, size.w, work.loc.x, work.size.w),
+                corner_within(frame.loc.y, size.h, work.loc.y, work.size.h),
+            ));
             seat.free = Free {
                 frame: Rectangle::new(loc - corner, size),
                 work: Rectangle::new(work.loc - corner, work.size),
@@ -288,7 +305,9 @@ impl State {
         {
             return None;
         }
-        let main = self.tiles_on(display).find(|tile| order(tile) == Some(0))?;
+        let main = self
+            .seats_on(display, arranged)
+            .find(|tile| order(tile) == Some(0))?;
         let gap = self.mosaic.measures().window_gap;
         let reach = gap.max(design::TILE_HANDLE_REACH);
         let area = target(main);
@@ -300,7 +319,7 @@ impl State {
             return None;
         }
         let toward = |tile: &Window| if tile == main { 1 } else { -1 };
-        let tiles = self.tiles_on(display);
+        let tiles = self.seats_on(display, arranged);
         let windows: Vec<_> = tiles.map(|tile| (tile.clone(), toward(tile))).collect();
         (windows.len() > 1).then_some(Seam {
             upright: true,
@@ -341,7 +360,10 @@ impl State {
         let Some(work) = self.work_area_of(&display) else {
             return;
         };
-        let (count, measures) = (self.tiles_on(&display).count(), self.mosaic.measures());
+        let (count, measures) = (
+            self.seats_on(&display, arranged).count(),
+            self.mosaic.measures(),
+        );
         self.mosaic.settings.main_width = main_width_at(work, count, measures, edge);
         self.mosaic.resizing = true;
         self.mosaic.stale = true;

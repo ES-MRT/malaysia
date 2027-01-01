@@ -61,15 +61,17 @@ impl Minimized {
         self.restoring && self.holds(window)
     }
 
-    fn outlive_its_window(&mut self) {
+    fn outlive_its_window(&mut self) -> bool {
         if self.window.alive() {
-            return;
+            return false;
         }
         let living = |(window, _): &(Window, _)| window.alive() && sheet_parent(window).is_none();
-        if let Some(at) = self.others.iter().position(living) {
-            (self.window, self.location) = self.others.remove(at);
-            self.raised = self.window.clone();
-        }
+        let Some(at) = self.others.iter().position(living) else {
+            return false;
+        };
+        (self.window, self.location) = self.others.remove(at);
+        self.raised = self.window.clone();
+        true
     }
 
     fn moved(&self, now: Duration) -> f32 {
@@ -250,15 +252,7 @@ impl State {
             .any(|minimized| minimized.holds(window))
     }
 
-    pub fn minimize_tied(&mut self, window: &Window) {
-        self.minimize_all(window, &self.tied_to(window));
-    }
-
     pub fn minimize(&mut self, window: &Window) {
-        self.minimize_all(window, &[]);
-    }
-
-    fn minimize_all(&mut self, window: &Window, tied: &[Window]) {
         if is_full_screen(window) || sheet_parent(window).is_some() || self.is_minimized(window) {
             return;
         }
@@ -268,6 +262,7 @@ impl State {
         let Some(geometry) = self.desktops[entry].element_geometry(window) else {
             return;
         };
+        let tied = self.tied_to(window);
         shed_piles(window.toplevel().unwrap().wl_surface());
         let scale = self.output.current_scale().fractional_scale();
         let Some((picture, area, _)) =
@@ -393,9 +388,9 @@ impl State {
     }
 
     pub fn advance_minimized(&mut self, now: Duration) {
-        self.minimized
-            .iter_mut()
-            .for_each(Minimized::outlive_its_window);
+        for minimized in &mut self.minimized {
+            self.toplevels_changed |= minimized.outlive_its_window();
+        }
         self.minimized.retain(|minimized| minimized.window.alive());
         let returned: Vec<Minimized> = self
             .minimized

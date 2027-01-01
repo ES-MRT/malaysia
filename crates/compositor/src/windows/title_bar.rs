@@ -237,7 +237,7 @@ impl State {
                 DoubleClickAction::Zoom if self.top_window().as_ref() == Some(window) => {
                     self.toggle_fill()
                 }
-                DoubleClickAction::Minimize => self.minimize_tied(window),
+                DoubleClickAction::Minimize => self.minimize(window),
                 _ => {}
             }
             return;
@@ -365,7 +365,6 @@ impl State {
                 self.zoom_or_full_screen(toplevel, !filled(&window))
             }
             ButtonKind::Maximize => self.request_full_screen(toplevel),
-            ButtonKind::Minimize if tied.is_some() => self.minimize_tied(&window),
             ButtonKind::Minimize => self.minimize(&window),
         }
     }

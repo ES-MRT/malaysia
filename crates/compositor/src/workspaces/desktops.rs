@@ -68,7 +68,6 @@ pub struct View {
 
 const OMEGA: f64 = design::DESKTOP_SWITCH_OMEGA as f64;
 const DAMPING: f64 = design::DESKTOP_SWITCH_DAMPING as f64;
-pub const MAX_DESKTOPS: usize = 16;
 
 pub fn gap(scale: f64) -> i32 {
     (f64::from(design::DESKTOP_GAP) * scale).round() as i32

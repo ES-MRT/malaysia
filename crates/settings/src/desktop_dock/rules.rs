@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use bk::app::use_watched;
 use bk::prelude::*;
 use bk::styles::IconButtonStyle;
-use config::{LayoutRule, Offer, SpaceLayout, Tiling};
+use config::{LayoutRule, MAX_DESKTOPS, Offer, SpaceLayout, Tiling};
 use ctdesign::SPACE_2;
 use torin::prelude::Content;
 
@@ -13,8 +13,6 @@ use crate::controls::{choice_popup, saved, secondary, use_synced};
 use crate::displays::display_name;
 use crate::localize::tr;
 use crate::notifications::SectionHeader;
-
-const DESKTOPS: u32 = 16;
 
 #[derive(Clone, PartialEq)]
 pub struct Display {
@@ -200,7 +198,7 @@ impl Component for RuleLine {
         });
         let every_desktop =
             PopUpButton::new(tr!("tiling-rule-domain"), desktop).item(tr!("tiling-rule-all"));
-        let desktop = (1..=DESKTOPS).fold(every_desktop, |popup, desktop| {
+        let desktop = (1..=MAX_DESKTOPS as u32).fold(every_desktop, |popup, desktop| {
             popup.item(tr!("tiling-desktop", desktop = desktop))
         });
         line(

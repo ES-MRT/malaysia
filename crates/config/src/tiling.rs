@@ -19,7 +19,9 @@ pub struct Tiling {
     pub own_layouts: Vec<LayoutRule>,
     #[serde(deserialize_with = "crate::valid_items")]
     pub rules: Vec<LayoutRule>,
+    #[serde(deserialize_with = "gap")]
     pub window_gap: u8,
+    #[serde(deserialize_with = "gap")]
     pub edge_gap: u8,
     pub lone_window_without_gaps: bool,
     pub border: bool,
@@ -37,6 +39,7 @@ pub struct Tiling {
 }
 
 pub const MAIN_WIDTHS: std::ops::RangeInclusive<f32> = 0.3..=0.75;
+pub const MAX_DESKTOPS: usize = 16;
 pub const WINDOW_GAPS: std::ops::RangeInclusive<u8> = 0..=40;
 pub const BORDER_WIDTHS: std::ops::RangeInclusive<u8> = 1..=8;
 
@@ -332,11 +335,11 @@ impl Tiling {
 
     pub fn choose(&self, display: &str, desktop: u32, layout: SpaceLayout) -> io::Result<()> {
         let chosen = self.with_layout(display, desktop, layout);
-        if chosen.automatic != self.automatic {
-            crate::store(Tiling::DOMAIN, "automatic", chosen.automatic)?;
-        }
         if chosen.layout != self.layout {
             crate::store(Tiling::DOMAIN, "layout", chosen.layout.key())?;
+        }
+        if chosen.automatic != self.automatic {
+            crate::store(Tiling::DOMAIN, "automatic", chosen.automatic)?;
         }
         if chosen.own_layouts != self.own_layouts {
             Tiling::store_own_layouts(&chosen.own_layouts)?;
@@ -396,6 +399,10 @@ fn tiled_layout<'de, D: Deserializer<'de>>(deserializer: D) -> Result<SpaceLayou
 
 fn main_width<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
     crate::clamped(deserializer, MAIN_WIDTHS)
+}
+
+fn gap<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u8, D::Error> {
+    Ok(u8::deserialize(deserializer)?.min(*WINDOW_GAPS.end()))
 }
 
 fn border_width<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u8, D::Error> {

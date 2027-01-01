@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::sync::atomic::Ordering;
 
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::reexports::wayland_server::{Client, DataInit, DisplayHandle, New, Resource};
+use smithay::reexports::wayland_server::{Client, DataInit, DisplayHandle, New, Resource, Weak};
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::{Dispatch2, GlobalDispatch2};
 
@@ -34,7 +34,7 @@ const FREE_EDGES: [EdgeConstraint; 4] = [
 #[derive(Default)]
 pub struct GtkMenus {
     pub address: RefCell<[String; 5]>,
-    owner: RefCell<Option<GtkSurface1>>,
+    owner: RefCell<Option<Weak<GtkSurface1>>>,
 }
 
 pub struct GtkShell;
@@ -46,7 +46,7 @@ fn owns(surface: &WlSurface, gtk_surface: &GtkSurface1) -> bool {
         states
             .data_map
             .get::<GtkMenus>()
-            .is_some_and(|menus| menus.owner.borrow().as_ref() == Some(gtk_surface))
+            .is_some_and(|menus| *menus.owner.borrow() == Some(gtk_surface.downgrade()))
     })
 }
 
@@ -74,7 +74,7 @@ pub fn free_edges(surface: &WlSurface) {
         states
             .data_map
             .get::<GtkMenus>()
-            .and_then(|menus| menus.owner.borrow().clone())
+            .and_then(|menus| menus.owner.borrow().as_ref()?.upgrade().ok())
     });
     if let Some(gtk_surface) = gtk_surface
         && gtk_surface.version() >= gtk_surface1::EVT_CONFIGURE_EDGES_SINCE
@@ -121,7 +121,7 @@ impl Dispatch2<GtkShell1, State> for GtkShell {
             let gtk_surface = data_init.init(gtk_surface, GtkSurface(surface.clone()));
             with_states(&surface, |states| {
                 let menus = states.data_map.get_or_insert(GtkMenus::default);
-                menus.owner.replace(Some(gtk_surface));
+                menus.owner.replace(Some(gtk_surface.downgrade()));
             });
         }
     }

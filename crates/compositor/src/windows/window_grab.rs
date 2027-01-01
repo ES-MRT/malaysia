@@ -424,6 +424,16 @@ impl PointerGrab<State> for WindowGrab {
                 let at = handle.current_location();
                 match aimed {
                     Some(aimed) => {
+                        if data.output_at(at) != Some(&data.window_output(&self.window)) {
+                            let half = |size: Size<i32, Logical>| size.downscale(2).to_point();
+                            let (_, target) = aimed;
+                            let size = self.window.geometry().size;
+                            data.relocate(
+                                &self.window,
+                                target.loc + half(target.size) - half(size),
+                            );
+                            data.follow_display(&self.window);
+                        }
                         let untiled = data.leave_arrangement(&self.window).unwrap_or(initial);
                         data.drop_on_tile(&self.window, untiled, aimed);
                     }

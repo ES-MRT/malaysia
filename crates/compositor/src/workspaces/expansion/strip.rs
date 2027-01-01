@@ -221,6 +221,10 @@ impl Strip {
         (0.0..self.breadth()).contains(&self.axis.across(point))
     }
 
+    pub fn beside_dock(&self, point: Point<f64, Logical>) -> bool {
+        (-self.inset()..0.0).contains(&self.axis.across(point))
+    }
+
     fn cells(&self, others: usize, presence: f64, output: Size<f64, Logical>) -> Cells {
         let Measures {
             thumbnail,

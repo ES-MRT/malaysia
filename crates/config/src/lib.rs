@@ -152,8 +152,8 @@ pub use sound::{
     FilterKind, Sound,
 };
 pub use tiling::{
-    BORDER_WIDTHS, ChosenBy, LayoutRule, MAIN_WIDTHS, NewWindows, SpaceLayout, TabBarPlace,
-    TabButtons, Tiling, WINDOW_GAPS, opened_by,
+    BORDER_WIDTHS, ChosenBy, LayoutRule, MAIN_WIDTHS, MAX_DESKTOPS, NewWindows, SpaceLayout,
+    TabBarPlace, TabButtons, Tiling, WINDOW_GAPS, opened_by,
 };
 pub use time_limits::{TimeLimits, minutes_left, spend};
 pub use toml::Value as StoredValue;

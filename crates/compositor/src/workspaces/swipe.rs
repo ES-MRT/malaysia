@@ -84,10 +84,6 @@ impl Swipe {
         Some((axis, axis.travelled(self.pending)))
     }
 
-    pub fn is_locked(&self) -> bool {
-        self.axis.is_some()
-    }
-
     pub fn track(
         &mut self,
         (goal, axis): (Goal, Axis),

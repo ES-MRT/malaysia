@@ -850,7 +850,7 @@ impl State {
         let Some(mut swipe) = self.swipe.take() else {
             return;
         };
-        if !swipe.is_locked() {
+        if swipe.goal.is_none() {
             let Some((axis, along)) = swipe.lock(delta) else {
                 self.swipe = Some(swipe);
                 return;

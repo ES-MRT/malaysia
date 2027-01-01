@@ -61,15 +61,18 @@ pub fn dress(window: &Window, with: Dress) -> bool {
         | serve(window, merged && hidden_by == HiddenBy::ServerSideFrame)
 }
 
-pub fn undress(window: &Window) -> bool {
-    tile_edges(window, false) | undress_in_full_screen(window)
+pub fn undress(window: &Window) {
+    tile_edges(window, false);
+    undress_in_full_screen(window);
 }
 
 pub fn undress_in_full_screen(window: &Window) -> bool {
     piece(window).bare.set(false);
     piece(window).tabbed.set(false);
     piece(window).plain.set(false);
-    piece(window).edged.set(false);
+    if piece(window).edged.replace(false) {
+        free_edges(window.toplevel().unwrap().wl_surface());
+    }
     serve(window, false)
 }
 

@@ -396,7 +396,6 @@ impl State {
             piece.arranged.set(false);
             piece.floats.set(false);
             piece.concealed.set(false);
-            piece.tabs.take();
         }
         for window in self.desktops.iter().flat_map(Space::elements) {
             seated |= piece(window).seat.borrow().is_some();

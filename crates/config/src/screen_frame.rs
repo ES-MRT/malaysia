@@ -120,10 +120,10 @@ impl EdgeSurface {
             EdgeColor::Dark => Some(design::SCREEN_FRAME_DARK),
             EdgeColor::Accent => Some(accent),
             EdgeColor::Wallpaper => wallpaper,
-            EdgeColor::Custom => self.custom_color.map(|channels| {
+            EdgeColor::Custom => Some(self.custom_color.map_or(accent, |channels| {
                 let [r, g, b] = channels.map(|channel| channel.clamp(0.0, 1.0));
                 Rgba { r, g, b, a: 1.0 }
-            }),
+            })),
         }
     }
 
@@ -156,11 +156,7 @@ mod tests {
 
     #[test]
     fn an_edge_with_no_color_of_its_own_is_the_gray_of_the_expansion_bar() {
-        for color in [
-            EdgeColor::Automatic,
-            EdgeColor::Wallpaper,
-            EdgeColor::Custom,
-        ] {
+        for color in [EdgeColor::Automatic, EdgeColor::Wallpaper] {
             assert_eq!(
                 surface(color).tint(ACCENT, None, false),
                 design::SPACES_STRIP_TINT

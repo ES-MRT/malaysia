@@ -4,7 +4,7 @@ use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
-use config::Dock;
+use config::{Dock, MAX_DESKTOPS};
 use ctappearance::ColorScheme;
 use ctappearance::traffic::ButtonLayout;
 use ctdesign::Rgba;
@@ -82,9 +82,7 @@ use crate::windows::minimize::Minimized;
 use crate::windows::mosaic::{Mosaic, concealed, front_to_back};
 use crate::windows::sheet::{asks_the_person, main_window};
 use crate::windows::tile_drag::TileDrag;
-use crate::workspaces::desktops::{
-    MAX_DESKTOPS, Sight, Slide, desktop_start, gap, gap_start, stride,
-};
+use crate::workspaces::desktops::{Sight, Slide, desktop_start, gap, gap_start, stride};
 use crate::workspaces::expansion::strip::{Hit, close_centre, split_shares, under_the_name};
 use crate::workspaces::expansion::{Expansion, Lifted, of_app};
 use crate::workspaces::full_screen::{

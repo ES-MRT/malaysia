@@ -15,7 +15,7 @@ use crate::effects::{Glass, Placement, round_edges, scaled_glass};
 use crate::spring::spring;
 use crate::state::{Element, State};
 use crate::windows::frame::{Window, shown};
-use crate::windows::mosaic::tab_bar_below;
+use crate::windows::mosaic::{concealed, tab_bar_below};
 use crate::windows::sheet::{eased, is_alert, settle_presenting, sheet_parent};
 use crate::workspaces::full_screen::is_full_screen;
 
@@ -148,7 +148,11 @@ impl State {
         if self.modal_motion_held() || !shown(surface) || !self.backend.draws(&self.output) {
             return;
         }
-        let Some(window) = self.window_for_surface(surface).cloned() else {
+        let Some(window) = self
+            .window_for_surface(surface)
+            .filter(|window| !concealed(window))
+            .cloned()
+        else {
             return;
         };
         let Some(geometry) = self
