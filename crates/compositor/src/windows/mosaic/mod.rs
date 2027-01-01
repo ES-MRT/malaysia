@@ -63,6 +63,7 @@ struct Piece {
     carried: Cell<bool>,
     concealed: Cell<bool>,
     bare: Cell<bool>,
+    tabbed: Cell<bool>,
     plain: Cell<bool>,
     edged: Cell<bool>,
     served: Cell<bool>,

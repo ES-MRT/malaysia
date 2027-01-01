@@ -47,8 +47,8 @@ pub fn dress(window: &Window, with: Dress) -> bool {
     let hidden_by = hidden_by(window, with.firefox_styled);
     let piece = piece(window);
     let tabbed = piece.tabs.borrow().is_some();
-    let bare = with.bare && !tabbed;
-    let changed = piece.bare.replace(bare) != bare;
+    let changed =
+        (piece.bare.replace(with.bare), piece.tabbed.replace(tabbed)) != (with.bare, tabbed);
     let keeps_its_own = tabbed && hidden_by == HiddenBy::Nothing;
     piece.plain.set(!with.buttons || keeps_its_own);
     let merged = !with.buttons || tabbed;
@@ -64,6 +64,7 @@ pub fn undress(window: &Window) -> bool {
 
 pub fn undress_in_full_screen(window: &Window) -> bool {
     piece(window).bare.set(false);
+    piece(window).tabbed.set(false);
     piece(window).plain.set(false);
     piece(window).edged.set(false);
     serve(window, false)
