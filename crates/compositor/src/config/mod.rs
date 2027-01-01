@@ -40,7 +40,7 @@ fn readers(domain: &str) -> &'static [Reader] {
         "displays" => &[Reader::Displays, Reader::Accessibility],
         "accessibility" | "appearance" => &[Reader::Accessibility],
         "game-mode" => &[Reader::Game],
-        "tiling" => &[Reader::Tiling],
+        "tiling" | "other-desktops" => &[Reader::Tiling],
         "screen-frame" => &[Reader::ScreenFrame],
         "expansion" => &[Reader::Expansion],
         _ => &[],

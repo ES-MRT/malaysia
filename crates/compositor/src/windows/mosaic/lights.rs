@@ -1,0 +1,92 @@
+use smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode;
+
+use super::piece;
+use crate::effects::{app_id, with_text};
+use crate::protocols::focus::follows_focus;
+use crate::protocols::gtk_shell::is_gtk;
+use crate::windows::frame::Window;
+use crate::workspaces::full_screen::{is_browser, set_tiled};
+
+const STYLED_FIREFOXES: [&str; 4] = [
+    "firefox",
+    "firefox-esr",
+    "firefox-devedition",
+    "firefox-nightly",
+];
+
+#[derive(Clone, Copy, PartialEq)]
+enum HiddenBy {
+    MalaysiasBar,
+    ServerSideFrame,
+    TiledEdges,
+    Nothing,
+}
+
+fn hidden_by(window: &Window, firefox_styled: bool) -> HiddenBy {
+    let surface = window.toplevel().unwrap().wl_surface();
+    let styled = || {
+        firefox_styled
+            && with_text(surface, app_id, |id| STYLED_FIREFOXES.contains(&id)) == Some(true)
+    };
+    match window {
+        _ if !window.draws_own_bar() => HiddenBy::MalaysiasBar,
+        _ if follows_focus(surface) => HiddenBy::ServerSideFrame,
+        _ if is_browser(window) && !styled() => HiddenBy::Nothing,
+        _ if is_gtk(surface) || is_browser(window) => HiddenBy::TiledEdges,
+        _ => HiddenBy::Nothing,
+    }
+}
+
+pub struct Dress {
+    pub bare: bool,
+    pub buttons: bool,
+    pub tabbed: bool,
+    pub firefox_styled: bool,
+}
+
+pub fn dress(window: &Window, with: Dress) -> bool {
+    let hidden_by = hidden_by(window, with.firefox_styled);
+    let piece = piece(window);
+    let changed = piece.bare.replace(with.bare) != with.bare;
+    let keeps_its_own = with.tabbed && hidden_by == HiddenBy::Nothing;
+    piece.plain.set(!with.buttons || keeps_its_own);
+    let merged = !with.buttons || with.tabbed;
+    let edges = merged && hidden_by != HiddenBy::MalaysiasBar;
+    changed
+        | tile_edges(window, edges)
+        | serve(window, merged && hidden_by == HiddenBy::ServerSideFrame)
+}
+
+pub fn undress(window: &Window) -> bool {
+    tile_edges(window, false) | undress_in_full_screen(window)
+}
+
+pub fn undress_in_full_screen(window: &Window) -> bool {
+    piece(window).bare.set(false);
+    piece(window).plain.set(false);
+    piece(window).edged.set(false);
+    serve(window, false)
+}
+
+pub fn served(window: &Window) -> bool {
+    piece(window).served.get()
+}
+
+fn tile_edges(window: &Window, tiled: bool) -> bool {
+    piece(window).edged.set(tiled);
+    let toplevel = window.toplevel().unwrap();
+    toplevel.with_pending_state(|state| set_tiled(&mut state.states, tiled))
+}
+
+fn serve(window: &Window, serve: bool) -> bool {
+    let changed = piece(window).served.replace(serve) != serve;
+    if changed {
+        let mode = match serve {
+            true => Mode::ServerSide,
+            false => Mode::ClientSide,
+        };
+        let toplevel = window.toplevel().unwrap();
+        toplevel.with_pending_state(|state| state.decoration_mode = Some(mode));
+    }
+    changed
+}

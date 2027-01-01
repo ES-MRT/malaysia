@@ -23,8 +23,8 @@ use smithay::wayland::shell::xdg::decoration::XdgDecorationHandler;
 
 use crate::spring::{REDUCED_MOTION, spring};
 use crate::state::State;
-use crate::windows::frame::{BAR, KdeServerSide, Part, Window, third_toward};
-use crate::windows::mosaic::arranged;
+use crate::windows::frame::{BAR, KdeServerSide, Part, Window, ask_own_bar, third_toward};
+use crate::windows::mosaic::{arranged, served};
 use crate::windows::sheet::{eased, sheet_parent};
 use crate::windows::tile_drag::Seam;
 use crate::windows::tiling::{filled, fixed_width};
@@ -357,10 +357,17 @@ impl XdgDecorationHandler for State {
     }
 
     fn request_mode(&mut self, toplevel: ToplevelSurface, mode: Mode) {
+        ask_own_bar(toplevel.wl_surface(), mode == Mode::ClientSide);
+        let window = self.window_for_surface(toplevel.wl_surface());
+        let mode = match window.is_some_and(served) {
+            true => Mode::ServerSide,
+            false => mode,
+        };
         self.decorate(&toplevel, mode);
     }
 
     fn unset_mode(&mut self, toplevel: ToplevelSurface) {
+        ask_own_bar(toplevel.wl_surface(), false);
         self.decorate(&toplevel, Mode::ServerSide);
     }
 

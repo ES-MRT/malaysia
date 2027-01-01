@@ -16,7 +16,7 @@ use smithay::utils::{FrameExtents, IsAlive, Logical, Point, Rectangle, Size};
 use smithay::wayland::compositor::{Cacheable, with_states};
 use smithay::wayland::shell::xdg::ToplevelSurface;
 
-use super::mosaic::{arranged, bare, plain};
+use super::mosaic::{arranged, bare, edged, plain};
 use super::sheet::sheet_parent;
 use super::tiling::size_limits;
 use crate::protocols::gtk_shell::is_gtk;
@@ -41,6 +41,23 @@ pub struct KdeServerSide(pub Option<bool>);
 struct BarRevealed {
     shown: Cell<bool>,
     lent: Cell<bool>,
+}
+
+#[derive(Default)]
+struct AsksOwnBar(Cell<bool>);
+
+pub fn ask_own_bar(surface: &WlSurface, asks: bool) {
+    with_states(surface, |states| {
+        let asked = states.data_map.get_or_insert(AsksOwnBar::default);
+        asked.0.set(asks);
+    });
+}
+
+fn asks_own_bar(surface: &WlSurface) -> bool {
+    with_states(surface, |states| {
+        let asked = states.data_map.get::<AsksOwnBar>();
+        asked.is_some_and(|asked| asked.0.get())
+    })
 }
 
 impl Cacheable for KdeServerSide {
@@ -86,6 +103,7 @@ pub fn third_toward(point: Point<f64, Logical>, frame: Size<f64, Logical>) -> Po
 fn part(
     point: Point<f64, Logical>,
     frame: Size<f64, Logical>,
+    bar: i32,
     resizable: bool,
     layout: &ButtonLayout,
 ) -> Option<Part> {
@@ -98,7 +116,7 @@ fn part(
         return (resizable && reach.contains(point))
             .then(|| Part::Edge((toward(point.x, frame.w), toward(point.y, frame.h)).into()));
     }
-    if point.y >= f64::from(BAR) {
+    if point.y >= f64::from(bar) {
         return None;
     }
     let (_, top, diameter) = button_rect(0);
@@ -127,15 +145,13 @@ impl Window {
     }
 
     fn decorated_as(&self, mode: Option<Mode>) -> bool {
+        let surface = self.toplevel().unwrap().wl_surface();
         match mode {
-            Some(mode) => mode == Mode::ServerSide,
-            None => {
-                let surface = self.toplevel().unwrap().wl_surface();
-                with_states(surface, |states| {
-                    states.cached_state.get::<KdeServerSide>().current().0
-                })
-                .unwrap_or_else(|| !is_gtk(surface))
-            }
+            Some(mode) => mode == Mode::ServerSide && !asks_own_bar(surface),
+            None => with_states(surface, |states| {
+                states.cached_state.get::<KdeServerSide>().current().0
+            })
+            .unwrap_or_else(|| !is_gtk(surface)),
         }
     }
 
@@ -145,6 +161,10 @@ impl Window {
             .unwrap()
             .with_committed_state(|state| state.map(|state| state.decoration_mode));
         mode.is_some_and(|mode| !self.decorated_as(mode))
+    }
+
+    fn framed(&self) -> bool {
+        self.bar() > 0 || edged(self)
     }
 
     pub fn bar(&self) -> i32 {
@@ -206,7 +226,7 @@ impl Window {
     }
 
     pub fn part_at(&self, point: Point<f64, Logical>, layout: &ButtonLayout) -> Option<Part> {
-        if self.bar() == 0 || self.client_geometry().is_empty() {
+        if !self.framed() || self.client_geometry().is_empty() {
             return None;
         }
         let frame = self.geometry();
@@ -214,6 +234,7 @@ impl Window {
         part(
             point - frame.loc.to_f64(),
             frame.size.to_f64(),
+            self.bar(),
             self.resizable() && !arranged(self),
             layout,
         )
@@ -248,7 +269,7 @@ impl SpaceElement for Window {
 
     fn bbox(&self) -> Rectangle<i32, Logical> {
         let bbox = SpaceElement::bbox(&self.0);
-        if self.bar() == 0 {
+        if !self.framed() {
             return bbox;
         }
         let edge = WINDOW_RESIZE.edge.ceil() as i32;
@@ -288,6 +309,7 @@ mod tests {
         part(
             (x, y).into(),
             (400.0, 300.0).into(),
+            BAR,
             true,
             &ButtonLayout::default(),
         )
@@ -344,10 +366,13 @@ mod tests {
         let narrow = Size::from((10.0, 300.0));
         let layout = ButtonLayout::default();
         assert_eq!(
-            part((10.0, 150.0).into(), narrow, true, &layout),
+            part((10.0, 150.0).into(), narrow, BAR, true, &layout),
             edge(1, 0)
         );
-        assert_eq!(part((10.0, 150.0).into(), narrow, false, &layout), None);
+        assert_eq!(
+            part((10.0, 150.0).into(), narrow, BAR, false, &layout),
+            None
+        );
     }
 
     #[test]
@@ -355,11 +380,11 @@ mod tests {
         let layout = ButtonLayout::from(String::from(":minimize,close"));
         let (_, y, diameter) = button_rect(0);
         let close = layout.button_x(1, 400.0);
-        let hit = part((close, y).into(), (400.0, 300.0).into(), true, &layout);
+        let hit = part((close, y).into(), (400.0, 300.0).into(), BAR, true, &layout);
         assert_eq!(hit, Some(Part::Lights(Some(ButtonKind::Close))));
         assert_eq!(close + diameter, 400.0 - button_rect(0).0);
         let (left, y, _) = button_rect(0);
-        let leading = part((left, y).into(), (400.0, 300.0).into(), true, &layout);
+        let leading = part((left, y).into(), (400.0, 300.0).into(), BAR, true, &layout);
         assert_eq!(leading, Some(Part::Bar));
     }
 }

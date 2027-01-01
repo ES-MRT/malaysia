@@ -1,10 +1,11 @@
 mod layout;
+mod lights;
 mod moves;
 
 use std::cell::{Cell, RefCell};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use config::{LayoutRule, NewWindows, SpaceLayout, Tiling};
+use config::{LayoutRule, NewWindows, OtherDesktops, SpaceLayout, Tiling};
 use ctdesign::Rgba;
 use smithay::desktop::Space;
 use smithay::output::Output;
@@ -23,13 +24,14 @@ use crate::windows::tiling::{
     filled, fits, fixed_width, kept_inside, mark_maximized, requested_frame, size_limits,
 };
 use crate::workspaces::desktops::{dismiss_popups_of, send_changed_state, suspend};
-use crate::workspaces::full_screen::{
-    desktop_of, full_screen_window, is_full_screen, set_tiled, waiting,
-};
+use crate::workspaces::full_screen::{desktop_of, full_screen_window, is_full_screen, waiting};
 use layout::Measures;
+pub use lights::served;
+use lights::{Dress, dress, undress, undress_in_full_screen};
 
 pub struct Mosaic {
     settings: Tiling,
+    firefox_styled: bool,
     stale: bool,
     seen: u64,
     seated: bool,
@@ -48,6 +50,8 @@ struct Piece {
     concealed: Cell<bool>,
     bare: Cell<bool>,
     plain: Cell<bool>,
+    edged: Cell<bool>,
+    served: Cell<bool>,
     target: Cell<Rectangle<i32, Logical>>,
     loose: Cell<Option<(u32, bool)>>,
 }
@@ -97,13 +101,8 @@ pub fn plain(window: &Window) -> bool {
     piece(window).plain.get()
 }
 
-fn dress(window: &Window, bare: bool, plain: bool) -> bool {
-    let piece = piece(window);
-    let changed = piece.bare.replace(bare) != bare;
-    piece.plain.set(plain);
-    let edges = plain && window.draws_own_bar();
-    let toplevel = window.toplevel().unwrap();
-    changed | toplevel.with_pending_state(|state| set_tiled(&mut state.states, edges))
+pub fn edged(window: &Window) -> bool {
+    piece(window).edged.get() && !arranged(window)
 }
 
 pub fn display_of<'a>(
@@ -182,6 +181,7 @@ impl Mosaic {
     pub fn load() -> Mosaic {
         Mosaic {
             settings: Tiling::load(),
+            firefox_styled: OtherDesktops::load().firefox_traffic_lights,
             stale: true,
             seen: 0,
             seated: false,
@@ -243,6 +243,7 @@ impl Mosaic {
 impl State {
     pub fn reload_tiling(&mut self) {
         self.mosaic.settings = Tiling::load();
+        self.mosaic.firefox_styled = OtherDesktops::load().firefox_traffic_lights;
         self.mosaic.desktops = self.desktops_in_order();
         self.mosaic.layouts.clear();
         self.mosaic.reread_apps();
@@ -453,12 +454,13 @@ impl State {
     fn leave_seat(&mut self, window: &Window, display: &Output) {
         let piece = piece(window);
         piece.arranged.set(false);
-        piece.bare.set(false);
-        piece.plain.set(false);
         if is_full_screen(window) || waiting(window) {
+            if undress_in_full_screen(window) {
+                send_changed_state(window);
+            }
             return;
         }
-        dress(window, false, false);
+        undress(window);
         let Some(seat) = piece.seat.take() else {
             return;
         };
@@ -483,8 +485,15 @@ impl State {
         }
         let piece = piece(window);
         let fresh = !piece.arranged.replace(true);
-        let settings = &self.mosaic.settings;
-        let dressed = dress(window, !settings.title_bars, !settings.window_buttons);
+        let dressed = dress(
+            window,
+            Dress {
+                bare: !self.mosaic.settings.title_bars,
+                buttons: self.mosaic.settings.window_buttons,
+                tabbed: false,
+                firefox_styled: self.mosaic.firefox_styled,
+            },
+        );
         if fresh {
             mark_maximized(window.toplevel().unwrap(), false);
         }

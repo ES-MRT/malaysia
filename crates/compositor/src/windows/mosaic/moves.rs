@@ -165,7 +165,7 @@ impl State {
 
     pub fn leave_arrangement(&self, window: &Window) -> Option<Rectangle<i32, Logical>> {
         let seat = piece(window).seat.take()?;
-        dress(window, false, false);
+        undress(window);
         let corner = output_geometry(&self.window_output(window)).loc;
         let Rectangle { loc, size } = seat.free.frame;
         Some(Rectangle::new(loc + corner, size))
