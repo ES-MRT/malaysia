@@ -160,6 +160,7 @@ impl App {
             }
         }
         if let (Some(event), Some(scene)) = (event, &mut self.gpu.solar) {
+            scene.solar.universe.set_still(self.gpu.still);
             scene.solar.universe.launch(event);
         }
         if explores {

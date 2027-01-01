@@ -357,6 +357,16 @@ impl Gallery {
                 .cloned()
                 .collect()
         };
+        let mut animated: Vec<Tile> = [
+            Tile::fluid_ink(&selection.fluid_ink, scheme_dark),
+            Tile::solar_system(&selection.solar_system),
+        ]
+        .into_iter()
+        .chain(of_look(Look::Animated))
+        .chain(of_look(Look::Dynamic))
+        .collect();
+        let default = config::default_wallpaper().map(Source::File);
+        animated.sort_by_key(|tile| Some(&tile.source) != default.as_ref());
         Gallery {
             glasses: seen_spots(None).iter().filter_map(glass).collect(),
             varied: chosen_spots.len() > 1,
@@ -366,14 +376,7 @@ impl Gallery {
             same_on_lock: !Wallpaper::has_own_on_lock(),
             only,
             chosen: Tile::shown_by(&selection, dark),
-            animated: [
-                Tile::fluid_ink(&selection.fluid_ink, scheme_dark),
-                Tile::solar_system(&selection.solar_system),
-            ]
-            .into_iter()
-            .chain(of_look(Look::Animated))
-            .chain(of_look(Look::Dynamic))
-            .collect(),
+            animated,
             pictures: of_look(Look::Still)
                 .into_iter()
                 .chain(of_look(Look::Video))
@@ -508,7 +511,7 @@ fn options(
         shuffle: gallery.selection.shuffle.clone(),
         ink: gallery.selection.fluid_ink.clone(),
         solar: gallery.selection.solar_system.clone(),
-        paused: gallery.selection.paused,
+        paused: gallery.selection.is_paused(),
         shuffle_every: gallery.selection.shuffle_every,
         appearance: gallery.selection.appearance,
         scale: gallery.selection.scale,

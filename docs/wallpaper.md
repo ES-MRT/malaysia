@@ -16,11 +16,11 @@ that is light or dark as the desktop is.
 3. Click Show All when a row holds more than fits.
 
 A half circle marks a tile that changes with light and dark, and a play badge one
-that moves.
+that can move. Fluid Ink and the Solar System are still until you press Play.
 
 | Row | What it holds |
 |---|---|
-| Animated and Dynamic | [Fluid Ink](#fluid-ink) and the [Solar System](#solar-system) first, then installed `.frag` files and pictures with a light and a dark version. |
+| Animated and Dynamic | The [default wallpaper](#what-it-shows-first) first, [Fluid Ink](#fluid-ink) and the [Solar System](#solar-system), then installed `.frag` files and pictures with a light and a dark version. |
 | Your Photos | The pictures and videos you added, and a pile for each folder and collection. |
 | Pictures and Videos | The installed ones. |
 | Colors | One plain color: 31 built-in ones and yours. |
@@ -89,7 +89,9 @@ In the group under the displays:
 - **Scale to Screen:** Fill Screen, Fit to Screen (with black bands), Stretch to
   Fill Screen, Center (one picture pixel for each display pixel) or Custom….
 - **Pause**, beside the name, holds a video, an animated wallpaper or an effect
-  still, and becomes Play. Reduce motion in [Accessibility](accessibility.md) does the same everywhere.
+  still, and becomes Play. Fluid Ink and the Solar System start paused. An effect
+  over them, or asking for an event such as Drop Ink, plays them. Reduce motion in
+  [Accessibility](accessibility.md) holds everything still.
 - **Save to Desktop**, beside Pause, keeps the scene as it is: see
   [Keep a scene you like](#keep-a-scene-you-like).
 

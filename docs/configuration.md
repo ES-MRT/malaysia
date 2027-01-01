@@ -465,7 +465,7 @@ A domain is one Desktop on one display.
 | `appearance` | `automatic`, `light`, `dark`: which picture of a light and dark wallpaper shows | `automatic` |
 | `scale` | `fill`, `fit`, `stretch`, `center`, `custom` | `fill` |
 | `crop` | with `custom`, the part of the picture shown, as `[x, y, width, height]` fractions | unset |
-| `paused` | `true`, `false`: what moves is held still | `false` |
+| `paused` | `true`, `false`: what moves is held still | unset: `true` for Fluid Ink and the Solar System with no `shader` over them, `false` for the rest |
 | `shader` | what is drawn over the wallpaper: `none`, `snow`, `rain`, `black-hole`, `sun` or the path of a [shader](shaders.md) | `none` |
 | `snow.detail` | `automatic`, `low`, `medium`, `high` | `automatic` |
 | `snow.weather` | `changing`, `flurries`, `snowfall`, `storm` | `changing` |

@@ -311,7 +311,7 @@ impl Wallpaper {
         Setting::new(
             "paused",
             ValueKind::Switch,
-            "A video or animated wallpaper is paused, and so is the shader over it.",
+            "A video or animated wallpaper is paused, and so is the shader over it. Unset, only Fluid Ink and the Solar System are, while no shader is over them.",
         ),
         Setting::new(
             "shader",

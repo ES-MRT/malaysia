@@ -1039,7 +1039,7 @@ fn chosen(fallback: Option<&Path>, spot: &WallpaperSpot) -> Chosen {
         dark,
         scale: selection.scale,
         crop: selection.crop,
-        paused: selection.paused,
+        paused: selection.is_paused(),
         shuffle: selection.shuffle,
         overlay: Choices {
             weather,

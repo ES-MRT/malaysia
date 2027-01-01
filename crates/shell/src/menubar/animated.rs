@@ -81,7 +81,7 @@ pub(super) fn rows(Animated { spot, wallpaper }: &Animated, open: Open) -> Vec<R
             String::new(),
         )],
     };
-    let (played, paused) = (spot.clone(), wallpaper.paused);
+    let (played, paused) = (spot.clone(), wallpaper.is_paused());
     rows.extend([
         Row::Separator,
         checked(tr!("wallpaper-play"), !paused, move || {

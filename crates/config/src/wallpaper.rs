@@ -189,7 +189,7 @@ pub struct Wallpaper {
     pub scale: WallpaperScale,
     #[serde(deserialize_with = "shown_part")]
     pub crop: Option<[f32; 4]>,
-    pub paused: bool,
+    pub paused: Option<bool>,
     pub shader: WallpaperShader,
     pub snow: Snow,
     pub rain: Rain,
@@ -821,6 +821,13 @@ impl Wallpaper {
         self.solar_system.shown.then_some(&self.solar_system)
     }
 
+    pub fn is_paused(&self) -> bool {
+        self.paused.unwrap_or_else(|| {
+            let drawn = self.solar().is_some() || self.ink().is_some();
+            drawn && self.shader == WallpaperShader::None
+        })
+    }
+
     pub fn animated_still(&self, scheme_dark: bool) -> Option<PathBuf> {
         match self.solar() {
             Some(solar) => solar_system_thumbnail(solar, solar.dark(scheme_dark)),
@@ -1189,12 +1196,20 @@ fn set_solar_option(table: &mut toml::Table, display: Option<&str>, key: &str, v
     if key == "place" {
         set("flown", vec![0.0; 3].into());
     }
+    play_what_is_asked(table, key);
 }
 
 fn set_ink_option(table: &mut toml::Table, display: Option<&str>, key: &str, value: toml::Value) {
     match display.filter(|_| INK_LOOK.contains(&key)) {
         Some(display) => crate::set(table, &[FLUID_INK, OWN_ON_DISPLAYS, display, key], value),
         None => crate::set(table, &[FLUID_INK, key], value),
+    }
+    play_what_is_asked(table, key);
+}
+
+fn play_what_is_asked(table: &mut toml::Table, key: &str) {
+    if key == "now" {
+        table.insert("paused".into(), false.into());
     }
 }
 
@@ -1426,6 +1441,31 @@ mod tests {
                 ..FluidInk::default()
             }
         );
+    }
+
+    #[test]
+    fn the_animated_wallpapers_are_still_until_they_are_played_or_an_effect_is_over_them() {
+        let paused = |table: &toml::Table| crate::tolerant::<Wallpaper>(table.clone()).is_paused();
+        for (choice, still) in [
+            (WallpaperChoice::FluidInk, true),
+            (WallpaperChoice::SolarSystem, true),
+            (WallpaperChoice::Picture("/home/user/sea.mp4".into()), false),
+        ] {
+            let mut table = toml::Table::new();
+            choose(&mut table, &choice);
+            assert_eq!(paused(&table), still, "{choice:?}");
+            table.insert("shader".into(), "snow".into());
+            assert!(!paused(&table));
+            table.insert("paused".into(), true.into());
+            assert!(paused(&table));
+        }
+        for set in [set_solar_option, set_ink_option] {
+            let mut table = toml::Table::new();
+            set(&mut table, None, "speed", 2.0.into());
+            assert!(paused(&table));
+            set(&mut table, None, "now", "drop".into());
+            assert!(!paused(&table));
+        }
     }
 
     #[test]
