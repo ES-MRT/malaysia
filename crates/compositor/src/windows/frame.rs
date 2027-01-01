@@ -195,11 +195,7 @@ impl Window {
         }
         let decoration = toplevel.with_committed_state(|state| {
             state
-                .filter(|state| {
-                    revealed
-                        || !state.states.contains(ToplevelState::Fullscreen)
-                            && !state.states.contains(ToplevelState::TiledLeft)
-                })
+                .filter(|state| revealed || !state.states.contains(ToplevelState::Fullscreen))
                 .map(|state| state.decoration_mode)
         });
         let decorated = decoration.is_some_and(|mode| self.decorated_as(mode));

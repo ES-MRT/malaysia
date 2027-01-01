@@ -30,7 +30,9 @@ use crate::windows::tiling::{
 };
 use crate::windows::window_grab::resizing;
 use crate::workspaces::desktops::{dismiss_popups_of, send_changed_state, suspend};
-use crate::workspaces::full_screen::{desktop_of, full_screen_window, is_full_screen, waiting};
+use crate::workspaces::full_screen::{
+    desktop_of, entering_full_screen, full_screen_window, is_full_screen, waiting,
+};
 pub use groups::raise_tied;
 use layout::Measures;
 pub use lights::served;
@@ -329,7 +331,7 @@ impl State {
             (desktop.id(), desktop.elements().len()).hash(&mut seen);
             for window in desktop.elements() {
                 let nature = (tiles_by_nature(window), window.draws_own_bar());
-                (window.id(), nature).hash(&mut seen);
+                (window.id(), nature, entering_full_screen(window)).hash(&mut seen);
                 let leads = floats(window) && tabs::leads(window);
                 let still = || !resizing(window) && requested_frame(window).is_none();
                 if let Some(frame) = desktop
@@ -416,7 +418,7 @@ impl State {
                 && !self.stays_loose(window);
             match seated_in(window, space, display) {
                 Some(_) if tiles => row.push(window.clone()),
-                _ if piece(window).carried.get() => {}
+                _ if piece(window).carried.get() || entering_full_screen(window) => {}
                 _ if tiles => new.push(window.clone()),
                 _ if piece(window).seat.borrow().is_some() => leaving.push(window.clone()),
                 _ => {}
@@ -613,6 +615,9 @@ impl State {
     }
 
     fn seat_at(&mut self, window: &Window, target: Rectangle<i32, Logical>) {
+        if entering_full_screen(window) {
+            return;
+        }
         if self.mosaic.resizing && requested_frame(window).is_some() {
             self.mosaic.stale = true;
             return;

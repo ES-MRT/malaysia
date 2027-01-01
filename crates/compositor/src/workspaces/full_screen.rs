@@ -181,8 +181,25 @@ fn keeps_bar(states: &ToplevelStateSet) -> bool {
     states.contains(ToplevelState::TiledTop) && !states.contains(ToplevelState::TiledLeft)
 }
 
+fn asks_split(states: &ToplevelStateSet) -> bool {
+    let fills = [ToplevelState::Fullscreen, ToplevelState::Maximized];
+    states.contains(ToplevelState::TiledLeft) && fills.iter().any(|fill| states.contains(*fill))
+}
+
+fn acked_split(window: &Window) -> bool {
+    let toplevel = window.toplevel().unwrap();
+    toplevel.with_committed_state(|state| state.is_some_and(|state| asks_split(&state.states)))
+}
+
 pub fn asks_full_screen(states: &ToplevelStateSet) -> bool {
     states.contains(ToplevelState::Fullscreen) || keeps_bar(states)
+}
+
+pub fn entering_full_screen(window: &Window) -> bool {
+    let toplevel = window.toplevel().unwrap();
+    !is_full_screen(window)
+        && !waiting(window)
+        && toplevel.with_pending_state(|state| asks_full_screen(&state.states))
 }
 
 fn clear_full_screen(states: &mut ToplevelStateSet, filled: bool) {
@@ -751,7 +768,7 @@ impl State {
         let full_screen = toplevel.with_committed_state(|state| {
             state.is_some_and(|state| asks_full_screen(&state.states))
         });
-        let tiled = committed(toplevel, ToplevelState::TiledLeft);
+        let tiled = acked_split(window);
         match (is_full_screen(window), side(window)) {
             (false, None) if full_screen => self.enter_full_screen(window, own),
             (false, Some(_)) if tiled => self.join_split(window, own),
@@ -878,7 +895,7 @@ impl State {
             }
             return;
         };
-        if !committed(partner.toplevel().unwrap(), ToplevelState::TiledLeft) {
+        if !acked_split(&partner) {
             return;
         }
         if self.desktops.len() == MAX_DESKTOPS {
@@ -905,9 +922,7 @@ impl State {
         }) else {
             return;
         };
-        let tiled =
-            |window: &Window| committed(window.toplevel().unwrap(), ToplevelState::TiledLeft);
-        if !tiled(&window) || !drop_target(&self.desktops[target]).is_some_and(tiled) {
+        if !acked_split(&window) || !drop_target(&self.desktops[target]).is_some_and(acked_split) {
             return;
         }
         marker(&window).entered.set(true);
@@ -1129,6 +1144,18 @@ mod tests {
             clear_full_screen(&mut states, filled);
             assert!(!asks_full_screen(&states));
             assert_eq!(states.contains(ToplevelState::Maximized), filled);
+        }
+    }
+
+    #[test]
+    fn four_tiled_edges_are_half_of_split_view_only_with_full_screen_or_maximized() {
+        let mut states = ToplevelStateSet::default();
+        set_tiled(&mut states, true);
+        assert!(!asks_split(&states) && !asks_full_screen(&states));
+        for fill in [ToplevelState::Fullscreen, ToplevelState::Maximized] {
+            states.set(fill);
+            assert!(asks_split(&states));
+            states.unset(fill);
         }
     }
 

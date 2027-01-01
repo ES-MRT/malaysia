@@ -110,7 +110,10 @@ impl State {
             return;
         };
         let tied = self.tie(members, &shown, true);
-        for window in members {
+        for window in members
+            .iter()
+            .filter(|window| !entering_full_screen(window))
+        {
             let piece = piece(window);
             let tiled = piece.arranged.replace(false);
             let arriving = !piece.floats.replace(true) || tiled;

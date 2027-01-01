@@ -52,7 +52,10 @@ pub fn dress(window: &Window, with: Dress) -> bool {
     let keeps_its_own = tabbed && hidden_by == HiddenBy::Nothing;
     piece.plain.set(!with.buttons || keeps_its_own);
     let merged = !with.buttons || tabbed;
-    let edges = merged && hidden_by != HiddenBy::MalaysiasBar;
+    let edges = match hidden_by {
+        HiddenBy::MalaysiasBar => piece.arranged.get(),
+        _ => merged,
+    };
     changed
         | tile_edges(window, edges)
         | serve(window, merged && hidden_by == HiddenBy::ServerSideFrame)
