@@ -10,6 +10,7 @@ use bk::extension::connection;
 use config::GameMode;
 use ctappearance::desktop_entry::{DesktopAction, DesktopEntry};
 use freya_core::current_context::CurrentContext;
+use serde_json::Value;
 use services::apps::data_dirs;
 pub use services::apps::{colored_folder, generic_icon, themed_icon};
 use services::gpu::{self, games};
@@ -18,9 +19,17 @@ use simple::mime::Database;
 use simple::recents::Bookmark;
 use simple::{mime, recents};
 
+use super::bus::session;
+use crate::localize::tr;
+
 const FILE_MANAGER: &str = "org.freedesktop.FileManager1";
 const FILE_MANAGER_PATH: &str = "/org/freedesktop/FileManager1";
 const RECENTS_KEPT: usize = 20;
+const DESKTOP: [&str; 3] = [
+    "malaysia-compositor",
+    "malaysia-shell",
+    "xwayland-satellite",
+];
 
 pub const FUSHI: &str = "org.malaysia.Fushi";
 pub const SETTINGS: &str = "org.malaysia.Settings";
@@ -163,39 +172,98 @@ impl App {
             Err(error) => eprintln!("{} was lost: {error}", self.name),
         }
     }
+}
 
-    pub fn force_quit(&self) {
-        let Some(argv) = self.entry.command_lines(&[]).into_iter().next() else {
-            return;
+pub fn force_quit(id: &str, notify: fn(&str, &str, &str, &str) -> zbus::Result<u32>) {
+    let app = App::find(id);
+    let argv = app
+        .as_ref()
+        .and_then(|app| app.entry.command_lines(&[]).into_iter().next())
+        .unwrap_or_default();
+    if kill_processes(id, &argv) {
+        return;
+    }
+    let name = app.map_or_else(|| id.to_owned(), |app| app.name);
+    std::thread::spawn(move || {
+        let summary = tr!("force-quit-failed", name = name);
+        let body = tr!("force-quit-failed-body");
+        if let Err(error) = notify(tr!("force-quit-title"), "", &summary, body) {
+            eprintln!("the person was not told that the app is still open: {error}");
+        }
+    });
+}
+
+fn kill_processes(id: &str, argv: &[OsString]) -> bool {
+    let shown = window_pids(id);
+    let own = std::process::id().to_string();
+    let session: Vec<Vec<u8>> = ["WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"]
+        .iter()
+        .map(|name| format!("{name}={}", std::env::var(name).unwrap_or_default()).into_bytes())
+        .collect();
+    let mut ended = false;
+    for process in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+        let pid = process.file_name();
+        let Some(pid) = pid
+            .to_str()
+            .filter(|pid| pid.bytes().all(|byte| byte.is_ascii_digit()))
+        else {
+            continue;
         };
-        let own = std::process::id().to_string();
-        let session: Vec<Vec<u8>> = ["WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"]
-            .iter()
-            .map(|name| format!("{name}={}", std::env::var(name).unwrap_or_default()).into_bytes())
-            .collect();
-        for process in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
-            let pid = process.file_name();
-            let Some(pid) = pid
-                .to_str()
-                .filter(|pid| pid.bytes().all(|byte| byte.is_ascii_digit()))
-            else {
-                continue;
-            };
-            let command = std::fs::read(process.path().join("cmdline")).unwrap_or_default();
-            let environ = std::fs::read(process.path().join("environ")).unwrap_or_default();
-            let ours = session.iter().all(|variable| {
-                environ
-                    .split(|byte| *byte == 0)
-                    .any(|entry| entry == variable.as_slice())
-            });
-            if (runs_command(&command, &argv) || is_named(&command, &self.id)) && ours && pid != own
-            {
-                let _ = std::process::Command::new("kill")
-                    .args(["-KILL", pid])
-                    .status();
-            }
+        let command = std::fs::read(process.path().join("cmdline")).unwrap_or_default();
+        let environ = std::fs::read(process.path().join("environ")).unwrap_or_default();
+        let ours = session.iter().all(|variable| {
+            environ
+                .split(|byte| *byte == 0)
+                .any(|entry| entry == variable.as_slice())
+        });
+        let shows = shown.iter().any(|shown| shown == pid);
+        let runs = runs_command(&command, argv);
+        let named = !argv.is_empty() && is_named(&command, id);
+        let theirs = match holds_the_desktop(&command) {
+            true => shows && runs,
+            false => shows || ours && (runs || named),
+        };
+        if theirs && pid != own {
+            ended |= Command::new("kill")
+                .args(["-KILL", pid])
+                .status()
+                .is_ok_and(|status| status.success());
         }
     }
+    ended
+}
+
+fn window_pids(id: &str) -> Vec<String> {
+    let listed = session().and_then(|bus| {
+        bus.call_method(
+            Some(tools::COMPOSITOR),
+            tools::PATH,
+            Some(tools::INTERFACE),
+            "CallTool",
+            &("list_windows", ""),
+        )?
+        .body()
+        .deserialize::<String>()
+    });
+    let answer: Value = match listed {
+        Ok(answer) => serde_json::from_str(&answer).unwrap_or_default(),
+        Err(error) => {
+            eprintln!("the compositor did not list the windows: {error}");
+            return Vec::new();
+        }
+    };
+    let windows = answer["structuredContent"]["windows"].as_array();
+    windows
+        .into_iter()
+        .flatten()
+        .filter(|window| window["app_id"] == id)
+        .filter_map(|window| window["pid"].as_u64())
+        .map(|pid| pid.to_string())
+        .collect()
+}
+
+fn holds_the_desktop(command: &[u8]) -> bool {
+    DESKTOP.iter().any(|name| is_named(command, name))
 }
 
 fn runs_command(command: &[u8], argv: &[OsString]) -> bool {
@@ -350,6 +418,19 @@ mod tests {
             "Text Edit"
         ));
         assert!(!is_named(b"", ""));
+    }
+
+    #[test]
+    fn force_quit_spares_the_programs_that_hold_every_window() {
+        assert!(holds_the_desktop(
+            b"/nix/store/a-xwayland-satellite/bin/xwayland-satellite\0:0\0"
+        ));
+        assert!(holds_the_desktop(b"/usr/bin/malaysia-shell\0dock\0"));
+        assert!(holds_the_desktop(b"malaysia-compositor\0"));
+        assert!(!holds_the_desktop(b"/usr/bin/malaysia-settings\0"));
+        assert!(!holds_the_desktop(
+            b"/usr/bin/flatpak\0run\0malaysia-shell\0"
+        ));
     }
 
     #[test]

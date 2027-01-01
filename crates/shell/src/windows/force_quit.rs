@@ -25,7 +25,8 @@ use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_m
 };
 
 use crate::localize::tr;
-use crate::shared::base::apps::{App as DesktopApp, FUSHI};
+use crate::shared::base::apps::{self, App as DesktopApp, FUSHI};
+use crate::shared::orders::notify;
 
 const APP_ID: &str = "org.malaysia.ForceQuit";
 
@@ -164,11 +165,10 @@ fn close() {
 }
 
 fn force_quit(app_id: &str) {
-    let Some(app) = DesktopApp::find(app_id) else {
-        return;
-    };
-    app.force_quit();
-    if app_id == FUSHI {
+    apps::force_quit(app_id, notify);
+    if app_id == FUSHI
+        && let Some(app) = DesktopApp::find(app_id)
+    {
         app.open(&[]);
     }
 }

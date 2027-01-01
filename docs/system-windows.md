@@ -23,6 +23,9 @@ To see who makes an app, open its own menu and choose About «app».
 
 For Fushi the button reads Relaunch, since the desktop needs it.
 
+Apps that share one process close together: a web app closes with its browser. If
+nothing could be closed, a notification says so; log out to close that app.
+
 ### Restart, shut down or log out
 
 1. Choose Restart…, Shut Down… or Log Out «name»… in the system menu.
@@ -139,10 +142,22 @@ part of the desktop with it.
 `org.malaysia.ForceQuit.desktop`) lists the running apps by name. Opened again,
 it comes forward.
 
-It kills the chosen app's processes in this session: those that run the entry's
-`Exec` and those whose program is named as the entry. The second rule finds an
-app that a launcher left running. To know a process is of this session it reads
-`WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR` in its environment.
+It kills the chosen app's processes, as Force Quit in the Dock's menu does
+(`force_quit` in `crates/shell/src/shared/base/apps.rs`):
+
+- The process of each of its windows, which the compositor tells in
+  [`list_windows`](ai-tools.md). This finds an app whatever its `Exec` says, such
+  as a Flatpak or one without a desktop entry.
+- For an app with a desktop entry, those of this session that run its `Exec`, and
+  those whose program is named as the entry, which finds an app that a launcher
+  left running. To know a process is of this session it reads `WAYLAND_DISPLAY`
+  and `XDG_RUNTIME_DIR` in its environment.
+
+It leaves `malaysia-compositor`, `malaysia-shell` and `xwayland-satellite` alone,
+save a window of the shell's own, such as About. The satellite shows the windows
+of every X11 app, so an X11 app is found only by its desktop entry. While a
+system alert waits for an answer the compositor lists no windows, and every app
+is found only by its entry.
 
 ### Power alerts
 

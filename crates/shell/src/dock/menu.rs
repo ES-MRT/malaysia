@@ -30,10 +30,11 @@ use super::stack::Opened;
 use super::{Item, stored_folder};
 use crate::localize::tr;
 use crate::shared::base::apps::{
-    APPS, App as DesktopApp, FUSHI, ask_fushi, recent_files, settings_pane,
+    APPS, App as DesktopApp, FUSHI, ask_fushi, force_quit, recent_files, settings_pane,
 };
 use crate::shared::base::layer::StripHandle;
 use crate::shared::base::toplevels::{Toplevel, app_windows, hide_app, hide_others};
+use crate::shared::orders::notify;
 
 pub fn open_item(
     item: &Item,
@@ -715,11 +716,7 @@ fn choose_for_app(
         "hide" => hide_app(toplevels, strip.expansion.as_ref(), id),
         "hide-others" => hide_others(toplevels, strip.expansion.as_ref(), id),
         "quit" => app_windows(toplevels, id).for_each(Toplevel::close),
-        "force-quit" => {
-            if let Some(app) = app {
-                app.force_quit();
-            }
-        }
+        "force-quit" => force_quit(id, notify),
         choice if choice.starts_with("action:") => {
             let action = app.as_ref().and_then(|app| {
                 app.entry
