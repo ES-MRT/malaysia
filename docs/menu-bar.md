@@ -349,7 +349,8 @@ asking again and again.
   logs out and opens Force Quit and the log out alert itself, also when the menu
   bar has stopped. Only what the bar draws goes to `org.malaysia.SystemMenu`
   (`menubar/system_menu.rs`): the app's Hide and Quit, Help, the volume and
-  Control Center.
+  Control Center. It is on a bus connection of its own, so a Flatpak app that may
+  use the tray or the menus cannot give those orders.
 - Recent apps are those that opened a window
   (`~/.local/share/malaysia/recent-items`). Documents come from
   `recently-used.xbel` as GTK lists them (30 days, no private ones).

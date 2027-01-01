@@ -1,13 +1,16 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender};
 use futures_channel::oneshot;
 use futures_util::StreamExt;
-use zbus::fdo::{RequestNameFlags, RequestNameReply};
+use zbus::connection::Builder;
+use zbus::fdo::{DBusProxy, RequestNameFlags, RequestNameReply};
+use zbus::message::Header;
+use zbus::names::{BusName, UniqueName};
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::OwnedValue;
 
@@ -59,15 +62,51 @@ pub enum Reply {
     BannerShown { over_lock: bool },
 }
 
+#[derive(Clone, Default)]
+struct Senders(Arc<Mutex<HashMap<u32, UniqueName<'static>>>>);
+
+impl Senders {
+    fn lock(&self) -> MutexGuard<'_, HashMap<u32, UniqueName<'static>>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn of(&self, reply: &Reply) -> Option<UniqueName<'static>> {
+        match reply {
+            Reply::Closed(id, _) => self.lock().remove(id),
+            Reply::Invoked(id, _) | Reply::Replied(id, _) => self.lock().get(id).cloned(),
+            Reply::Alerted(_) | Reply::BannerShown { .. } => None,
+        }
+    }
+}
+
 struct Freedesktop {
     next_id: Arc<AtomicU32>,
+    senders: Senders,
     incoming: UnboundedSender<Incoming>,
+}
+
+impl Freedesktop {
+    async fn is_of_another_app(
+        &self,
+        id: u32,
+        caller: &Header<'_>,
+        connection: &zbus::Connection,
+    ) -> bool {
+        let sender = self.senders.lock().get(&id).cloned();
+        let Some(sender) = sender.filter(|sender| caller.sender() != Some(sender)) else {
+            return false;
+        };
+        let Ok(bus) = DBusProxy::new(connection).await else {
+            return true;
+        };
+        bus.name_has_owner(sender.into()).await.unwrap_or(true)
+    }
 }
 
 #[zbus::interface(name = "org.freedesktop.Notifications")]
 impl Freedesktop {
     #[allow(clippy::too_many_arguments)]
-    fn notify(
+    async fn notify(
         &self,
         app_name: String,
         replaces_id: u32,
@@ -77,9 +116,16 @@ impl Freedesktop {
         actions: Vec<String>,
         hints: HashMap<String, OwnedValue>,
         expire_timeout: i32,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] connection: &zbus::Connection,
     ) -> u32 {
         let id = match replaces_id {
-            issued if (1..self.next_id.load(Ordering::Relaxed)).contains(&issued) => issued,
+            issued
+                if (1..self.next_id.load(Ordering::Relaxed)).contains(&issued)
+                    && !self.is_of_another_app(issued, &header, connection).await =>
+            {
+                issued
+            }
             _ => self.next_id.fetch_add(1, Ordering::Relaxed),
         };
         let app_name = shortened(app_name, LONGEST_LINE);
@@ -123,13 +169,23 @@ impl Freedesktop {
             grouped: true,
             sounds: !flag(&hints, "suppress-sound"),
         };
+        if let Some(sender) = header.sender() {
+            self.senders.lock().insert(id, sender.to_owned());
+        }
         let posted = Incoming::Posted(Box::new(notification), expire_timeout);
         let _ = self.incoming.unbounded_send(posted);
         id
     }
 
-    fn close_notification(&self, id: u32) {
-        let _ = self.incoming.unbounded_send(Incoming::Closed(id));
+    async fn close_notification(
+        &self,
+        id: u32,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] connection: &zbus::Connection,
+    ) {
+        if !self.is_of_another_app(id, &header, connection).await {
+            let _ = self.incoming.unbounded_send(Incoming::Closed(id));
+        }
     }
 
     fn get_capabilities(&self) -> Vec<&'static str> {
@@ -226,18 +282,17 @@ pub async fn serve(
     incoming: UnboundedSender<Incoming>,
     mut replies: UnboundedReceiver<Reply>,
 ) -> zbus::Result<()> {
+    let senders = Senders::default();
     let freedesktop = Freedesktop {
         next_id: Arc::new(AtomicU32::new(1)),
+        senders: senders.clone(),
         incoming: incoming.clone(),
     };
-    let center = Center { incoming };
-    let connection = zbus::connection::Builder::session()?
+    let public = Builder::session()?
         .serve_at(FREEDESKTOP_NOTIFICATIONS.path, freedesktop)?
-        .serve_at(NOTIFICATIONS.path, center)?
         .build()
         .await?;
-    connection.request_name(NOTIFICATIONS.name).await?;
-    let owned = connection
+    let owned = public
         .request_name_with_flags(
             FREEDESKTOP_NOTIFICATIONS.name,
             RequestNameFlags::DoNotQueue.into(),
@@ -248,19 +303,28 @@ pub async fn serve(
             zbus::fdo::Error::AddressInUse(FREEDESKTOP_NOTIFICATIONS.name.to_owned()).into(),
         );
     }
+    let private = Builder::session()?
+        .serve_at(NOTIFICATIONS.path, Center { incoming })?
+        .name(NOTIFICATIONS.name)?
+        .build()
+        .await?;
     std::thread::spawn(tell_finished_update);
-    let emitter = SignalEmitter::new(&connection, FREEDESKTOP_NOTIFICATIONS.path)?;
-    let center = SignalEmitter::new(&connection, NOTIFICATIONS.path)?;
+    let apps = SignalEmitter::new(&public, FREEDESKTOP_NOTIFICATIONS.path)?;
+    let center = SignalEmitter::new(&private, NOTIFICATIONS.path)?;
     while let Some(reply) = replies.next().await {
-        let told = match reply {
-            Reply::Closed(id, reason) => {
-                Freedesktop::notification_closed(&emitter, id, reason).await
+        let sender = senders.of(&reply).map(BusName::from);
+        let app = sender.map(|sender| apps.clone().set_destination(sender));
+        let told = match (reply, app) {
+            (Reply::Closed(id, reason), Some(app)) => {
+                Freedesktop::notification_closed(&app, id, reason).await
             }
-            Reply::Invoked(id, key) => Freedesktop::action_invoked(&emitter, id, &key).await,
-            Reply::Replied(id, text) => {
-                Freedesktop::notification_replied(&emitter, id, &text).await
+            (Reply::Invoked(id, key), Some(app)) => {
+                Freedesktop::action_invoked(&app, id, &key).await
             }
-            Reply::Alerted(shown) => {
+            (Reply::Replied(id, text), Some(app)) => {
+                Freedesktop::notification_replied(&app, id, &text).await
+            }
+            (Reply::Alerted(shown), _) => {
                 let icon = shown.icon.as_deref().map(Path::to_string_lossy);
                 Center::alerted(
                     &center,
@@ -272,10 +336,11 @@ pub async fn serve(
                 )
                 .await
             }
-            Reply::BannerShown { over_lock } => match over_lock || !locked().await {
+            (Reply::BannerShown { over_lock }, _) => match over_lock || !locked().await {
                 true => Center::banner_shown(&center).await,
                 false => Ok(()),
             },
+            _ => Ok(()),
         };
         if let Err(error) = told {
             eprintln!("An app was not told about its notification: {error}");

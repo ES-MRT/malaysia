@@ -180,12 +180,11 @@ impl Shortcuts {
 }
 
 async fn serve_shortcuts() -> zbus::Result<()> {
-    let connection = bk::extension::connection().await?;
-    connection
-        .object_server()
-        .at(SYSTEM_MENU.path, Shortcuts)
+    let _served = zbus::connection::Builder::session()?
+        .serve_at(SYSTEM_MENU.path, Shortcuts)?
+        .name(SYSTEM_MENU.name)?
+        .build()
         .await?;
-    connection.request_name(SYSTEM_MENU.name).await?;
     std::future::pending().await
 }
 

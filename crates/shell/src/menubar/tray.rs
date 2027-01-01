@@ -152,11 +152,12 @@ async fn host() -> zbus::Result<()> {
     let bus = connection().await?;
     let _ = CLICKS.set(bus.clone());
     let (registered, mut registrations) = unbounded();
-    bus.object_server()
-        .at(WATCHER_PATH, Watcher(registered))
+    let watcher = zbus::connection::Builder::session()?
+        .serve_at(WATCHER_PATH, Watcher(registered))?
+        .name(WATCHER)?
+        .build()
         .await?;
-    bus.request_name(WATCHER).await?;
-    let emitter = SignalEmitter::new(&bus, WATCHER_PATH)?;
+    let emitter = SignalEmitter::new(&watcher, WATCHER_PATH)?;
     let _ = Watcher::status_notifier_host_registered(&emitter).await;
     let dbus = DBusProxy::new(&bus).await?;
     let mut owners = dbus.receive_name_owner_changed().await?;

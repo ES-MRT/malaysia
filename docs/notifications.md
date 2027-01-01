@@ -104,6 +104,14 @@ apps already speak this D-Bus interface, so none needs a change.
 - **Own name or nothing.** If another program owns the name, the process ends
   with an error, so systemd tries again instead of leaving a desktop without
   notifications.
+- **An app reaches only its own.** `ActionInvoked`, `NotificationReplied` and
+  `NotificationClosed` go only to the program that sent the notification. While
+  it runs, another program cannot close it, and one that gives that id in
+  `replaces_id` gets a new notification instead.
+- **Two connections.** Flatpak lets an app that may send notifications talk to
+  everything on the bus connection that holds that name. So
+  `org.malaysia.Notifications`, which lists, opens and dismisses them for the
+  desktop, is on another connection.
 - **How long a banner stays.** The app's `expire_timeout` replaces the 5
   seconds. With 0, or when it is critical (`urgency` 2), the banner stays until
   acted on.
