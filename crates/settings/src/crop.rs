@@ -74,7 +74,6 @@ impl Component for CropSheet {
         let guides = use_state(|| true);
         let chrome = use_state(|| !edits_lock());
         let mut drag = use_state(|| None::<Drag>);
-        let mut origin = use_state(|| (0.0f32, 0.0f32));
         let mut presented = self.presented;
         let [x, y, w, h] = crop_window(image, FRAME, *zoom.read(), *centre.read());
         let width = CANVAS_WIDTH;
@@ -121,22 +120,19 @@ impl Component for CropSheet {
             .height(Size::px(height))
             .corner_radius(SETTINGS.card_radius as f32)
             .overflow(Overflow::Clip)
-            .on_sized(move |event: Event<SizedEventData>| {
-                origin.set_if_modified((event.area.min_x(), event.area.min_y()));
-            })
             .gesture(
                 DragGesture::new()
                     .on_changed(move |value: DragValue| {
-                        let (left, top) = *origin.peek();
-                        let local =
-                            |(px, py): (f32, f32)| ((px - left) / width, (py - top) / height);
+                        let local = |(px, py): (f32, f32)| (px / width, py / height);
                         let start = local(value.start_location);
                         let mode = *drag.peek();
-                        let mode = mode.unwrap_or_else(|| match near_corner(start) {
-                            true => Drag::Corner,
-                            false => Drag::Move {
-                                centre: *centre.peek(),
-                            },
+                        let mode = mode.unwrap_or_else(|| {
+                            let shown = (x + w / 2.0, y + h / 2.0);
+                            centre.set(shown);
+                            match near_corner(start) {
+                                true => Drag::Corner,
+                                false => Drag::Move { centre: shown },
+                            }
                         });
                         drag.set(Some(mode));
                         match mode {
