@@ -955,8 +955,10 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   corner pull is not measured against main's. Pause was clicked and is stored,
   but the daemon's pause on a video or animated wallpaper is unchecked. With the
   scroll bar shown, a row of five tiles wraps its fifth.
-- Wallpaper portal: no `show-preview`; `lockscreen` fails and `both` sets only
-  the background.
+- Wallpaper portal: an app sets the picture once the portal's question is
+  accepted. There is no preview window, so a request with `show-preview`, as
+  Loupe's and Nautilus's, is refused; `lockscreen` fails and `both` sets only the
+  background. The question itself was not seen on a screen.
 - Color picking: the loupe samples one display.
 - Screenshots: Shift+Super+4 keeps the compositor's own selection, with no
   camera pointer, no size readout and no constrained drag (Shift, Option); the
@@ -1252,7 +1254,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   indexes and ten currency pairs: no shares, no crypto and no prices of the
   moment, which need a key. Calendar, Reminders, Notes, Contacts, Journal,
   Reading List and Shortcuts read files in Documents, not accounts; a calendar's
-  rule with BYSETPOS, or by month or week number, is not followed.
+  extra dates (`RDATE`) and its rules by the hour, by week number, by day of the
+  year, or by year with a day but no month are not followed.
   TV shows Apple's movie chart, not what one was watching. A city is
   chosen among 52, not searched. The weather has no place of its own beyond
   them: it does not ask GeoClue. The icons and the layout are Malaysia's, drawn
@@ -1326,8 +1329,9 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   `mozilla/firefox`, not those of LibreWolf, Zen or Floorp; it was turned on
   and off in the box with Firefox 162 and a throwaway profile. Return to Previous Size is never
   greyed; the shell does not know which window was arranged. The system symbol is a stand-in. Force Quit lists apps by
-  window, not by process, and kills an app by the program of its `Exec` (a
-  wrapper such as `flatpak` is not found). A window that opens later covers
+  window and ends the process of each window, as well as those that run its
+  `Exec`; an X11 app is found only by its desktop entry, and a notification says
+  when nothing was closed. A real Flatpak was not tried. A window that opens later covers
   it, since its window does not ask to float; its shortcut activates the open
   window (restores it, and shows its Desktop when `switch-on-activate` is on;
   the change of Desktop is not seen on screen), and its menu item does not. Restart, Shut Down and Log Out do
@@ -1635,7 +1639,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   Control twice, fn twice and Command twice start and stop it, and Control+C
   does not; Escape, a click and another window end it; the program killed half
   way leaves the desktop working. With Dictation off, its shortcut asks whether
-  to turn it on, and with no microphone it says so. Both alerts were measured
+  to turn it on, and with no microphone it says so. In Haibara's search it was seen with a recorded
+  sentence and a stand-in microphone. Both alerts were measured
   against macOS 27 and seen in light and dark: Not Now, Escape, Don't Ask Again,
   OK with and without the model, and the way to Settings. After Return the
   microphone sign and the text are on the new line (Mousepad). The download was
@@ -1749,12 +1754,13 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   `nix`, `flatpak` and `snap`, and has not yet run against a real NixOS update,
   Flatpak or snapd. On Debian, Fedora and Arch, in files of their own, it checks
   and installs with their package manager; only the reading of its answers was
-  tested, and Malaysia has no package there. Update Tonight, the daily update of
-  Flatpak apps and Snap's hold ran only in tests. A night whose install failed is
-  tried again, but Settings does not say that it failed. Not verified: a Snap app's window
-  joining its pinned Dock icon. Missing: flake inputs that are not on GitHub are
+  tested, and Malaysia has no package there. Update Tonight's units ran on
+  a real systemd in a container, with stand-ins for the locked session, the boot
+  menu and the restart; the daily update of Flatpak apps and Snap's hold ran only
+  in tests. A night whose install failed is tried once and Settings says why. Not
+  verified: a Snap app's window joining its pinned Dock icon. Missing: flake inputs that are not on GitHub are
   not checked; `-small` channels are taken for the full ones; after going back, a
-  newer Malaysia is not offered until its branch changes.
+  newer Malaysia may not be offered until its branch changes.
 - Graphics: the figures, what holds the card back, its connection, the drivers'
   names, the card modes (AMD through hwmon, NVIDIA through `nvidia-smi`, until a
   restart) and the crash dump are not verified on AMD, Intel or NVIDIA hardware,
@@ -1968,6 +1974,27 @@ scale, on a rotated output, or in the NixOS machine check.
   BlueZ and firewalld, a real VPN plugin, importing a file (`nmcli` is not in
   the box), an enterprise network joined to the end, a password kept in the
   keyring and the Connect button of the offer.
+- Checked only in part on 2026-12-31, in the `vm.sh` box:
+  - **Notifications:** what a Flatpak app reaches was tried through
+    `xdg-dbus-proxy` 0.1.9 with a test client, not with an installed Flatpak app.
+    Opening Notification Center while an answer is being written on a banner
+    loses the text.
+  - **Agent input:** an AI app that may press keys cannot run Log Out Now or
+    Ctrl+Alt+Backspace, nor use Option in the shell's menus. The box has no
+    logind, so the log out itself was not tried.
+  - **Screenshot portal:** an app's interactive request is cancelled when the
+    toolbar was already open, when the person presses its keys, or when it does
+    not open within five seconds. It was tried with a stand-in for the portal.
+  - **Haibara:** the chosen row following its item as files arrive was tested in
+    code, not seen on a screen.
+  - **Clock:** setting the time was tried in the box's machine; a real suspend and
+    a new time zone in a running session were not.
+  - **Style sheet of GTK 4:** Import… and Remove were tested on files, not clicked.
+  - **Bursts on the system bus:** up to 4096 signals wait while a state is read;
+    not seen with a real NetworkManager or BlueZ.
+  - **Open files:** at the hard limit, a new connection still ends the session.
+- GitHub Actions runs fmt, clippy and the tests on x86_64. The NixOS machine and
+  session checks do not run there.
 - Settings' title bar under the pointer was driven nested on 2026-12-27, in
   light and dark, at rest, over a button, over the sidebar and in Displays: its
   colors are those of the scrolled form. Not verified: the pace of its fade on

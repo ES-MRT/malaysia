@@ -96,6 +96,10 @@ flowchart LR
 - **The compositor needs no panel to be safe.** It locks, logs out and starts
   Force Quit, the log out alert, the accessibility shortcuts and Dictation's
   alerts itself, so they work with the menu bar stopped.
+- **Many open apps do not end the session.** Each app and window keeps files open
+  in the compositor, and Linux gives a program a low limit (1024 is usual). The
+  compositor raises its own to the most it is allowed, as mutter and KWin do, and
+  gives the programs it starts the earlier one (`open_files.rs`).
 - **Services start when called.** D-Bus starts `malaysia-prefsd`, `haibarad`,
   `malaysia-accessibility`, Haibara and the print portal on the first call, so a
   session that never searches or prints does not pay for it.
