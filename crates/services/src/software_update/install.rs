@@ -6,7 +6,7 @@ use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 use zbus::{MatchRule, Message};
 
 use super::{Failure, PROFILE};
-use crate::bus::{call_authorized, get, properties};
+use crate::bus::{QUEUED, call_authorized, get, properties};
 use crate::firewall::{MANAGER, SYSTEMD, SYSTEMD_PATH};
 
 const UNIT: &str = "malaysia-software-update.service";
@@ -261,7 +261,7 @@ fn watch(bus: &Connection, commands: Commands) -> zbus::Result<bool> {
         .interface(MANAGER)?
         .member("JobRemoved")?
         .build();
-    let ended = MessageIterator::for_match_rule(rule, bus, None)?;
+    let ended = MessageIterator::for_match_rule(rule, bus, Some(QUEUED))?;
     bus.call_method(Some(SYSTEMD), SYSTEMD_PATH, Some(MANAGER), "Subscribe", &())?;
     forget_failed_night(bus)?;
     let auxiliary: Vec<(&str, Unit)> = Vec::new();

@@ -24,7 +24,7 @@ pub const SETTLE: Duration = Duration::from_millis(120);
 const RETRY: Duration = Duration::from_secs(1);
 const METHOD_TIMEOUT: Duration = Duration::from_secs(25);
 const PROMPT_TIMEOUT: Duration = Duration::from_secs(120);
-const QUEUED: usize = 4096;
+pub(crate) const QUEUED: usize = 4096;
 
 #[derive(Clone, PartialEq)]
 pub enum Feed<T> {

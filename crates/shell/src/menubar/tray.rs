@@ -159,8 +159,11 @@ async fn host() -> zbus::Result<()> {
         .await?;
     let emitter = SignalEmitter::new(&watcher, WATCHER_PATH)?;
     let _ = Watcher::status_notifier_host_registered(&emitter).await;
+    let mut owners = DBusProxy::new(&watcher)
+        .await?
+        .receive_name_owner_changed()
+        .await?;
     let dbus = DBusProxy::new(&bus).await?;
-    let mut owners = dbus.receive_name_owner_changed().await?;
     let mut signals = forwarded_signals(&bus).await?;
     let mut registered: Vec<Registered> = Vec::new();
     loop {
