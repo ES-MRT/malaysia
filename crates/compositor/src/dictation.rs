@@ -211,8 +211,8 @@ impl State {
             }
             None => {
                 let output = self.layer_output(&surface)?;
-                let mut frame =
-                    layer_map_for_output(&output).layer_geometry(&self.shell_layer(&surface)?)?;
+                let layer = self.shell_layer(&surface)?;
+                let mut frame = layer_map_for_output(&output).layer_geometry(&layer)?;
                 frame.loc += output_geometry(&output).loc;
                 (frame.loc, frame)
             }
