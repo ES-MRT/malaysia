@@ -21,7 +21,10 @@ use bk::style::text;
 use bk::styles::{LevelSliderStyle, ShapeStyle, StateValue};
 use bk::symbol::Symbol;
 use bk::theme::{color, over_glass, resolved};
-use config::{ControlCenter as ControlCenterLayout, Enhancements, Module as Placement, ModuleSize};
+use config::{
+    ControlCenter as ControlCenterLayout, Enhancements, Module as Placement, ModuleSize,
+    StageManager,
+};
 use ctdesign::{
     ACCENT_SWATCHES, CAPTION, CORNER_CONTROL_CENTER, Font, HEADLINE, MENU_POPOVER, Rgba, SLIDER,
     SUBHEADLINE, TITLE_3,
@@ -90,6 +93,7 @@ pub(crate) struct Feeds {
     pub(crate) capturing: Live<Capturing>,
     pub(crate) enhancements: Live<Enhancements>,
     pub(crate) mirroring: Live<Mirroring>,
+    pub(crate) stage: Live<StageManager>,
 }
 
 pub(crate) fn recording(feeds: Feeds) -> Option<String> {

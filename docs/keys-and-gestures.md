@@ -17,7 +17,7 @@ Control.
 | Ctrl+Left, Ctrl+Right | Slide to the previous or next Desktop or Space. While you hold a window by its bar, it comes along. |
 | Ctrl+Up, Mission Control key | Open or close Expansion. |
 | Ctrl+Down, Ctrl+Mission Control key | App Exposé: the front app's windows. In Expansion, close it. |
-| Super+F11, Alt+Mission Control key, a click on the wallpaper | Show Desktop: every window moves off the display, or comes back. Meanwhile a dim, rounded frame goes around the wallpaper, or [your own frame](tiling/frame.md) turns darker. |
+| Super+F11, Alt+Mission Control key, a click on the wallpaper | Show Desktop: every window moves off the display, or comes back. Meanwhile a dim, rounded frame goes around the wallpaper, or [your own frame](tiling/frame.md) turns darker. In [Stage Manager](stage-manager.md#see-the-desktop) the click empties the center. |
 | Escape | Close Expansion or App Exposé, or cancel a drag. |
 | Ctrl+digit, Alt+click a thumbnail | In Expansion, go to that Desktop and stay. |
 | Ctrl+1, Ctrl+2, Ctrl+3 | Go to that Desktop. Off until you turn them on in Keyboard Shortcuts. |
@@ -30,7 +30,7 @@ Control.
 | Super+Space, search key | Open or close [Haibara](haibara.md), also over Expansion. |
 | Super+Tab, Shift+Super+Tab | Open the [app switcher](dock.md#app-switcher) and go on, or back. |
 | Super+key above Tab, with Shift | The next or previous window of the front app on this Desktop. |
-| Super+M | Minimize into the Dock. |
+| Super+M | Minimize into the Dock, or into the strip of Stage Manager. |
 | Super+H, Alt+Super+H | Hide the front app, or the others. |
 | Super+Q | Quit the front app, through its own Quit item when it has one. |
 | Shift+Super+? | Search the menus: opens the Help menu, and shows a hidden menu bar. |

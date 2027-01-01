@@ -423,6 +423,7 @@ impl PointerGrab<State> for WindowGrab {
             if let Drag::Move { initial, aimed, .. } = self.drag {
                 let at = handle.current_location();
                 match aimed {
+                    _ if data.drop_in_strip(&self.window, initial.loc, at) => {}
                     Some(aimed) => {
                         if data.output_at(at) != Some(&data.window_output(&self.window)) {
                             let half = |size: Size<i32, Logical>| size.downscale(2).to_point();

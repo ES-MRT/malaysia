@@ -25,7 +25,7 @@ use super::controls::{self, Ticking};
 use super::{DisplaySlider, Feeds, SUN, SoundSlider, UnavailableSlider, module_fill, off_fill};
 use crate::localize::tr;
 use crate::shared::base::account::own;
-use crate::shared::base::apps::open_shell;
+use crate::shared::base::apps::{open_shell, toggle_stage_manager};
 use crate::shared::look::colors::scheme;
 use crate::shared::look::glyph::Glyph;
 use crate::shared::orders::HAIBARA;
@@ -226,6 +226,10 @@ pub(super) fn look(control: Control, feeds: Feeds, backlight: &Option<Backlight>
                     eprintln!("the automatic tiling was not saved: {error}");
                 }
             })
+        }
+        Control::StageManager => {
+            let on = matches!(&*feeds.stage.feed.read(), Feed::Ready(stage) if stage.enabled);
+            Look::toggle(glyph(control), on, None, toggle_stage_manager)
         }
         Control::Focus => match *feeds.focus.feed.read() {
             Feed::Ready(on) => Look::toggle(

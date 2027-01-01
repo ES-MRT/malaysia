@@ -42,7 +42,7 @@ use crate::shell_call::{
     self, ACCESSIBILITY_SHORTCUTS, BRIGHTNESS_DOWN, BRIGHTNESS_UP, DO_NOT_DISTURB, FOCUS_DOCK,
     FORCE_QUIT, HIDE_FRONT_APP, HIDE_OTHER_APPS, KEYBOARD_BRIGHTNESS_DOWN, KEYBOARD_BRIGHTNESS_UP,
     LOG_OUT, MUTE, NEXT_APP, NEXT_TRACK, OPEN_SCREENSHOT, PLAY_PAUSE, PREVIOUS_APP, PREVIOUS_TRACK,
-    QUIT_FRONT_APP, SAVE_REPLAY, SEARCH_HELP, SHOW_APPS, ShellCall, ShellProgram,
+    QUIT_FRONT_APP, SAVE_REPLAY, SEARCH_HELP, SHOW_APPS, STAGE_MANAGER, ShellCall, ShellProgram,
     TOGGLE_DOCK_HIDING, TOGGLE_NOTIFICATION_CENTER, TOGGLE_SEARCH, VOLUME_DOWN, VOLUME_UP,
 };
 use crate::state::{Backend, State};
@@ -228,7 +228,7 @@ pub fn scrolled<I: InputBackend>(event: &impl PointerAxisEvent<I>, axis: Axis) -
 fn store_apart(store: fn(bool) -> io::Result<()>, on: bool) {
     std::thread::spawn(move || {
         if let Err(error) = store(on) {
-            tracing::warn!(%error, "the keyboard setting was not stored");
+            tracing::warn!(%error, "the setting was not stored");
         }
     });
 }
@@ -329,6 +329,10 @@ impl State {
                 }
             }
             Action::ShowDesktop => self.toggle_reveal(),
+            Action::ToggleStageManager => match self.stage.toggled() {
+                Some(on) => store_apart(config::StageManager::store_enabled, on),
+                None => self.open_shell(STAGE_MANAGER, Some(sheet::STAGE_MANAGER)),
+            },
             Action::PreviousSpace | Action::NextSpace if self.expansion.app.is_some() => {}
             Action::PreviousSpace => self.switch_desktop(Direction::Left, time),
             Action::NextSpace => self.switch_desktop(Direction::Right, time),
@@ -555,6 +559,11 @@ impl State {
                 .handle_under(pointer.current_location())
                 .filter(|_| button == Some(MouseButton::Left));
             match self.shell_under(pointer.current_location()) {
+                None if self.press_strip(pointer.current_location(), button) => {
+                    if button != Some(MouseButton::Left) {
+                        return;
+                    }
+                }
                 None if seam.is_some() => self.press_handle(seam.unwrap(), code, serial),
                 Some((layer, ..))
                     if layer.cached_state().keyboard_interactivity
@@ -581,6 +590,14 @@ impl State {
                         self.focus_window(&window, serial)
                     }
                     None if self.editing() => {}
+                    None if button == Some(MouseButton::Left)
+                        && self.stage.enabled()
+                        && self
+                            .desktop_under(pointer.current_location(), WindowSurfaceType::ALL)
+                            .is_none() =>
+                    {
+                        self.click_wallpaper()
+                    }
                     None if self.is_desktop(self.pointed_current()) => self.clear_focus(serial),
                     None if button == Some(MouseButton::Left) => {
                         self.press_divider(code, time, serial)
@@ -609,6 +626,7 @@ impl State {
         }
         if button == Some(MouseButton::Left) {
             if state == ButtonState::Released {
+                self.release_strip();
                 self.release_lights();
                 self.track_frame(pointer.current_location());
             }
@@ -968,6 +986,7 @@ impl State {
         self.needs_redraw = true;
         self.track_bar(location);
         self.track_dock(location);
+        self.track_strip(location);
         self.focus_crossed(from, location);
         under
     }
@@ -994,6 +1013,7 @@ impl State {
 
     pub fn focus_window(&mut self, window: &Window, serial: Serial) {
         self.set_revealed(false);
+        self.bring_to_stage(window);
         let panel = window.panel().unwrap_or(Panel::empty());
         let takes_focus = !panel.contains(Panel::KeyOnlyIfNeeded);
         if takes_focus {
@@ -1115,6 +1135,9 @@ impl State {
         }
         if self.expansion.revealed {
             return self.desktop_under(location, WindowSurfaceType::ALL);
+        }
+        if self.strip_holds(location) {
+            return None;
         }
         if let Some(popup) = self.desktop_under(location, WindowSurfaceType::POPUP) {
             return Some(popup);

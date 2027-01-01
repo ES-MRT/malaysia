@@ -75,13 +75,13 @@ pub(crate) fn squared(artwork: &Path) -> Option<SkImage> {
     Some(surface.image_snapshot())
 }
 
-fn filled(ink: Rgba) -> Paint {
+pub(crate) fn filled(ink: Rgba) -> Paint {
     let mut paint = Paint::new(tint(ink), None);
     paint.set_anti_alias(true);
     paint
 }
 
-fn line(ink: Rgba, width: f32) -> Paint {
+pub(crate) fn line(ink: Rgba, width: f32) -> Paint {
     let mut paint = filled(ink);
     paint.set_style(PaintStyle::Stroke);
     paint.set_stroke_width(width);

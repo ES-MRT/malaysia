@@ -21,6 +21,7 @@ pub struct MenuBar {
     pub graphics_card: String,
     pub wallpaper: bool,
     pub tiling: bool,
+    pub stage_manager: bool,
     pub haibara: bool,
     pub clock_day_of_week: bool,
     pub clock_date: bool,
@@ -118,6 +119,11 @@ impl MenuBar {
             "The menu bar shows how the domain arranges its windows, with a menu to change it.",
         ),
         Setting::new(
+            "stage-manager",
+            ValueKind::Switch,
+            "The menu bar shows Stage Manager, with a menu to turn it on or off.",
+        ),
+        Setting::new(
             "clock-day-of-week",
             ValueKind::Switch,
             "The menu bar clock shows the day of the week.",
@@ -188,6 +194,7 @@ impl Default for MenuBar {
             graphics_card: MenuBar::BUSIEST_CARD.to_owned(),
             wallpaper: true,
             tiling: false,
+            stage_manager: false,
             haibara: true,
             clock_day_of_week: true,
             clock_date: true,

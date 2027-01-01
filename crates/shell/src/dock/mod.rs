@@ -2,6 +2,7 @@ mod arrange;
 mod badges;
 mod focus;
 mod geometry;
+mod icon;
 mod menu;
 mod motion;
 mod moved;

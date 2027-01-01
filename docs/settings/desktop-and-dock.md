@@ -1,7 +1,7 @@
 # Change Desktop & Dock settings
 
-Change how the Dock looks and behaves, and choose what widgets, windows, tiling,
-the frame around the screen and Expansion do.
+Change how the Dock looks and behaves, and choose what the desktop, Stage
+Manager, widgets, windows, tiling, the frame around the screen and Expansion do.
 
 To open it, choose System Settings… in the system menu, then click Desktop & Dock
 in the sidebar.
@@ -22,6 +22,14 @@ in the sidebar.
 | Animate opening applications | An icon bounces while its app opens. |
 | Show indicators for open applications | A dot under each open app. |
 | Show suggested and recent apps in Dock | Keeps the last apps you used, though they are not in the Dock. |
+
+## Desktop & Stage Manager
+
+| Option | What it does |
+|---|---|
+| Click wallpaper to show desktop | Always: a click on the wallpaper moves every window aside. Only in Stage Manager: it does nothing while Stage Manager is off. |
+| Stage Manager | Turns it on or off. The first time, a window explains it. |
+| The other four | What shows beside and behind the windows in the center: [Stage Manager](../stage-manager.md#choose-how-it-works) says each. |
 
 ## Widgets
 
@@ -83,6 +91,7 @@ rows are always there; the others show while Automatic tiling is on.
 ## See also
 
 - [Use the Dock](../dock.md)
+- [Use Stage Manager](../stage-manager.md)
 - [Tile windows by hand](../windows.md#tile-windows)
 - [Add a widget](../widgets.md#add-a-widget)
 - On a Mac: [Change Desktop & Dock settings](https://support.apple.com/guide/mac-help/mchlp1119/mac)

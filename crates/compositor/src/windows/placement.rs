@@ -147,7 +147,7 @@ impl State {
                 && self.window_output(other) == display
         });
         let previous = previous.filter(|_| !centered);
-        let Some(free) = self.work_area_of(&display) else {
+        let Some(free) = self.area_for_new(index, &display, window, size) else {
             return;
         };
         let cut = Some(cut_to(size, free.size))

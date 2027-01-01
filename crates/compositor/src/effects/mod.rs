@@ -2,6 +2,7 @@ mod agent_halo;
 mod badge;
 mod bar;
 mod blur;
+mod card;
 mod clip;
 mod corner;
 pub mod dictation;
@@ -59,6 +60,7 @@ pub use blur::Backdrop;
 pub use blur::glass::{Glass, Mask};
 pub use blur::ring::{Ground, Ring};
 pub use blur::water::{Water, drop_drops, keep_drops, wet};
+pub use card::{Card, CardLook, turned};
 use clip::scaled_about;
 pub use clip::{Clipped, Magnified, round_edges};
 pub use genie::Genie;
@@ -116,6 +118,7 @@ pub enum Title {
 
 pub struct Effects {
     pub genie: GlesTexProgram,
+    card: GlesTexProgram,
     pub display_filter: GlesTexProgram,
     clip: GlesTexProgram,
     pile: GlesTexProgram,
@@ -159,6 +162,7 @@ pub struct Effects {
     lines_scheme: ctdesign::FrameLines,
     shadow_scheme: ctdesign::WindowShadow,
     scrim: ctdesign::Rgba,
+    paper: ctdesign::Rgba,
     style: CommitCounter,
 }
 
@@ -578,6 +582,7 @@ impl Effects {
         let blur = blur::compile(renderer)?;
         Ok(Effects {
             genie: genie::compile(renderer)?,
+            card: card::compile(renderer)?,
             display_filter: crate::display_filter::compile(renderer)?,
             clip: clip::compile(renderer)?,
             pile: pile::compile(renderer)?,
@@ -621,6 +626,7 @@ impl Effects {
             lines_scheme: ctdesign::FRAME_LINES_LIGHT,
             shadow_scheme: ctdesign::WINDOW_SHADOW_LIGHT,
             scrim: ctdesign::Rgba::TRANSPARENT,
+            paper: ctdesign::Rgba::TRANSPARENT,
             style: CommitCounter::default(),
         })
     }
@@ -641,6 +647,7 @@ impl Effects {
         self.edges.restyle(appearance);
         self.bar.look = bar::Look::new(appearance);
         self.scrim = appearance.palette().scrim;
+        self.paper = appearance.palette().text_background;
         self.dark = dark;
         self.transparency_reduced = transparency_reduced;
         self.wallpaper_tinted = appearance.wallpaper_tinting.is_some();

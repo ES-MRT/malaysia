@@ -34,7 +34,7 @@ impl State {
     ) -> impl Iterator<Item = &Window> {
         let desktop = &self.desktops[self.current_on(display)];
         let here = move |window: &&Window| {
-            kind(window) && seated_in(window, desktop.id(), display).is_some()
+            kind(window) && !off_stage(window) && seated_in(window, desktop.id(), display).is_some()
         };
         desktop.elements().rev().filter(here)
     }

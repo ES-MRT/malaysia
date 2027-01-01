@@ -39,6 +39,7 @@ mod shortcuts;
 mod software_update;
 mod solar_system;
 mod sound;
+mod stage_manager;
 mod sun;
 mod tiling;
 mod time_limits;
@@ -153,6 +154,7 @@ pub use sound::{
     BOOST, EFFECT_AMOUNT, EQUALIZER_BANDS, EQUALIZER_GAIN, Enhancements, EqualizerPreset, Filter,
     FilterKind, Sound,
 };
+pub use stage_manager::{AppWindows, StageManager, WallpaperClick};
 pub use tiling::{
     AppRule, BORDER_WIDTHS, ChosenBy, LayoutRule, MAIN_WIDTHS, MAX_DESKTOPS, NewWindows,
     SpaceLayout, TabBarPlace, TabButtons, Tiling, WINDOW_GAPS, opened_by,

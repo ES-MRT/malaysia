@@ -16,8 +16,9 @@ use crate::protocols::window_style::Panel;
 use crate::spring::{Motion, Spring};
 use crate::state::State;
 use crate::windows::frame::Window;
-use crate::windows::mosaic::{self, concealed, front_to_back, pinned};
+use crate::windows::mosaic::{self, concealed, front_to_back, pinned, tucked};
 use crate::windows::sheet::modal_child;
+use crate::windows::stage::off_stage;
 use crate::windows::tiling::keep_own_size;
 use crate::windows::window_grab::{Drag, WindowGrab};
 use crate::workspaces::full_screen::{
@@ -121,7 +122,7 @@ impl<'a> Sight<'a> {
             let geometry = desktop.element_geometry(window)?;
             let shown = self.shows_on(output, window, geometry)
                 || self.crosses_onto(output, current, window, geometry);
-            (shown && !concealed(window)).then_some((window, geometry))
+            (shown && !tucked(window) && !off_stage(window)).then_some((window, geometry))
         });
         let crossing = self.crossing(output);
         crossing
@@ -243,7 +244,7 @@ pub fn moved_index(index: usize, from: usize, to: usize) -> usize {
 
 pub(crate) fn wake(desktop: &mut Space<Window>, frames: &[Frames]) {
     map_outputs(desktop, frames);
-    for window in desktop.elements().filter(|window| !concealed(window)) {
+    for window in desktop.elements().filter(|window| !tucked(window)) {
         window.toplevel().unwrap().with_pending_state(|state| {
             state.states.unset(ToplevelState::Suspended);
         });
@@ -527,6 +528,7 @@ impl State {
             .rev()
             .filter(|window| {
                 window.alive()
+                    && !off_stage(window)
                     && self.on_display(window, output)
                     && !window
                         .panel()

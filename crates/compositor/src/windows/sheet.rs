@@ -30,7 +30,13 @@ const ALERTS: [&str; 5] = [
 const DICTATION: &str = "org.malaysia.Dictation";
 pub const FORCE_QUIT: &str = "org.malaysia.ForceQuit";
 pub const ACCESSIBILITY_SHORTCUTS: &str = "org.malaysia.AccessibilityShortcuts";
-const SYSTEM_WINDOWS: [&str; 3] = ["org.malaysia.About", ACCESSIBILITY_SHORTCUTS, FORCE_QUIT];
+pub const STAGE_MANAGER: &str = "org.malaysia.StageManager";
+const SYSTEM_WINDOWS: [&str; 4] = [
+    "org.malaysia.About",
+    ACCESSIBILITY_SHORTCUTS,
+    FORCE_QUIT,
+    STAGE_MANAGER,
+];
 const ABOUT_PANELS: &str = "org.malaysia.About.";
 
 struct ShellOwned;

@@ -166,7 +166,7 @@ and each runs as a process of its own.
 | `config/` | Applies a setting when it changes. |
 | `effects/` | Corners, lines, shadows, text and, in `blur/`, glass. |
 | `protocols/` | Malaysia's private protocols and those Smithay does not have. |
-| `windows/`, `workspaces/` | Windows and tiling; Desktops, full screen and Expansion. |
+| `windows/`, `workspaces/` | Windows, tiling and Stage Manager; Desktops, full screen and Expansion. |
 | `wallpaper/` | Where the wallpaper stands and what glass sees of it. |
 
 Inside `crates/shell/src` each part has its folder and what they share is in

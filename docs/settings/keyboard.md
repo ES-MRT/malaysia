@@ -419,7 +419,7 @@ nothing acts on them yet, for these reasons:
   `iso_layout`, which only root may write and which the kernel detects by
   itself. Japanese keys come from a `jp` input source.
 - **fn to show emoji and symbols**: Malaysia has no character viewer.
-- **The shortcuts of what Malaysia lacks**: Stage Manager, Quick Note, Game
+- **The shortcuts of what Malaysia lacks**: Quick Note, Game
   Overlay, Presenter Overlay, Services, the Fushi search window, contrast,
   invert colors, Live Captions, Live Speech, the speak options, VoiceOver,
   image smoothing, zoom focus following, and App Shortcuts.

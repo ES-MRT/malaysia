@@ -9,6 +9,7 @@ pub mod move_focus;
 pub mod placement;
 pub mod popover;
 pub mod sheet;
+pub mod stage;
 pub mod tile_drag;
 pub mod tiling;
 pub mod title_bar;

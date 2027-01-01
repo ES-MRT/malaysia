@@ -25,6 +25,7 @@ Mac**.
 |---|---|
 | [Windows](windows.md) | Moving, tiling by hand, full screen, Desktops and Expansion |
 | [Tiling](tiling/README.md) | Windows that place themselves, tabs, a layout for each Domain, and the frame around the screen |
+| [Stage Manager](stage-manager.md) | One window in the center and the others in a strip at the side |
 | [Menu bar](menu-bar.md) | App menus, status items and Now Playing |
 | [Control Center](control-center.md) | Quick controls and how to arrange them |
 | [Dock](dock.md) | Apps, folders, the Trash and the app switcher |

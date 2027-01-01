@@ -288,6 +288,7 @@ fn menu_bar_shown(control: Control, bar: &MenuBar) -> Option<bool> {
         Control::FastUserSwitching => bar.fast_user_switching,
         Control::Vpn => bar.vpn,
         Control::Tiling => bar.tiling,
+        Control::StageManager => bar.stage_manager,
         _ => return None,
     })
 }

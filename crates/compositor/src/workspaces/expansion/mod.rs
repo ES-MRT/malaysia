@@ -206,8 +206,15 @@ struct Slot {
     loc: Cell<(Point<f64, Logical>, f64)>,
     before_growth: Cell<(Point<f64, Logical>, f64)>,
     off_slot: Cell<(Point<f64, Logical>, f64)>,
+    home: Cell<Option<(Point<f64, Logical>, f64)>>,
     opening: Cell<u32>,
     attached: Cell<bool>,
+}
+
+pub fn start_from(window: &Window, home: Option<(Point<f64, Logical>, f64)>) {
+    if let Some(slot) = window.user_data().get::<Slot>() {
+        slot.home.set(home);
+    }
 }
 
 pub fn of_app(window: &Window, app: Option<&Window>) -> bool {
@@ -418,7 +425,7 @@ impl Expansion {
 
     fn aimed(&self, slot: &Slot, own: Point<f64, Logical>) -> (Point<f64, Logical>, f64) {
         mixed(
-            (own, 1.0),
+            slot.home.get().unwrap_or((own, 1.0)),
             mixed(
                 slot.before_growth.get(),
                 slot.loc.get(),
@@ -1497,6 +1504,7 @@ impl State {
                 loc: Cell::new((slot.loc, scale)),
                 before_growth: Cell::new((slot.loc, scale)),
                 off_slot: Cell::default(),
+                home: Cell::default(),
                 opening: Cell::default(),
                 attached: Cell::default(),
             });

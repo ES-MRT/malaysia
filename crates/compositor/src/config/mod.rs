@@ -30,6 +30,7 @@ enum Reader {
     ScreenFrame,
     Expansion,
     MenuBar,
+    StageManager,
 }
 
 fn readers(domain: &str) -> &'static [Reader] {
@@ -46,6 +47,7 @@ fn readers(domain: &str) -> &'static [Reader] {
         "screen-frame" => &[Reader::ScreenFrame],
         "expansion" => &[Reader::Expansion],
         "menubar" => &[Reader::MenuBar],
+        "stage-manager" => &[Reader::StageManager],
         _ => &[],
     }
 }
@@ -104,6 +106,7 @@ impl State {
             Reader::Game => self.reload_game(),
             Reader::Tiling => self.reload_tiling(),
             Reader::ScreenFrame => self.reload_screen_frame(),
+            Reader::StageManager => self.reload_stage(),
             Reader::MenuBar => self.layouts_in_bar = config::MenuBar::load().tiling,
             Reader::Expansion => {
                 self.expansion.strip.axis = config::Expansion::load().domains.into();
@@ -265,6 +268,9 @@ impl State {
             Backend::Winit(winit) => &mut winit.effects,
         };
         effects.restyle(&appearance);
+        if changed {
+            self.forget_icons();
+        }
         self.needs_redraw = true;
     }
 }

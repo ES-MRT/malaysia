@@ -198,7 +198,7 @@ fn part(name: &str, part: Part, open: Open, choices: impl IntoIterator<Item = Ro
     rows
 }
 
-fn checked(name: &str, on: bool, press: impl Fn() + 'static) -> Row {
+pub(super) fn checked(name: &str, on: bool, press: impl Fn() + 'static) -> Row {
     Row::Item {
         leading: None,
         label: name.to_owned(),

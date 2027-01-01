@@ -24,6 +24,7 @@ use crate::windows::hide::{app_id_of, command_of};
 use crate::windows::minimize::Minimized;
 use crate::windows::placement::placed;
 use crate::windows::sheet::{attached, drawn_before, sheet_root, skip_presenting, system_window};
+use crate::windows::stage::{off_stage, unseen};
 use crate::windows::tiling::{
     filled, fits, fixed_width, forget_tile, kept_inside, mark_maximized, requested_frame,
     size_limits,
@@ -149,8 +150,12 @@ fn carried(window: &Window) -> bool {
     piece(window).carried.get()
 }
 
-pub fn concealed(window: &Window) -> bool {
+pub fn tucked(window: &Window) -> bool {
     piece(window).concealed.get()
+}
+
+pub fn concealed(window: &Window) -> bool {
+    tucked(window) || unseen(window)
 }
 
 pub fn bare(window: &Window) -> bool {
@@ -191,7 +196,7 @@ pub fn front_to_back(desktop: &Space<Window>) -> impl Iterator<Item = &Window> {
     free.chain(desktop.elements().rev().filter(|window| arranged(window)))
 }
 
-fn stands_alone(window: &Window) -> bool {
+pub fn stands_alone(window: &Window) -> bool {
     window.alive()
         && placed(window)
         && !is_full_screen(window)
@@ -283,6 +288,10 @@ impl Mosaic {
             dim: dim as f32,
             unfolded,
         }
+    }
+
+    pub fn rearrange(&mut self) {
+        self.stale = true;
     }
 
     pub fn reread_apps(&mut self) {
@@ -464,7 +473,7 @@ impl State {
         let (mut row, mut new, mut leaving) = (Vec::new(), Vec::new(), Vec::new());
         let mut loose = Vec::new();
         for window in self.desktops[entry].elements() {
-            if self.window_output(window) != *display {
+            if off_stage(window) || self.window_output(window) != *display {
                 continue;
             }
             let tiles = layout != SpaceLayout::Floating
@@ -503,7 +512,8 @@ impl State {
             active = Some(window.clone());
             row.insert(at, window);
         }
-        let Some(work) = self.work_area_of(display).filter(|_| !row.is_empty()) else {
+        let work = self.tiled_area_of(entry, display);
+        let Some(work) = work.filter(|_| !row.is_empty()) else {
             return;
         };
         let group = match layout {
@@ -765,7 +775,7 @@ impl State {
                 true => piece(parent).display.borrow().clone(),
                 false => None,
             };
-            self.conceal(entry, window, seated(parent) && concealed(parent));
+            self.conceal(entry, window, seated(parent) && tucked(parent));
             piece(window).display.replace(display);
         }
     }

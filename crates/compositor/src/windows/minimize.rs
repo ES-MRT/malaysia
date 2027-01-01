@@ -256,6 +256,9 @@ impl State {
         if is_full_screen(window) || sheet_parent(window).is_some() || self.is_minimized(window) {
             return;
         }
+        if self.send_to_strip(window) {
+            return;
+        }
         let Some(entry) = self.entry_holding(window) else {
             return;
         };

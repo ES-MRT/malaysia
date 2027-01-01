@@ -336,7 +336,7 @@ impl Dispatch2<LimitlessFocusSurfaceV1, State> for FocusSurface {
             limitless_focus_surface_v1::Request::ClickWallpaper => {
                 let surface = self.surface.upgrade();
                 if surface.is_ok_and(|surface| state.is_desktop_layer(&surface)) {
-                    state.toggle_reveal();
+                    state.click_wallpaper();
                 }
             }
             _ => {}

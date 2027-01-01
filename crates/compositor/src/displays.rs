@@ -24,6 +24,7 @@ use crate::wallpaper::wallpapers;
 use crate::windows::frame::Window;
 use crate::windows::mosaic::{concealed, front_to_back};
 use crate::windows::sheet::main_window;
+use crate::windows::stage::{Face, Layer};
 use crate::workspaces::expansion::of_app;
 use crate::workspaces::full_screen::{fills_screen, forget_display, is_full_screen, roundness};
 
@@ -204,6 +205,8 @@ pub fn secondary_elements(
         focused,
         sight,
         scene,
+        stage,
+        now,
         ..
     } = row;
     let scale = output.current_scale().fractional_scale();
@@ -214,6 +217,18 @@ pub fn secondary_elements(
         let hovered = hovered(&row);
         let spreads = expansion.progress.value > 0.0;
         effects.push_seen_frame(expansion, desktop, screen, Point::default(), scale, frame);
+        let face = (!spreads).then(|| Face {
+            desktop,
+            display: scene,
+            origin: screen.loc,
+            offset: Point::default(),
+            revealed: expansion.desktop_revealed().into(),
+            now,
+            scale,
+        });
+        if let Some(face) = &face {
+            stage.push(effects, face, Layer::OverWindows, frame);
+        }
         for window in front_to_back(desktop).filter(|window| spreads || !concealed(window)) {
             let Some(geometry) = desktop
                 .element_geometry(window)
@@ -244,6 +259,9 @@ pub fn secondary_elements(
                 Some(window) == top || Some(window) == sheeted_main,
                 frame,
             );
+        }
+        if let Some(face) = &face {
+            stage.push(effects, face, Layer::UnderWindows, frame);
         }
     }
     push_desktop(

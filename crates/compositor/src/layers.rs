@@ -174,6 +174,7 @@ pub struct ShellShown {
     pub bar: f64,
     pub dock: f64,
     desktop: f32,
+    items: [f32; 2],
     pub per_desktop: [(f64, f64); 2],
     pictured: bool,
 }
@@ -279,18 +280,25 @@ fn desktop_layers<'a>(
     layers: &'a LayerMap,
     expansion: &Expansion,
     shell: ShellShown,
-) -> impl Iterator<Item = (&'a LayerSurface, Point<i32, Logical>)> {
-    let shown = shell.dock > 0.0 && shell.desktop * bar_alpha(expansion) > 0.0;
-    [true, false]
+) -> impl Iterator<Item = (&'a LayerSurface, Point<i32, Logical>, f32)> {
+    let desktop = match shell.dock > 0.0 {
+        true => shell.desktop * bar_alpha(expansion),
+        false => 0.0,
+    };
+    let [items, widgets] = shell.items;
+    [(true, widgets), (false, items)]
         .into_iter()
-        .flat_map(|widgets| {
+        .filter(move |(_, shown)| desktop * shown > 0.0)
+        .flat_map(move |(widgets, shown)| {
             layers
                 .layers_on(Layer::Bottom)
                 .rev()
                 .filter(move |surface| (surface.namespace() == WIDGETS) == widgets)
+                .filter_map(move |surface| {
+                    let at = layers.layer_geometry(surface)?.loc;
+                    Some((surface, at, desktop * shown))
+                })
         })
-        .filter(move |_| shown)
-        .filter_map(|surface| Some((surface, layers.layer_geometry(surface)?.loc)))
 }
 
 pub fn push_desktop(
@@ -308,13 +316,13 @@ pub fn push_desktop(
             .map(|(offset, shown)| ((offset * f64::from(stride)).round() as i32, shown)),
         None => [(0, 1.0), (0, 0.0)],
     };
-    for (surface, location) in desktop_layers(layers, expansion, shell) {
+    for (surface, location, opacity) in desktop_layers(layers, expansion, shell) {
         for (start, _) in copies.into_iter().filter(|(_, shown)| *shown > 0.0) {
             effects.push_layer(
                 renderer,
                 surface,
                 location.to_physical_precise_round(scale) + expansion.strip.axis.point(start, 0),
-                shell.desktop * bar_alpha(expansion),
+                opacity,
                 scale,
                 frame,
             );
@@ -394,16 +402,9 @@ pub fn push_shell(
             }
         }
     }
-    for (surface, location) in desktop_layers(layers, expansion, shell) {
+    for (surface, location, opacity) in desktop_layers(layers, expansion, shell) {
         let location = location.to_physical_precise_round(scale);
-        effects.push_layer_popups(
-            renderer,
-            surface,
-            location,
-            shell.desktop * bar_alpha(expansion),
-            scale,
-            frame,
-        );
+        effects.push_layer_popups(renderer, surface, location, opacity, scale, frame);
     }
     under_dock
 }
@@ -453,7 +454,7 @@ impl State {
         let output = screen.current_location().to_f64();
         let layers = layer_map_for_output(screen);
         desktop_layers(&layers, &self.expansion, self.shell_shown(screen)).find_map(
-            |(surface, location_on_output)| {
+            |(surface, location_on_output, _)| {
                 let origin = output + location_on_output.to_f64();
                 let (hit, at) = surface.surface_under(location - origin, kind)?;
                 Some((hit, at.to_f64() + origin))
@@ -497,10 +498,13 @@ impl State {
         };
         let revealed = is_desktop(view.current).max(bar_drawn);
         let desktop = self.edit_space.desktop_shown();
+        let space = self.desktops[view.current].id();
+        let items = self.stage.desktop_shown(space, output);
         let pictured = !self.shots.is_empty();
         let Some(slide) = &view.slide else {
             return ShellShown {
                 desktop,
+                items,
                 pictured,
                 bar: revealed,
                 dock: is_desktop(view.current),
@@ -517,6 +521,7 @@ impl State {
         let desktop_share = shown_at(left) * (1.0 - fraction) + shown_at(right) * fraction;
         ShellShown {
             desktop,
+            items,
             pictured,
             bar: desktop_share.max(bar_drawn),
             dock: desktop_share,

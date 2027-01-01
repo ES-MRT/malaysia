@@ -465,6 +465,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         edit_space: Default::default(),
         tile_drag: Default::default(),
         mosaic: windows::mosaic::Mosaic::load(),
+        stage: windows::stage::Stage::load(),
         pick: None,
         mirrors: Vec::new(),
         lock,
@@ -570,6 +571,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok();
     ::config::follow_logs_setting();
     event_loop.run(None, &mut state, |state| {
+        state.settle_stage();
         state.settle_mosaic();
         state.tell_layouts();
         if std::mem::take(&mut state.toplevels_changed) {

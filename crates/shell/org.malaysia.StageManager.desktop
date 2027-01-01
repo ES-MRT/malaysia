@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Stage Manager
+Name[es]=Organizador visual
+Exec=malaysia-shell stage-manager
+Icon=computer
+NoDisplay=true
+OnlyShowIn=X-Malaysia;

@@ -18,6 +18,7 @@ mod recents;
 mod recording;
 mod registrar;
 mod spaces;
+mod stage_manager;
 pub(crate) mod system_menu;
 mod timer;
 mod title;
@@ -247,6 +248,7 @@ impl App for Bar {
         let opened = use_state(|| None);
         item::use_close_requests(opened);
         spaces::use_layout_menu(self.strip.display.clone(), spaces, opened);
+        stage_manager::use_pile_menu(self.strip.display.clone(), opened);
         let summoned = use_state(|| None);
         let pointer = use_state(Default::default);
         {

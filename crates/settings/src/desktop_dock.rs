@@ -18,6 +18,7 @@ mod apps;
 mod edges;
 mod more;
 mod rules;
+mod stage;
 mod tiling;
 
 pub use tiling::tile as tiling_tile;
@@ -248,6 +249,7 @@ pub fn pane(offered: &BTreeMap<String, Offer>) -> Pane {
                     dock.show_recents,
                 )),
         )
+        .section(stage::section())
         .section(widgets_section());
     let displays = rules::displays(offered);
     let form = tiling::sections(

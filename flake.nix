@@ -180,7 +180,7 @@
             });
             postInstall = ''
               install -Dm644 crates/compositor/org.malaysia.Expansion.desktop -t $out/share/applications
-              install -Dm644 crates/shell/org.malaysia.Apps.desktop crates/shell/org.malaysia.About.desktop crates/shell/org.malaysia.AccessibilityShortcuts.desktop crates/shell/org.malaysia.ForceQuit.desktop crates/shell/org.malaysia.Haibara.desktop crates/shell/org.malaysia.Print.desktop crates/shell/org.malaysia.PrintCenter.desktop crates/shell/org.malaysia.Restore.desktop crates/shell/org.malaysia.Screenshot.desktop crates/shell/org.malaysia.Shell.desktop crates/shell/org.malaysia.System.desktop crates/settings/org.malaysia.Settings.desktop crates/tools/org.malaysia.Accessibility.desktop -t $out/share/applications
+              install -Dm644 crates/shell/org.malaysia.Apps.desktop crates/shell/org.malaysia.About.desktop crates/shell/org.malaysia.AccessibilityShortcuts.desktop crates/shell/org.malaysia.ForceQuit.desktop crates/shell/org.malaysia.Haibara.desktop crates/shell/org.malaysia.Print.desktop crates/shell/org.malaysia.PrintCenter.desktop crates/shell/org.malaysia.Restore.desktop crates/shell/org.malaysia.Screenshot.desktop crates/shell/org.malaysia.Shell.desktop crates/shell/org.malaysia.StageManager.desktop crates/shell/org.malaysia.System.desktop crates/settings/org.malaysia.Settings.desktop crates/tools/org.malaysia.Accessibility.desktop -t $out/share/applications
               cp -r data/icons $out/share/icons
               install -Dm644 data/pixmaps/faces/* -t $out/share/pixmaps/faces
               install -Dm644 data/wallpapers/* -t $out/share/wallpapers

@@ -255,7 +255,7 @@ Its keys, values and defaults are in [Change Keyboard settings](settings/keyboar
 
 | Key | Values | Default |
 |---|---|---|
-| `wifi`, `tiling`; `battery`, `haibara`, `wallpaper` | `true`, `false` | `false`; `true` |
+| `wifi`, `tiling`, `stage-manager`; `battery`, `haibara`, `wallpaper` | `true`, `false` | `false`; `true` |
 | `bluetooth`, `vpn`, `graphics`, `keyboard-brightness`, `fast-user-switching`, `battery-percentage` | `true`, `false` | `false` |
 | `graphics-card` | `busiest`, or the PCI address of the card that Graphics shows | `busiest` |
 | `focus`, `display`, `sound`, `now-playing`, `timer` | `when-active`, `always`, `never` | `when-active` |
@@ -392,6 +392,19 @@ The tools AI apps use leave this domain out.
 | `enhancements.equalizer` | the filters of the `custom` preset, at most 64: tables of `type` (`peaking`, `low-shelf`, `high-shelf`), `frequency` (20 to 20000 Hz), `gain` (−12 to 12 dB) and `q` (0.1 to 10) | ten flat `peaking` bands |
 | `enhancements.boost`, `enhancements.clarity`, `enhancements.ambience` | 0 to 150, 0 to 100 and 0 to 100, in percent | `100`, `0`, `0` |
 | `enhancements.night`, `enhancements.surround` | `true`, `false` | `false` |
+
+### `stage-manager`
+
+[Stage Manager](stage-manager.md#choose-how-it-works) says what each one does.
+
+| Key | Values | Default |
+|---|---|---|
+| `enabled` | `true`, `false` | `false` |
+| `welcomed` | `true`, `false`: it was turned on once, so the welcome window does not open again | `false` |
+| `recent-apps`, `widgets` | `true`, `false` | `true` |
+| `desktop-items` | `true`, `false` | `false` |
+| `app-windows` | `all-at-once`, `one-at-a-time` | `all-at-once` |
+| `wallpaper-click` | `always`, `only-in-stage-manager`: when a click on the wallpaper shows the desktop | `always` |
 
 ### `tiling`
 

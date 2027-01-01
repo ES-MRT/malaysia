@@ -7,7 +7,7 @@ use std::thread::JoinHandle;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use bk::extension::connection;
-use config::GameMode;
+use config::{GameMode, StageManager};
 use ctappearance::desktop_entry::{DesktopAction, DesktopEntry};
 use freya_core::current_context::CurrentContext;
 use serde_json::Value;
@@ -366,6 +366,16 @@ pub(crate) fn open_shell(args: &[&str]) {
             eprintln!("malaysia-shell {} did not open: {error}", args.join(" "));
         }
     });
+}
+
+pub(crate) fn toggle_stage_manager() {
+    let stage = StageManager::load();
+    if stage.asks_first() {
+        return open_shell(&["stage-manager"]);
+    }
+    if let Err(error) = StageManager::store_enabled(!stage.enabled) {
+        eprintln!("Stage Manager was not changed: {error}");
+    }
 }
 
 pub(crate) fn settings_pane(pane: &'static str) {

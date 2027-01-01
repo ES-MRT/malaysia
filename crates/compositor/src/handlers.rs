@@ -220,6 +220,7 @@ impl CompositorHandler for State {
             }
             self.anchor_resized(&window);
             self.finish_move_resize(&window);
+            self.redraw_card(&window);
             self.arrange_expansion();
         } else if let Some(PopupKind::Xdg(popup)) = self.popups.find_popup(surface)
             && !popup.is_initial_configure_sent()

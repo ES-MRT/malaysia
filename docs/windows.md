@@ -57,7 +57,8 @@ Move & Resize (halves, quarters, the pairs, Quarters for four windows, and
 Return to Previous Size) and Full Screen Tile.
 
 Malaysia can also place every window by itself, or keep several in one with tabs:
-see [Tiling](tiling/README.md).
+see [Tiling](tiling/README.md). To keep one in the center and the rest at a side,
+use [Stage Manager](stage-manager.md).
 
 ### Fill the screen with one window
 
@@ -99,6 +100,7 @@ Settings › Desktop & Dock can turn off opening it with a window held at the to
 
 Press Super+F11 or click the wallpaper: every window moves off the display, and
 a dim, rounded frame goes around the wallpaper. Do it again to bring them back.
+Settings › Desktop & Dock can leave the click for Stage Manager alone.
 
 ### Work on several Desktops
 

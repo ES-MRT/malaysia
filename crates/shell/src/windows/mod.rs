@@ -5,3 +5,4 @@ pub mod dictation_alert;
 pub mod force_quit;
 pub mod login_items;
 pub mod power_alert;
+pub mod stage_manager;

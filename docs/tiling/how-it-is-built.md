@@ -85,6 +85,8 @@ may call it: it shows the titles and the commands of the open windows.
 | `Windows()` | The title, the app id and the command of each open window, for the list of apps without a rule. |
 | `SeparateTab()`, `MergeWindows()` | Window › Move Tab to New Window and Window › Merge All Windows. |
 | `Changed` | Something in `Current` changed. |
+| `PileMenu(connector, set, app, x, y)` | A thumbnail of [Stage Manager](../stage-manager.md) was right-clicked: the menu bar opens its menu there. |
+| `ArrangePile(set, deed)` | What was chosen in that menu: `join`, `close` or `hide`. |
 | `LayoutMenu(connector, desktop, x, y)` | The button beside the name of a Domain in Expansion was pressed: the menu bar opens the card there (`crates/shell/src/menubar/layout_card.rs`). |
 
 Every choice ends in a configuration file, and the compositor reads it again when

@@ -6,7 +6,9 @@ use config::Dock as Settings;
 use freya_core::prelude::*;
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use futures_util::StreamExt;
+use services::bus::on_a_thread;
 
+use super::icon;
 use super::motion::Bounces;
 
 use crate::shared::base::apps::App;
@@ -45,6 +47,12 @@ impl Dock {
             Some(app) => app.open(&[]),
             None => eprintln!("{app_id} is not installed"),
         }
+    }
+
+    async fn icon(&self, app_id: String, pixels: u32) -> Vec<u8> {
+        on_a_thread(move || icon::png(&app_id, pixels))
+            .await
+            .unwrap_or_default()
     }
 
     fn toggle_hiding(&self) {

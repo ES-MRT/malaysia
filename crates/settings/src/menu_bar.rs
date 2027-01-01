@@ -31,9 +31,10 @@ enum Item {
     Graphics,
     Wallpaper,
     Tiling,
+    StageManager,
 }
 
-const ITEMS: [Item; 15] = [
+const ITEMS: [Item; 16] = [
     Item::Haibara,
     Item::Wifi,
     Item::Bluetooth,
@@ -49,6 +50,7 @@ const ITEMS: [Item; 15] = [
     Item::Graphics,
     Item::Wallpaper,
     Item::Tiling,
+    Item::StageManager,
 ];
 
 enum Setting<'a> {
@@ -74,6 +76,7 @@ impl Item {
             Item::Graphics => "graphics",
             Item::Wallpaper => "wallpaper",
             Item::Tiling => "tiling",
+            Item::StageManager => "stage-manager",
         }
     }
 
@@ -94,6 +97,7 @@ impl Item {
             Item::Graphics => tr!("graphics"),
             Item::Wallpaper => tr!("animated-wallpaper"),
             Item::Tiling => tr!("tiling"),
+            Item::StageManager => tr!("stage-manager"),
         }
     }
 
@@ -101,6 +105,7 @@ impl Item {
         let (glyph, tint) = match self {
             Item::Tiling => return desktop_dock::tiling_tile(),
             Item::Haibara => (Symbol::MagnifyingGlass, BLUE),
+            Item::StageManager => (Symbol::SquaresLeadingRectangle, INDIGO),
             Item::Wifi => (Symbol::Wifi, BLUE),
             Item::Bluetooth => (Symbol::Bluetooth, BLUE),
             Item::Vpn => (Symbol::Vpn, BLUE),
@@ -135,6 +140,7 @@ impl Item {
             Item::Graphics => Setting::Switch(&mut bar.graphics),
             Item::Wallpaper => Setting::Switch(&mut bar.wallpaper),
             Item::Tiling => Setting::Switch(&mut bar.tiling),
+            Item::StageManager => Setting::Switch(&mut bar.stage_manager),
         }
     }
 

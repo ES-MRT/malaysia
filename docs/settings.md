@@ -49,7 +49,7 @@ where to go next.
 | [Accessibility](accessibility.md) | Zoom, keys, pointer, colors, contrast and motion. |
 | [Appearance](settings/appearance.md) | Light and dark, glass, colors, icons and windows. |
 | [Menu Bar](menu-bar.md#choose-what-the-bar-shows) | The clock, Recent Items and which status items show. |
-| [Desktop & Dock](settings/desktop-and-dock.md) | The Dock, widgets, tiling, the frame and Expansion. |
+| [Desktop & Dock](settings/desktop-and-dock.md) | The Dock, Stage Manager, widgets, tiling, the frame and Expansion. |
 | [Wallpaper](wallpaper.md) | Pictures, videos, Fluid Ink, the Solar System and effects. |
 | [Assistant](settings/assistant.md) | What AI apps may do. |
 | [Haibara](haibara.md#choose-what-it-finds) | What search shows and which folders it leaves out. |

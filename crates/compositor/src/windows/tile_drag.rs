@@ -255,6 +255,11 @@ impl State {
         window: &Window,
         at: Point<f64, Logical>,
     ) -> Option<(Tile, Rectangle<i32, Logical>)> {
+        if self.over_strip(at) {
+            let now = self.start_time.elapsed();
+            self.tile_drag.preview.show(None, now);
+            return None;
+        }
         let strip = self.aimed_strip(window, at);
         let aimed = match strip {
             Some(_) => None,

@@ -147,6 +147,7 @@ const fn media_key(member: &'static str) -> ShellCall {
 pub const FORCE_QUIT: ShellProgram = &["force-quit"];
 pub const LOG_OUT: ShellProgram = &["power", "log-out"];
 pub const ACCESSIBILITY_SHORTCUTS: ShellProgram = &["accessibility-shortcuts"];
+pub const STAGE_MANAGER: ShellProgram = &["stage-manager"];
 pub const OFFER_DICTATION: ShellProgram = &["dictation-alert", "offer"];
 pub const ASK_FOR_MICROPHONE: ShellProgram = &["dictation-alert", "microphone"];
 

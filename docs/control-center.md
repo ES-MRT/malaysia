@@ -41,11 +41,11 @@ There are 35 controls: macOS 27's, in its categories, and Tiling. Those that wor
 | Screen | Display, [Screen Mirroring](settings/screen-mirroring.md), Dark Mode, Night Shift, Keyboard Brightness, Screenshot and Screen Recording, which open the [toolbar](screenshots.md#use-the-toolbar) |
 | Sound | Sound, Now Playing |
 | Energy | Low Power Mode, Battery |
-| Work | Focus, Automatically Hide and Show the Dock, [Tiling](tiling/README.md), which turns automatic tiling on or off, Open App (Haibara's Apps view), Fast User Switching, Accessibility Shortcuts |
+| Work | Focus, Automatically Hide and Show the Dock, [Stage Manager](stage-manager.md), [Tiling](tiling/README.md), which turns automatic tiling on or off, Open App (Haibara's Apps view), Fast User Switching, Accessibility Shortcuts |
 | Time | Timer, of one minute, and Stopwatch |
 
 The rest are dimmed and do nothing, because Malaysia has nothing behind them yet: for example
-AirDrop and Stage Manager.
+AirDrop and Calculator.
 
 ### Edit it
 

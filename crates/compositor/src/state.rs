@@ -55,8 +55,8 @@ use crate::cursor::Cursors;
 use crate::display_filter::{DisplayFilter, Filtered};
 use crate::displays::{output_geometry, secondary_elements};
 use crate::effects::{
-    Backdrop, Badge, Clipped, Effects, Genie, Glass, Ground, LayoutButton, Light, Lines, Magnified,
-    Name, Pile, Placement, Played, Ring, Shadow, Title, Water, round_edges, wet,
+    Backdrop, Badge, Card, Clipped, Effects, Genie, Glass, Ground, LayoutButton, Light, Lines,
+    Magnified, Name, Pile, Placement, Played, Ring, Shadow, Title, Water, round_edges, wet,
 };
 use crate::frames::{Frames, mapped_windows, monotonic_now, scanout};
 use crate::layers::{
@@ -81,6 +81,7 @@ use crate::windows::hide::Hidden;
 use crate::windows::minimize::Minimized;
 use crate::windows::mosaic::{Mosaic, concealed, front_to_back};
 use crate::windows::sheet::{asks_the_person, main_window};
+use crate::windows::stage::{Face, Layer as StageLayer, Stage};
 use crate::windows::tile_drag::TileDrag;
 use crate::workspaces::desktops::{Sight, Slide, desktop_start, gap, gap_start, stride};
 use crate::workspaces::expansion::strip::{Hit, close_centre, split_shares};
@@ -112,6 +113,7 @@ render_elements! {
     Closing=RescaleRenderElement<TextureRenderElement<GlesTexture>>,
     Faded=TextureRenderElement<GlesTexture>,
     Genie=Genie,
+    Card=Card,
     Pile=Pile,
     Water=Water,
     Loupe=Magnified,
@@ -136,6 +138,7 @@ pub struct Row<'a> {
     pub expansion: &'a Expansion,
     pub tiling: &'a ::config::Tiling,
     pub tile_drag: &'a TileDrag,
+    pub stage: &'a Stage,
     pub pointer: Point<f64, Logical>,
     pub layers: &'a LayerMap,
     pub shell_shown: ShellShown,
@@ -316,6 +319,7 @@ pub fn elements(
         primary,
         sight,
         scene,
+        stage,
         ..
     } = row;
     effects.windows_shown.set(windows_shown);
@@ -461,6 +465,18 @@ pub fn elements(
         {
             effects.push_seen_frame(expansion, desktop, screen, offset, scale, frame);
         }
+        let face = (in_sight && expansion.progress.value <= 0.0).then(|| Face {
+            desktop,
+            display: scene,
+            origin,
+            offset,
+            revealed: expansion.desktop_revealed().into(),
+            now,
+            scale,
+        });
+        if let Some(face) = &face {
+            stage.push(effects, face, StageLayer::OverWindows, frame);
+        }
         let in_front = previewed.filter(|_| index == expansion.desktop);
         let windows = in_front
             .into_iter()
@@ -519,6 +535,9 @@ pub fn elements(
                 main,
                 frame,
             );
+        }
+        if let Some(face) = &face {
+            stage.push(effects, face, StageLayer::UnderWindows, frame);
         }
         if expansion.progress.value <= 0.0 && in_sight && full_screen_window(desktop).is_some() {
             if let Some((left, tiles_apart)) = desktop
@@ -927,6 +946,7 @@ pub struct State {
     pub edit_space: crate::windows::edit_space::EditSpace,
     pub tile_drag: TileDrag,
     pub mosaic: Mosaic,
+    pub stage: Stage,
     pub pick: Option<Pick>,
     pub mirrors: Vec<(Output, Output)>,
     pub by_surface: HashMap<WlSurface, Window>,
@@ -1021,6 +1041,7 @@ impl State {
             self.needs_redraw |= now < self.popups_fading_until;
             self.advance_lights(now);
             self.advance_minimized(now);
+            self.advance_stage(now);
             self.advance_shake(now);
             self.advance_zoom(now);
             self.tint_windows(now);
@@ -1191,6 +1212,7 @@ impl State {
             expansion: &self.expansion,
             tiling: self.mosaic.settings(),
             tile_drag: &self.tile_drag,
+            stage: &self.stage,
             pointer,
             layers: &layers,
             shell_shown: self.shell_shown(&scene),

@@ -456,6 +456,14 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - The gallery of Control Center counts the Dock at its usual distance from the
   edge: with the frame on and the Dock independent, it is 8 points short.
 
+### Stage Manager
+
+- [What it does not do](docs/stage-manager.md#what-it-does-not-do) is in its page.
+- The angle, the sizes and the places of the strip are ours: Apple publishes none,
+  and the strip of a Mac was not measured. The time of a change (0.62 s) is one
+  reading of a Mac's log, and that it does not bounce comes from the animation of
+  its welcome window.
+
 ### Desktops and the slide
 
 - A dragged window released mid-slide stays still until the strip rests; a
@@ -1081,7 +1089,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
 - Menu bar status items: no Personal Hotspot section; the clock has no
   open pill.
 - Control Center: the controls without a Linux backend in Malaysia are drawn
-  dimmed and do nothing: AirDrop, Stage Manager, Home, Quick
+  dimmed and do nothing: AirDrop, Home, Quick
   Note, Voice Memo, Music Recognition, Hearing, Voice Control, Alarm (no time picker),
   Text Size, Calculator, Camera and Lock Screen. In
   the bar's Display panel the two toggles were captured off only: lit, they
@@ -1226,7 +1234,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   scaled JPEG); there is no Super-drag to reorder items; tray apps with only a
   colored icon stay in color; no light Mac bar was measured.
 - Menu bar items without a backend are left out: Siri, Time Machine, Weather,
-  Screen Mirroring, AirDrop, Stage Manager, Accessibility Shortcuts, Hearing
+  Screen Mirroring, AirDrop, Accessibility Shortcuts, Hearing
   and Text Input (the compositor loads one keymap and switches no layout).
   Display has no active state on Linux, so it shows only with Always Show;
   Sound's menu bar panel lists no output devices (Control Center's expanded
@@ -1425,9 +1433,8 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   with a knob are in Settings › Accessibility › Display, and their held lens
   was not looked at. The menu bar's Wi-Fi switch shows its glass knob,
   nested.
-- Desktop & Dock has no Desktop & Stage Manager section: Malaysia
-  shows no files on the desktop, has no Stage Manager, and a click on the wallpaper revealing the
-  desktop has no setting yet. Menu Bar has no Automatically hide and show the
+- Desktop & Dock has no Show Items on Desktop: Fushi draws
+  the files of the desktop. Menu Bar has no Automatically hide and show the
   menu bar (the shell's bar never hides), Show menu bar background (the bar's
   background is a design token, not a choice) or Show suggestions in the
   controls gallery (Control Center's edit space has no suggestions). Wi‑Fi has
@@ -1509,7 +1516,7 @@ refer to the table of `git show ea7f217:ROADMAP.md`; `git log` is the history.
   macOS's sheet lists: Switch to Desktop 1 to 16, the focus on the menu bar,
   the status menus and a window's toolbar, the display's brightness on keys of
   one's choice, the input sources (their keys are chosen in Input Sources),
-  Stage Manager, Quick Note, Presenter Overlay, Services, Accessibility, Live
+  Quick Note, Presenter Overlay, Services, Accessibility, Live
   Speech, Live Captions and Game Overlay. The indicator's sizes, place,
   segments, speaker and white ink come from three pictures of macOS's volume
   indicator in dark mode, at about one pixel per point: its colours in light
@@ -2177,6 +2184,15 @@ scale, on a rotated output, or in the NixOS machine check.
   nested pointer never leaves the first. Rules, unplugging and plugging back were
   seen.
 - On a real GPU: the cost of the frame, and a video under it.
+
+### Stage Manager
+
+- Seen nested, on llvmpipe, with Fushi, Settings, foot, Firefox, mousepad and
+  kcalc, on one and two displays, with every kind of layout, in light and dark and
+  with Reduce Motion. Not tried: a video in the strip, a window that changes its
+  picture all the time, an X11 app, a game.
+- On a real GPU: the cost of a flight with six thumbnails.
+- With a screen reader: the welcome window and the menu of a thumbnail.
 
 ### Expansion
 

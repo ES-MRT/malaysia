@@ -29,7 +29,7 @@ use crate::shared::base::power;
 use crate::shared::orders::{self, Editing};
 use crate::windows::{
     about, accessibility_shortcuts, agent_alert, dictation_alert, force_quit, login_items,
-    power_alert,
+    power_alert, stage_manager,
 };
 
 mod localize {
@@ -84,6 +84,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             Some("--open") => Ok(orders::SCREENSHOT.call("Open", &()).map(drop)?),
             _ => Ok(screenshot::run()?),
         },
+        Some("stage-manager") => Ok(stage_manager::run()?),
         Some("switcher") => Ok(switcher::run()?),
         Some("widgets") => match std::env::args().nth(2).as_deref() {
             Some("--edit") => Ok(orders::edit_widgets(Editing::Desktop)?),
@@ -127,7 +128,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => Err("usage: malaysia-shell agent-alert <app-id> <client> <action> <details>".into()),
         },
         _ => Err(
-            "usage: malaysia-shell menubar|dock|auth|haibara [--apps|--toggle]|notifications|about|about-app|accessibility-shortcuts|force-quit|greetings [--preview] [--transfer]|power|print|print-center|print-portal|agent-alert|dictation-alert|media-keys|restore|screenshot [--open]|switcher|tools|tray-item|widgets [--edit]".into(),
+            "usage: malaysia-shell menubar|dock|auth|haibara [--apps|--toggle]|notifications|about|about-app|accessibility-shortcuts|force-quit|greetings [--preview] [--transfer]|power|print|print-center|print-portal|agent-alert|dictation-alert|media-keys|restore|screenshot [--open]|stage-manager|switcher|tools|tray-item|widgets [--edit]".into(),
         ),
     }
 }

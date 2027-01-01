@@ -5,7 +5,7 @@ use bk::menu::pop_up_tracking;
 use bk::prelude::{Animation, with_animation};
 use bk::style::text;
 use bk::symbol::{Image, Symbol, TemplateRenderingMode};
-use config::{Enhancements, MenuBar};
+use config::{Enhancements, MenuBar, StageManager};
 use ctdesign::{HEADLINE, Rgba};
 use design::{
     INDICATOR_STAY_MS, MENUBAR_CAPSULE_ARTWORK_RADIUS, MENUBAR_CAPSULE_CONTENT,
@@ -36,6 +36,7 @@ use super::graphics::{self, Graphics};
 use super::printing::{self, Printing, Printouts};
 use super::recording::{self, Recording, Recordings};
 use super::spaces::Spaces;
+use super::stage_manager;
 use super::timer::{self, TimerPanel};
 use super::tray::{self, TrayItem, Twin};
 use super::{power_source, vpn};
@@ -135,6 +136,7 @@ impl Component for Extras {
         let backlit = use_live::<Lit>();
         let animated = use_live::<Option<Animated>>();
         let spaces = use_live::<Spaces>();
+        let stage = use_live::<StageManager>();
         let others_shown = use_state(|| false);
         let summoned = use_state(|| None::<String>);
         let summoned_to_edit = use_state(|| true);
@@ -191,6 +193,7 @@ impl Component for Extras {
             }
             trayed.start(tray::watch);
             focus.start(focuses::watch);
+            stage.start(stage_manager::watch);
             agent_control.start(agent::watch);
             agents.start(activity::watch);
             capturing.start(capture::watch);
@@ -226,6 +229,7 @@ impl Component for Extras {
             capturing,
             enhancements,
             mirroring,
+            stage,
         };
         let Extras {
             menu_bar,
@@ -688,6 +692,15 @@ impl Component for Extras {
                     Feed::Ready(shown) => shown.rows(&display),
                     _ => Vec::new(),
                 }),
+            ));
+        }
+        if shows.stage_manager {
+            items.push(item(
+                "stage-manager",
+                Some(Glyph::Layered(Symbol::SquaresLeadingRectangle)),
+                None,
+                tr!("cc-stage-manager"),
+                menu(move || stage_manager::rows(ready(&stage.feed.read()))),
             ));
         }
         let volume_over_controls = volume_shown
