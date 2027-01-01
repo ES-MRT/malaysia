@@ -203,7 +203,7 @@ impl Session {
         };
         self.phase.set(Phase::Closing(millis));
         let strip = strip.clone();
-        spawn(async move {
+        spawn_in_window(async move {
             async_io::Timer::after(Duration::from_millis(millis)).await;
             if *self.phase.peek() == Phase::Closing(millis) {
                 strip.cover_screen(false);
@@ -276,7 +276,7 @@ fn launch(strip: &StripHandle, hit: &Hit, history: &mut State<History>, typed: &
             }
         }
         Target::File { path, .. } => {
-            spawn(bk::portal::open_file(path.clone(), false));
+            spawn_in_window(bk::portal::open_file(path.clone(), false));
         }
         Target::Answer(answer) => {
             copy(answer);
