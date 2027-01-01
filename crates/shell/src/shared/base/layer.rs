@@ -8,7 +8,7 @@ use bk::extension::{
     SurfaceRole,
 };
 use bk::platform::RunError;
-use config::{Dock, Orientation};
+use config::{Dock, Orientation, ScreenFrame};
 use ctdesign::MENUBAR_HEIGHT;
 use design::{DOCK_EDGE_GAP, DOCK_HEIGHT, DOCK_ICON};
 use freya_core::integration::AppComponent;
@@ -889,7 +889,10 @@ pub fn dock_edges() -> [f32; 3] {
     let dock = Dock::load();
     let reach = match dock.autohide {
         true => 0.0,
-        false => DOCK_EDGE_GAP + DOCK_HEIGHT * dock.tilesize / DOCK_ICON,
+        false => {
+            let inset = ScreenFrame::load().dock_inset() as f32;
+            inset + DOCK_EDGE_GAP + DOCK_HEIGHT * dock.tilesize / DOCK_ICON
+        }
     };
     match dock.orientation {
         Orientation::Left => [reach, 0.0, 0.0],

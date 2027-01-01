@@ -1,4 +1,5 @@
-use config::Change;
+use config::{Change, ScreenFrame};
+use ctappearance::Resolved;
 use ctdesign::Rgba;
 use design::{
     MENUBAR_DARK_INK_ABOVE, MENUBAR_INK_OVER_DARK, MENUBAR_INK_OVER_LIGHT,
@@ -8,11 +9,44 @@ use freya_core::prelude::*;
 use futures_channel::mpsc::unbounded;
 use futures_util::StreamExt;
 
+use crate::shared::base::bus::domain_changes;
+
 pub(crate) fn ink_over_wallpaper(luma: Option<f32>) -> Option<(Rgba, Rgba)> {
     luma.map(|luma| match luma > MENUBAR_DARK_INK_ABOVE {
         true => (MENUBAR_INK_OVER_LIGHT, MENUBAR_TITLE_OPEN_OVER_LIGHT),
         false => (MENUBAR_INK_OVER_DARK, MENUBAR_TITLE_OPEN_OVER_DARK),
     })
+}
+
+pub(crate) fn luma_over_wallpaper(tint: Rgba, wallpaper: Option<f32>) -> f32 {
+    let own = tint.luma();
+    wallpaper.map_or(own, |luma| own * tint.a + luma * (1.0 - tint.a))
+}
+
+pub(crate) fn screen_frame_luma(
+    frame: &ScreenFrame,
+    resolved: &Resolved,
+    wallpaper: Option<f32>,
+) -> f32 {
+    let tint = frame.surface.tint(
+        resolved.accent,
+        ctappearance::load_dominant(),
+        resolved.reduce_transparency,
+    );
+    luma_over_wallpaper(tint, wallpaper)
+}
+
+pub(crate) fn use_screen_frame() -> State<ScreenFrame> {
+    let mut frame = use_state(ScreenFrame::load);
+    use_hook(|| {
+        spawn(async move {
+            let mut changes = domain_changes(ScreenFrame::DOMAIN);
+            while changes.next().await.is_some() {
+                frame.set_if_modified(ScreenFrame::load());
+            }
+        })
+    });
+    frame
 }
 
 pub(crate) fn use_bar_luma() -> State<Option<f32>> {
@@ -41,6 +75,7 @@ async fn follow_bar_luma(mut bar_luma: State<Option<f32>>) {
 #[cfg(test)]
 mod ink_tests {
     use super::*;
+    use design::{SCREEN_FRAME_LIGHT, SCREEN_FRAME_OPACITY, SPACES_STRIP_TINT};
 
     #[test]
     fn a_clear_bar_takes_dark_ink_over_a_light_wallpaper_and_white_over_a_dark_one_like_sonoma() {
@@ -52,5 +87,21 @@ mod ink_tests {
             Some((MENUBAR_INK_OVER_DARK, MENUBAR_TITLE_OPEN_OVER_DARK))
         );
         assert_eq!(ink_over_wallpaper(None), None);
+    }
+
+    #[test]
+    fn the_ink_over_the_frame_follows_the_frame_mixed_with_the_wallpaper_behind_it() {
+        let ink = |tint, luma| ink_over_wallpaper(Some(luma_over_wallpaper(tint, luma)));
+        let light = Rgba {
+            a: SCREEN_FRAME_OPACITY,
+            ..SCREEN_FRAME_LIGHT
+        };
+        let over_light = Some((MENUBAR_INK_OVER_LIGHT, MENUBAR_TITLE_OPEN_OVER_LIGHT));
+        let over_dark = Some((MENUBAR_INK_OVER_DARK, MENUBAR_TITLE_OPEN_OVER_DARK));
+        assert_eq!(ink(light, Some(0.5)), over_light);
+        assert_eq!(ink(light, Some(0.1)), over_dark);
+        assert_eq!(ink(light, None), over_light);
+        assert_eq!(ink(SCREEN_FRAME_LIGHT, Some(0.1)), over_light);
+        assert_eq!(ink(SPACES_STRIP_TINT, Some(1.0)), over_dark);
     }
 }

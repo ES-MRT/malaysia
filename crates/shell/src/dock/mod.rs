@@ -32,7 +32,8 @@ use ctdesign::{BODY, CAPTION, POPOVER, PopoverMetrics};
 use design::{
     DOCK_ATTENTION_HOPS, DOCK_DOT_CENTER_INSET, DOCK_EDGE_GAP as EDGE_GAP, DOCK_LABEL,
     DOCK_LABEL_ARROW_HEIGHT, DOCK_LABEL_GAP, DOCK_LABEL_PADDING_X, DOCK_LABEL_PADDING_Y,
-    DOCK_LABEL_SUBTITLE_PADDING_Y, DOCK_MENU, shell_palette,
+    DOCK_LABEL_SUBTITLE_PADDING_Y, DOCK_MENU, SCREEN_FRAME_INDICATOR_OPACITY,
+    SCREEN_FRAME_SEPARATOR_OPACITY, shell_palette,
 };
 use freya_core::integration::AppComponent;
 use freya_core::prelude::*;
@@ -54,6 +55,9 @@ use crate::shared::base::bus::domain_changes;
 use crate::shared::base::layer::{self, Followed, Strip, StripHandle};
 use crate::shared::base::thumbnails::use_made;
 use crate::shared::base::toplevels::Toplevel;
+use crate::shared::look::ink::{
+    ink_over_wallpaper, screen_frame_luma, use_bar_luma, use_screen_frame,
+};
 use arrange::{Landing, Load};
 use badges::Badges;
 use geometry::{Metrics, Placed, Slot, fitted_icon, layout, slot_at};
@@ -392,6 +396,11 @@ impl App for Dock {
         use_hook(|| focus::follow(focused, expansion, bounces));
         use_made(stack::forget_pictures).read();
         let now = Instant::now();
+        let bar_luma = use_bar_luma();
+        let screen_frame = use_screen_frame();
+        let screen_frame = screen_frame.read().clone();
+        let inset = screen_frame.dock_inset() as f32;
+        let edge_gap = EDGE_GAP + inset;
 
         let current = settings.read().clone();
         let toplevels = self.toplevels.read().clone();
@@ -417,7 +426,7 @@ impl App for Dock {
             true => current.magnified_size().max(icon),
             false => icon,
         };
-        let wanted_depth = depth(&metrics, icon, largesize, current.orientation) as f32;
+        let wanted_depth = depth(&metrics, icon, largesize, current.orientation) as f32 + inset;
         let stack_shown = stack.read().is_some();
         let off = drag
             .read()
@@ -489,7 +498,7 @@ impl App for Dock {
             magnified,
             &mut placed,
         );
-        let slide = -(EDGE_GAP + metrics.thickness) * (1.0 - shown);
+        let slide = -(edge_gap + metrics.thickness) * (1.0 - shown);
         let poofing = (*poof.read()).filter(|(_, at)| now.duration_since(*at) < POOF_TIME);
         let animating = poofing.is_some()
             || bounces.peek().active(now)
@@ -508,7 +517,7 @@ impl App for Dock {
 
         let exclusive = match current.autohide {
             true => motion::REVEAL_STRIP.ceil() as i32,
-            false => (EDGE_GAP + metrics.thickness).round() as i32,
+            false => (edge_gap + metrics.thickness).round() as i32,
         };
         let strip = self.strip.clone();
         let size = match current.orientation {
@@ -530,13 +539,13 @@ impl App for Dock {
                 ),
             }
         });
-        let bar = frame.place(bar_start, EDGE_GAP + slide, bar_length, metrics.thickness);
+        let bar = frame.place(bar_start, edge_gap + slide, bar_length, metrics.thickness);
         let separators: Vec<[i32; 4]> = placed
             .iter()
             .zip(&slots)
             .filter(|(_, slot)| **slot == Slot::Separator)
             .map(|(placed, _)| {
-                let cross = EDGE_GAP + slide + (metrics.thickness - metrics.separator_length) / 2.0;
+                let cross = edge_gap + slide + (metrics.thickness - metrics.separator_length) / 2.0;
                 whole(frame.place(
                     placed.center().floor(),
                     cross,
@@ -547,8 +556,8 @@ impl App for Dock {
             .collect();
         let reach = match (shown > 0.0, hovering) {
             (false, _) => motion::REVEAL_STRIP,
-            (true, true) => EDGE_GAP + metrics.thickness + largesize - icon,
-            (true, false) => EDGE_GAP + metrics.thickness,
+            (true, true) => edge_gap + metrics.thickness + largesize - icon,
+            (true, false) => edge_gap + metrics.thickness,
         };
         let input = match stack_shown || drag.read().is_some() {
             true => [0, 0, frame_size.0 as i32, frame_size.1 as i32],
@@ -565,9 +574,23 @@ impl App for Dock {
         });
         let resolved = resolved();
         let palette = shell_palette(&resolved);
-        let separator_fill = match resolved.reduce_transparency {
-            true => ctdesign::Rgba::TRANSPARENT,
-            false => palette.separator,
+        let (separator_fill, indicator_fill) = match screen_frame.holds_dock() {
+            true => {
+                let luma = screen_frame_luma(&screen_frame, &resolved, *bar_luma.read());
+                let ink = ink_over_wallpaper(Some(luma)).map_or(palette.text, |(ink, _)| ink);
+                let faded = |opacity: f32| ctdesign::Rgba {
+                    a: ink.a * opacity,
+                    ..ink
+                };
+                (
+                    faded(SCREEN_FRAME_SEPARATOR_OPACITY),
+                    faded(SCREEN_FRAME_INDICATOR_OPACITY),
+                )
+            }
+            false if resolved.reduce_transparency => {
+                (ctdesign::Rgba::TRANSPARENT, palette.indicator)
+            }
+            false => (palette.separator, palette.indicator),
         };
         let dragged = drag.read().clone().filter(|drag| drag.moving);
         let order = arrange::reordered(&items, &rest_placed, kept.len(), dragged.as_ref(), off);
@@ -581,7 +604,7 @@ impl App for Dock {
             &toplevels,
             &self.strip,
             &current,
-            EDGE_GAP + slide + (metrics.thickness - icon) / 2.0 + metrics.dot,
+            edge_gap + slide + (metrics.thickness - icon) / 2.0 + metrics.dot,
         );
         let hovered = pointer_main
             .and_then(|main| slot_at(&placed, main))
@@ -623,12 +646,12 @@ impl App for Dock {
             match item {
                 Item::Separator => {
                     let cross =
-                        EDGE_GAP + slide + (metrics.thickness - metrics.separator_length) / 2.0;
+                        edge_gap + slide + (metrics.thickness - metrics.separator_length) / 2.0;
                     let [x, y, width, height] =
                         frame.place(center.floor(), cross, 1.0, metrics.separator_length);
                     let [hit_x, hit_y, hit_width, hit_height] = frame.place(
                         center - at.length / 2.0,
-                        EDGE_GAP + slide,
+                        edge_gap + slide,
                         at.length,
                         metrics.thickness,
                     );
@@ -667,7 +690,7 @@ impl App for Dock {
                 }
                 item => {
                     let lift = bounce_lift(item);
-                    let base = EDGE_GAP + slide + (metrics.thickness - icon) / 2.0;
+                    let base = edge_gap + slide + (metrics.thickness - icon) / 2.0;
                     let running = match item {
                         Item::App(id) => {
                             id == FUSHI || toplevels.iter().any(|toplevel| &toplevel.app_id == id)
@@ -708,7 +731,7 @@ impl App for Dock {
                     );
                     if running && current.show_process_indicators {
                         let dot_cross =
-                            EDGE_GAP + slide + DOCK_DOT_CENTER_INSET - metrics.dot / 2.0;
+                            edge_gap + slide + DOCK_DOT_CENTER_INSET - metrics.dot / 2.0;
                         let [x, y, ..] = frame.place(
                             center - metrics.dot / 2.0,
                             dot_cross,
@@ -721,7 +744,7 @@ impl App for Dock {
                                 .width(Size::px(metrics.dot))
                                 .height(Size::px(metrics.dot))
                                 .corner_radius(metrics.dot / 2.0)
-                                .background(color(palette.indicator))
+                                .background(color(indicator_fill))
                                 .into(),
                         );
                     }
@@ -751,7 +774,7 @@ impl App for Dock {
             opened: opened.clone(),
             anchor: tile.center().round() as i32,
             bottom: (depth
-                - EDGE_GAP
+                - edge_gap
                 - slide
                 - metrics
                     .thickness
@@ -796,7 +819,7 @@ impl App for Dock {
             && largesize <= icon
             && let Some(at) = placed.get(index)
         {
-            let base = EDGE_GAP + slide + (metrics.thickness - icon) / 2.0;
+            let base = edge_gap + slide + (metrics.thickness - icon) / 2.0;
             let [x, y, width, height] =
                 frame.place(at.center() - at.size / 2.0, base, at.size, at.size);
             children.insert(
@@ -831,7 +854,7 @@ impl App for Dock {
             .and_then(|index| {
                 let name = remembered_label(&label_name, order[index])?;
                 let at = placed[index];
-                let lift = EDGE_GAP
+                let lift = edge_gap
                     + slide
                     + (metrics.thickness - icon) / 2.0
                     + at.size

@@ -70,7 +70,9 @@ use crate::shared::base::layer::{Followed, Strip, StripHandle};
 use crate::shared::base::toplevels::{Toplevel, app_windows, hide_app, hide_others};
 use crate::shared::base::{keys, layer};
 use crate::shared::feeds::clock::{self, use_clock};
-use crate::shared::look::ink::{ink_over_wallpaper, use_bar_luma};
+use crate::shared::look::ink::{
+    ink_over_wallpaper, screen_frame_luma, use_bar_luma, use_screen_frame,
+};
 use crate::shared::orders::NOTIFICATIONS;
 use crate::shared::status::greeting::{Greeting, Minimal};
 use crate::shared::status::{greeting, item};
@@ -176,19 +178,24 @@ impl App for Bar {
         let clock = use_clock();
         let menu_bar = use_menu_bar();
         let bar_luma = use_bar_luma();
+        let screen_frame = use_screen_frame();
         let (body, headline) = faces(menu_bar.read().large_text);
         let palette = shell_palette(&resolved());
         let solid_pill = resolved().menu.bar_title_open_bg;
+        let behind = (*bar_luma.read()).map(|luma| match *self.over_windows.read() {
+            true => luma * (1.0 - DESKTOP_SHADE.a),
+            false => luma,
+        });
         let (fill, ink, pill, luma) = if *self.over_full_screen.read() {
             let (fill, ink) = (palette.full_screen_bar, palette.full_screen_text);
             (fill, ink, MENUBAR_TITLE_OPEN_OVER_DARK, Some(fill.luma()))
-        } else if palette.bar.a == 0.0 {
-            let luma = (*bar_luma.read()).map(|luma| match *self.over_windows.read() {
-                true => luma * (1.0 - DESKTOP_SHADE.a),
-                false => luma,
-            });
+        } else if screen_frame.read().shown {
+            let luma = Some(screen_frame_luma(&screen_frame.read(), &resolved(), behind));
             let (ink, pill) = ink_over_wallpaper(luma).unwrap_or((palette.text, solid_pill));
-            (palette.bar, ink, pill, luma)
+            (Rgba::TRANSPARENT, ink, pill, luma)
+        } else if palette.bar.a == 0.0 {
+            let (ink, pill) = ink_over_wallpaper(behind).unwrap_or((palette.text, solid_pill));
+            (palette.bar, ink, pill, behind)
         } else {
             let fill = palette.bar_fill(&resolved());
             let luma = Some(fill.luma());
