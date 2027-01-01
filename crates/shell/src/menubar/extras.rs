@@ -35,6 +35,7 @@ use super::game_mode::{self, GameState};
 use super::graphics::{self, Graphics};
 use super::printing::{self, Printing, Printouts};
 use super::recording::{self, Recording, Recordings};
+use super::spaces::Spaces;
 use super::timer::{self, TimerPanel};
 use super::tray::{self, TrayItem, Twin};
 use super::{power_source, vpn};
@@ -72,7 +73,7 @@ const INDICATOR_FADE: Animation = Animation::Ease {
     duration_ms: NOTIFICATION_SLIDE_OUT_MS,
 };
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(PartialEq)]
 pub(super) struct Extras {
     pub(super) menu_bar: State<MenuBar>,
     pub(super) opened: Opened,
@@ -80,6 +81,7 @@ pub(super) struct Extras {
     pub(super) pill: Rgba,
     pub(super) bar_luma: Option<f32>,
     pub(super) room: f32,
+    pub(super) display: String,
 }
 
 pub(super) fn menu(live_rows: impl Fn() -> Vec<Row> + 'static) -> Opener {
@@ -132,6 +134,7 @@ impl Component for Extras {
         let charged = use_live::<Vec<Charged>>();
         let backlit = use_live::<Lit>();
         let animated = use_live::<Option<Animated>>();
+        let spaces = use_live::<Spaces>();
         let others_shown = use_state(|| false);
         let summoned = use_state(|| None::<String>);
         let summoned_to_edit = use_state(|| true);
@@ -231,6 +234,7 @@ impl Component for Extras {
             pill,
             bar_luma,
             room,
+            ..
         } = *self;
         let backlit = ready(&backlit.feed.read());
         let animated_part = use_state(|| None);
@@ -669,6 +673,22 @@ impl Component for Extras {
         }
         if shows.haibara {
             items.push(haibara(opened, ink, pill).into_element());
+        }
+        if shows.tiling
+            && let Feed::Ready(shown) = &*spaces.feed.read()
+            && let Some((glyph, alt)) = shown.symbol(&self.display)
+        {
+            let display = self.display.clone();
+            items.push(item(
+                "tiling",
+                Some(glyph),
+                None,
+                &alt,
+                menu(move || match &*spaces.feed.read() {
+                    Feed::Ready(shown) => shown.rows(&display),
+                    _ => Vec::new(),
+                }),
+            ));
         }
         let volume_over_controls = volume_shown
             .read()

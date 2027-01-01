@@ -42,7 +42,12 @@ pub fn window_items(toplevels: &[Toplevel], app_id: &str, app_name: &str) -> Vec
         .collect()
 }
 
-pub fn with_window_menu(mut menus: Vec<AppMenu>, windows: Vec<MenuItem>) -> Vec<AppMenu> {
+pub fn with_window_menu(
+    mut menus: Vec<AppMenu>,
+    layouts: Vec<MenuItem>,
+    windows: Vec<MenuItem>,
+) -> Vec<AppMenu> {
+    let system_items = system_items().into_iter().chain(layouts);
     let is = |menu: &AppMenu, titles: [&str; 2]| titles.contains(&menu.title.as_str());
     if let Some(menu) = menus
         .iter_mut()
@@ -54,7 +59,7 @@ pub fn with_window_menu(mut menus: Vec<AppMenu>, windows: Vec<MenuItem>) -> Vec<
             .position(|item| *item == MenuItem::Separator)
             .unwrap_or(menu.items.len());
         menu.items
-            .splice(size_group_end..size_group_end, system_items());
+            .splice(size_group_end..size_group_end, system_items);
         if !windows.is_empty() {
             menu.items.push(MenuItem::Separator);
             menu.items.extend(windows);
@@ -70,7 +75,7 @@ pub fn with_window_menu(mut menus: Vec<AppMenu>, windows: Vec<MenuItem>) -> Vec<
             ),
             arrange(Layout::Zoom, tr!("zoom"), Action::Zoom, None),
         ];
-        items.extend(system_items());
+        items.extend(system_items);
         items.extend([
             MenuItem::Separator,
             MenuItem::action(CLOSE_WINDOW, tr!("close")),
@@ -269,15 +274,23 @@ mod tests {
         ];
         let joined = with_window_menu(
             vec![menu("Fushi", Vec::new()), menu("Window", size_group)],
+            vec![MenuItem::submenu(tr!("domain"), Vec::new())],
             Vec::new(),
         );
         let fill = format!("{ARRANGE}{}", Layout::Fill as u32);
         assert!(matches!(&joined[1].items[1], MenuItem::Action { id, .. } if *id == fill));
-        assert_eq!(joined[1].items.len(), 3 + system_items().len());
-        assert_eq!(joined[1].items[6], MenuItem::Separator);
+        assert_eq!(joined[1].items.len(), 4 + system_items().len());
+        assert_eq!(
+            joined[1].items[6..8],
+            [
+                MenuItem::submenu(tr!("domain"), Vec::new()),
+                MenuItem::Separator
+            ]
+        );
 
         let added = with_window_menu(
             vec![menu("KCalc", Vec::new()), menu(tr!("help"), Vec::new())],
+            Vec::new(),
             vec![MenuItem::action(format!("{WINDOW}1"), "KCalc")],
         );
         let titles: Vec<_> = added.iter().map(|menu| menu.title.as_str()).collect();

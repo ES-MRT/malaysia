@@ -36,6 +36,7 @@ pub(crate) enum Trailing {
     Check,
     Disclosure(bool),
     Page { state: String, returned: bool },
+    Tag { tag: String, checked: bool },
 }
 
 #[derive(Clone, PartialEq)]
@@ -266,6 +267,14 @@ impl Component for MenuRow {
                     .attach(row, enabled)
                     .a11y_role(AccessibilityRole::Button)
                     .a11y_alt(label.clone())
+                    .a11y_builder(|node| match trailing {
+                        Trailing::Check => node.set_toggled(true.into()),
+                        Trailing::Tag { tag, checked } => {
+                            node.set_toggled((*checked).into());
+                            node.set_description(tag.clone());
+                        }
+                        _ => {}
+                    })
                     .corner_radius(MENU_POPOVER.item_radius)
                     .background(color(match interaction.hovered() && enabled {
                         true => shell_palette(&resolved()).tile,
@@ -332,6 +341,15 @@ fn trailing_element(trailing: &Trailing, ink: ctdesign::Rgba) -> Option<Element>
                 .spacing(MENU_POPOVER.padding)
                 .child(text(state.clone(), BODY, ink))
                 .child(Glyph::Symbol(Symbol::ChevronRight).image(ink, CALLOUT))
+                .into_element(),
+        ),
+        Trailing::Tag { tag, checked } => Some(
+            rect()
+                .direction(Direction::Horizontal)
+                .cross_align(Alignment::Center)
+                .spacing(MENU_POPOVER.padding)
+                .child(text(tag.clone(), BODY, ink))
+                .maybe_child(checked.then(|| symbol(Symbol::Checkmark)))
                 .into_element(),
         ),
         Trailing::Battery(level) => Some(

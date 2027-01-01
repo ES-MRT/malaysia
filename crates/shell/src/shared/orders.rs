@@ -25,6 +25,11 @@ pub const HAIBARA: Part = Part::new("org.malaysia.Haibara", "/org/malaysia/Haiba
 pub const NOTIFICATIONS: Part =
     Part::new("org.malaysia.Notifications", "/org/malaysia/Notifications");
 pub const SCREENSHOT: Part = Part::new("org.malaysia.Screenshot", "/org/malaysia/Screenshot");
+pub const SPACES: Part = Part {
+    name: "org.malaysia.Spaces",
+    path: "/org/malaysia/Spaces",
+    interface: "org.malaysia.Spaces1",
+};
 pub const SYSTEM_MENU: Part = Part::new("org.malaysia.SystemMenu", "/org/malaysia/SystemMenu");
 pub const WIDGETS: Part = Part::new("org.malaysia.Widgets", "/org/malaysia/Widgets");
 

@@ -16,6 +16,7 @@ pub(crate) mod printing;
 mod recents;
 mod recording;
 mod registrar;
+mod spaces;
 pub(crate) mod system_menu;
 mod timer;
 mod title;
@@ -56,6 +57,7 @@ use gtk::GTK_ACTION;
 use limitless::client::arrange::limitless_arrange_v1::limitless_arrange_v1::LimitlessArrangeV1;
 use limitless::client::expansion::limitless_expansion_v1::limitless_expansion_v1::LimitlessExpansionV1;
 use services::bus::{Feed, use_live};
+use spaces::Spaces;
 use system_menu::{choose_system, system_items, take_shortcuts, use_allowed, use_recent_apps};
 use title::{Heading, Title, kept_titles, lit_pill};
 use wayland_client::protocol::wl_seat::WlSeat;
@@ -113,7 +115,11 @@ struct Bar {
 impl App for Bar {
     fn render(&self) -> impl IntoElement {
         let greeting = use_live::<Greeting>();
-        use_hook(move || greeting.start(greeting::watch));
+        let spaces = use_live::<Spaces>();
+        use_hook(move || {
+            greeting.start(greeting::watch);
+            spaces.start(spaces::watch);
+        });
         let toplevels = self.followed.toplevels;
         let (shown, requests) = use_app_menus(
             self.followed.menu,
@@ -123,6 +129,7 @@ impl App for Bar {
         );
         let names = use_hook(|| Rc::new(RefCell::new(HashMap::new())));
         let query = use_state(String::new);
+        let display = self.strip.display.clone();
         let current_menus = Callback::new(move |_| {
             let shown = shown.read().clone();
             let app_id = match shown.app_id.is_empty() {
@@ -138,7 +145,12 @@ impl App for Bar {
                 Some(app) => titled(app, shown.menus),
                 _ => shown.menus,
             };
-            help::with_help_menu(window::with_window_menu(menus, windows), &query.read())
+            let layouts = match &*spaces.feed.read() {
+                Feed::Ready(spaces) => spaces.window_items(&display),
+                _ => Vec::new(),
+            };
+            let menus = window::with_window_menu(menus, layouts, windows);
+            help::with_help_menu(menus, &query.read())
         });
         let menus = current_menus.call(());
         let searching = use_hook(|| Rc::new(Cell::new(false)));
@@ -203,7 +215,7 @@ impl App for Bar {
                 open_shell(&["about-app", app]);
             } else if let Some((arrange, layout)) = arrange.as_ref().zip(window::arrangement(&id)) {
                 arrange.arrange(layout);
-            } else {
+            } else if !spaces::choose(&id) {
                 choose_for_app(&id, &toplevels.peek(), expansion.as_ref(), &seat);
             }
         });
@@ -420,6 +432,7 @@ impl App for Bar {
                         pill,
                         bar_luma: luma,
                         room: room.read().0,
+                        display: self.strip.display.clone(),
                     }),
             )
             .child(ClockItem {
